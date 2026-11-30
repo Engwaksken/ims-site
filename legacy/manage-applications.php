@@ -282,6 +282,15 @@ $rem_is_admin  = ($_SESSION['role'] ?? '') === 'Administrator';
 $rem_recent    = $rem_ready ? apprem_recent_ids($conn, $opportunity_id, 3600) : [];
 $rem_scope_all = $rem_is_admin && (($_GET['rem_scope'] ?? '') === 'all');
 $rem_stats     = $rem_ready ? apprem_stats($conn, $rem_scope_all ? 0 : $opportunity_id) : null;
+
+// Outcome emails are not sent when a status changes; they wait here until
+// staff send them once the review is complete.
+require_once __DIR__ . '/includes/application-status-emails.php';
+$se_pending = appstatus_pending($conn, $opportunity_id);
+$se_counts  = [];
+foreach ($se_pending as $se_row) {
+    $se_counts[$se_row['status']] = ($se_counts[$se_row['status']] ?? 0) + 1;
+}
 $rem_dt        = fn($v) => $v ? date('d M Y, H:i', strtotime((string)$v)) : '-';
 $rem_modal_data = [];
 foreach ($rem_open as $d) {
@@ -360,7 +369,15 @@ $rem_days_text = $rem_settings['days_before']
 .ma-selected-count { font-weight: 700; color: var(--brand-600); white-space: nowrap; }
 .ma-bulk-bar .form-control { width: auto; min-width: 200px; margin: 0; }
 
-.ma-notify { font-weight: 600; font-size: 12.5px; white-space: nowrap; }
+.ma-status-emails { border-left: 4px solid var(--brand-500, #2563eb); }
+.ma-status-emails .card-body { display: flex; flex-direction: column; gap: 10px; }
+.ma-se-head { display: flex; gap: 10px; align-items: flex-start; }
+.ma-se-head h3 { margin: 0 0 2px; font-size: 15px; }
+.ma-se-head p { margin: 0; font-size: 13px; color: var(--ink-500, #64748b); }
+.ma-se-form { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.ma-se-form label { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; margin: 0; cursor: pointer; }
+.ma-se-list { font-size: 13px; }
+.ma-se-list ul { margin: 6px 0 0; padding-left: 18px; columns: 2; }
 
 /* Tabs */
 .ma-tabs { margin-bottom: 0; }
@@ -479,6 +496,43 @@ $rem_days_text = $rem_settings['days_before']
     </div>
 </div>
 
+<?php if ($se_pending): ?>
+<!-- -- Status emails waiting to be sent ------------------------ -->
+<div class="card ma-status-emails">
+    <div class="card-body">
+        <div class="ma-se-head">
+            <i class="fas fa-envelope" aria-hidden="true"></i>
+            <div>
+                <h3><?= count($se_pending) ?> applicant<?= count($se_pending) === 1 ? '' : 's' ?> not yet emailed about their status</h3>
+                <p>Status changes do not email applicants. When the review is complete, send each applicant one email with their final status.</p>
+            </div>
+        </div>
+        <form method="POST" action="review-application-process" class="ma-se-form" onsubmit="return confirmStatusEmails(this)">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="send_status_emails">
+            <input type="hidden" name="opportunity_id" value="<?= $opportunity_id ?>">
+            <?php foreach ($se_counts as $se_status => $se_n): ?>
+                <label>
+                    <input type="checkbox" name="statuses[]" value="<?= h($se_status) ?>" data-count="<?= (int)$se_n ?>" checked>
+                    <?= h($se_status) ?> <span class="badge badge-secondary"><?= (int)$se_n ?></span>
+                </label>
+            <?php endforeach; ?>
+            <button type="submit" class="btn btn-primary btn-sm">
+                <i class="fas fa-paper-plane" aria-hidden="true"></i> Send status emails
+            </button>
+        </form>
+        <details class="ma-se-list">
+            <summary>Show applicants</summary>
+            <ul>
+                <?php foreach ($se_pending as $se_row): ?>
+                    <li><?= h($se_row['startup_name'] ?: ('#' . $se_row['application_id'])) ?> &middot; <?= h($se_row['status']) ?><?= trim((string)$se_row['email']) === '' ? ' &middot; <em>no email address</em>' : '' ?></li>
+                <?php endforeach; ?>
+            </ul>
+        </details>
+    </div>
+</div>
+<?php endif; ?>
+
 <!-- -- Tabs ---------------------------------------------------- -->
 <?php
 $ma_tabs = ['applications' => ['fa-list', 'Applications', (int)$stats['total']]];
@@ -591,10 +645,6 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                 <option value="Accepted">Accepted</option>
                 <option value="Rejected">Rejected</option>
             </select>
-            <label class="ma-bulk-label ma-notify" title="Shortlisted, Waitlisted, Accepted and Rejected applicants get an email about their new status">
-                <input type="hidden" name="notify_applicant" value="0">
-                <input type="checkbox" name="notify_applicant" value="1" id="bulkNotify" checked> Email applicants
-            </label>
             <button type="submit" class="btn btn-primary btn-sm" onclick="return confirmBulkAction()">
                 <i class="fas fa-check"></i> Apply
             </button>
@@ -1090,9 +1140,16 @@ function confirmBulkAction() {
     if (checked === 0) { alert('Please select at least one application.'); return false; }
     if (!status)       { alert('Please choose a target status.');           return false; }
     const emails  = ['Shortlisted', 'Waitlisted', 'Accepted', 'Rejected'].includes(status);
-    const notify  = document.getElementById('bulkNotify')?.checked;
-    const note    = emails ? (notify ? '\n\nEach applicant will be emailed about their new status.' : '\n\nApplicants will NOT be emailed.') : '';
+    const note    = emails ? '\n\nApplicants are not emailed now. Send status emails when the review is complete.' : '';
     return confirm(`Change status of ${checked} application(s) to "${status}"?${note}`);
+}
+
+function confirmStatusEmails(form) {
+    const boxes = [...form.querySelectorAll('input[name="statuses[]"]:checked')];
+    if (!boxes.length) { alert('Choose at least one status to email.'); return false; }
+    const total = boxes.reduce((n, b) => n + Number(b.dataset.count || 0), 0);
+    const list  = boxes.map(b => b.value).join(', ');
+    return confirm(`Email ${total} applicant(s) about their final status (${list})?\n\nOnly send this once the review is complete. Each applicant gets one email.`);
 }
 
 function confirmBulkDelete() {

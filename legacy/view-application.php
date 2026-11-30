@@ -1523,7 +1523,7 @@ ob_end_flush();
     window.changeStatus = function (status) {
         var emails = ['Shortlisted', 'Waitlisted', 'Accepted', 'Rejected'].indexOf(status) !== -1;
         if (!window.confirm('Change application status to "' + status + '"?'
-                + (emails ? '\n\nThe applicant will be emailed about their new status.' : ''))) {
+                + (emails ? '\n\nThe applicant is not emailed now. Send status emails from Manage Applications when the review is complete.' : ''))) {
             return;
         }
 

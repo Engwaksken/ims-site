@@ -5,24 +5,18 @@ require_once __DIR__ . '/includes/nsp-integration.php';
 require_once __DIR__ . '/includes/application-status-emails.php';
 require_once __DIR__ . '/includes/application-statuses.php';
 
-// Applicants are emailed when they become Shortlisted / Accepted / Rejected,
-// unless the form sends notify_applicant=0.
-$GLOBALS['appstatus_notify'] = (string)($_REQUEST['notify_applicant'] ?? '1') !== '0';
-$GLOBALS['appstatus_mail']   = ['sent' => 0, 'failed' => 0, 'failed_names' => []];
+// Create the sent-email ledger before any status can change: on first creation
+// it records current outcomes as already emailed (the old behaviour), so it must
+// not be created after a new, un-emailed decision has been made.
+appstatus_ensure_schema($conn);
 
-/** " 2 applicants emailed." style suffix for success messages. */
-function appstatus_mail_summary(): string {
-    $m = $GLOBALS['appstatus_mail'];
-    $out = '';
-    if ($m['sent'] > 0) {
-        $out .= ' ' . ($m['sent'] === 1 ? 'The applicant was' : $m['sent'] . ' applicants were') . ' emailed.';
-    }
-    if ($m['failed'] > 0) {
-        $out .= ' ' . $m['failed'] . ' email(s) could not be sent'
-              . ($m['failed_names'] ? ' (' . implode(', ', array_slice($m['failed_names'], 0, 5)) . ')' : '')
-              . '; check the email address and email settings.';
-    }
-    return $out;
+// Changing a status never emails the applicant. Staff send the outcome emails
+// from Manage Applications (action=send_status_emails) once the review is done.
+/** Success-message suffix reminding staff that applicants were not emailed. */
+function appstatus_deferred_note(string $new_status, bool $plural = false): string {
+    if (!in_array($new_status, APPSTATUS_EMAIL_STATUSES, true)) return '';
+    return ($plural ? ' Applicants have' : ' The applicant has')
+         . ' not been emailed; send status emails from Manage Applications when the review is complete.';
 }
 
 /**
@@ -101,18 +95,6 @@ function log_status_change(mysqli $conn, int $application_id, ?string $old_statu
     $stmt->bind_param("issis", $application_id, $old, $new, $user_id, $comments);
     $stmt->execute();
     $stmt->close();
-
-    // Email the applicant (never includes the comments).
-    if (!empty($GLOBALS['appstatus_notify']) && appstatus_should_email($old_status, $new_status)) {
-        $result = appstatus_notify($conn, $application_id, $new_status);
-        if ($result === true) {
-            $GLOBALS['appstatus_mail']['sent']++;
-        } else {
-            $GLOBALS['appstatus_mail']['failed']++;
-            $GLOBALS['appstatus_mail']['failed_names'][] = '#' . $application_id;
-            error_log("[application-status-emails] #{$application_id} {$new_status}: {$result}");
-        }
-    }
 }
 
 function calculate_overall_score($innovation, $market, $team, $financial): ?float {
@@ -309,7 +291,7 @@ switch ($action) {
             $stmt->close();
             log_status_change($conn, $application_id, $old_status, $new_status, $user_id, "Status changed from {$old_status} to {$new_status}");
             log_activity($conn, $user_id, 'Change Application Status', "Changed status of application #{$application_id} from {$old_status} to {$new_status}");
-            okTo("view-application?id={$application_id}", "Application status changed to {$new_status} successfully!" . appstatus_mail_summary());
+            okTo("view-application?id={$application_id}", "Application status changed to {$new_status} successfully!" . appstatus_deferred_note($new_status));
         }
 
         $err = $stmt->error;
@@ -360,7 +342,7 @@ switch ($action) {
         log_status_change($conn, $application_id, $old_status, $new_status, $user_id, "Rejection reason: {$rejection_reason}");
         log_activity($conn, $user_id, 'Reject Application', "Rejected application #{$application_id} (" . ($application['startup_name'] ?? 'N/A') . ")");
 
-        okTo($back, "Application rejected." . appstatus_mail_summary());
+        okTo($back, "Application rejected." . appstatus_deferred_note($new_status));
     }
 
     /* ------------------------------------------------------------
@@ -394,7 +376,7 @@ switch ($action) {
             log_status_change($conn, $application_id, $old_status, $new_status, $user_id, $comments);
             log_activity($conn, $user_id, 'Accept Application', "Accepted application #{$application_id} (" . ($application['startup_name'] ?? 'N/A') . ")");
 
-            okTo("view-application?id={$application_id}", "Application accepted successfully!" . appstatus_mail_summary());
+            okTo("view-application?id={$application_id}", "Application accepted successfully!" . appstatus_deferred_note($new_status));
         }
 
         $err = $stmt->error;
@@ -524,12 +506,56 @@ switch ($action) {
             }
 
             log_activity($conn, $user_id, 'Bulk Status Change', "Changed status of {$count} applications to {$new_status}");
-            okTo($redirectBack, "{$count} application(s) status changed to {$new_status} successfully!" . appstatus_mail_summary());
+            okTo($redirectBack, "{$count} application(s) status changed to {$new_status} successfully!" . appstatus_deferred_note($new_status, $count > 1));
         }
 
         $err = $up->error;
         $up->close();
         failTo($redirectBack, "Error changing status: " . $err);
+    }
+
+    /* ------------------------------------------------------------
+       SEND STATUS EMAILS (POST)
+       action=send_status_emails, opportunity_id, statuses[]
+       Emails every applicant of the opportunity who has not yet been told
+       their current Shortlisted / Waitlisted / Accepted / Rejected status.
+    ------------------------------------------------------------ */
+    case 'send_status_emails': {
+        $opportunity_id = (int)($_POST['opportunity_id'] ?? 0);
+        $back = $opportunity_id > 0 ? "manage-applications?opportunity_id={$opportunity_id}" : 'application-opportunities';
+        if ($opportunity_id <= 0) failTo($back, 'Invalid opportunity.');
+
+        $statuses = array_values(array_intersect((array)($_POST['statuses'] ?? []), APPSTATUS_EMAIL_STATUSES));
+        if (!$statuses) failTo($back, 'Choose at least one status to email.');
+        if (!appstatus_ensure_schema($conn)) failTo($back, 'Could not prepare the status email log. Check the database.');
+
+        $pending = appstatus_pending($conn, $opportunity_id, $statuses);
+        if (!$pending) failTo($back, 'There are no applicants waiting for a status email.');
+
+        @set_time_limit(0);
+        $sent = 0;
+        $failed = [];
+        foreach ($pending as $p) {
+            $result = appstatus_notify($conn, (int)$p['application_id'], (string)$p['status']);
+            if ($result === true) {
+                appstatus_mark_sent($conn, (int)$p['application_id'], (string)$p['status'], $user_id);
+                $sent++;
+            } else {
+                $failed[] = (string)($p['startup_name'] ?: '#' . $p['application_id']);
+                error_log("[application-status-emails] #{$p['application_id']} {$p['status']}: {$result}");
+            }
+        }
+
+        log_activity($conn, $user_id, 'Send Application Status Emails',
+            "Opportunity #{$opportunity_id}: {$sent} sent, " . count($failed) . ' failed (' . implode(', ', $statuses) . ')');
+
+        if ($failed) {
+            $msg = ($sent ? "{$sent} applicant(s) emailed. " : '')
+                 . count($failed) . ' email(s) could not be sent (' . implode(', ', array_slice($failed, 0, 5))
+                 . (count($failed) > 5 ? ', ...' : '') . '); check the email addresses and email settings, then send again.';
+            failTo($back, $msg);
+        }
+        okTo($back, "{$sent} applicant(s) emailed about their application status.");
     }
 
     case 'bulk_delete_applications': {

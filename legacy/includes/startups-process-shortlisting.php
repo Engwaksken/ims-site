@@ -7,6 +7,7 @@ session_start();
 require_once 'config.php';
 require_once 'mail-function.php';
 require_once __DIR__ . '/nsp-integration.php';
+require_once __DIR__ . '/application-status-emails.php';
 
 if (!ims_allowed('shortlisting.manage', ['Administrator', 'MEAL Lead', 'Programs Lead', 'Reviewer', 'Project Officer'], 'Assign reviewers and change status on the shortlisting page')) {
     $_SESSION['error'] = 'Access denied.';
@@ -21,6 +22,11 @@ if (!isset($conn) || !($conn instanceof mysqli)) {
 }
 
 $conn->set_charset('utf8mb4');
+
+// Applicants are not emailed when their status changes here. Staff send the
+// outcome emails from Manage Applications once the review is complete; the
+// ledger must exist before any status changes (see application-status-emails.php).
+appstatus_ensure_schema($conn);
 
 $current_user_id = (int)($_SESSION['user_id'] ?? 0);
 $action          = trim((string)($_POST['action'] ?? ''));
@@ -251,71 +257,6 @@ function statusBadge(string $status): string
     $safe  = safeText($status);
 
     return "<span style='background:{$color};color:#fff;padding:3px 12px;border-radius:20px;font-size:13px;font-weight:bold;'>{$safe}</span>";
-}
-
-function emailApplicantStatusChange(array $app, string $notes): void
-{
-    $to = trim((string)($app['applicant_email'] ?? ''));
-    if ($to === '') {
-        return;
-    }
-
-    $name    = safeText((string)($app['applicant_name'] ?? 'Applicant'));
-    $startup = safeText((string)($app['startup_name'] ?? ''));
-    $status  = (string)($app['status'] ?? 'Pending');
-    $app_id  = (int)($app['application_id'] ?? 0);
-    $badge   = statusBadge($status);
-    $org     = email_h(email_brand()['name']);
-
-    $statusMsg = match ($status) {
-        'Shortlisted' => "
-            <p>Great news! Your application for <strong>{$startup}</strong> has been
-            <strong>shortlisted</strong> for the next stage of our review process.</p>
-            <p>Our team will be in touch shortly with next steps. Please ensure your
-            contact details are up to date.</p>",
-        'Accepted' => "
-            <p>Congratulations! We are thrilled to inform you that your application
-            for <strong>{$startup}</strong> has been <strong>accepted</strong>.</p>
-            <p>A member of our team will contact you within 2–3 business days to
-            discuss onboarding and next steps.</p>",
-        'Rejected' => "
-            <p>Thank you for your interest in {$org} and for the time you invested
-            in your application for <strong>{$startup}</strong>.</p>
-            <p>After careful consideration, we regret to inform you that your application
-            was <strong>not successful</strong> at this time. We encourage you to apply
-            again in future cohorts.</p>",
-        default => "
-            <p>The status of your application for <strong>{$startup}</strong>
-            has been updated.</p>",
-    };
-
-    $notesSafe  = trim($notes) !== '' ? nl2br(safeText($notes)) : '';
-    $notesBlock = $notesSafe !== ''
-        ? "<div style='background:#f8f9fa;border-left:4px solid " . email_brand()['primary'] . ";padding:12px 16px;margin:16px 0;border-radius:0 6px 6px 0;'>
-             <strong>Reviewer Note:</strong><br>{$notesSafe}
-           </div>"
-        : '';
-
-    $inner = "
-        <p>Dear <strong>{$name}</strong>,</p>
-        <p>Your application status has been updated:</p>
-        <p style='margin:14px 0;'>{$badge}</p>
-        {$statusMsg}
-        {$notesBlock}
-        <p style='margin-top:20px;font-size:12px;color:#888;'>
-          Application ID: <strong>#{$app_id}</strong>
-        </p>
-        <hr style='border:none;border-top:1px solid #eee;margin:20px 0;'>
-        <p style='font-size:13px;'>Best regards,<br><strong>{$org} Team</strong></p>";
-
-    $subject = match ($status) {
-        'Shortlisted' => "You've Been Shortlisted - {$startup}",
-        'Accepted'    => "Congratulations! Application Accepted - {$startup}",
-        'Rejected'    => "Application Update - {$startup}",
-        default       => "Application Status Update - {$startup}",
-    };
-
-    sendEmail($to, $subject, emailWrap($inner));
 }
 
 function emailStaffStatusChange(array $app, string $notes, array $staffEmails): void
@@ -605,7 +546,6 @@ if ($action === 'update_status') {
 
     if ($app && in_array($new_status, ['Shortlisted', 'Accepted', 'Rejected'], true)) {
         $app['status'] = $new_status;
-        emailApplicantStatusChange($app, $reviewer_notes);
         emailStaffStatusChange($app, $reviewer_notes, fetchStaffEmails($conn));
     }
 
@@ -613,7 +553,7 @@ if ($action === 'update_status') {
         ? ' (reminder set for ' . date('d M Y', strtotime($reminder_sql_val)) . ')'
         : '';
 
-    $_SESSION['success'] = '"' . $startup_name . '" moved to ' . $new_status . '.' . $reminderNote;
+    $_SESSION['success'] = '"' . $startup_name . '" moved to ' . $new_status . '.' . $reminderNote . (in_array($new_status, APPSTATUS_EMAIL_STATUSES, true) ? ' Applicants are emailed from Manage Applications (Send status emails) once the review is complete.' : '');
     redirectNow($redirect);
 }
 
@@ -714,10 +654,6 @@ if ($action === 'batch_update') {
             );
         }
 
-        if (in_array($new_status, ['Shortlisted', 'Accepted', 'Rejected'], true)) {
-            $app['status'] = $new_status;
-            emailApplicantStatusChange($app, '');
-        }
     }
 
     notifyStaff(
@@ -730,7 +666,7 @@ if ($action === 'batch_update') {
 
     emailStaffBatchUpdate(count($application_ids), $new_status, $staffEmails);
 
-    $_SESSION['success'] = count($application_ids) . ' application(s) moved to ' . $new_status . '.';
+    $_SESSION['success'] = count($application_ids) . ' application(s) moved to ' . $new_status . '.' . (in_array($new_status, APPSTATUS_EMAIL_STATUSES, true) ? ' Applicants are emailed from Manage Applications (Send status emails) once the review is complete.' : '');
     redirectNow($redirect);
 }
 

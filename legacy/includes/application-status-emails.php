@@ -5,24 +5,20 @@ declare(strict_types=1);
 |--------------------------------------------------------------------------
 | Application status emails
 |--------------------------------------------------------------------------
-| Tells an applicant when their application becomes Shortlisted, Waitlisted,
-| Accepted or Rejected. Used by review-application-process.php (Manage Applications,
-| View Application). Internal comments, scores and reviewer notes are never
-| included.
+| Tells an applicant their application's outcome (Shortlisted, Waitlisted,
+| Accepted or Rejected). Changing a status does NOT email anyone: staff send
+| the emails from Manage Applications ("Send status emails") once the whole
+| review is finished, so each applicant only hears their final status.
+| application_status_emails records the status each applicant was last
+| emailed about; an application is pending when its current status is an
+| email status that differs from that record. Internal comments, scores and
+| reviewer notes are never included.
 */
 
 require_once __DIR__ . '/mail-function.php';
 
 /** Statuses that email the applicant. */
 const APPSTATUS_EMAIL_STATUSES = ['Shortlisted', 'Waitlisted', 'Accepted', 'Rejected'];
-
-if (!function_exists('appstatus_should_email')) {
-    function appstatus_should_email(?string $oldStatus, string $newStatus): bool
-    {
-        return in_array($newStatus, APPSTATUS_EMAIL_STATUSES, true)
-            && strcasecmp((string)$oldStatus, $newStatus) !== 0;
-    }
-}
 
 if (!function_exists('appstatus_fetch')) {
     /** Applicant contact details for one application, or null. */
@@ -49,6 +45,104 @@ if (!function_exists('appstatus_fetch')) {
         $stmt->close();
 
         return $row;
+    }
+}
+
+if (!function_exists('appstatus_ensure_schema')) {
+    /**
+     * Creates the sent-email ledger. On first creation, applications already in
+     * an email status are recorded as sent: before this ledger existed they were
+     * emailed the moment their status changed, so they must not get it again.
+     */
+    function appstatus_ensure_schema(mysqli $conn): bool
+    {
+        static $ok = null;
+        if ($ok !== null) {
+            return $ok;
+        }
+        try {
+            $exists = $conn->query("SHOW TABLES LIKE 'application_status_emails'");
+            $isNew  = !$exists || $exists->num_rows === 0;
+            $ok = (bool)$conn->query("
+                CREATE TABLE IF NOT EXISTS application_status_emails (
+                    application_id INT NOT NULL PRIMARY KEY,
+                    status VARCHAR(50) NOT NULL,
+                    sent_at DATETIME NOT NULL,
+                    sent_by INT NULL
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+            if ($ok && $isNew) {
+                $list = "'" . implode("','", APPSTATUS_EMAIL_STATUSES) . "'";
+                $conn->query("
+                    INSERT IGNORE INTO application_status_emails (application_id, status, sent_at, sent_by)
+                    SELECT application_id, status, NOW(), NULL
+                    FROM applications WHERE status IN ({$list})
+                ");
+            }
+        } catch (Throwable $e) {
+            error_log('[application-status-emails] schema: ' . $e->getMessage());
+            $ok = false;
+        }
+        return $ok;
+    }
+}
+
+if (!function_exists('appstatus_pending')) {
+    /**
+     * Applications of one opportunity whose applicant has not been emailed
+     * their current status. Optionally limited to some statuses.
+     *
+     * @param string[] $statuses
+     * @return array<int, array{application_id:int, startup_name:string, status:string, email:string}>
+     */
+    function appstatus_pending(mysqli $conn, int $opportunityId, array $statuses = []): array
+    {
+        if (!appstatus_ensure_schema($conn)) {
+            return [];
+        }
+        $statuses = array_values(array_intersect($statuses ?: APPSTATUS_EMAIL_STATUSES, APPSTATUS_EMAIL_STATUSES));
+        if (!$statuses) {
+            return [];
+        }
+        $in   = implode(',', array_fill(0, count($statuses), '?'));
+        $stmt = $conn->prepare("
+            SELECT a.application_id, a.startup_name, a.status,
+                   COALESCE(NULLIF(TRIM(a.email), ''), u.email, '') AS email
+            FROM applications a
+            LEFT JOIN users u ON u.user_id = a.submitted_by
+            LEFT JOIN application_status_emails e ON e.application_id = a.application_id
+            WHERE a.opportunity_id = ?
+              AND a.status IN ({$in})
+              AND (e.application_id IS NULL OR e.status <> a.status)
+            ORDER BY FIELD(a.status, 'Accepted', 'Shortlisted', 'Waitlisted', 'Rejected'), a.startup_name
+        ");
+        if (!$stmt) {
+            error_log('[application-status-emails] pending: ' . $conn->error);
+            return [];
+        }
+        $stmt->bind_param('i' . str_repeat('s', count($statuses)), $opportunityId, ...$statuses);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $rows;
+    }
+}
+
+if (!function_exists('appstatus_mark_sent')) {
+    function appstatus_mark_sent(mysqli $conn, int $applicationId, string $status, int $userId): void
+    {
+        $stmt = $conn->prepare("
+            INSERT INTO application_status_emails (application_id, status, sent_at, sent_by)
+            VALUES (?, ?, NOW(), ?)
+            ON DUPLICATE KEY UPDATE status = VALUES(status), sent_at = VALUES(sent_at), sent_by = VALUES(sent_by)
+        ");
+        if (!$stmt) {
+            error_log('[application-status-emails] mark: ' . $conn->error);
+            return;
+        }
+        $stmt->bind_param('isi', $applicationId, $status, $userId);
+        $stmt->execute();
+        $stmt->close();
     }
 }
 
