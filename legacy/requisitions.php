@@ -177,15 +177,6 @@ include 'includes/header.php';
 <style>
 .rqn-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 16px}
 .rqn-grid .is-wide{grid-column:1/-1}
-.rqn-section{font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-500,#64748b);margin:18px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--ink-100,#e2e8f0)}
-.rqn-section:first-of-type{margin-top:0}
-.rqn-items{width:100%;border-collapse:collapse;min-width:820px}
-.rqn-items th{font-size:.75rem;text-transform:uppercase;letter-spacing:.03em;color:var(--ink-500,#64748b);text-align:left;padding:6px 4px;white-space:nowrap}
-.rqn-items td{padding:4px;vertical-align:top}
-.rqn-items .form-control{padding:6px 8px;min-width:0}
-.rqn-items .num{text-align:right}
-.rqn-items tfoot td{font-weight:700;padding-top:10px}
-.rqn-items .rqn-desc{min-width:220px}
 .rqn-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .rqn-actions form{margin:0}
 .rqn-row-actions{display:flex;gap:6px;justify-content:flex-end;flex-wrap:nowrap}
@@ -194,8 +185,44 @@ include 'includes/header.php';
 .rqn-sign-canvas{display:block;width:100%;max-width:440px;height:130px;border:1px solid var(--ink-100,#e2e8f0);border-radius:6px;background:#fff;touch-action:none;cursor:crosshair}
 .rqn-sign-canvas[hidden],.rqn-sign-img[hidden]{display:none}
 .rqn-sign-tools{display:flex;gap:6px;flex-wrap:wrap}
-.rqn-wide .modal-content{max-width:1100px}
-.rqn-wide .modal-body{max-height:calc(100vh - 210px);overflow:auto}
+.rqn-sign-tools label.btn{text-transform:none;letter-spacing:normal;font-size:inherit;font-weight:600;color:inherit}
+/* new / edit form modal: standard size, step tabs */
+/* site .btn / .form-group styles set display and would override the hidden attribute */
+.page-stack [hidden],#rqnFormModal [hidden],#rqnDecideModal [hidden]{display:none !important}
+.rqn-form-modal .modal-content{max-width:760px}
+.rqn-form-modal .modal-body{height:min(60vh,520px);overflow:auto}
+.rqn-form-modal .rqn-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.rqn-mtabs{display:flex;gap:4px;padding:0 20px;border-bottom:1px solid var(--border,#e2e8f0);background:var(--surface-muted,#f8fafc);overflow-x:auto;overflow-y:hidden}
+.rqn-mtabs [role=tab]{appearance:none;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:12px 10px;font:inherit;font-size:13.5px;font-weight:600;color:var(--ink-500,#64748b);cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:8px}
+.rqn-mtabs [role=tab]:hover{color:var(--ink-900,#0f172a)}
+.rqn-mtabs [role=tab][aria-selected=true]{color:var(--brand-700,#3730a3);border-bottom-color:var(--brand-600,#4f46e5)}
+.rqn-mtabs [role=tab]:focus-visible{outline:2px solid var(--brand-500,#6366f1);outline-offset:-4px;border-radius:6px}
+.rqn-mtab-no{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;background:var(--ink-100,#e2e8f0);color:var(--ink-600,#475569)}
+.rqn-mtabs [aria-selected=true] .rqn-mtab-no{background:var(--brand-600,#4f46e5);color:#fff}
+.rqn-mtabs .is-past .rqn-mtab-no{background:#dcfce7;color:#15803d}
+.rqn-item-head,.rqn-item-main{display:grid;grid-template-columns:minmax(0,1fr) 72px 118px 104px 32px;gap:6px;align-items:center}
+.rqn-item-head{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-500,#64748b);padding:0 9px 6px}
+.rqn-item-head .num,.rqn-item .num{text-align:right}
+.rqn-item-list{display:flex;flex-direction:column;gap:8px}
+.rqn-item{border:1px solid var(--ink-100,#e2e8f0);border-radius:8px;padding:8px;background:#fff}
+.rqn-item:focus-within{border-color:var(--brand-300,#a5b4fc)}
+.rqn-item .form-control{padding:6px 8px;font-size:.88rem;min-width:0}
+.rqn-item-codes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px;padding-right:38px}
+.rqn-item-codes .form-control{font-size:.8rem;padding:4px 8px;background:var(--surface-muted,#f8fafc)}
+.rqn-line-total{text-align:right;font-weight:600;font-size:.88rem;white-space:nowrap}
+.rqn-item-remove{padding:4px 6px}
+.rqn-items-foot{display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:12px}
+.rqn-grand{font-size:.95rem}.rqn-grand span{color:var(--ink-500,#64748b);margin-right:6px}.rqn-grand strong{font-size:1.1rem}
+.rqn-form-foot{display:flex;gap:8px;align-items:center}
+.rqn-foot-gap{flex:1}
+@media(max-width:620px){
+  .rqn-form-modal .rqn-grid{grid-template-columns:1fr}
+  .rqn-item-head{display:none}
+  .rqn-item-main{grid-template-columns:1fr 1fr 32px}
+  .rqn-item-main>input:first-child{grid-column:1/-1}
+  .rqn-line-total{grid-column:1/3;text-align:left}
+  .rqn-item-codes{grid-template-columns:1fr;padding-right:0}
+}
 /* tracker */
 .rqn-track-steps{display:flex;align-items:flex-start;list-style:none;margin:0;padding:0}
 .rqn-track-steps li{display:flex;align-items:center;gap:6px}
@@ -580,13 +607,22 @@ if (!$r || $canEdit):
         return $html;
     };
 ?>
-<div id="rqnFormModal" class="modal rqn-wide" role="dialog" aria-modal="true" aria-labelledby="rqnFormTitle" aria-hidden="true">
+<div id="rqnFormModal" class="modal rqn-form-modal" role="dialog" aria-modal="true" aria-labelledby="rqnFormTitle" aria-hidden="true">
     <div class="modal-content">
         <div class="modal-header">
             <h3 id="rqnFormTitle"><i class="fas fa-file-invoice" aria-hidden="true"></i> <?= $r ? 'Edit ' . $e(rqn_ref($r)) : 'New requisition' ?></h3>
             <button type="button" class="close" aria-label="Close">&times;</button>
         </div>
         <form method="POST" action="requisitions" enctype="multipart/form-data" id="rqnForm">
+            <div class="rqn-mtabs" role="tablist" aria-label="Requisition form steps">
+                <?php foreach (['details' => 'Details', 'items' => 'Items', 'approval' => 'Approval &amp; signature'] as $n => $label): ?>
+                    <button type="button" role="tab" id="rqnFTab-<?= $n ?>" aria-controls="rqnFPanel-<?= $n ?>" data-ftab="<?= $n ?>"
+                            aria-selected="<?= $n === 'details' ? 'true' : 'false' ?>" tabindex="<?= $n === 'details' ? '0' : '-1' ?>">
+                        <span class="rqn-mtab-no" aria-hidden="true"><?= array_search($n, ['details', 'items', 'approval'], true) + 1 ?></span> <?= $label ?>
+                        <?php if ($n === 'items'): ?><span class="rqn-tab-count" id="rqnItemCount">0</span><?php endif; ?>
+                    </button>
+                <?php endforeach; ?>
+            </div>
             <div class="modal-body">
                 <?= csrf_field() ?>
                 <input type="hidden" name="requisition_id" value="<?= (int)($r['requisition_id'] ?? 0) ?>">
@@ -594,90 +630,90 @@ if (!$r || $canEdit):
                     <div class="alert alert-warning"><strong>Returned for changes:</strong> <?= $e($r['return_reason']) ?></div>
                 <?php endif; ?>
 
-                <div class="rqn-section">Details</div>
-                <div class="rqn-grid">
-                    <div class="form-group">
-                        <label for="rqnProject">Project code</label>
-                        <input id="rqnProject" name="project_code" class="form-control" maxlength="60" value="<?= $e($src['project_code'] ?? '') ?>" placeholder="e.g. HC-ACC-24">
-                    </div>
-                    <div class="form-group">
-                        <label for="rqnDate" class="required">Date</label>
-                        <input id="rqnDate" type="date" name="req_date" class="form-control" required value="<?= $e($src['req_date'] ?? date('Y-m-d')) ?>">
-                    </div>
-                    <div class="form-group">
-                        <label for="rqnMode">Cash or cheque</label>
-                        <select id="rqnMode" name="payment_mode" class="form-control">
-                            <option value="Cash"<?= $modeSel !== 'Cheque' ? ' selected' : '' ?>>Cash</option>
-                            <option value="Cheque"<?= $modeSel === 'Cheque' ? ' selected' : '' ?>>Cheque</option>
-                        </select>
-                    </div>
-                    <div class="form-group" id="rqnChequeGroup"<?= $modeSel === 'Cheque' ? '' : ' hidden' ?>>
-                        <label for="rqnCheque">Cheque no.</label>
-                        <input id="rqnCheque" name="cheque_no" class="form-control" maxlength="60" value="<?= $e($src['cheque_no'] ?? '') ?>" placeholder="If known">
-                    </div>
-                    <div class="form-group">
-                        <label for="rqnCurrency">Currency</label>
-                        <select id="rqnCurrency" name="currency" class="form-control">
-                            <?php foreach (RQN_CURRENCIES as $c): ?><option<?= $currencySel === $c ? ' selected' : '' ?>><?= $c ?></option><?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="form-group is-wide">
-                        <label for="rqnDescription" class="required">Description of transaction (include payee)</label>
-                        <textarea id="rqnDescription" name="description" class="form-control" rows="3" maxlength="5000" placeholder="What is being requested, why, and who is to be paid."><?= $e($src['description'] ?? '') ?></textarea>
+                <div role="tabpanel" id="rqnFPanel-details" aria-labelledby="rqnFTab-details" data-panel="details">
+                    <div class="rqn-grid">
+                        <div class="form-group">
+                            <label for="rqnProject">Project code</label>
+                            <input id="rqnProject" name="project_code" class="form-control" maxlength="60" value="<?= $e($src['project_code'] ?? '') ?>" placeholder="e.g. HC-ACC-24">
+                        </div>
+                        <div class="form-group">
+                            <label for="rqnDate" class="required">Date</label>
+                            <input id="rqnDate" type="date" name="req_date" class="form-control" required value="<?= $e($src['req_date'] ?? date('Y-m-d')) ?>">
+                        </div>
+                        <div class="form-group">
+                            <label for="rqnMode">Cash or cheque</label>
+                            <select id="rqnMode" name="payment_mode" class="form-control">
+                                <option value="Cash"<?= $modeSel !== 'Cheque' ? ' selected' : '' ?>>Cash</option>
+                                <option value="Cheque"<?= $modeSel === 'Cheque' ? ' selected' : '' ?>>Cheque</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="rqnCurrency">Currency</label>
+                            <select id="rqnCurrency" name="currency" class="form-control">
+                                <?php foreach (RQN_CURRENCIES as $c): ?><option<?= $currencySel === $c ? ' selected' : '' ?>><?= $c ?></option><?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="form-group" id="rqnChequeGroup"<?= $modeSel === 'Cheque' ? '' : ' hidden' ?>>
+                            <label for="rqnCheque">Cheque no.</label>
+                            <input id="rqnCheque" name="cheque_no" class="form-control" maxlength="60" value="<?= $e($src['cheque_no'] ?? '') ?>" placeholder="If known">
+                        </div>
+                        <div class="form-group is-wide">
+                            <label for="rqnDescription" class="required">Description of transaction (include payee)</label>
+                            <textarea id="rqnDescription" name="description" class="form-control" rows="4" maxlength="5000" placeholder="What is being requested, why, and who is to be paid."><?= $e($src['description'] ?? '') ?></textarea>
+                        </div>
                     </div>
                 </div>
 
-                <div class="rqn-section">Items</div>
-                <div class="table-responsive">
-                    <table class="rqn-items" id="rqnItems">
-                        <thead><tr>
-                            <th scope="col">Donor code(s)</th><th scope="col">Cost centre(s)</th><th scope="col">G.L code(s)</th>
-                            <th scope="col">Description</th><th scope="col" class="num">Qty</th><th scope="col" class="num">Unit cost</th>
-                            <th scope="col" class="num">Total</th><th scope="col"><span class="sr-only">Remove</span></th>
-                        </tr></thead>
-                        <tbody>
+                <div role="tabpanel" id="rqnFPanel-items" aria-labelledby="rqnFTab-items" data-panel="items" hidden>
+                    <div class="rqn-item-head" aria-hidden="true"><span>Description</span><span class="num">Qty</span><span class="num">Unit cost</span><span class="num">Total</span><span></span></div>
+                    <div class="rqn-item-list" id="rqnItems">
                         <?php foreach ($items as $i => $it): ?>
-                            <tr>
-                                <td><input class="form-control" name="items[<?= $i ?>][donor_code]" maxlength="60" value="<?= $e($it['donor_code'] ?? '') ?>" aria-label="Donor code"></td>
-                                <td><input class="form-control" name="items[<?= $i ?>][cost_centre]" maxlength="60" value="<?= $e($it['cost_centre'] ?? '') ?>" aria-label="Cost centre"></td>
-                                <td><input class="form-control" name="items[<?= $i ?>][gl_code]" maxlength="60" value="<?= $e($it['gl_code'] ?? '') ?>" aria-label="G.L code"></td>
-                                <td class="rqn-desc"><input class="form-control" name="items[<?= $i ?>][description]" maxlength="500" value="<?= $e($it['description'] ?? '') ?>" aria-label="Item description"></td>
-                                <td style="width:90px"><input class="form-control num" name="items[<?= $i ?>][qty]" inputmode="decimal" value="<?= $e($numVal($it['qty'] ?? '')) ?>" aria-label="Quantity" data-qty></td>
-                                <td style="width:130px"><input class="form-control num" name="items[<?= $i ?>][unit_cost]" inputmode="decimal" value="<?= $e($numVal($it['unit_cost'] ?? '')) ?>" aria-label="Unit cost" data-unit></td>
-                                <td class="num" style="width:130px;padding-top:12px" data-line-total>0</td>
-                                <td><button type="button" class="btn btn-sm btn-soft" data-remove-row aria-label="Remove row"><i class="fas fa-xmark" aria-hidden="true"></i></button></td>
-                            </tr>
+                            <div class="rqn-item" data-item>
+                                <div class="rqn-item-main">
+                                    <input class="form-control" name="items[<?= $i ?>][description]" maxlength="500" value="<?= $e($it['description'] ?? '') ?>" placeholder="Item description" aria-label="Item description">
+                                    <input class="form-control num" name="items[<?= $i ?>][qty]" inputmode="decimal" value="<?= $e($numVal($it['qty'] ?? '')) ?>" placeholder="0" aria-label="Quantity" data-qty>
+                                    <input class="form-control num" name="items[<?= $i ?>][unit_cost]" inputmode="decimal" value="<?= $e($numVal($it['unit_cost'] ?? '')) ?>" placeholder="0" aria-label="Unit cost" data-unit>
+                                    <output class="rqn-line-total" data-line-total>0</output>
+                                    <button type="button" class="btn btn-sm btn-soft rqn-item-remove" data-remove-row aria-label="Remove item" title="Remove item"><i class="fas fa-trash-can" aria-hidden="true"></i></button>
+                                </div>
+                                <div class="rqn-item-codes">
+                                    <input class="form-control" name="items[<?= $i ?>][donor_code]" maxlength="60" value="<?= $e($it['donor_code'] ?? '') ?>" placeholder="Donor code" aria-label="Donor code">
+                                    <input class="form-control" name="items[<?= $i ?>][cost_centre]" maxlength="60" value="<?= $e($it['cost_centre'] ?? '') ?>" placeholder="Cost centre" aria-label="Cost centre">
+                                    <input class="form-control" name="items[<?= $i ?>][gl_code]" maxlength="60" value="<?= $e($it['gl_code'] ?? '') ?>" placeholder="G.L code" aria-label="G.L code">
+                                </div>
+                            </div>
                         <?php endforeach; ?>
-                        </tbody>
-                        <tfoot><tr>
-                            <td colspan="4"><button type="button" class="btn btn-sm btn-secondary" id="rqnAddRow"><i class="fas fa-plus" aria-hidden="true"></i> Add row</button></td>
-                            <td colspan="2" class="num">Total</td>
-                            <td class="num" id="rqnGrandTotal">0</td><td></td>
-                        </tr></tfoot>
-                    </table>
+                    </div>
+                    <div class="rqn-items-foot">
+                        <button type="button" class="btn btn-sm btn-secondary" id="rqnAddRow"><i class="fas fa-plus" aria-hidden="true"></i> Add item</button>
+                        <div class="rqn-grand"><span>Total</span> <strong id="rqnGrandTotal">0</strong></div>
+                    </div>
                 </div>
 
-                <div class="rqn-section">Review, approval &amp; signature</div>
-                <div class="rqn-grid">
-                    <div class="form-group">
-                        <label for="rqnReviewer" class="required">Reviewer</label>
-                        <select id="rqnReviewer" name="reviewer_id" class="form-control"><?= $personOptions($reviewerSel) ?></select>
-                        <p class="form-hint">Checks the requisition first.<?= $defaultReviewer > 0 && !$r ? ' Your supervisor is suggested.' : '' ?></p>
-                    </div>
-                    <div class="form-group">
-                        <label for="rqnApprover" class="required">Approver</label>
-                        <select id="rqnApprover" name="approver_id" class="form-control"><?= $personOptions($approverSel) ?></select>
-                        <p class="form-hint">Gives final approval after the review.</p>
-                    </div>
-                    <div class="form-group is-wide">
-                        <?= $signBox('Prepared by: ' . (string)($_SESSION['full_name'] ?? '')) ?>
+                <div role="tabpanel" id="rqnFPanel-approval" aria-labelledby="rqnFTab-approval" data-panel="approval" hidden>
+                    <div class="rqn-grid">
+                        <div class="form-group">
+                            <label for="rqnReviewer" class="required">Reviewer</label>
+                            <select id="rqnReviewer" name="reviewer_id" class="form-control"><?= $personOptions($reviewerSel) ?></select>
+                            <p class="form-hint">Checks the requisition first.<?= $defaultReviewer > 0 && !$r ? ' Your supervisor is suggested.' : '' ?></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="rqnApprover" class="required">Approver</label>
+                            <select id="rqnApprover" name="approver_id" class="form-control"><?= $personOptions($approverSel) ?></select>
+                            <p class="form-hint">Gives final approval after the review.</p>
+                        </div>
+                        <div class="form-group is-wide">
+                            <?= $signBox('Prepared by: ' . (string)($_SESSION['full_name'] ?? '')) ?>
+                        </div>
                     </div>
                 </div>
             </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="closeModal('rqnFormModal')">Close</button>
-                <button type="submit" name="action" value="save" class="btn btn-secondary" formnovalidate><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save draft</button>
-                <button type="submit" name="action" value="submit" class="btn btn-primary"><i class="fas fa-paper-plane" aria-hidden="true"></i> Sign &amp; send for review</button>
+            <div class="modal-footer rqn-form-foot">
+                <button type="submit" name="action" value="save" class="btn btn-soft" formnovalidate><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save draft</button>
+                <span class="rqn-foot-gap"></span>
+                <button type="button" class="btn btn-secondary" data-fprev hidden><i class="fas fa-arrow-left" aria-hidden="true"></i> Back</button>
+                <button type="button" class="btn btn-primary" data-fnext>Next <i class="fas fa-arrow-right" aria-hidden="true"></i></button>
+                <button type="submit" name="action" value="submit" class="btn btn-primary" data-fsend hidden><i class="fas fa-paper-plane" aria-hidden="true"></i> Sign &amp; send</button>
             </div>
         </form>
     </div>
@@ -774,43 +810,87 @@ if (!$r || $canEdit):
         });
     });
 
-    /* Requisition form: line totals, add / remove rows, cheque number, checks before sending. */
+    /* Requisition form modal: step tabs, line totals, add / remove items, checks before sending. */
     const form = document.getElementById('rqnForm');
     if (form) {
-        const body = document.querySelector('#rqnItems tbody');
+        const body = document.getElementById('rqnItems');
         const currency = document.getElementById('rqnCurrency');
+        const ftabs = Array.from(form.querySelectorAll('[data-ftab]'));
+        const prevBtn = form.querySelector('[data-fprev]');
+        const nextBtn = form.querySelector('[data-fnext]');
+        const sendBtn = form.querySelector('[data-fsend]');
+        let current = 0;
+
+        const showStep = function (index, focusTab) {
+            current = Math.max(0, Math.min(ftabs.length - 1, index));
+            ftabs.forEach(function (t, i) {
+                const on = i === current;
+                t.setAttribute('aria-selected', on ? 'true' : 'false');
+                t.tabIndex = on ? 0 : -1;
+                t.classList.toggle('is-past', i < current);
+                document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+            });
+            prevBtn.hidden = current === 0;
+            nextBtn.hidden = current === ftabs.length - 1;
+            sendBtn.hidden = current !== ftabs.length - 1;
+            form.querySelector('.modal-body').scrollTop = 0;
+            if (focusTab) ftabs[current].focus();
+        };
+        const showPanel = function (key) {
+            const i = ftabs.findIndex(function (t) { return t.dataset.ftab === key; });
+            if (i !== -1) showStep(i, false);
+        };
+        ftabs.forEach(function (tab, i) {
+            tab.addEventListener('click', function () { showStep(i, false); });
+            tab.addEventListener('keydown', function (ev) {
+                const step = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0;
+                if (step) { ev.preventDefault(); showStep((i + step + ftabs.length) % ftabs.length, true); }
+            });
+        });
+        prevBtn.addEventListener('click', function () { showStep(current - 1, false); });
+        nextBtn.addEventListener('click', function () { showStep(current + 1, false); });
+        // A browser validation error in a hidden tab: show that tab first.
+        form.addEventListener('invalid', function (ev) {
+            const panel = ev.target.closest('[data-panel]');
+            if (panel && panel.hidden) showPanel(panel.dataset.panel);
+        }, true);
+
         const num = function (v) { const n = parseFloat(String(v).replace(/[ ,]/g, '')); return isFinite(n) ? n : 0; };
         const fmt = function (n) {
             const whole = ['UGX', 'KES'].indexOf(currency.value) !== -1;
             return n.toLocaleString(undefined, { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 });
         };
+        let grand = 0;
         const recalc = function () {
-            let sum = 0;
-            body.querySelectorAll('tr').forEach(function (tr) {
-                const t = Math.round(num(tr.querySelector('[data-qty]').value) * num(tr.querySelector('[data-unit]').value) * 100) / 100;
-                tr.querySelector('[data-line-total]').textContent = fmt(t);
-                sum += t;
+            grand = 0;
+            let filled = 0;
+            body.querySelectorAll('[data-item]').forEach(function (row) {
+                const t = Math.round(num(row.querySelector('[data-qty]').value) * num(row.querySelector('[data-unit]').value) * 100) / 100;
+                row.querySelector('[data-line-total]').textContent = fmt(t);
+                grand += t;
+                if (t > 0 || row.querySelector('input').value.trim() !== '') filled++;
             });
-            document.getElementById('rqnGrandTotal').textContent = currency.value + ' ' + fmt(sum);
+            document.getElementById('rqnGrandTotal').textContent = currency.value + ' ' + fmt(grand);
+            document.getElementById('rqnItemCount').textContent = filled;
         };
-        let next = body.querySelectorAll('tr').length;
+        let next = body.querySelectorAll('[data-item]').length;
         document.getElementById('rqnAddRow').addEventListener('click', function () {
-            if (body.querySelectorAll('tr').length >= <?= RQN_MAX_ITEMS ?>) return;
-            const tr = body.querySelector('tr').cloneNode(true);
-            tr.querySelectorAll('input').forEach(function (input) {
+            if (body.querySelectorAll('[data-item]').length >= <?= RQN_MAX_ITEMS ?>) return;
+            const row = body.querySelector('[data-item]').cloneNode(true);
+            row.querySelectorAll('input').forEach(function (input) {
                 input.value = '';
                 input.name = input.name.replace(/items\[\d+\]/, 'items[' + next + ']');
             });
             next++;
-            body.appendChild(tr);
-            tr.querySelector('input').focus();
+            body.appendChild(row);
+            row.querySelector('input').focus();
             recalc();
         });
         body.addEventListener('click', function (ev) {
             const btn = ev.target.closest('[data-remove-row]');
             if (!btn) return;
-            const tr = btn.closest('tr');
-            if (body.querySelectorAll('tr').length > 1) { tr.remove(); } else { tr.querySelectorAll('input').forEach(function (i) { i.value = ''; }); }
+            const row = btn.closest('[data-item]');
+            if (body.querySelectorAll('[data-item]').length > 1) { row.remove(); } else { row.querySelectorAll('input').forEach(function (i) { i.value = ''; }); }
             recalc();
         });
         body.addEventListener('input', recalc);
@@ -827,11 +907,14 @@ if (!$r || $canEdit):
         form.addEventListener('submit', function (ev) {
             if (!ev.submitter || ev.submitter.value !== 'submit') return;
             let msg = '';
-            if (!document.getElementById('rqnDescription').value.trim()) msg = 'Describe the transaction, including the payee.';
-            else if (!reviewer.value || !approver.value) msg = 'Choose a reviewer and an approver.';
-            else if (reviewer.value === approver.value) msg = 'The reviewer and the approver must be different people.';
+            let tab = '';
+            if (!document.getElementById('rqnDescription').value.trim()) { msg = 'Describe the transaction, including the payee.'; tab = 'details'; }
+            else if (grand <= 0) { msg = 'Add at least one item with a quantity and unit cost.'; tab = 'items'; }
+            else if (!reviewer.value || !approver.value) { msg = 'Choose a reviewer and an approver.'; tab = 'approval'; }
+            else if (reviewer.value === approver.value) { msg = 'The reviewer and the approver must be different people.'; tab = 'approval'; }
             if (msg) {
                 ev.preventDefault();
+                showPanel(tab);
                 if (window.hrAlert) { window.hrAlert(msg, { title: 'Almost there' }); } else { window.alert(msg); }
             }
         });
