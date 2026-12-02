@@ -260,7 +260,11 @@ function rqn_list(mysqli $conn, int $uid, string $view, string $q = '', string $
             $params[] = $uid;
     }
 
-    if ($status !== '' && isset(RQN_STATUSES[$status])) {
+    if ($status === 'open') {
+        $where[] = "r.status IN ('Pending Review', 'Pending Approval')";
+    } elseif ($status === 'todo') {
+        $where[] = "r.status IN ('Draft', 'Returned')";
+    } elseif ($status !== '' && isset(RQN_STATUSES[$status])) {
         $where[] = 'r.status = ?';
         $types .= 's';
         $params[] = $status;
@@ -274,6 +278,7 @@ function rqn_list(mysqli $conn, int $uid, string $view, string $q = '', string $
 
     $sql = "SELECT r.requisition_id, r.req_no, r.project_code, r.req_date, r.payment_mode, r.currency,
                    r.description, r.total_amount, r.status, r.requester_id, r.reviewer_id, r.approver_id,
+                   r.submitted_at, r.reviewed_at, r.approved_at, r.created_at,
                    r.updated_at, u.full_name AS requester_name, rv.full_name AS reviewer_name, ap.full_name AS approver_name
               FROM requisitions r
               LEFT JOIN users u ON u.user_id = r.requester_id
@@ -318,6 +323,91 @@ function rqn_waiting_count(mysqli $conn, int $uid): int
 }
 
 /** "UGX 1,450,000" / "USD 12.50"; $withCode = false leaves out the currency code. */
+/**
+ * Figures for the statistics cards. Personal counts always; the
+ * organisation-wide ones only matter to people who can view all.
+ * @return array<string,int|float>
+ */
+function rqn_stats(mysqli $conn, int $uid): array
+{
+    $empty = ['waiting' => 0, 'mine_open' => 0, 'mine_todo' => 0, 'mine_approved' => 0, 'mine_closed' => 0,
+        'all_open' => 0, 'all_month' => 0, 'all_month_ugx' => 0.0];
+    try {
+        $stmt = $conn->prepare(
+            "SELECT
+                COALESCE(SUM((status = 'Pending Review' AND reviewer_id = ?) OR (status = 'Pending Approval' AND approver_id = ?)), 0) AS waiting,
+                COALESCE(SUM(requester_id = ? AND status IN ('Pending Review', 'Pending Approval')), 0) AS mine_open,
+                COALESCE(SUM(requester_id = ? AND status IN ('Draft', 'Returned')), 0) AS mine_todo,
+                COALESCE(SUM(requester_id = ? AND status = 'Approved'), 0) AS mine_approved,
+                COALESCE(SUM(requester_id = ? AND status IN ('Rejected', 'Cancelled')), 0) AS mine_closed,
+                COALESCE(SUM(status IN ('Pending Review', 'Pending Approval')), 0) AS all_open,
+                COALESCE(SUM(status = 'Approved' AND approved_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01')), 0) AS all_month,
+                COALESCE(SUM(CASE WHEN status = 'Approved' AND currency = 'UGX' AND approved_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01') THEN total_amount END), 0) AS all_month_ugx
+               FROM requisitions"
+        );
+        if (!$stmt) {
+            return $empty;
+        }
+        $stmt->bind_param('iiiiii', $uid, $uid, $uid, $uid, $uid, $uid);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc() ?: [];
+        $stmt->close();
+        foreach ($empty as $key => $default) {
+            $empty[$key] = is_float($default) ? (float)($row[$key] ?? 0) : (int)($row[$key] ?? 0);
+        }
+        return $empty;
+    } catch (Throwable $e) {
+        return $empty;
+    }
+}
+
+/**
+ * Where a requisition is in its journey, for the tracker.
+ * @return array{steps:list<array{label:string,state:string,who:string,when:?string}>,holder:string,since:?string,note:string}
+ */
+function rqn_track(array $r): array
+{
+    $status = (string)$r['status'];
+    $sent = !in_array($status, ['Draft', 'Returned'], true) && !empty($r['submitted_at']);
+    $reviewed = !empty($r['reviewed_at']) && $status !== 'Returned';
+    $approved = $status === 'Approved';
+    $stopped = in_array($status, ['Rejected', 'Cancelled'], true);
+
+    $state = static function (bool $done, bool $now, bool $bad): string {
+        return $bad ? 'bad' : ($done ? 'done' : ($now ? 'now' : 'todo'));
+    };
+    $steps = [
+        ['label' => 'Prepared', 'state' => $state($sent, !$sent && !$stopped, false), 'who' => (string)($r['requester_name'] ?? ''), 'when' => $sent ? $r['submitted_at'] : null],
+        ['label' => 'Reviewed', 'state' => $state($reviewed, $status === 'Pending Review', $stopped && $sent && !$reviewed), 'who' => (string)($r['reviewer_name'] ?? ''), 'when' => $reviewed ? $r['reviewed_at'] : null],
+        ['label' => 'Approved', 'state' => $state($approved, $status === 'Pending Approval', $stopped && $reviewed), 'who' => (string)($r['approver_name'] ?? ''), 'when' => $approved ? $r['approved_at'] : null],
+    ];
+
+    [$holder, $since, $note] = match ($status) {
+        'Pending Review' => [(string)($r['reviewer_name'] ?? ''), $r['submitted_at'] ?? null, 'Waiting for review'],
+        'Pending Approval' => [(string)($r['approver_name'] ?? ''), $r['reviewed_at'] ?? null, 'Waiting for approval'],
+        'Returned' => [(string)($r['requester_name'] ?? ''), $r['updated_at'] ?? null, 'Returned for changes'],
+        'Draft' => [(string)($r['requester_name'] ?? ''), $r['created_at'] ?? null, 'Not sent yet'],
+        'Approved' => ['', $r['approved_at'] ?? null, 'Approved'],
+        'Rejected' => ['', $r['updated_at'] ?? null, 'Rejected'],
+        default => ['', $r['updated_at'] ?? null, $status],
+    };
+    return ['steps' => $steps, 'holder' => $holder, 'since' => $since, 'note' => $note];
+}
+
+/** "3 days", "5 hours", "just now". */
+function rqn_age(?string $since): string
+{
+    if (!$since || ($t = strtotime($since)) === false) {
+        return '';
+    }
+    $s = max(0, time() - $t);
+    return match (true) {
+        $s < 3600 => $s < 120 ? 'just now' : intdiv($s, 60) . ' min',
+        $s < 86400 => intdiv($s, 3600) . ' h',
+        default => intdiv($s, 86400) . ' day' . (intdiv($s, 86400) === 1 ? '' : 's'),
+    };
+}
+
 function rqn_money(float $amount, string $currency = '', bool $withCode = true): string
 {
     $decimals = in_array($currency, ['UGX', 'KES'], true) ? 0 : 2;

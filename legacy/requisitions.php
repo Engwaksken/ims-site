@@ -9,10 +9,13 @@ declare(strict_types=1);
 | through review and approval. Workflow, notifications and the branded PDF:
 | includes/requisitions.php.
 |
-|   requisitions                 lists (?view=mine|action|handled|all)
-|   requisitions?new=1           new requisition
-|   requisitions?edit=ID         edit a draft / returned requisition
-|   requisitions?id=ID           details, signatures, history, decision
+|   requisitions                 statistics + tabbed lists with a progress
+|                                tracker (?view=mine|action|handled|all)
+|   requisitions?new=1           list with the "New requisition" modal open
+|   requisitions?id=ID           tabbed requisition page (details, items,
+|                                tracking, history, form preview)
+|   requisitions?id=ID&decide=1  ... with the review / approval modal open
+|   requisitions?edit=ID         ... with the edit modal open
 |   requisitions?pdf=ID          branded PDF (&download=1 to save)
 */
 
@@ -84,8 +87,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Keep what was typed so a validation error does not lose the form.
         $_SESSION['rqn_old'] = array_intersect_key($_POST, array_flip(['project_code', 'req_date', 'payment_mode', 'cheque_no', 'currency', 'description', 'reviewer_id', 'approver_id', 'items']));
         $target = (int)$result['id'] > 0 ? 'requisitions?edit=' . (int)$result['id'] : 'requisitions?new=1';
-    } elseif ($action === 'save' && $result['ok']) {
-        $target = 'requisitions?edit=' . (int)$result['id'];
     } elseif ((int)$result['id'] > 0) {
         $target = 'requisitions?id=' . (int)$result['id'];
     } else {
@@ -94,6 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Location: ' . $target, true, 303);
     exit;
 }
+
 
 $statusBadge = static fn(string $s): string => '<span class="badge ' . (RQN_STATUSES[$s] ?? 'badge-secondary') . '">' . htmlspecialchars($s) . '</span>';
 $fmtDate = static fn($v): string => $v ? date('j M Y', (int)strtotime((string)$v)) : '';
@@ -119,62 +121,118 @@ $signBox = static function (string $label) use ($e, $mySignatureUri): string {
     <?php return (string)ob_get_clean();
 };
 
-$mode = 'list';
-$r = null;
-if (isset($_GET['new'])) {
-    $mode = 'form';
-} elseif (isset($_GET['edit'])) {
-    $r = rqn_find($conn, (int)$_GET['edit']);
-    if (!$r || !rqn_is_editable($r, $uid)) {
-        $_SESSION['notification'] = ['message' => 'That requisition can no longer be edited.', 'type' => 'warning'];
-        header('Location: ' . ($r && rqn_can_view($r, $uid) ? 'requisitions?id=' . (int)$r['requisition_id'] : 'requisitions'), true, 303);
-        exit;
+/** Progress tracker: Prepared -> Reviewed -> Approved, plus who has it and for how long. */
+$tracker = static function (array $row, bool $compact = true) use ($e, $fmtDate): string {
+    $t = rqn_track($row);
+    $icons = ['done' => 'fa-check', 'now' => 'fa-hourglass-half', 'bad' => 'fa-xmark'];
+    $words = ['done' => 'done', 'now' => 'in progress', 'bad' => 'stopped', 'todo' => 'not yet'];
+    $html = '<div class="rqn-track' . ($compact ? ' is-compact' : '') . '"><ol class="rqn-track-steps">';
+    foreach ($t['steps'] as $i => $st) {
+        $title = $st['label'] . ($st['who'] !== '' ? ': ' . $st['who'] : '') . ($st['when'] ? ' · ' . $fmtDate($st['when']) : '');
+        $html .= '<li class="is-' . $st['state'] . '" title="' . $e($title) . '"><span class="rqn-dot">'
+            . (isset($icons[$st['state']]) ? '<i class="fas ' . $icons[$st['state']] . '" aria-hidden="true"></i>' : (string)($i + 1))
+            . '</span><span class="rqn-track-label">' . $e($st['label']) . '<span class="sr-only"> (' . $words[$st['state']] . ')</span>'
+            . (!$compact && $st['who'] !== '' ? '<small>' . $e($st['who']) . ($st['when'] ? ' · ' . $e($fmtDate($st['when'])) : '') . '</small>' : '')
+            . '</span></li>';
     }
-    $mode = 'form';
-} elseif (isset($_GET['id'])) {
-    $r = rqn_find($conn, (int)$_GET['id']);
+    $pending = in_array($row['status'], ['Pending Review', 'Pending Approval'], true);
+    $age = rqn_age($t['since']);
+    $html .= '</ol><div class="rqn-track-note">' . $e($t['note'])
+        . ($pending && $t['holder'] !== '' ? ' · with <strong>' . $e($t['holder']) . '</strong>' : '')
+        . ($age !== '' ? ' · ' . $e($pending ? 'for ' . $age : ($age === 'just now' ? $age : $age . ' ago')) : '')
+        . '</div></div>';
+    return $html;
+};
+
+// Values typed before a failed save (kept for one page view).
+$old = $_SESSION['rqn_old'] ?? null;
+unset($_SESSION['rqn_old']);
+
+$r = null;
+$openForm = isset($_GET['new']);
+if (isset($_GET['id']) || isset($_GET['edit'])) {
+    $r = rqn_find($conn, (int)($_GET['id'] ?? $_GET['edit']));
     if (!$r || !rqn_can_view($r, $uid)) {
         $_SESSION['notification'] = ['message' => 'Requisition not found.', 'type' => 'warning'];
         header('Location: requisitions', true, 303);
         exit;
     }
-    $mode = 'view';
+    $openForm = false;
+    if (isset($_GET['edit'])) {
+        if (rqn_is_editable($r, $uid)) {
+            $openForm = true;
+        } else {
+            $_SESSION['notification'] = ['message' => 'That requisition can no longer be edited.', 'type' => 'warning'];
+        }
+    }
 }
-
-$waiting = rqn_waiting_count($conn, $uid);
+$canEdit = $r !== null && rqn_is_editable($r, $uid);
+$step = $r ? rqn_my_step($r, $uid) : '';
+$openDecide = $step !== '' && isset($_GET['decide']);
+$stats = rqn_stats($conn, $uid);
+$waiting = (int)$stats['waiting'];
 
 include 'includes/header.php';
 ?>
 <style>
-.rqn-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:20px;align-items:start}
-.rqn-col{display:flex;flex-direction:column;gap:20px;min-width:0}
 .rqn-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 16px}
 .rqn-grid .is-wide{grid-column:1/-1}
+.rqn-section{font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-500,#64748b);margin:18px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--ink-100,#e2e8f0)}
+.rqn-section:first-of-type{margin-top:0}
 .rqn-items{width:100%;border-collapse:collapse;min-width:820px}
-.rqn-items th{font-size:.78rem;text-transform:uppercase;letter-spacing:.03em;color:var(--ink-500,#64748b);text-align:left;padding:6px 4px;white-space:nowrap}
+.rqn-items th{font-size:.75rem;text-transform:uppercase;letter-spacing:.03em;color:var(--ink-500,#64748b);text-align:left;padding:6px 4px;white-space:nowrap}
 .rqn-items td{padding:4px;vertical-align:top}
 .rqn-items .form-control{padding:6px 8px;min-width:0}
 .rqn-items .num{text-align:right}
 .rqn-items tfoot td{font-weight:700;padding-top:10px}
 .rqn-items .rqn-desc{min-width:220px}
 .rqn-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.rqn-actions form{margin:0}
+.rqn-row-actions{display:flex;gap:6px;justify-content:flex-end;flex-wrap:nowrap}
 .rqn-sign{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .rqn-sign-img{max-width:280px;max-height:90px;border:1px solid var(--ink-100,#e2e8f0);border-radius:6px;background:#fff;padding:4px}
 .rqn-sign-canvas{display:block;width:100%;max-width:440px;height:130px;border:1px solid var(--ink-100,#e2e8f0);border-radius:6px;background:#fff;touch-action:none;cursor:crosshair}
 .rqn-sign-canvas[hidden],.rqn-sign-img[hidden]{display:none}
 .rqn-sign-tools{display:flex;gap:6px;flex-wrap:wrap}
-.rqn-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
-.rqn-step{display:flex;gap:10px;align-items:flex-start}
-.rqn-step i{width:22px;text-align:center;margin-top:3px;color:var(--ink-400,#94a3b8)}
-.rqn-step.is-done i{color:#16a34a}.rqn-step.is-now i{color:#d97706}.rqn-step.is-bad i{color:#dc2626}
-.rqn-step img{display:block;max-width:160px;max-height:50px;margin-top:4px}
-.rqn-history{list-style:none;margin:0;padding:0;font-size:.9rem}
-.rqn-history li{padding:6px 0;border-bottom:1px solid var(--ink-100,#e2e8f0)}
+.rqn-wide .modal-content{max-width:1100px}
+.rqn-wide .modal-body{max-height:calc(100vh - 210px);overflow:auto}
+/* tracker */
+.rqn-track-steps{display:flex;align-items:flex-start;list-style:none;margin:0;padding:0}
+.rqn-track-steps li{display:flex;align-items:center;gap:6px}
+.rqn-track-steps li+li::before{content:"";width:18px;height:2px;background:var(--ink-200,#cbd5e1);margin:0 6px;flex:none;align-self:center}
+.rqn-track-steps li.is-done::before,.rqn-track-steps li.is-now::before{background:#16a34a}
+.rqn-dot{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;background:var(--ink-100,#e2e8f0);color:var(--ink-500,#64748b);flex:none}
+.is-done .rqn-dot{background:#dcfce7;color:#15803d}
+.is-now .rqn-dot{background:#fef3c7;color:#b45309;box-shadow:0 0 0 3px rgba(245,158,11,.18)}
+.is-bad .rqn-dot{background:#fee2e2;color:#b91c1c}
+.rqn-track-label{font-size:.82rem;font-weight:600;display:flex;flex-direction:column;line-height:1.25}
+.rqn-track-label small{font-weight:400;color:var(--ink-500,#64748b)}
+.rqn-track.is-compact .rqn-track-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.rqn-track-note{font-size:.8rem;color:var(--ink-500,#64748b);margin-top:5px}
+.rqn-track:not(.is-compact) .rqn-track-steps{flex-wrap:wrap;row-gap:10px}
+.rqn-track:not(.is-compact) .rqn-track-steps li+li::before{width:48px}
+.rqn-track:not(.is-compact) .rqn-dot{width:30px;height:30px;font-size:12px}
+/* requisition page */
+.rqn-head{display:flex;flex-wrap:wrap;gap:16px 24px;justify-content:space-between;align-items:flex-start}
+.rqn-head h2{margin:2px 0 4px;font-size:1.6rem}
+.rqn-tabs{padding:0}
+.rqn-tablist{display:flex;gap:2px;padding:0 12px;border-bottom:1px solid var(--border,#e2e8f0);overflow-x:auto;overflow-y:hidden}
+.rqn-tablist [role=tab]{appearance:none;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:13px 14px;font:inherit;font-size:14px;font-weight:600;color:var(--ink-500,#64748b);cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:7px}
+.rqn-tablist [role=tab]:hover{color:var(--ink-900,#0f172a)}
+.rqn-tablist [role=tab][aria-selected=true]{color:var(--brand-700,#3730a3);border-bottom-color:var(--brand-600,#4f46e5)}
+.rqn-tablist [role=tab]:focus-visible{outline:2px solid var(--brand-500,#6366f1);outline-offset:-4px;border-radius:6px}
+.rqn-tab-count{min-width:20px;padding:1px 7px;border-radius:99px;background:var(--ink-100,#e2e8f0);color:var(--ink-600,#475569);font-size:11px;font-weight:700;text-align:center}
+.rqn-panel{padding:20px}
+.rqn-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.rqn-step{border:1px solid var(--ink-100,#e2e8f0);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:4px}
+.rqn-step.is-done{border-color:#bbf7d0;background:#f0fdf4}.rqn-step.is-now{border-color:#fde68a;background:#fffbeb}.rqn-step.is-bad{border-color:#fecaca;background:#fef2f2}
+.rqn-step img{display:block;max-width:180px;max-height:56px;margin-top:6px;background:#fff}
+.rqn-history{list-style:none;margin:0;padding:0;font-size:.92rem}
+.rqn-history li{padding:10px 0;border-bottom:1px solid var(--ink-100,#e2e8f0);display:flex;gap:10px}
 .rqn-history li:last-child{border-bottom:0}
+.rqn-history i{color:var(--ink-400,#94a3b8);margin-top:3px;width:18px;text-align:center}
 .rqn-desc-text{white-space:pre-wrap}
-.rqn-table-view td,.rqn-table-view th{white-space:nowrap}
-.rqn-table-view td.rqn-wrap{white-space:normal}
-@media(max-width:900px){.rqn-layout{grid-template-columns:1fr}}
+.rqn-preview{width:100%;height:80vh;min-height:520px;border:1px solid var(--ink-100,#e2e8f0);border-radius:8px;background:#f8fafc}
 </style>
 
 <div class="page-stack">
@@ -184,34 +242,334 @@ include 'includes/header.php';
             <p>Request funds or purchases. Choose who reviews and who approves; each is notified by email and in the IMS.</p>
         </div>
         <div class="hero-actions">
-            <?php if ($mode !== 'list'): ?>
+            <?php if ($r): ?>
                 <a href="requisitions" class="btn"><i class="fas fa-arrow-left" aria-hidden="true"></i> All requisitions</a>
-            <?php endif; ?>
-            <?php if ($mode !== 'form'): ?>
                 <a href="requisitions?new=1" class="btn btn-primary"><i class="fas fa-plus" aria-hidden="true"></i> New requisition</a>
+            <?php else: ?>
+                <button type="button" class="btn btn-primary" onclick="openModal('rqnFormModal')"><i class="fas fa-plus" aria-hidden="true"></i> New requisition</button>
             <?php endif; ?>
         </div>
     </div>
 
-<?php if ($mode === 'form'):
-    $old = $_SESSION['rqn_old'] ?? null;
-    unset($_SESSION['rqn_old']);
+<?php if ($r):
+    /* ------------------------------------------------------------------
+     | One requisition: summary + tracker, then tabs
+     * ------------------------------------------------------------------ */
+    $id = (int)$r['requisition_id'];
+    $items = rqn_items($conn, $id);
+    $events = rqn_events($conn, $id);
+    $isRequester = (int)$r['requester_id'] === $uid;
+    $cur = (string)$r['currency'];
+    $status = (string)$r['status'];
+    $track = rqn_track($r);
+    $actionLabels = ['created' => ['Created', 'fa-file-circle-plus'], 'submitted' => ['Signed and sent for review', 'fa-paper-plane'],
+        'resubmitted' => ['Changed and sent again', 'fa-paper-plane'], 'reviewed' => ['Reviewed and signed', 'fa-signature'],
+        'approved' => ['Approved and signed', 'fa-circle-check'], 'returned' => ['Returned for changes', 'fa-rotate-left'],
+        'rejected' => ['Rejected', 'fa-ban'], 'cancelled' => ['Cancelled', 'fa-xmark'], 'reminded' => ['Sent a reminder', 'fa-bell']];
+    $tabs = [
+        'details' => ['Details', 'fa-circle-info', 0],
+        'items' => ['Items', 'fa-list-ol', count($items)],
+        'tracking' => ['Tracking', 'fa-route', 0],
+        'history' => ['History', 'fa-clock-rotate-left', count($events)],
+        'form' => ['Form', 'fa-file-pdf', 0],
+    ];
+?>
+    <section class="card">
+        <div class="card-body">
+            <div class="rqn-head">
+                <div>
+                    <div class="cell-muted"><?= $e(rqn_ref($r)) ?> · <?= $statusBadge($status) ?></div>
+                    <h2><?= $e(rqn_money((float)$r['total_amount'], $cur)) ?></h2>
+                    <div class="cell-muted"><?= $e($r['requester_name']) ?><?= $r['project_code'] !== '' ? ' · ' . $e($r['project_code']) : '' ?> · <?= $e($fmtDate($r['req_date'])) ?> · <?= $e($r['payment_mode']) ?></div>
+                </div>
+                <div class="rqn-actions">
+                    <?php if ($step !== ''): ?>
+                        <button type="button" class="btn btn-primary" onclick="openModal('rqnDecideModal')"><i class="fas fa-signature" aria-hidden="true"></i> <?= $step === 'review' ? 'Review &amp; sign' : 'Approve &amp; sign' ?></button>
+                    <?php endif; ?>
+                    <?php if ($canEdit): ?>
+                        <button type="button" class="btn btn-primary" onclick="openModal('rqnFormModal')"><i class="fas fa-pen" aria-hidden="true"></i> <?= $status === 'Returned' ? 'Edit &amp; resend' : 'Edit &amp; send' ?></button>
+                    <?php endif; ?>
+                    <a class="btn btn-secondary" href="requisitions?pdf=<?= $id ?>&amp;download=1"><i class="fas fa-download" aria-hidden="true"></i> PDF</a>
+                    <?php if ($isRequester && in_array($status, ['Pending Review', 'Pending Approval'], true)): ?>
+                        <form method="POST" action="requisitions"><?= csrf_field() ?><input type="hidden" name="action" value="remind"><input type="hidden" name="requisition_id" value="<?= $id ?>">
+                            <button type="submit" class="btn btn-secondary"><i class="fas fa-bell" aria-hidden="true"></i> Remind</button></form>
+                    <?php endif; ?>
+                    <?php if ($isRequester && $status === 'Draft'): ?>
+                        <form method="POST" action="requisitions" data-confirm="Delete this draft?" data-confirm-title="Delete draft" data-confirm-ok="Delete" data-confirm-danger><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="requisition_id" value="<?= $id ?>">
+                            <button type="submit" class="btn btn-soft"><i class="fas fa-trash" aria-hidden="true"></i> Delete</button></form>
+                    <?php elseif ($isRequester && in_array($status, ['Pending Review', 'Pending Approval', 'Returned'], true)): ?>
+                        <form method="POST" action="requisitions" data-confirm="Cancel this requisition? The reviewer and approver will no longer be able to act on it." data-confirm-title="Cancel requisition" data-confirm-ok="Yes, cancel it" data-confirm-danger><?= csrf_field() ?><input type="hidden" name="action" value="cancel"><input type="hidden" name="requisition_id" value="<?= $id ?>">
+                            <button type="submit" class="btn btn-soft"><i class="fas fa-ban" aria-hidden="true"></i> Cancel</button></form>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <div style="margin-top:18px"><?= $tracker($r, false) ?></div>
+            <?php if (in_array($status, ['Returned', 'Rejected'], true) && trim((string)$r['return_reason']) !== ''): ?>
+                <div class="alert alert-<?= $status === 'Rejected' ? 'danger' : 'warning' ?>" style="margin:16px 0 0"><strong><?= $status === 'Rejected' ? 'Reason for rejection' : 'Returned for changes' ?>:</strong> <?= $e($r['return_reason']) ?></div>
+            <?php endif; ?>
+        </div>
+    </section>
+
+    <div class="card rqn-tabs" data-rqn-tabs>
+        <div class="rqn-tablist" role="tablist" aria-label="Requisition sections">
+            <?php foreach ($tabs as $key => [$label, $icon, $count]): ?>
+                <button type="button" role="tab" id="rqnTab-<?= $key ?>" aria-controls="rqnPanel-<?= $key ?>" data-tab="<?= $key ?>"
+                        aria-selected="<?= $key === 'details' ? 'true' : 'false' ?>" tabindex="<?= $key === 'details' ? '0' : '-1' ?>">
+                    <i class="fas <?= $icon ?>" aria-hidden="true"></i> <?= $e($label) ?><?php if ($count): ?> <span class="rqn-tab-count"><?= (int)$count ?></span><?php endif; ?>
+                </button>
+            <?php endforeach; ?>
+        </div>
+
+        <div class="rqn-panel" role="tabpanel" id="rqnPanel-details" aria-labelledby="rqnTab-details">
+            <dl class="detail-grid">
+                <div class="detail-item"><dt class="detail-label">Reference</dt><dd class="detail-value"><?= $e(rqn_ref($r)) ?></dd></div>
+                <div class="detail-item"><dt class="detail-label">Project code</dt><dd class="detail-value"><?= $e($r['project_code'] ?: '—') ?></dd></div>
+                <div class="detail-item"><dt class="detail-label">Date</dt><dd class="detail-value"><?= $e($fmtDate($r['req_date'])) ?></dd></div>
+                <div class="detail-item"><dt class="detail-label">Cash or cheque</dt><dd class="detail-value"><?= $e($r['payment_mode']) ?><?= $r['cheque_no'] !== '' ? ' · No. ' . $e($r['cheque_no']) : '' ?></dd></div>
+                <div class="detail-item"><dt class="detail-label">Total</dt><dd class="detail-value"><strong><?= $e(rqn_money((float)$r['total_amount'], $cur)) ?></strong></dd></div>
+                <div class="detail-item"><dt class="detail-label">Requested by</dt><dd class="detail-value"><?= $e($r['requester_name']) ?><?= $r['requester_department'] !== '' ? ' <span class="cell-muted">(' . $e($r['requester_department']) . ')</span>' : '' ?></dd></div>
+                <div class="detail-item"><dt class="detail-label">Reviewer</dt><dd class="detail-value"><?= $e($r['reviewer_name'] ?: 'Not chosen yet') ?></dd></div>
+                <div class="detail-item"><dt class="detail-label">Approver</dt><dd class="detail-value"><?= $e($r['approver_name'] ?: 'Not chosen yet') ?></dd></div>
+                <div class="detail-item is-wide"><dt class="detail-label">Description of transaction (incl. payee)</dt><dd class="detail-value rqn-desc-text"><?= $e($r['description'] ?: '—') ?></dd></div>
+            </dl>
+        </div>
+
+        <div class="rqn-panel" role="tabpanel" id="rqnPanel-items" aria-labelledby="rqnTab-items" hidden>
+            <div class="table-responsive">
+                <table class="table">
+                    <thead><tr><th>Donor code(s)</th><th>Cost centre(s)</th><th>G.L code(s)</th><th>Description</th><th style="text-align:right">Qty</th><th style="text-align:right">Unit cost</th><th style="text-align:right">Total</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($items as $it): ?>
+                        <tr>
+                            <td><?= $e($it['donor_code']) ?></td><td><?= $e($it['cost_centre']) ?></td><td><?= $e($it['gl_code']) ?></td>
+                            <td><?= $e($it['description']) ?></td>
+                            <td style="text-align:right"><?= $e(rtrim(rtrim(number_format((float)$it['qty'], 2), '0'), '.')) ?></td>
+                            <td style="text-align:right;white-space:nowrap"><?= $e(rqn_money((float)$it['unit_cost'], $cur, false)) ?></td>
+                            <td style="text-align:right;white-space:nowrap"><?= $e(rqn_money((float)$it['total'], $cur, false)) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    <?php if (!$items): ?><tr><td colspan="7" class="cell-muted">No items yet.</td></tr><?php endif; ?>
+                    </tbody>
+                    <tfoot><tr><th colspan="6" style="text-align:right">Total</th><th style="text-align:right;white-space:nowrap"><?= $e(rqn_money((float)$r['total_amount'], $cur)) ?></th></tr></tfoot>
+                </table>
+            </div>
+        </div>
+
+        <div class="rqn-panel" role="tabpanel" id="rqnPanel-tracking" aria-labelledby="rqnTab-tracking" hidden>
+            <?php
+            $sigs = [
+                ['prepared_signature', 'prepared_signature_mime', null],
+                ['reviewed_signature', 'reviewed_signature_mime', 'review_comments'],
+                ['approved_signature', 'approved_signature_mime', 'approval_comments'],
+            ];
+            $stateText = ['done' => 'Signed', 'now' => 'Waiting', 'bad' => 'Stopped', 'todo' => 'Not yet'];
+            ?>
+            <ol class="rqn-steps">
+                <?php foreach ($track['steps'] as $i => $st):
+                    [$blobKey, $mimeKey, $commentKey] = $sigs[$i]; ?>
+                    <li class="rqn-step is-<?= $st['state'] ?>">
+                        <span class="detail-label"><?= $i + 1 ?>. <?= $e($st['label']) ?> by</span>
+                        <strong><?= $e($st['who'] ?: 'Not chosen yet') ?></strong>
+                        <span class="cell-muted"><?= $e($stateText[$st['state']]) ?><?= $st['when'] ? ' · ' . $e($fmtTime($st['when'])) : '' ?><?= $st['state'] === 'now' && $track['since'] ? ' · for ' . $e(rqn_age($track['since'])) : '' ?></span>
+                        <?php if ($st['state'] === 'done' && !empty($r[$blobKey])): ?><img src="<?= $e(pva_data_uri($r[$blobKey], $r[$mimeKey])) ?>" alt="Signature of <?= $e($st['who']) ?>"><?php endif; ?>
+                        <?php if ($st['state'] === 'done' && $commentKey && trim((string)$r[$commentKey]) !== ''): ?><div class="cell-muted rqn-desc-text">“<?= $e($r[$commentKey]) ?>”</div><?php endif; ?>
+                    </li>
+                <?php endforeach; ?>
+            </ol>
+        </div>
+
+        <div class="rqn-panel" role="tabpanel" id="rqnPanel-history" aria-labelledby="rqnTab-history" hidden>
+            <ol class="rqn-history">
+                <?php foreach (array_reverse($events) as $ev):
+                    [$label, $icon] = $actionLabels[$ev['action']] ?? [ucfirst((string)$ev['action']), 'fa-circle']; ?>
+                    <li><i class="fas <?= $icon ?>" aria-hidden="true"></i><div>
+                        <strong><?= $e($ev['full_name'] ?? 'Someone') ?></strong> · <?= $e($label) ?>
+                        <span class="cell-muted"> · <?= $e($fmtTime($ev['created_at'])) ?></span>
+                        <?php if (trim((string)$ev['comments']) !== ''): ?><div class="cell-muted rqn-desc-text"><?= $e($ev['comments']) ?></div><?php endif; ?>
+                    </div></li>
+                <?php endforeach; ?>
+                <?php if (!$events): ?><li class="cell-muted">No activity yet.</li><?php endif; ?>
+            </ol>
+        </div>
+
+        <div class="rqn-panel" role="tabpanel" id="rqnPanel-form" aria-labelledby="rqnTab-form" hidden>
+            <div class="rqn-actions" style="margin-bottom:12px">
+                <a class="btn btn-secondary btn-sm" href="requisitions?pdf=<?= $id ?>" target="_blank" rel="noopener"><i class="fas fa-up-right-from-square" aria-hidden="true"></i> Open in new tab</a>
+                <a class="btn btn-secondary btn-sm" href="requisitions?pdf=<?= $id ?>&amp;download=1"><i class="fas fa-download" aria-hidden="true"></i> Download PDF</a>
+            </div>
+            <iframe class="rqn-preview" title="Requisition form <?= $e(rqn_ref($r)) ?>" data-src="requisitions?pdf=<?= $id ?>"></iframe>
+        </div>
+    </div>
+
+    <?php if ($step !== ''): ?>
+    <!-- Review / approval modal -->
+    <div id="rqnDecideModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="rqnDecideTitle" aria-hidden="true">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="rqnDecideTitle"><i class="fas fa-signature" aria-hidden="true"></i> <?= $step === 'review' ? 'Review' : 'Approve' ?> <?= $e(rqn_ref($r)) ?></h3>
+                <button type="button" class="close" aria-label="Close">&times;</button>
+            </div>
+            <form method="POST" action="requisitions" enctype="multipart/form-data" id="rqnDecide">
+                <div class="modal-body">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="decide">
+                    <input type="hidden" name="requisition_id" value="<?= $id ?>">
+                    <dl class="detail-grid">
+                        <div class="detail-item"><dt class="detail-label">Requested by</dt><dd class="detail-value"><?= $e($r['requester_name']) ?></dd></div>
+                        <div class="detail-item"><dt class="detail-label">Total</dt><dd class="detail-value"><strong><?= $e(rqn_money((float)$r['total_amount'], $cur)) ?></strong> · <?= count($items) ?> item<?= count($items) === 1 ? '' : 's' ?></dd></div>
+                        <div class="detail-item is-wide"><dt class="detail-label">Description</dt><dd class="detail-value rqn-desc-text"><?= $e(rqn_excerpt((string)$r['description'], 400)) ?></dd></div>
+                    </dl>
+                    <p class="cell-muted"><?= $step === 'review'
+                        ? 'Reviewing signs the form and sends it to ' . $e($r['approver_name'] ?? 'the approver') . ' for approval.'
+                        : 'Approving signs the form and emails ' . $e($r['requester_name']) . ' the signed PDF.' ?>
+                        <a href="requisitions?pdf=<?= $id ?>" target="_blank" rel="noopener">Preview the form</a>.</p>
+                    <div class="form-group">
+                        <label for="rqnComments">Comments</label>
+                        <textarea id="rqnComments" name="comments" class="form-control" rows="3" maxlength="2000" placeholder="Optional when approving; required when returning or rejecting."></textarea>
+                    </div>
+                    <?= $signBox($step === 'review' ? 'Reviewed by: ' . (string)($_SESSION['full_name'] ?? '') : 'Approved by: ' . (string)($_SESSION['full_name'] ?? '')) ?>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" name="decision" value="return" class="btn btn-secondary" data-needs-reason><i class="fas fa-rotate-left" aria-hidden="true"></i> Return</button>
+                    <button type="submit" name="decision" value="reject" class="btn btn-danger" data-needs-reason><i class="fas fa-ban" aria-hidden="true"></i> Reject</button>
+                    <button type="submit" name="decision" value="approve" class="btn btn-primary"><i class="fas fa-check" aria-hidden="true"></i> <?= $step === 'review' ? 'Sign &amp; send for approval' : 'Sign &amp; approve' ?></button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <?php endif; ?>
+
+<?php else:
+    /* ------------------------------------------------------------------
+     | Lists: statistics cards, tabs, table with progress tracker
+     * ------------------------------------------------------------------ */
+    $views = ['mine' => ['My requisitions', 'fa-user'], 'action' => ['Waiting for me', 'fa-hourglass-half'], 'handled' => ['Reviewed / approved by me', 'fa-signature']];
+    if ($canViewAll) {
+        $views['all'] = ['All requisitions', 'fa-layer-group'];
+    }
+    $view = array_key_exists((string)($_GET['view'] ?? ''), $views) ? (string)$_GET['view'] : ($waiting > 0 ? 'action' : 'mine');
+    $q = mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100);
+    $statusFilter = (string)($_GET['status'] ?? '');
+    $rows = rqn_list($conn, $uid, $view, $q, $statusFilter);
+    $statusOptions = ['open' => 'In progress', 'todo' => 'Drafts & returned'] + array_combine(array_keys(RQN_STATUSES), array_keys(RQN_STATUSES));
+    $statCard = static function (string $label, string $value, string $icon, string $color, string $href, string $sub = '') use ($e): string {
+        return '<div class="stat-card" data-stat-href="' . $e($href) . '"><div class="stat-icon ' . $color . '"><i class="fas ' . $icon . '" aria-hidden="true"></i></div>'
+            . '<div class="stat-info"><span class="stat-label">' . $e($label) . '</span><span class="stat-value">' . $e($value) . '</span>'
+            . ($sub !== '' ? '<span class="cell-muted" style="font-size:.78rem">' . $e($sub) . '</span>' : '') . '</div></div>';
+    };
+?>
+    <div class="stats-grid reports-stats">
+        <?= $statCard('Waiting for my action', (string)$stats['waiting'], 'fa-hourglass-half', 'bg-amber', 'requisitions?view=action') ?>
+        <?= $statCard('My requisitions in progress', (string)$stats['mine_open'], 'fa-paper-plane', 'bg-blue', 'requisitions?view=mine&status=open') ?>
+        <?= $statCard('Drafts & returned to me', (string)$stats['mine_todo'], 'fa-pen-to-square', 'bg-purple', 'requisitions?view=mine&status=todo') ?>
+        <?= $statCard('My approved requisitions', (string)$stats['mine_approved'], 'fa-circle-check', 'bg-green', 'requisitions?view=mine&status=Approved') ?>
+        <?php if ($canViewAll): ?>
+            <?= $statCard('In progress, all staff', (string)$stats['all_open'], 'fa-layer-group', 'bg-slate', 'requisitions?view=all&status=open') ?>
+            <?= $statCard('Approved this month, all staff', (string)$stats['all_month'], 'fa-calendar-check', 'bg-green', 'requisitions?view=all&status=Approved', $stats['all_month_ugx'] > 0 ? rqn_money((float)$stats['all_month_ugx'], 'UGX') : '') ?>
+        <?php endif; ?>
+    </div>
+
+    <div class="card">
+        <nav class="tab-nav" aria-label="Requisition views">
+            <?php foreach ($views as $key => [$label, $icon]): ?>
+                <a class="tab-btn<?= $view === $key ? ' active' : '' ?>" href="requisitions?view=<?= $key ?>"<?= $view === $key ? ' aria-current="page"' : '' ?>><i class="fas <?= $icon ?>" aria-hidden="true"></i> <?= $e($label) ?><?php if ($key === 'action' && $waiting): ?> <span class="badge"><?= $waiting ?></span><?php endif; ?></a>
+            <?php endforeach; ?>
+        </nav>
+
+        <form method="GET" action="requisitions" class="filters-bar card-body">
+            <input type="hidden" name="view" value="<?= $e($view) ?>">
+            <label class="sr-only" for="rqnQ">Search</label>
+            <input id="rqnQ" type="search" name="q" class="form-control" value="<?= $e($q) ?>" placeholder="Search number, project code, description or requester">
+            <label class="sr-only" for="rqnStatus">Status</label>
+            <select id="rqnStatus" name="status" class="form-control" onchange="this.form.submit()">
+                <option value="">All statuses</option>
+                <?php foreach ($statusOptions as $value => $label): ?><option value="<?= $e($value) ?>"<?= $statusFilter === $value ? ' selected' : '' ?>><?= $e($label) ?></option><?php endforeach; ?>
+            </select>
+            <button type="submit" class="btn btn-secondary"><i class="fas fa-filter" aria-hidden="true"></i> Filter</button>
+            <?php if ($q !== '' || $statusFilter !== ''): ?><a class="btn btn-soft" href="requisitions?view=<?= $e($view) ?>">Clear</a><?php endif; ?>
+        </form>
+
+        <div class="card-body">
+            <?php if (!$rows): ?>
+                <div class="empty-state">
+                    <i class="fas fa-file-invoice" aria-hidden="true"></i>
+                    <p><?= $q !== '' || $statusFilter !== '' ? 'No requisitions match these filters.' : match ($view) {
+                        'action' => 'Nothing is waiting for your review or approval.',
+                        'handled' => 'You have not reviewed or approved any requisitions yet.',
+                        'all' => 'No requisitions have been sent yet.',
+                        default => 'You have no requisitions yet. Use “New requisition” to raise one.',
+                    } ?></p>
+                </div>
+            <?php else: ?>
+                <div class="table-responsive">
+                    <table class="table table-stack">
+                        <thead><tr>
+                            <th scope="col">Requisition</th>
+                            <?php if ($view !== 'mine'): ?><th scope="col">Requested by</th><?php endif; ?>
+                            <th scope="col" style="text-align:right">Amount</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Progress</th>
+                            <th scope="col"><span class="sr-only">Actions</span></th>
+                        </tr></thead>
+                        <tbody>
+                        <?php foreach ($rows as $row):
+                            $rid = (int)$row['requisition_id'];
+                            $rowStep = rqn_my_step($row, $uid);
+                            $rowEditable = rqn_is_editable($row, $uid); ?>
+                            <tr>
+                                <td data-label="Requisition">
+                                    <a href="requisitions?id=<?= $rid ?>"><strong><?= $e(rqn_ref($row)) ?></strong></a>
+                                    <div class="cell-muted"><?= $e($row['project_code'] !== '' ? $row['project_code'] . ' · ' : '') ?><?= $e($fmtDate($row['req_date'])) ?></div>
+                                    <div class="cell-muted"><?= $e(rqn_excerpt((string)$row['description'], 80)) ?></div>
+                                </td>
+                                <?php if ($view !== 'mine'): ?><td data-label="Requested by"><?= $e($row['requester_name']) ?></td><?php endif; ?>
+                                <td data-label="Amount" style="text-align:right;white-space:nowrap"><strong><?= $e(rqn_money((float)$row['total_amount'], (string)$row['currency'])) ?></strong></td>
+                                <td data-label="Status"><?= $statusBadge((string)$row['status']) ?></td>
+                                <td data-label="Progress"><?= $tracker($row) ?></td>
+                                <td data-label="Actions">
+                                    <div class="rqn-row-actions">
+                                        <?php if ($rowStep !== ''): ?>
+                                            <a class="btn btn-primary btn-sm" href="requisitions?id=<?= $rid ?>&amp;decide=1"><i class="fas fa-signature" aria-hidden="true"></i> <?= $rowStep === 'review' ? 'Review' : 'Approve' ?></a>
+                                        <?php elseif ($rowEditable): ?>
+                                            <a class="btn btn-secondary btn-sm" href="requisitions?edit=<?= $rid ?>"><i class="fas fa-pen" aria-hidden="true"></i> <?= $row['status'] === 'Returned' ? 'Fix &amp; resend' : 'Edit' ?></a>
+                                        <?php endif; ?>
+                                        <a class="btn btn-soft btn-sm" href="requisitions?id=<?= $rid ?>" title="Open" aria-label="Open <?= $e(rqn_ref($row)) ?>"><i class="fas fa-eye" aria-hidden="true"></i></a>
+                                        <a class="btn btn-soft btn-sm" href="requisitions?pdf=<?= $rid ?>" target="_blank" rel="noopener" title="Form (PDF)" aria-label="PDF of <?= $e(rqn_ref($row)) ?>"><i class="fas fa-file-pdf" aria-hidden="true"></i></a>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <?php if (count($rows) >= 300): ?><p class="form-hint">Showing the 300 most recent. Use search or a status to narrow down.</p><?php endif; ?>
+            <?php endif; ?>
+        </div>
+    </div>
+<?php endif; ?>
+</div>
+
+<?php
+/* ------------------------------------------------------------------
+ | New / edit requisition modal (lists: new; requisition page: edit)
+ * ------------------------------------------------------------------ */
+if (!$r || $canEdit):
     $src = is_array($old) ? $old : ($r ?? []);
     $items = is_array($old) ? array_values(array_filter((array)($old['items'] ?? []), 'is_array')) : ($r ? rqn_items($conn, (int)$r['requisition_id']) : []);
     while (count($items) < 3) {
         $items[] = [];
     }
     $people = rqn_people($conn, $uid);
-    // Stored DECIMAL ("10.00") or re-posted text -> plain number for the input.
-    $numVal = static function ($v): string {
-        $v = str_replace([',', ' '], '', trim((string)$v));
-        return is_numeric($v) && (float)$v != 0.0 ? (string)(0 + (float)$v) : '';
-    };
     $defaultReviewer = pva_default_approver($conn, $uid);
     $reviewerSel = (int)($src['reviewer_id'] ?? 0) ?: ($r ? 0 : $defaultReviewer);
     $approverSel = (int)($src['approver_id'] ?? 0);
     $currencySel = (string)($src['currency'] ?? 'UGX');
     $modeSel = (string)($src['payment_mode'] ?? 'Cash');
+    // Stored DECIMAL ("10.00") or re-posted text -> plain number for the input.
+    $numVal = static function ($v): string {
+        $v = str_replace([',', ' '], '', trim((string)$v));
+        return is_numeric($v) && (float)$v != 0.0 ? (string)(0 + (float)$v) : '';
+    };
     $personOptions = static function (int $selected) use ($people, $e): string {
         $html = '<option value="">Choose a person…</option>';
         foreach ($people as $p) {
@@ -222,52 +580,54 @@ include 'includes/header.php';
         return $html;
     };
 ?>
-    <form method="POST" action="requisitions" enctype="multipart/form-data" id="rqnForm" class="rqn-col">
-        <?= csrf_field() ?>
-        <input type="hidden" name="requisition_id" value="<?= (int)($r['requisition_id'] ?? 0) ?>">
-
-        <?php if ($r && $r['status'] === 'Returned' && trim((string)$r['return_reason']) !== ''): ?>
-            <div class="alert alert-warning"><strong>Returned for changes:</strong> <?= $e($r['return_reason']) ?></div>
-        <?php endif; ?>
-
-        <div class="card">
-            <div class="card-header"><h3><i class="fas fa-file-invoice" aria-hidden="true"></i> <?= $r ? 'Edit ' . $e(rqn_ref($r)) : 'New requisition' ?></h3></div>
-            <div class="card-body rqn-grid">
-                <div class="form-group">
-                    <label for="rqnProject">Project code</label>
-                    <input id="rqnProject" name="project_code" class="form-control" maxlength="60" value="<?= $e($src['project_code'] ?? '') ?>" placeholder="e.g. HC-ACC-24">
-                </div>
-                <div class="form-group">
-                    <label for="rqnDate" class="required">Date</label>
-                    <input id="rqnDate" type="date" name="req_date" class="form-control" required value="<?= $e($src['req_date'] ?? date('Y-m-d')) ?>">
-                </div>
-                <div class="form-group">
-                    <label for="rqnMode">Cash or cheque</label>
-                    <select id="rqnMode" name="payment_mode" class="form-control">
-                        <option value="Cash"<?= $modeSel !== 'Cheque' ? ' selected' : '' ?>>Cash</option>
-                        <option value="Cheque"<?= $modeSel === 'Cheque' ? ' selected' : '' ?>>Cheque</option>
-                    </select>
-                </div>
-                <div class="form-group" id="rqnChequeGroup"<?= $modeSel === 'Cheque' ? '' : ' hidden' ?>>
-                    <label for="rqnCheque">Cheque no.</label>
-                    <input id="rqnCheque" name="cheque_no" class="form-control" maxlength="60" value="<?= $e($src['cheque_no'] ?? '') ?>" placeholder="If known">
-                </div>
-                <div class="form-group">
-                    <label for="rqnCurrency">Currency</label>
-                    <select id="rqnCurrency" name="currency" class="form-control">
-                        <?php foreach (RQN_CURRENCIES as $c): ?><option<?= $currencySel === $c ? ' selected' : '' ?>><?= $c ?></option><?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="form-group is-wide">
-                    <label for="rqnDescription" class="required">Description of transaction (include payee)</label>
-                    <textarea id="rqnDescription" name="description" class="form-control" rows="3" maxlength="5000" placeholder="What is being requested, why, and who is to be paid."><?= $e($src['description'] ?? '') ?></textarea>
-                </div>
-            </div>
+<div id="rqnFormModal" class="modal rqn-wide" role="dialog" aria-modal="true" aria-labelledby="rqnFormTitle" aria-hidden="true">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3 id="rqnFormTitle"><i class="fas fa-file-invoice" aria-hidden="true"></i> <?= $r ? 'Edit ' . $e(rqn_ref($r)) : 'New requisition' ?></h3>
+            <button type="button" class="close" aria-label="Close">&times;</button>
         </div>
+        <form method="POST" action="requisitions" enctype="multipart/form-data" id="rqnForm">
+            <div class="modal-body">
+                <?= csrf_field() ?>
+                <input type="hidden" name="requisition_id" value="<?= (int)($r['requisition_id'] ?? 0) ?>">
+                <?php if ($r && $r['status'] === 'Returned' && trim((string)$r['return_reason']) !== ''): ?>
+                    <div class="alert alert-warning"><strong>Returned for changes:</strong> <?= $e($r['return_reason']) ?></div>
+                <?php endif; ?>
 
-        <div class="card">
-            <div class="card-header"><h3><i class="fas fa-list-ol" aria-hidden="true"></i> Items</h3></div>
-            <div class="card-body">
+                <div class="rqn-section">Details</div>
+                <div class="rqn-grid">
+                    <div class="form-group">
+                        <label for="rqnProject">Project code</label>
+                        <input id="rqnProject" name="project_code" class="form-control" maxlength="60" value="<?= $e($src['project_code'] ?? '') ?>" placeholder="e.g. HC-ACC-24">
+                    </div>
+                    <div class="form-group">
+                        <label for="rqnDate" class="required">Date</label>
+                        <input id="rqnDate" type="date" name="req_date" class="form-control" required value="<?= $e($src['req_date'] ?? date('Y-m-d')) ?>">
+                    </div>
+                    <div class="form-group">
+                        <label for="rqnMode">Cash or cheque</label>
+                        <select id="rqnMode" name="payment_mode" class="form-control">
+                            <option value="Cash"<?= $modeSel !== 'Cheque' ? ' selected' : '' ?>>Cash</option>
+                            <option value="Cheque"<?= $modeSel === 'Cheque' ? ' selected' : '' ?>>Cheque</option>
+                        </select>
+                    </div>
+                    <div class="form-group" id="rqnChequeGroup"<?= $modeSel === 'Cheque' ? '' : ' hidden' ?>>
+                        <label for="rqnCheque">Cheque no.</label>
+                        <input id="rqnCheque" name="cheque_no" class="form-control" maxlength="60" value="<?= $e($src['cheque_no'] ?? '') ?>" placeholder="If known">
+                    </div>
+                    <div class="form-group">
+                        <label for="rqnCurrency">Currency</label>
+                        <select id="rqnCurrency" name="currency" class="form-control">
+                            <?php foreach (RQN_CURRENCIES as $c): ?><option<?= $currencySel === $c ? ' selected' : '' ?>><?= $c ?></option><?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="form-group is-wide">
+                        <label for="rqnDescription" class="required">Description of transaction (include payee)</label>
+                        <textarea id="rqnDescription" name="description" class="form-control" rows="3" maxlength="5000" placeholder="What is being requested, why, and who is to be paid."><?= $e($src['description'] ?? '') ?></textarea>
+                    </div>
+                </div>
+
+                <div class="rqn-section">Items</div>
                 <div class="table-responsive">
                     <table class="rqn-items" id="rqnItems">
                         <thead><tr>
@@ -296,266 +656,71 @@ include 'includes/header.php';
                         </tr></tfoot>
                     </table>
                 </div>
-            </div>
-        </div>
 
-        <div class="card">
-            <div class="card-header"><h3><i class="fas fa-route" aria-hidden="true"></i> Review, approval &amp; signature</h3></div>
-            <div class="card-body rqn-grid">
-                <div class="form-group">
-                    <label for="rqnReviewer" class="required">Reviewer</label>
-                    <select id="rqnReviewer" name="reviewer_id" class="form-control"><?= $personOptions($reviewerSel) ?></select>
-                    <p class="form-hint">Checks the requisition first.<?= $defaultReviewer > 0 && !$r ? ' Your supervisor is suggested.' : '' ?></p>
-                </div>
-                <div class="form-group">
-                    <label for="rqnApprover" class="required">Approver</label>
-                    <select id="rqnApprover" name="approver_id" class="form-control"><?= $personOptions($approverSel) ?></select>
-                    <p class="form-hint">Gives final approval after the review.</p>
-                </div>
-                <div class="form-group is-wide">
-                    <?= $signBox('Prepared by: ' . (string)($_SESSION['full_name'] ?? '')) ?>
+                <div class="rqn-section">Review, approval &amp; signature</div>
+                <div class="rqn-grid">
+                    <div class="form-group">
+                        <label for="rqnReviewer" class="required">Reviewer</label>
+                        <select id="rqnReviewer" name="reviewer_id" class="form-control"><?= $personOptions($reviewerSel) ?></select>
+                        <p class="form-hint">Checks the requisition first.<?= $defaultReviewer > 0 && !$r ? ' Your supervisor is suggested.' : '' ?></p>
+                    </div>
+                    <div class="form-group">
+                        <label for="rqnApprover" class="required">Approver</label>
+                        <select id="rqnApprover" name="approver_id" class="form-control"><?= $personOptions($approverSel) ?></select>
+                        <p class="form-hint">Gives final approval after the review.</p>
+                    </div>
+                    <div class="form-group is-wide">
+                        <?= $signBox('Prepared by: ' . (string)($_SESSION['full_name'] ?? '')) ?>
+                    </div>
                 </div>
             </div>
-            <div class="card-body rqn-actions" style="border-top:1px solid var(--ink-100,#e2e8f0)">
-                <a href="<?= $r ? 'requisitions?id=' . (int)$r['requisition_id'] : 'requisitions' ?>" class="btn btn-secondary">Cancel</a>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('rqnFormModal')">Close</button>
                 <button type="submit" name="action" value="save" class="btn btn-secondary" formnovalidate><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save draft</button>
-                <button type="submit" name="action" value="submit" class="btn btn-primary" style="margin-left:auto"><i class="fas fa-paper-plane" aria-hidden="true"></i> Sign &amp; send for review</button>
+                <button type="submit" name="action" value="submit" class="btn btn-primary"><i class="fas fa-paper-plane" aria-hidden="true"></i> Sign &amp; send for review</button>
             </div>
-        </div>
-    </form>
-
-<?php elseif ($mode === 'view'):
-    $id = (int)$r['requisition_id'];
-    $items = rqn_items($conn, $id);
-    $events = rqn_events($conn, $id);
-    $step = rqn_my_step($r, $uid);
-    $isRequester = (int)$r['requester_id'] === $uid;
-    $cur = (string)$r['currency'];
-    $status = (string)$r['status'];
-    $reviewed = !empty($r['reviewed_at']);
-    $approved = $status === 'Approved';
-    $stepState = static function (bool $done, bool $now, bool $bad): array {
-        return $bad ? ['is-bad', 'fa-circle-xmark'] : ($done ? ['is-done', 'fa-circle-check'] : ($now ? ['is-now', 'fa-clock'] : ['', 'fa-circle']));
-    };
-    $actionLabels = ['created' => 'Created', 'submitted' => 'Signed and sent for review', 'resubmitted' => 'Changed and sent again',
-        'reviewed' => 'Reviewed and signed', 'approved' => 'Approved and signed', 'returned' => 'Returned for changes',
-        'rejected' => 'Rejected', 'cancelled' => 'Cancelled', 'reminded' => 'Sent a reminder'];
-?>
-    <div class="rqn-layout">
-        <div class="rqn-col">
-            <?php if ($step !== ''): ?>
-                <div class="card" id="decide">
-                    <div class="card-header"><h3><i class="fas fa-signature" aria-hidden="true"></i> <?= $step === 'review' ? 'Your review' : 'Your approval' ?></h3></div>
-                    <div class="card-body">
-                        <form method="POST" action="requisitions" enctype="multipart/form-data" id="rqnDecide">
-                            <?= csrf_field() ?>
-                            <input type="hidden" name="action" value="decide">
-                            <input type="hidden" name="requisition_id" value="<?= $id ?>">
-                            <p class="cell-muted"><?= $step === 'review'
-                                ? 'Check the details and items. Reviewing signs the form and sends it to ' . $e($r['approver_name'] ?? 'the approver') . ' for approval.'
-                                : 'Approving signs the form and notifies ' . $e($r['requester_name']) . ' with the signed PDF.' ?>
-                                <a href="requisitions?pdf=<?= $id ?>" target="_blank" rel="noopener">Preview the form</a>.</p>
-                            <div class="form-group">
-                                <label for="rqnComments">Comments</label>
-                                <textarea id="rqnComments" name="comments" class="form-control" rows="3" maxlength="2000" placeholder="Optional when approving; required when returning or rejecting."></textarea>
-                            </div>
-                            <?= $signBox($step === 'review' ? 'Reviewed by: ' . (string)($_SESSION['full_name'] ?? '') : 'Approved by: ' . (string)($_SESSION['full_name'] ?? '')) ?>
-                            <div class="rqn-actions" style="margin-top:14px">
-                                <button type="submit" name="decision" value="return" class="btn btn-secondary" data-needs-reason><i class="fas fa-rotate-left" aria-hidden="true"></i> Return for changes</button>
-                                <button type="submit" name="decision" value="reject" class="btn btn-danger" data-needs-reason><i class="fas fa-ban" aria-hidden="true"></i> Reject</button>
-                                <button type="submit" name="decision" value="approve" class="btn btn-primary" style="margin-left:auto"><i class="fas fa-check" aria-hidden="true"></i> <?= $step === 'review' ? 'Sign &amp; send for approval' : 'Sign &amp; approve' ?></button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            <?php endif; ?>
-
-            <div class="card">
-                <div class="card-header">
-                    <h3><span class="cell-muted"><?= $e(rqn_ref($r)) ?></span> <?= $e(rqn_money((float)$r['total_amount'], $cur)) ?></h3>
-                    <div class="rqn-actions"><?= $statusBadge($status) ?></div>
-                </div>
-                <div class="card-body">
-                    <?php if (in_array($status, ['Returned', 'Rejected'], true) && trim((string)$r['return_reason']) !== ''): ?>
-                        <div class="alert alert-<?= $status === 'Rejected' ? 'danger' : 'warning' ?>"><strong><?= $status === 'Rejected' ? 'Reason for rejection' : 'Returned for changes' ?>:</strong> <?= $e($r['return_reason']) ?></div>
-                    <?php endif; ?>
-                    <dl class="detail-grid">
-                        <div class="detail-item"><dt class="detail-label">Project code</dt><dd class="detail-value"><?= $e($r['project_code'] ?: '—') ?></dd></div>
-                        <div class="detail-item"><dt class="detail-label">Date</dt><dd class="detail-value"><?= $e($fmtDate($r['req_date'])) ?></dd></div>
-                        <div class="detail-item"><dt class="detail-label">Cash or cheque</dt><dd class="detail-value"><?= $e($r['payment_mode']) ?><?= $r['cheque_no'] !== '' ? ' · No. ' . $e($r['cheque_no']) : '' ?></dd></div>
-                        <div class="detail-item"><dt class="detail-label">Requested by</dt><dd class="detail-value"><?= $e($r['requester_name']) ?><?= $r['requester_department'] !== '' ? ' <span class="cell-muted">(' . $e($r['requester_department']) . ')</span>' : '' ?></dd></div>
-                        <div class="detail-item is-wide"><dt class="detail-label">Description of transaction (incl. payee)</dt><dd class="detail-value rqn-desc-text"><?= $e($r['description']) ?></dd></div>
-                    </dl>
-                </div>
-                <div class="card-body">
-                    <div class="table-responsive">
-                        <table class="table rqn-table-view">
-                            <thead><tr><th>Donor code(s)</th><th>Cost centre(s)</th><th>G.L code(s)</th><th>Description</th><th class="num" style="text-align:right">Qty</th><th style="text-align:right">Unit cost</th><th style="text-align:right">Total</th></tr></thead>
-                            <tbody>
-                            <?php foreach ($items as $it): ?>
-                                <tr>
-                                    <td><?= $e($it['donor_code']) ?></td><td><?= $e($it['cost_centre']) ?></td><td><?= $e($it['gl_code']) ?></td>
-                                    <td class="rqn-wrap"><?= $e($it['description']) ?></td>
-                                    <td style="text-align:right"><?= $e(rtrim(rtrim(number_format((float)$it['qty'], 2), '0'), '.')) ?></td>
-                                    <td style="text-align:right"><?= $e(rqn_money((float)$it['unit_cost'], $cur, false)) ?></td>
-                                    <td style="text-align:right"><?= $e(rqn_money((float)$it['total'], $cur, false)) ?></td>
-                                </tr>
-                            <?php endforeach; ?>
-                            <?php if (!$items): ?><tr><td colspan="7" class="cell-muted">No items yet.</td></tr><?php endif; ?>
-                            </tbody>
-                            <tfoot><tr><th colspan="6" style="text-align:right">Total</th><th style="text-align:right"><?= $e(rqn_money((float)$r['total_amount'], $cur)) ?></th></tr></tfoot>
-                        </table>
-                    </div>
-                </div>
-            </div>
-
-            <div class="card">
-                <div class="card-header"><h3><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> History</h3></div>
-                <div class="card-body">
-                    <ol class="rqn-history">
-                        <?php foreach ($events as $ev): ?>
-                            <li><strong><?= $e($ev['full_name'] ?? 'Someone') ?></strong> · <?= $e($actionLabels[$ev['action']] ?? ucfirst((string)$ev['action'])) ?>
-                                <span class="cell-muted"> · <?= $e($fmtTime($ev['created_at'])) ?></span>
-                                <?php if (trim((string)$ev['comments']) !== ''): ?><div class="cell-muted rqn-desc-text"><?= $e($ev['comments']) ?></div><?php endif; ?></li>
-                        <?php endforeach; ?>
-                    </ol>
-                </div>
-            </div>
-        </div>
-
-        <div class="rqn-col">
-            <div class="card">
-                <div class="card-header"><h3><i class="fas fa-file-pdf" aria-hidden="true"></i> Requisition form</h3></div>
-                <div class="card-body rqn-actions">
-                    <a class="btn btn-secondary" href="requisitions?pdf=<?= $id ?>" target="_blank" rel="noopener"><i class="fas fa-eye" aria-hidden="true"></i> View</a>
-                    <a class="btn btn-secondary" href="requisitions?pdf=<?= $id ?>&amp;download=1"><i class="fas fa-download" aria-hidden="true"></i> Download PDF</a>
-                </div>
-            </div>
-
-            <div class="card">
-                <div class="card-header"><h3><i class="fas fa-route" aria-hidden="true"></i> Signatures</h3></div>
-                <div class="card-body">
-                    <?php
-                    $bad = in_array($status, ['Rejected', 'Cancelled'], true);
-                    [$c1, $i1] = $stepState($r['submitted_at'] !== null && $status !== 'Draft' && $status !== 'Returned', in_array($status, ['Draft', 'Returned'], true), false);
-                    [$c2, $i2] = $stepState($reviewed, $status === 'Pending Review', $bad && !$reviewed);
-                    [$c3, $i3] = $stepState($approved, $status === 'Pending Approval', $bad && $reviewed);
-                    ?>
-                    <ol class="rqn-steps">
-                        <li class="rqn-step <?= $c1 ?>"><i class="fas <?= $i1 ?>" aria-hidden="true"></i><div><strong>Prepared by</strong><br><?= $e($r['requester_name']) ?>
-                            <?php if (!empty($r['prepared_signature']) && $c1 === 'is-done'): ?><img src="<?= $e(pva_data_uri($r['prepared_signature'], $r['prepared_signature_mime'])) ?>" alt="Signature"><span class="cell-muted"><?= $e($fmtTime($r['submitted_at'])) ?></span><?php endif; ?></div></li>
-                        <li class="rqn-step <?= $c2 ?>"><i class="fas <?= $i2 ?>" aria-hidden="true"></i><div><strong>Reviewed by</strong><br><?= $e($r['reviewer_name'] ?: 'Not chosen yet') ?>
-                            <?php if ($reviewed && !empty($r['reviewed_signature'])): ?><img src="<?= $e(pva_data_uri($r['reviewed_signature'], $r['reviewed_signature_mime'])) ?>" alt="Signature"><span class="cell-muted"><?= $e($fmtTime($r['reviewed_at'])) ?></span><?php endif; ?>
-                            <?php if ($reviewed && trim((string)$r['review_comments']) !== ''): ?><div class="cell-muted rqn-desc-text"><?= $e($r['review_comments']) ?></div><?php endif; ?></div></li>
-                        <li class="rqn-step <?= $c3 ?>"><i class="fas <?= $i3 ?>" aria-hidden="true"></i><div><strong>Approved by</strong><br><?= $e($r['approver_name'] ?: 'Not chosen yet') ?>
-                            <?php if ($approved && !empty($r['approved_signature'])): ?><img src="<?= $e(pva_data_uri($r['approved_signature'], $r['approved_signature_mime'])) ?>" alt="Signature"><span class="cell-muted"><?= $e($fmtTime($r['approved_at'])) ?></span><?php endif; ?>
-                            <?php if ($approved && trim((string)$r['approval_comments']) !== ''): ?><div class="cell-muted rqn-desc-text"><?= $e($r['approval_comments']) ?></div><?php endif; ?></div></li>
-                    </ol>
-                </div>
-            </div>
-
-            <?php if ($isRequester && $status !== 'Approved' && $status !== 'Rejected' && $status !== 'Cancelled'): ?>
-                <div class="card">
-                    <div class="card-header"><h3><i class="fas fa-sliders" aria-hidden="true"></i> Your requisition</h3></div>
-                    <div class="card-body rqn-actions">
-                        <?php if (rqn_is_editable($r, $uid)): ?>
-                            <a class="btn btn-primary btn-sm" href="requisitions?edit=<?= $id ?>"><i class="fas fa-pen" aria-hidden="true"></i> <?= $status === 'Returned' ? 'Edit &amp; resend' : 'Edit &amp; send' ?></a>
-                        <?php endif; ?>
-                        <?php if (in_array($status, ['Pending Review', 'Pending Approval'], true)): ?>
-                            <form method="POST" action="requisitions"><?= csrf_field() ?><input type="hidden" name="action" value="remind"><input type="hidden" name="requisition_id" value="<?= $id ?>">
-                                <button type="submit" class="btn btn-secondary btn-sm"><i class="fas fa-bell" aria-hidden="true"></i> Remind <?= $e($status === 'Pending Review' ? $r['reviewer_name'] : $r['approver_name']) ?></button></form>
-                        <?php endif; ?>
-                        <?php if ($status === 'Draft'): ?>
-                            <form method="POST" action="requisitions" data-confirm="Delete this draft?" data-confirm-title="Delete draft" data-confirm-ok="Delete" data-confirm-danger><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="requisition_id" value="<?= $id ?>">
-                                <button type="submit" class="btn btn-soft btn-sm"><i class="fas fa-trash" aria-hidden="true"></i> Delete draft</button></form>
-                        <?php else: ?>
-                            <form method="POST" action="requisitions" data-confirm="Cancel this requisition? The reviewer and approver will no longer be able to act on it." data-confirm-title="Cancel requisition" data-confirm-ok="Yes, cancel it" data-confirm-danger><?= csrf_field() ?><input type="hidden" name="action" value="cancel"><input type="hidden" name="requisition_id" value="<?= $id ?>">
-                                <button type="submit" class="btn btn-soft btn-sm"><i class="fas fa-ban" aria-hidden="true"></i> Cancel requisition</button></form>
-                        <?php endif; ?>
-                    </div>
-                </div>
-            <?php endif; ?>
-        </div>
-    </div>
-
-<?php else:
-    $views = ['mine' => 'My requisitions', 'action' => 'Waiting for me', 'handled' => 'Reviewed / approved by me'];
-    if ($canViewAll) {
-        $views['all'] = 'All requisitions';
-    }
-    $view = array_key_exists((string)($_GET['view'] ?? ''), $views) ? (string)$_GET['view'] : ($waiting > 0 ? 'action' : 'mine');
-    $q = mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100);
-    $statusFilter = (string)($_GET['status'] ?? '');
-    $rows = rqn_list($conn, $uid, $view, $q, $statusFilter);
-?>
-    <div class="card">
-        <nav class="tab-nav" aria-label="Requisition views">
-            <?php foreach ($views as $key => $label): ?>
-                <a class="tab-btn<?= $view === $key ? ' active' : '' ?>" href="requisitions?view=<?= $key ?>"<?= $view === $key ? ' aria-current="page"' : '' ?>><?= $e($label) ?><?php if ($key === 'action' && $waiting): ?> <span class="badge"><?= $waiting ?></span><?php endif; ?></a>
-            <?php endforeach; ?>
-        </nav>
-
-        <form method="GET" action="requisitions" class="filters-bar card-body">
-            <input type="hidden" name="view" value="<?= $e($view) ?>">
-            <label class="sr-only" for="rqnQ">Search</label>
-            <input id="rqnQ" type="search" name="q" class="form-control" value="<?= $e($q) ?>" placeholder="Search number, project code, description or requester">
-            <label class="sr-only" for="rqnStatus">Status</label>
-            <select id="rqnStatus" name="status" class="form-control">
-                <option value="">All statuses</option>
-                <?php foreach (array_keys(RQN_STATUSES) as $s): ?><option<?= $statusFilter === $s ? ' selected' : '' ?>><?= $e($s) ?></option><?php endforeach; ?>
-            </select>
-            <button type="submit" class="btn btn-secondary"><i class="fas fa-filter" aria-hidden="true"></i> Filter</button>
-            <?php if ($q !== '' || $statusFilter !== ''): ?><a class="btn btn-soft" href="requisitions?view=<?= $e($view) ?>">Clear</a><?php endif; ?>
         </form>
-
-        <div class="card-body">
-            <?php if (!$rows): ?>
-                <div class="empty-state">
-                    <i class="fas fa-file-invoice" aria-hidden="true"></i>
-                    <p><?= match ($view) {
-                        'action' => 'Nothing is waiting for your review or approval.',
-                        'handled' => 'You have not reviewed or approved any requisitions yet.',
-                        'all' => 'No requisitions have been sent yet.',
-                        default => 'You have no requisitions yet. Use “New requisition” to raise one.',
-                    } ?></p>
-                </div>
-            <?php else: ?>
-                <div class="table-responsive">
-                    <table class="table table-stack">
-                        <thead><tr>
-                            <th scope="col">Requisition</th>
-                            <?php if ($view !== 'mine'): ?><th scope="col">Requested by</th><?php endif; ?>
-                            <th scope="col" style="text-align:right">Amount</th>
-                            <th scope="col">Status</th>
-                            <th scope="col">Reviewer / approver</th>
-                            <th scope="col">Updated</th>
-                        </tr></thead>
-                        <tbody>
-                        <?php foreach ($rows as $row):
-                            $myTurn = rqn_my_step($row, $uid) !== ''; ?>
-                            <tr>
-                                <td data-label="Requisition">
-                                    <a href="requisitions?id=<?= (int)$row['requisition_id'] ?><?= $myTurn ? '#decide' : '' ?>"><strong><?= $e(rqn_ref($row)) ?></strong></a><?= $myTurn ? ' <span class="badge badge-warning">Your turn</span>' : '' ?>
-                                    <div class="cell-muted"><?= $e($row['project_code'] !== '' ? $row['project_code'] . ' · ' : '') ?><?= $e(rqn_excerpt((string)$row['description'], 90)) ?></div>
-                                </td>
-                                <?php if ($view !== 'mine'): ?><td data-label="Requested by"><?= $e($row['requester_name']) ?></td><?php endif; ?>
-                                <td data-label="Amount" style="text-align:right;white-space:nowrap"><?= $e(rqn_money((float)$row['total_amount'], (string)$row['currency'])) ?></td>
-                                <td data-label="Status"><?= $statusBadge((string)$row['status']) ?></td>
-                                <td data-label="Reviewer / approver"><?= $e($row['reviewer_name'] ?: '—') ?><div class="cell-muted"><?= $e($row['approver_name'] ?: '—') ?></div></td>
-                                <td data-label="Updated"><?= $e($fmtDate($row['updated_at'])) ?></td>
-                            </tr>
-                        <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            <?php endif; ?>
-        </div>
     </div>
-<?php endif; ?>
 </div>
+<?php endif; ?>
 
 <script>
 (function () {
+    /* Tabs on the requisition page (arrow keys; the #hash remembers the tab). */
+    document.querySelectorAll('[data-rqn-tabs]').forEach(function (wrap) {
+        const tabs = Array.from(wrap.querySelectorAll('[role="tab"]'));
+        const select = function (tab, focus) {
+            tabs.forEach(function (t) {
+                const on = t === tab;
+                t.setAttribute('aria-selected', on ? 'true' : 'false');
+                t.tabIndex = on ? 0 : -1;
+                const panel = document.getElementById(t.getAttribute('aria-controls'));
+                panel.hidden = !on;
+                if (on) {
+                    const frame = panel.querySelector('iframe[data-src]');
+                    if (frame && !frame.getAttribute('src')) frame.src = frame.dataset.src;
+                }
+            });
+            if (focus) tab.focus();
+            history.replaceState(null, '', location.pathname + location.search + '#' + tab.dataset.tab);
+        };
+        tabs.forEach(function (tab, i) {
+            tab.addEventListener('click', function () { select(tab, false); });
+            tab.addEventListener('keydown', function (ev) {
+                const step = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0;
+                if (ev.key === 'Home' || ev.key === 'End') {
+                    ev.preventDefault();
+                    select(tabs[ev.key === 'Home' ? 0 : tabs.length - 1], true);
+                } else if (step) {
+                    ev.preventDefault();
+                    select(tabs[(i + step + tabs.length) % tabs.length], true);
+                }
+            });
+        });
+        const fromHash = tabs.find(function (t) { return '#' + t.dataset.tab === location.hash; });
+        if (fromHash) select(fromHash, false);
+    });
+
     /* Signature boxes: profile signature by default, or draw / upload. */
     document.querySelectorAll('[data-rqn-sign]').forEach(function (box) {
         const canvas = box.querySelector('[data-sign-canvas]');
@@ -609,7 +774,7 @@ include 'includes/header.php';
         });
     });
 
-    /* Line items: totals, add / remove rows, cheque number toggle. */
+    /* Requisition form: line totals, add / remove rows, cheque number, checks before sending. */
     const form = document.getElementById('rqnForm');
     if (form) {
         const body = document.querySelector('#rqnItems tbody');
@@ -686,6 +851,11 @@ include 'includes/header.php';
         });
     }
 
+    /* Open the right modal when arriving from a link (?new=1, ?edit=ID, ?decide=1). */
+    window.addEventListener('load', function () {
+        <?php if ($openForm): ?>openModal('rqnFormModal');<?php endif; ?>
+        <?php if ($openDecide): ?>openModal('rqnDecideModal');<?php endif; ?>
+    });
 })();
 </script>
 <?php include 'includes/footer.php'; ?>
