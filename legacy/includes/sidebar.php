@@ -109,6 +109,12 @@ if ($sidebar_uid > 0 && isset($conn) && $conn instanceof mysqli && isset($sideba
     $sidebar_badges['requisitions'] = rqn_waiting_count($conn, $sidebar_uid);
 }
 
+if ($sidebar_uid > 0 && isset($conn) && $conn instanceof mysqli && isset($sidebar_menu_pages['activity-event-requests'])) {
+    // Activity/event requests waiting for this user's signature (0 until the signer columns exist).
+    require_once __DIR__ . '/activity-requests.php';
+    $sidebar_badges['activity-event-requests'] = aer_waiting_count($conn, $sidebar_uid);
+}
+
 $sidebar_pinned = [];   // dashboards: always visible at the top
 $sidebar_groups = [];   // category => list of entries, in first-seen order
 

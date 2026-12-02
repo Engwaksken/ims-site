@@ -185,7 +185,7 @@ include 'includes/header.php';
 .rqn-sign-canvas{display:block;width:100%;max-width:440px;height:130px;border:1px solid var(--ink-100,#e2e8f0);border-radius:6px;background:#fff;touch-action:none;cursor:crosshair}
 .rqn-sign-canvas[hidden],.rqn-sign-img[hidden]{display:none}
 .rqn-sign-tools{display:flex;gap:6px;flex-wrap:wrap}
-.rqn-sign-tools label.btn{text-transform:none;letter-spacing:normal;font-size:inherit;font-weight:600;color:inherit}
+.rqn-sign-tools label.btn{text-transform:none;letter-spacing:normal;font-size:12px;font-weight:600;color:inherit}
 /* new / edit form modal: standard size, step tabs */
 /* site .btn / .form-group styles set display and would override the hidden attribute */
 .page-stack [hidden],#rqnFormModal [hidden],#rqnDecideModal [hidden]{display:none !important}
