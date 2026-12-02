@@ -103,6 +103,12 @@ if ($sidebar_uid > 0 && isset($conn) && $conn instanceof mysqli && isset($sideba
     }
 }
 
+if ($sidebar_uid > 0 && isset($conn) && $conn instanceof mysqli && isset($sidebar_menu_pages['requisitions'])) {
+    // Requisitions waiting for this user's review or approval.
+    require_once __DIR__ . '/requisitions.php';
+    $sidebar_badges['requisitions'] = rqn_waiting_count($conn, $sidebar_uid);
+}
+
 $sidebar_pinned = [];   // dashboards: always visible at the top
 $sidebar_groups = [];   // category => list of entries, in first-seen order
 

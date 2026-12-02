@@ -256,6 +256,8 @@ require_once __DIR__ . '/includes/header.php';
                                 <a href="appointments">Open appointments</a>
                             <?php elseif ($refType === 'it_support' && $refId > 0): ?>
                                 <a href="it-support?id=<?= (int)$refId ?>">Open request</a>
+                            <?php elseif ($refType === 'requisition' && $refId > 0): ?>
+                                <a href="requisitions?id=<?= (int)$refId ?>">Open requisition</a>
                             <?php elseif ($refType === 'esign' && $refId > 0): ?>
                                 <a href="esign?id=<?= (int)$refId ?>">Open document</a>
                             <?php elseif ($refType === 'event_registration' && $refId > 0): ?>
