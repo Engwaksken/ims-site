@@ -194,6 +194,71 @@ if (!function_exists('esg_dir')) {
     }
 }
 
+if (!function_exists('esg_waiting_for')) {
+    /**
+     * Documents whose turn is with this user right now (dashboard + list).
+     * Each row: envelope_id, title, original_name, due_date, role, sender_name,
+     * waiting_since, total, signed. Most urgent first (overdue, due soonest,
+     * then oldest). Returns [] when the e-sign tables don't exist yet.
+     */
+    function esg_waiting_for(mysqli $conn, int $userId, int $limit = 6): array
+    {
+        if ($userId <= 0) {
+            return [];
+        }
+        $exists = $conn->query("SHOW TABLES LIKE 'esign_recipients'");
+        if (!$exists || $exists->num_rows === 0) {
+            return [];
+        }
+        $limit = max(1, min(50, $limit));
+        $stmt = $conn->prepare(
+            "SELECT e.envelope_id, e.title, e.original_name, e.due_date, r.role,
+                    COALESCE(s.full_name, 'Someone') AS sender_name,
+                    COALESCE(r.notified_at, e.sent_at) AS waiting_since,
+                    (SELECT COUNT(*) FROM esign_recipients x WHERE x.envelope_id = e.envelope_id) AS total,
+                    (SELECT COUNT(*) FROM esign_recipients x WHERE x.envelope_id = e.envelope_id AND x.status = 'Signed') AS signed
+               FROM esign_recipients r
+               JOIN esign_envelopes e ON e.envelope_id = r.envelope_id
+               LEFT JOIN users s ON s.user_id = e.sender_id
+              WHERE r.user_id = ? AND r.status = 'Pending' AND e.status = 'In Progress'
+              ORDER BY (e.due_date IS NULL), e.due_date, waiting_since
+              LIMIT " . $limit
+        );
+        if (!$stmt) {
+            return [];
+        }
+        $stmt->bind_param('i', $userId);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $rows;
+    }
+
+    /** Number of documents waiting for this user's signature. */
+    function esg_waiting_count(mysqli $conn, int $userId): int
+    {
+        if ($userId <= 0) {
+            return 0;
+        }
+        $exists = $conn->query("SHOW TABLES LIKE 'esign_recipients'");
+        if (!$exists || $exists->num_rows === 0) {
+            return 0;
+        }
+        $stmt = $conn->prepare(
+            "SELECT COUNT(*) FROM esign_recipients r JOIN esign_envelopes e ON e.envelope_id = r.envelope_id
+              WHERE r.user_id = ? AND r.status = 'Pending' AND e.status = 'In Progress'"
+        );
+        if (!$stmt) {
+            return 0;
+        }
+        $stmt->bind_param('i', $userId);
+        $stmt->execute();
+        $count = (int)($stmt->get_result()->fetch_row()[0] ?? 0);
+        $stmt->close();
+        return $count;
+    }
+}
+
 if (!function_exists('esg_ref')) {
     function esg_ref(int $envelopeId): string
     {

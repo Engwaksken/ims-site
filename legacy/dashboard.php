@@ -117,6 +117,17 @@ $tabs = [
     'events'     => ['label'=>'Events',               'icon'=>'fa-calendar-alt',    'show'=> true],
 ];
 
+// -- Documents waiting for my signature (E-Signatures) ----------
+$esign_waiting = [];
+$esign_waiting_total = 0;
+try {
+    require_once __DIR__ . '/includes/esign.php';
+    $esign_waiting = esg_waiting_for($conn, (int)$user_id, 5);
+    $esign_waiting_total = count($esign_waiting) < 5 ? count($esign_waiting) : esg_waiting_count($conn, (int)$user_id);
+} catch (Throwable $e) {
+    error_log('Dashboard e-sign list: ' . $e->getMessage());
+}
+
 $visible_tabs = array_filter($tabs, fn($t) => $t['show']);
 $first_tab    = array_key_first($visible_tabs);
 $active_tab   = $_GET['tab'] ?? $first_tab;
@@ -145,6 +156,54 @@ if (!isset($visible_tabs[$active_tab])) $active_tab = $first_tab;
             </a>
         </div>
     </div>
+
+    <!-- -- Documents to sign (only when something is waiting) -- -->
+    <?php if ($esign_waiting): ?>
+    <section class="panel dash-sign" aria-labelledby="dashSignTitle">
+        <div class="panel-head">
+            <h3 id="dashSignTitle">
+                <i class="fas fa-file-signature" style="color:var(--amber-fg, #b45309)" aria-hidden="true"></i>
+                Documents to sign
+                <span class="badge badge-pending"><?= (int)$esign_waiting_total ?></span>
+            </h3>
+            <a href="esign?view=action" class="btn btn-sm btn-soft">
+                <?= $esign_waiting_total > count($esign_waiting) ? 'View all ' . (int)$esign_waiting_total : 'Open E-Signatures' ?>
+            </a>
+        </div>
+        <ul class="dash-sign-list">
+            <?php foreach ($esign_waiting as $doc):
+                $due = $doc['due_date'] ? strtotime((string)$doc['due_date']) : null;
+                $late = $due !== null && $due < strtotime('today');
+                $dueSoon = $due !== null && !$late && $due <= strtotime('+2 days');
+                $since = $doc['waiting_since'] ? strtotime((string)$doc['waiting_since']) : null;
+                $isApprover = $doc['role'] === 'Approver';
+            ?>
+            <li class="dash-sign-item<?= $late ? ' is-late' : '' ?>">
+                <span class="dash-sign-icon" aria-hidden="true"><i class="fas <?= $isApprover ? 'fa-stamp' : 'fa-pen-nib' ?>"></i></span>
+                <div class="dash-sign-main">
+                    <a class="dash-sign-title" href="esign?id=<?= (int)$doc['envelope_id'] ?>"><?= htmlspecialchars($doc['title']) ?></a>
+                    <div class="dash-sign-meta">
+                        <span><?= htmlspecialchars(esg_ref((int)$doc['envelope_id'])) ?></span>
+                        <span>From <?= htmlspecialchars($doc['sender_name']) ?></span>
+                        <span><?= (int)$doc['signed'] ?> of <?= (int)$doc['total'] ?> signed</span>
+                        <?php if ($since): ?><span>Waiting since <?= date('j M', $since) ?></span><?php endif; ?>
+                        <?php if ($due !== null): ?>
+                            <span class="dash-sign-due<?= $late ? ' is-late' : ($dueSoon ? ' is-soon' : '') ?>">
+                                <i class="fas fa-calendar-day" aria-hidden="true"></i>
+                                <?= $late ? 'Overdue · was due ' : 'Due ' ?><?= date('j M Y', $due) ?>
+                            </span>
+                        <?php endif; ?>
+                    </div>
+                </div>
+                <a href="esign?id=<?= (int)$doc['envelope_id'] ?>" class="btn btn-sm btn-primary dash-sign-go"
+                   aria-label="<?= ($isApprover ? 'Review and approve ' : 'Review and sign ') . htmlspecialchars($doc['title']) ?>">
+                    <?= $isApprover ? 'Review &amp; approve' : 'Review &amp; sign' ?> <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                </a>
+            </li>
+            <?php endforeach; ?>
+        </ul>
+    </section>
+    <?php endif; ?>
 
     <!-- -- Stats strip (always visible) ------------------------ -->
     <div class="stats-grid dash-stats">
