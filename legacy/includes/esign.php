@@ -40,6 +40,11 @@ const ESG_MAX_FIELDS = 200;
 const ESG_REMIND_GAP = 3600;         // seconds between reminders
 const ESG_NO_RECIPIENT_ROLES = ['Applicant'];
 const ESG_TOKEN_DAYS = 30;          // personal links for external signers
+const ESG_OTP_TTL = 600;            // email code valid for 10 minutes
+const ESG_OTP_ATTEMPTS = 5;         // wrong guesses before a new code is needed
+const ESG_OTP_RESEND_GAP = 60;      // seconds between code emails
+const ESG_OTP_MAX_SENDS = 5;        // code emails per hour
+const ESG_OTP_SESSION_TTL = 43200;  // a verified browser stays verified 12 hours
 
 if (!function_exists('esg_h')) {
     function esg_h(mixed $value): string
@@ -141,6 +146,13 @@ if (!function_exists('esg_ensure_schema')) {
                     'external_email' => 'VARCHAR(190) NULL',
                     'token_hash' => 'CHAR(64) NULL',
                     'token_expires' => 'DATETIME NULL',
+                    // One-time email code for outside signers (2026-12-02c).
+                    'otp_hash' => 'CHAR(64) NULL',
+                    'otp_expires' => 'DATETIME NULL',
+                    'otp_attempts' => 'TINYINT NOT NULL DEFAULT 0',
+                    'otp_sent_at' => 'DATETIME NULL',
+                    'otp_sends' => 'TINYINT NOT NULL DEFAULT 0',
+                    'otp_window' => 'DATETIME NULL',
                 ],
                 'esign_events' => [
                     'actor_name' => 'VARCHAR(190) NULL',
@@ -471,7 +483,7 @@ if (!function_exists('esg_issue_token')) {
         $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
         $hash = hash('sha256', $token);
         $expires = date('Y-m-d H:i:s', time() + ESG_TOKEN_DAYS * 86400);
-        $stmt = $conn->prepare('UPDATE esign_recipients SET token_hash = ?, token_expires = ? WHERE recipient_id = ?');
+        $stmt = $conn->prepare('UPDATE esign_recipients SET token_hash = ?, token_expires = ?, otp_hash = NULL, otp_expires = NULL, otp_attempts = 0 WHERE recipient_id = ?');
         if (!$stmt) {
             return '';
         }
@@ -532,6 +544,116 @@ if (!function_exists('esg_by_token')) {
 /* -------------------------------------------------------------------------
  | Notifications
  * ---------------------------------------------------------------------- */
+
+/* -------------------------------------------------------------------------
+ | External signers: one-time email code
+ |--------------------------------------------------------------------------
+ | Before an outside signer can open the document (view, download, sign or
+ | decline) they confirm a 6-digit code emailed to their address, so a
+ | forwarded link alone is not enough. The code is stored only as a keyed
+ | hash, expires after 10 minutes and allows 5 guesses; emails are limited
+ | to one a minute and 5 an hour. A verified browser session stays verified
+ | for 12 hours, for that link only (a new link needs a new code).
+ * ---------------------------------------------------------------------- */
+
+if (!function_exists('esg_otp_hash')) {
+    function esg_otp_hash(array $recipient, string $code): string
+    {
+        return hash_hmac('sha256', (int)$recipient['recipient_id'] . '|' . $code, (string)$recipient['token_hash']);
+    }
+}
+
+if (!function_exists('esg_mask_email')) {
+    /** jane.doe@example.com -> ja******@example.com */
+    function esg_mask_email(string $email): string
+    {
+        [$local, $domain] = array_pad(explode('@', $email, 2), 2, '');
+        $keep = mb_substr($local, 0, min(2, max(1, mb_strlen($local) - 1)));
+        return $keep . str_repeat('*', max(3, mb_strlen($local) - mb_strlen($keep))) . ($domain !== '' ? '@' . $domain : '');
+    }
+}
+
+if (!function_exists('esg_otp_verified')) {
+    /** Has this browser confirmed the code for this recipient's current link? */
+    function esg_otp_verified(array $recipient): bool
+    {
+        $entry = $_SESSION['esign_otp'][(int)$recipient['recipient_id']] ?? null;
+        return is_array($entry)
+            && hash_equals((string)($entry['token'] ?? ''), (string)$recipient['token_hash'])
+            && (int)($entry['at'] ?? 0) > time() - ESG_OTP_SESSION_TTL;
+    }
+}
+
+if (!function_exists('esg_otp_send')) {
+    /** Emails a fresh 6-digit code to the outside signer. */
+    function esg_otp_send(mysqli $conn, array $envelope, array $recipient): array
+    {
+        $rid = (int)$recipient['recipient_id'];
+        $now = time();
+        $sentAt = (int)strtotime((string)($recipient['otp_sent_at'] ?? ''));
+        if ($sentAt > 0 && $now - $sentAt < ESG_OTP_RESEND_GAP) {
+            return ['ok' => false, 'message' => 'A code was sent less than a minute ago. Check your inbox (and spam folder), or try again shortly.'];
+        }
+        $window = (int)strtotime((string)($recipient['otp_window'] ?? ''));
+        $sends = ($window > 0 && $now - $window < 3600) ? (int)$recipient['otp_sends'] : 0;
+        if ($sends >= ESG_OTP_MAX_SENDS) {
+            return ['ok' => false, 'message' => 'Too many codes were requested. Please wait an hour and try again.'];
+        }
+
+        $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $hash = esg_otp_hash($recipient, $code);
+        $expires = date('Y-m-d H:i:s', $now + ESG_OTP_TTL);
+        $windowStart = $sends === 0 ? date('Y-m-d H:i:s', $now) : date('Y-m-d H:i:s', $window);
+        $sends++;
+        $stmt = $conn->prepare('UPDATE esign_recipients SET otp_hash = ?, otp_expires = ?, otp_attempts = 0, otp_sent_at = NOW(), otp_sends = ?, otp_window = ? WHERE recipient_id = ?');
+        if (!$stmt) {
+            return ['ok' => false, 'message' => 'The code could not be created. Please try again.'];
+        }
+        $stmt->bind_param('ssisi', $hash, $expires, $sends, $windowStart, $rid);
+        $stmt->execute();
+        $stmt->close();
+
+        $minutes = (int)(ESG_OTP_TTL / 60);
+        esg_mail((string)$recipient['email'],
+            'Your signing code: ' . $code,
+            'Dear ' . $recipient['full_name'] . ",\n\nYour code to open \"" . $envelope['title'] . '" (' . esg_ref((int)$envelope['envelope_id']) . ') is:'
+            . "\n\n" . $code . "\n\nIt expires in " . $minutes . ' minutes. If you did not ask for it, you can ignore this email; nobody can sign without it.',
+            '', '');
+        esg_log($conn, (int)$envelope['envelope_id'], null, 'Code sent', 'One-time code emailed to ' . $recipient['email'], (string)$recipient['full_name']);
+        return ['ok' => true, 'message' => 'We emailed a 6-digit code to ' . esg_mask_email((string)$recipient['email']) . '. It expires in ' . $minutes . ' minutes.'];
+    }
+}
+
+if (!function_exists('esg_otp_verify')) {
+    /** Checks a code; on success marks this browser session as verified. */
+    function esg_otp_verify(mysqli $conn, array $envelope, array $recipient, string $code): array
+    {
+        $rid = (int)$recipient['recipient_id'];
+        $code = preg_replace('/\D+/', '', $code) ?? '';
+        if (empty($recipient['otp_hash']) || (int)strtotime((string)$recipient['otp_expires']) < time()) {
+            return ['ok' => false, 'message' => 'That code has expired. Ask for a new one.'];
+        }
+        if ((int)$recipient['otp_attempts'] >= ESG_OTP_ATTEMPTS) {
+            return ['ok' => false, 'message' => 'Too many wrong attempts. Ask for a new code.'];
+        }
+        if (strlen($code) !== 6 || !hash_equals((string)$recipient['otp_hash'], esg_otp_hash($recipient, $code))) {
+            $conn->query('UPDATE esign_recipients SET otp_attempts = otp_attempts + 1 WHERE recipient_id = ' . $rid);
+            $left = ESG_OTP_ATTEMPTS - (int)$recipient['otp_attempts'] - 1;
+            if ($left <= 0) {
+                esg_log($conn, (int)$envelope['envelope_id'], null, 'Code locked', 'Too many wrong codes for ' . $recipient['email'], (string)$recipient['full_name']);
+            }
+            return ['ok' => false, 'message' => $left > 0 ? 'That code is not correct. ' . $left . ' attempt(s) left.' : 'Too many wrong attempts. Ask for a new code.'];
+        }
+
+        $conn->query('UPDATE esign_recipients SET otp_hash = NULL, otp_expires = NULL, otp_attempts = 0 WHERE recipient_id = ' . $rid);
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_regenerate_id(true);
+        }
+        $_SESSION['esign_otp'][$rid] = ['token' => (string)$recipient['token_hash'], 'at' => time()];
+        esg_log($conn, (int)$envelope['envelope_id'], null, 'Email verified', 'One-time code confirmed for ' . $recipient['email'], (string)$recipient['full_name']);
+        return ['ok' => true, 'message' => 'Thank you, your email address is confirmed.'];
+    }
+}
 
 if (!function_exists('esg_mail')) {
     /**
@@ -602,7 +724,7 @@ if (!function_exists('esg_notify_recipient')) {
             return;
         }
         $link = $withLink ? esg_sign_url(esg_issue_token($conn, (int)$recipient['recipient_id'])) : '';
-        $note = $link !== '' ? "\n\nThis link is personal to you; please do not forward it. It expires in " . ESG_TOKEN_DAYS . ' days.' : '';
+        $note = $link !== '' ? "\n\nThis link is personal to you; please do not forward it. When you open it we will email you a one-time code to confirm it's you. The link expires in " . ESG_TOKEN_DAYS . ' days.' : '';
         esg_mail((string)$recipient['email'], $title, 'Dear ' . $recipient['full_name'] . ",\n\n" . $message . $note, $button, $link, $attachments);
     }
 }
@@ -1388,7 +1510,7 @@ if (!function_exists('esg_certificate_pdf')) {
             . '</table>'
             . '<h2>Signers and approvers</h2><table><thead><tr><th>#</th><th>Name</th><th>Role</th><th>Status / time</th><th>Signature</th></tr></thead><tbody>' . $rows . '</tbody></table>'
             . '<h2>Audit trail</h2><table><thead><tr><th>Time</th><th>Event</th><th>By</th><th>Detail</th></tr></thead><tbody>' . $log . '</tbody></table>'
-            . '<p class="m" style="margin-top:14px">Each person agreed to sign electronically. People with an IMS account signed after logging in with it; outside signers signed through a personal, single-recipient link emailed to the address shown. '
+            . '<p class="m" style="margin-top:14px">Each person agreed to sign electronically. People with an IMS account signed after logging in with it; outside signers signed through a personal, single-recipient link emailed to the address shown, after confirming a one-time code sent to that same address. '
             . 'The SHA-256 fingerprint identifies the original file that was sent for signature.</p>'
             . '</body></html>';
 

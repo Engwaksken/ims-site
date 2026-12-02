@@ -44,6 +44,9 @@ if ($token !== '') {
     if (!$found || $found['recipient']['status'] === 'Waiting') {
         esgFileFail(404, 'This link is not valid any more.');
     }
+    if (!esg_otp_verified($found['recipient'])) {
+        esgFileFail(403, 'Confirm the code we emailed you first: open your signing link again.');
+    }
     $envelope = $found['envelope'];
     $envelopeId = (int)$envelope['envelope_id'];
 } else {

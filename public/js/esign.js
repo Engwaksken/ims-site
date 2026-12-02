@@ -500,6 +500,13 @@
             summary.textContent = fields.length + ' field(s) placed.' + (missing.length
                 ? ' No signature field yet for: ' + missing.join(', ') + ' (they will sign on the certificate only).'
                 : ' Everyone has a signature field.');
+            var tally = document.getElementById('esgFieldTally');
+            if (tally) {
+                tally.textContent = fields.length + (fields.length === 1 ? ' field' : ' fields');
+                tally.classList.toggle('is-warn', missing.length > 0);
+                tally.title = missing.length ? 'No signature field yet for: ' + missing.join(', ') : 'Everyone has a signature field';
+            }
+            return missing;
         }
         if (mode === 'prepare') {
             document.querySelectorAll('[data-kind]').forEach(function (b) {
@@ -517,13 +524,36 @@
             }
             forSelect.addEventListener('change', colorSelect);
             colorSelect();
-            document.getElementById('esgFieldsForm').addEventListener('submit', function (e) {
-                syncForm();
+            var fieldsForm = document.getElementById('esgFieldsForm');
+            fieldsForm.addEventListener('submit', function (e) {
+                var missing = syncForm();
                 var btn = e.submitter;
-                if (btn && btn.value === 'send') {
-                    var summary = document.getElementById('esgFieldSummary').textContent;
-                    if (!confirm('Send this document for signature now? The first person will be notified.\n\n' + summary)) e.preventDefault();
+                if (!btn || btn.value !== 'send' || fieldsForm.dataset.confirmed === '1') {
+                    delete fieldsForm.dataset.confirmed;
+                    return;
                 }
+                e.preventDefault();
+                var order = cfg.recipients.slice().sort(function (a, b) { return a.order - b.order; })
+                    .map(function (r) { return r.name + (r.role === 'Approver' ? ' (approves)' : ' (signs)'); });
+                esgConfirm({
+                    title: 'Send for signature?',
+                    icon: 'fa-paper-plane',
+                    message: 'The first person is notified now, and each next person when the one before them signs:',
+                    items: order,
+                    warning: missing.length ? 'No signature field placed for ' + missing.join(', ') + '. They will sign on the signing certificate only.' : '',
+                    ok: 'Send now',
+                    cancel: 'Keep editing'
+                }).then(function (yes) {
+                    if (!yes) return;
+                    fieldsForm.dataset.confirmed = '1';
+                    submitWith(fieldsForm, btn);
+                });
+            });
+            document.querySelectorAll('[data-submit-fields]').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    var target = fieldsForm.querySelector('button[value="' + b.dataset.submitFields + '"]');
+                    if (target) submitWith(fieldsForm, target);
+                });
             });
         }
 
@@ -603,6 +633,7 @@
                 if (cfg.overlay !== false) fields.forEach(drawField);
                 refreshMine();
                 if (mode === 'prepare') syncForm();
+                watchCurrentPage(pageEls, pdf.numPages);
                 if (mode === 'sign') {
                     var first = fields.filter(function (f) { return f.recipient_id === cfg.me; })[0];
                     if (first && first.node) first.node.scrollIntoView({ block: 'center' });
@@ -612,6 +643,182 @@
             pagesBox.innerHTML = '';
             pagesBox.appendChild(el('div', 'alert alert-warning', 'The document could not be displayed (' + (err && err.message ? err.message : 'unknown error') + '). Use the download buttons to open it.'));
         });
+    }
+
+    /* ------------------------------------------------------------------
+     * Custom confirmation dialog (replaces window.confirm)
+     *   esgConfirm({title, message, items[], warning, ok, cancel, tone, icon})
+     *   -> Promise<boolean>
+     * Forms opt in with data-confirm (message), data-confirm-title,
+     * data-confirm-ok, data-confirm-cancel, data-confirm-tone="danger",
+     * data-confirm-icon. Validation listeners on the form run first; a
+     * prevented submit never opens the dialog.
+     * ---------------------------------------------------------------- */
+    var dialogSeq = 0;
+    function esgConfirm(opts) {
+        return new Promise(function (resolve) {
+            var id = 'esgDlg' + (++dialogSeq);
+            var danger = opts.tone === 'danger';
+            var previous = document.activeElement;
+            var backdrop = el('div', 'esg-modal-backdrop');
+            var box = el('div', 'esg-modal' + (danger ? ' is-danger' : ''));
+            box.setAttribute('role', 'alertdialog');
+            box.setAttribute('aria-modal', 'true');
+            box.setAttribute('aria-labelledby', id + 't');
+            box.setAttribute('aria-describedby', id + 'm');
+
+            var icon = el('span', 'esg-modal-icon');
+            var iconName = /^fa-[a-z0-9-]+$/.test(opts.icon || '') ? opts.icon : (danger ? 'fa-triangle-exclamation' : 'fa-circle-question');
+            icon.innerHTML = '<i class="fas ' + iconName + '" aria-hidden="true"></i>';
+            box.appendChild(icon);
+            var title = el('h2', 'esg-modal-title', opts.title || 'Are you sure?');
+            title.id = id + 't';
+            box.appendChild(title);
+            var body = el('div', 'esg-modal-body');
+            body.id = id + 'm';
+            if (opts.message) body.appendChild(el('p', '', opts.message));
+            if (opts.items && opts.items.length) {
+                var list = el('ol', 'esg-modal-list');
+                opts.items.forEach(function (t) { list.appendChild(el('li', '', t)); });
+                body.appendChild(list);
+            }
+            if (opts.warning) {
+                var warn = el('p', 'esg-modal-warning');
+                warn.innerHTML = '<i class="fas fa-circle-exclamation" aria-hidden="true"></i> ';
+                warn.appendChild(document.createTextNode(opts.warning));
+                body.appendChild(warn);
+            }
+            box.appendChild(body);
+
+            var actions = el('div', 'esg-modal-actions');
+            var cancel = el('button', 'btn btn-secondary', opts.cancel || 'Cancel');
+            cancel.type = 'button';
+            var ok = el('button', 'btn ' + (danger ? 'btn-danger' : 'btn-primary'), opts.ok || 'Continue');
+            ok.type = 'button';
+            actions.appendChild(cancel);
+            actions.appendChild(ok);
+            box.appendChild(actions);
+            backdrop.appendChild(box);
+
+            var done = false;
+            function close(result) {
+                if (done) return;
+                done = true;
+                document.removeEventListener('keydown', onKey, true);
+                backdrop.classList.remove('is-open');
+                document.body.classList.remove('esg-modal-lock');
+                setTimeout(function () { backdrop.remove(); }, 160);
+                if (previous && previous.focus) previous.focus();
+                resolve(result);
+            }
+            function onKey(e) {
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    close(false);
+                } else if (e.key === 'Tab') {
+                    if (e.shiftKey && document.activeElement === cancel) { e.preventDefault(); ok.focus(); }
+                    else if (!e.shiftKey && document.activeElement === ok) { e.preventDefault(); cancel.focus(); }
+                    else if (document.activeElement !== cancel && document.activeElement !== ok) { e.preventDefault(); cancel.focus(); }
+                }
+            }
+            cancel.addEventListener('click', function () { close(false); });
+            ok.addEventListener('click', function () { close(true); });
+            backdrop.addEventListener('mousedown', function (e) { if (e.target === backdrop) close(false); });
+            document.addEventListener('keydown', onKey, true);
+
+            document.body.appendChild(backdrop);
+            document.body.classList.add('esg-modal-lock');
+            requestAnimationFrame(function () { backdrop.classList.add('is-open'); });
+            (danger ? cancel : ok).focus();
+        });
+    }
+    window.esgConfirm = esgConfirm;
+
+    function submitWith(form, button) {
+        if (form.requestSubmit) {
+            form.requestSubmit(button || undefined);
+            return;
+        }
+        if (button && button.name) {
+            var hidden = el('input');
+            hidden.type = 'hidden';
+            hidden.name = button.name;
+            hidden.value = button.value;
+            form.appendChild(hidden);
+        }
+        form.submit();
+    }
+
+    document.addEventListener('submit', function (e) {
+        var form = e.target;
+        if (e.defaultPrevented || !form.matches || !form.matches('[data-confirm], [data-confirm-title]')) return;
+        if (form.dataset.confirmed === '1') {
+            delete form.dataset.confirmed;
+            return;
+        }
+        e.preventDefault();
+        var submitter = e.submitter;
+        esgConfirm({
+            title: form.dataset.confirmTitle,
+            message: form.dataset.confirm,
+            ok: form.dataset.confirmOk,
+            cancel: form.dataset.confirmCancel,
+            tone: form.dataset.confirmTone,
+            icon: form.dataset.confirmIcon
+        }).then(function (yes) {
+            if (!yes) return;
+            form.dataset.confirmed = '1';
+            submitWith(form, submitter);
+        });
+    });
+
+    /* ------------------------------------------------------------------
+     * Sticky toolbar: sits just under the site's sticky header, shows a
+     * shadow once stuck; the page counter follows the page in view.
+     * ---------------------------------------------------------------- */
+    function stickyOffset() {
+        var header = document.querySelector('.main-header');
+        var top = 0;
+        if (header && /sticky|fixed/.test(getComputedStyle(header).position)) top = header.getBoundingClientRect().height;
+        document.documentElement.style.setProperty('--esg-sticky-top', Math.round(top) + 'px');
+        return top;
+    }
+    if (document.getElementById('esgPages')) {
+        stickyOffset();
+        window.addEventListener('resize', stickyOffset);
+    }
+    var toolbar = document.getElementById('esgToolbar');
+    if (toolbar) {
+        var onScroll = function () {
+            var top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--esg-sticky-top')) || 0;
+            toolbar.classList.toggle('is-stuck', window.scrollY > 0 && toolbar.getBoundingClientRect().top <= top + 1);
+        };
+        window.addEventListener('scroll', onScroll, { passive: true });
+        onScroll();
+    }
+
+    function watchCurrentPage(pages, total) {
+        var label = document.getElementById('esgPageNow');
+        if (!label) return;
+        if (!('IntersectionObserver' in window)) {
+            label.textContent = total + (total === 1 ? ' page' : ' pages');
+            return;
+        }
+        var ratios = {};
+        var observer = new IntersectionObserver(function (entries) {
+            entries.forEach(function (en) { ratios[en.target.dataset.page] = en.intersectionRatio; });
+            var best = 1, bestRatio = -1;
+            Object.keys(ratios).forEach(function (k) {
+                if (ratios[k] > bestRatio) { bestRatio = ratios[k]; best = +k; }
+            });
+            label.textContent = 'Page ' + best + ' of ' + total;
+        }, { threshold: [0, 0.25, 0.5, 0.75, 1] });
+        pages.forEach(function (p, i) {
+            if (!p) return;
+            p.dataset.page = String(i + 1);
+            observer.observe(p);
+        });
+        label.textContent = 'Page 1 of ' + total;
     }
 
     /* ------------------------------------------------------------------

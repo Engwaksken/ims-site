@@ -41,7 +41,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $isTurn = $envelope['status'] === 'In Progress' && $current && (int)$current['recipient_id'] === (int)$me['recipient_id'];
     $action = (string)($_POST['action'] ?? '');
 
-    if (!$isTurn) {
+    if ($action === 'send_code') {
+        $result = esg_otp_send($conn, $envelope, $me);
+    } elseif ($action === 'verify_code') {
+        $result = esg_otp_verify($conn, $envelope, $me, (string)($_POST['code'] ?? ''));
+        if (!$result['ok']) {
+            $_SESSION['esign_code_sent'] = true;   // keep the code box open
+        }
+    } elseif (!esg_otp_verified($me)) {
+        $result = ['ok' => false, 'message' => 'Confirm the code we email you before signing.'];
+    } elseif (!$isTurn) {
         $result = ['ok' => false, 'message' => 'This document is no longer waiting for you.'];
     } elseif ($action === 'sign') {
         $signature = esg_read_signature($conn, 0);
@@ -52,6 +61,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $result = esg_record_decline($conn, $envelope, $current, null, (string)($_POST['reason'] ?? ''));
     } else {
         $result = ['ok' => false, 'message' => 'Unknown action.'];
+    }
+    if ($action === 'send_code') {
+        $_SESSION['esign_code_sent'] = true;
     }
     $_SESSION['esign_flash'] = ['message' => $result['message'], 'type' => $result['ok'] ? 'success' : 'danger'];
     header('Location: ' . $self, true, 303);
@@ -76,7 +88,15 @@ if ($found) {
         default => 'signed',
     };
 
-    if ($state !== 'invalid') {
+    // Nothing is shown (not even the document) until the email code is confirmed.
+    $codeSent = !empty($_SESSION['esign_code_sent']);
+    unset($_SESSION['esign_code_sent']);
+    if ($state !== 'invalid' && !esg_otp_verified($me)) {
+        $state = 'verify';
+        $codeSent = $codeSent || (!empty($me['otp_hash']) && (int)strtotime((string)$me['otp_expires']) > time());
+    }
+
+    if (!in_array($state, ['invalid', 'verify'], true)) {
         $palette = ['#2563eb', '#d97706', '#059669', '#db2777', '#7c3aed', '#0891b2', '#dc2626', '#65a30d', '#ea580c', '#4f46e5'];
         $rcp = [];
         $signatures = [];
@@ -154,6 +174,46 @@ $fileLink = static fn(string $type): string => 'esign-file?t=' . rawurlencode($t
         <h1>This signing link is not valid</h1>
         <p>It may have expired, been replaced by a newer link, or the request was withdrawn. Ask the sender to send you a new link.</p>
     </div></div>
+<?php elseif ($state === 'verify'):
+    $env = $found['envelope'];
+?>
+    <div class="card esg-verify">
+        <div class="card-body">
+            <div class="esg-verify-head">
+                <span class="esg-summary-icon" aria-hidden="true"><i class="fas fa-shield-halved"></i></span>
+                <div>
+                    <h1>Confirm it's you</h1>
+                    <p><?= esg_h($env['sender_name']) ?> sent you <strong><?= esg_h($env['title']) ?></strong>. To protect the document, we email a one-time code to
+                        <strong><?= esg_h(esg_mask_email((string)$me['email'])) ?></strong> before you can open it.</p>
+                </div>
+            </div>
+
+            <?php if ($codeSent): ?>
+                <form method="POST" action="esign-sign" class="esg-verify-form" autocomplete="off">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="t" value="<?= esg_h($token) ?>">
+                    <input type="hidden" name="action" value="verify_code">
+                    <label for="esgCode">6-digit code</label>
+                    <input id="esgCode" name="code" class="form-control esg-code-input" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7"
+                           autocomplete="one-time-code" required autofocus placeholder="••••••">
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-unlock" aria-hidden="true"></i> Confirm and open</button>
+                </form>
+            <?php endif; ?>
+
+            <form method="POST" action="esign-sign" class="esg-verify-resend">
+                <?= csrf_field() ?>
+                <input type="hidden" name="t" value="<?= esg_h($token) ?>">
+                <input type="hidden" name="action" value="send_code">
+                <?php if ($codeSent): ?>
+                    <span class="cell-muted">Didn't get it? Check your spam folder, or</span>
+                    <button type="submit" class="btn btn-soft btn-sm"><i class="fas fa-rotate" aria-hidden="true"></i> Send a new code</button>
+                <?php else: ?>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-envelope" aria-hidden="true"></i> Email me a code</button>
+                <?php endif; ?>
+            </form>
+            <p class="form-hint">The code expires after <?= (int)(ESG_OTP_TTL / 60) ?> minutes. If this is not your email address, do not continue; contact <?= esg_h($env['sender_name']) ?>.</p>
+        </div>
+    </div>
 <?php else:
     $env = $found['envelope'];
     $eid = (int)$env['envelope_id'];
@@ -180,7 +240,10 @@ $fileLink = static fn(string $type): string => 'esign-file?t=' . rawurlencode($t
                 <div class="card esg-sign-card" id="esgSignCard">
                     <div class="card-header"><h3><i class="fas fa-pen-nib" aria-hidden="true"></i> Your <?= $me['role'] === 'Approver' ? 'approval' : 'signature' ?>, <?= esg_h($me['full_name']) ?></h3></div>
                     <div class="card-body">
-                        <form method="POST" action="esign-sign" enctype="multipart/form-data" id="esgSignForm">
+                        <form method="POST" action="esign-sign" enctype="multipart/form-data" id="esgSignForm"
+                              data-confirm-title="<?= $me['role'] === 'Approver' ? 'Approve and sign' : 'Sign' ?> “<?= esg_h($env['title']) ?>”?"
+                              data-confirm="Your signature will be added to the document and <?= esg_h($env['sender_name']) ?> will be notified. You will receive the completed copy by email."
+                              data-confirm-ok="<?= $me['role'] === 'Approver' ? 'Approve and sign' : 'Sign' ?>" data-confirm-icon="fa-signature">
                             <?= csrf_field() ?>
                             <input type="hidden" name="t" value="<?= esg_h($token) ?>">
                             <input type="hidden" name="action" value="sign">
@@ -210,7 +273,7 @@ $fileLink = static fn(string $type): string => 'esign-file?t=' . rawurlencode($t
                         </form>
                         <details class="esg-decline">
                             <summary>Decline and return to sender</summary>
-                            <form method="POST" action="esign-sign">
+                            <form method="POST" action="esign-sign" data-confirm-title="Decline and return to <?= esg_h($env['sender_name']) ?>?" data-confirm="The signing stops here and <?= esg_h($env['sender_name']) ?> gets your reason so they can correct it." data-confirm-ok="Decline &amp; return" data-confirm-tone="danger">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="t" value="<?= esg_h($token) ?>">
                                 <input type="hidden" name="action" value="decline">

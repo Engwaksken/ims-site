@@ -270,7 +270,7 @@ include 'includes/header.php';
 ?>
 <link rel="stylesheet" href="css/esign.css?v=<?= (int)$cssVersion ?>">
 
-<div class="page-stack esg-page">
+<div class="page-stack esg-screen">
     <div class="page-hero">
         <div>
             <h1><i class="fas fa-file-signature" aria-hidden="true"></i> E-Signatures</h1>
@@ -525,11 +525,11 @@ include 'includes/header.php';
                             <button type="submit" name="action" value="revise" class="btn btn-primary btn-sm"><i class="fas fa-pen-to-square" aria-hidden="true"></i> Correct &amp; resend</button></form>
                     <?php endif; ?>
                     <?php if (in_array($status, ['In Progress', 'Declined'], true)): ?>
-                        <form method="POST" action="esign" onsubmit="return confirm('Cancel this signing request?')"><?= csrf_field() ?><?= $hiddenInput ?>
+                        <form method="POST" action="esign" data-confirm="The person whose turn it is will be told they no longer need to sign. You can correct and resend it later." data-confirm-title="Cancel this signing request?" data-confirm-ok="Cancel request" data-confirm-cancel="Keep it" data-confirm-tone="danger"><?= csrf_field() ?><?= $hiddenInput ?>
                             <button type="submit" name="action" value="cancel" class="btn btn-soft btn-sm"><i class="fas fa-ban" aria-hidden="true"></i> Cancel request</button></form>
                     <?php endif; ?>
                     <?php if (in_array($status, ['Draft', 'Cancelled'], true)): ?>
-                        <form method="POST" action="esign" onsubmit="return confirm('Delete this document and its history?')"><?= csrf_field() ?><?= $hiddenInput ?>
+                        <form method="POST" action="esign" data-confirm="The document, its fields and its history are removed for good. This cannot be undone." data-confirm-title="Delete this document?" data-confirm-ok="Delete" data-confirm-tone="danger"><?= csrf_field() ?><?= $hiddenInput ?>
                             <button type="submit" name="action" value="delete" class="btn btn-soft btn-sm esg-danger-text"><i class="fas fa-trash" aria-hidden="true"></i> Delete</button></form>
                     <?php endif; ?>
                 </div>
@@ -583,6 +583,13 @@ include 'includes/header.php';
                                     <button type="button" class="btn btn-sm" data-kind="date" aria-pressed="false"><i class="fas fa-calendar-day" aria-hidden="true"></i> Date signed</button>
                                 </div>
                             </div>
+                                <div class="esg-toolbar-end">
+                                    <span class="esg-toolbar-stat" id="esgPageNow" aria-live="polite">Page 1</span>
+                                    <span class="esg-toolbar-stat" id="esgFieldTally">0 fields</span>
+                                    <button type="button" class="btn btn-secondary btn-sm" data-submit-fields="save_fields"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save</button>
+                                    <button type="button" class="btn btn-primary btn-sm" data-submit-fields="send"><i class="fas fa-paper-plane" aria-hidden="true"></i> Send</button>
+                                </div>
+                            </div>
                             <p class="form-hint">Click on a page to drop the field. Drag to move, drag the corner to resize, × to remove.</p>
                         </div>
                     <?php endif; ?>
@@ -621,7 +628,17 @@ include 'includes/header.php';
                             <?php if (trim((string)$envelope['message']) !== ''): ?>
                                 <div class="esg-message"><?= nl2br(esg_h($envelope['message'])) ?></div>
                             <?php endif; ?>
-                            <form method="POST" action="esign" enctype="multipart/form-data" id="esgSignForm">
+                            <?php
+                                $nextUp = null;
+                                foreach ($recipients as $r) {
+                                    if ((int)$r['sign_order'] > (int)$current['sign_order'] && $r['status'] === 'Waiting') { $nextUp = $r; break; }
+                                }
+                                $myFieldCount = count(array_filter($fields, static fn($f) => (int)$f['recipient_id'] === (int)$current['recipient_id']));
+                            ?>
+                            <form method="POST" action="esign" enctype="multipart/form-data" id="esgSignForm"
+                                  data-confirm-title="<?= $current['role'] === 'Approver' ? 'Approve and sign' : 'Sign' ?> “<?= esg_h($envelope['title']) ?>”?"
+                                  data-confirm="<?= esg_h(($myFieldCount > 0 ? 'Your signature will be placed in ' . $myFieldCount . ' field(s) on the document' : 'Your signature will be recorded on the signing certificate') . ($nextUp ? ', then it goes to ' . $nextUp['full_name'] . '.' : '. You are the last person, so it will be completed and returned to ' . $envelope['sender_name'] . '.')) ?>"
+                                  data-confirm-ok="<?= $current['role'] === 'Approver' ? 'Approve and sign' : 'Sign' ?>" data-confirm-icon="fa-signature">
                                 <?= csrf_field() ?><?= $hiddenInput ?>
                                 <input type="hidden" name="action" value="sign">
                                 <div class="esg-sign-box" data-sign-box data-profile="<?= esg_h($mySignatureUri) ?>">
@@ -651,7 +668,7 @@ include 'includes/header.php';
                             </form>
                             <details class="esg-collapse esg-decline">
                                 <summary>Decline and return to sender</summary>
-                                <form method="POST" action="esign">
+                                <form method="POST" action="esign" data-confirm-title="Decline and return to <?= esg_h($envelope['sender_name']) ?>?" data-confirm="The signing stops here and <?= esg_h($envelope['sender_name']) ?> gets your reason so they can correct it." data-confirm-ok="Decline &amp; return" data-confirm-tone="danger">
                                     <?= csrf_field() ?><?= $hiddenInput ?>
                                     <input type="hidden" name="action" value="decline">
                                     <label for="esgReason" class="sr-only">Reason</label>
