@@ -614,6 +614,60 @@
         });
     }
 
+    /* ------------------------------------------------------------------
+     * Detail page tabs (ARIA tabs, arrow keys, remembered in the URL hash)
+     * and "Expand all / Collapse all" for <details> lists.
+     * ---------------------------------------------------------------- */
+    function initTabs(root) {
+        var tabs = Array.prototype.slice.call(root.querySelectorAll('[role="tab"]'));
+        if (!tabs.length) return;
+
+        function select(tab, focus) {
+            tabs.forEach(function (t) {
+                var on = t === tab;
+                t.setAttribute('aria-selected', on ? 'true' : 'false');
+                t.tabIndex = on ? 0 : -1;
+                var panel = document.getElementById(t.getAttribute('aria-controls'));
+                if (panel) panel.hidden = !on;
+            });
+            if (focus) tab.focus();
+            var hash = '#' + tab.dataset.tab;
+            if (history.replaceState && location.hash !== hash) {
+                history.replaceState(null, '', tab.dataset.tab === 'document' ? location.pathname + location.search : hash);
+            }
+        }
+
+        tabs.forEach(function (tab, i) {
+            tab.addEventListener('click', function () { select(tab, false); });
+            tab.addEventListener('keydown', function (e) {
+                var next = null;
+                if (e.key === 'ArrowRight') next = tabs[(i + 1) % tabs.length];
+                else if (e.key === 'ArrowLeft') next = tabs[(i - 1 + tabs.length) % tabs.length];
+                else if (e.key === 'Home') next = tabs[0];
+                else if (e.key === 'End') next = tabs[tabs.length - 1];
+                if (next) {
+                    e.preventDefault();
+                    select(next, true);
+                }
+            });
+        });
+
+        var wanted = location.hash.replace('#', '');
+        var initial = tabs.filter(function (t) { return t.dataset.tab === wanted; })[0];
+        if (initial) select(initial, false);
+    }
+
+    document.querySelectorAll('[data-esg-tabs]').forEach(initTabs);
+
+    document.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-expand]');
+        if (!btn) return;
+        var scope = document.getElementById(btn.closest('[data-expand-scope]').dataset.expandScope);
+        if (!scope) return;
+        var open = btn.dataset.expand === 'open';
+        scope.querySelectorAll('details').forEach(function (d) { d.open = open; });
+    });
+
     var draft = document.getElementById('esgDraftForm');
     if (draft) initDraftForm(draft);
     if (window.ESIGN) initViewer(window.ESIGN);

@@ -438,199 +438,377 @@ include 'includes/header.php';
 <?php else:
     $eid = (int)$envelope['envelope_id'];
     $status = (string)$envelope['status'];
+    $events = esg_events($conn, $eid);
+    $seeAudit = $isSender || $canViewAll;
+    $total = count($recipients);
+    $done = count(array_filter($recipients, static fn($r) => $r['status'] === 'Signed'));
+    $pct = $total > 0 ? (int)round($done / $total * 100) : 0;
+    $fieldCount = [];
+    foreach ($fields as $f) {
+        $fieldCount[(int)$f['recipient_id']][$f['kind']] = ($fieldCount[(int)$f['recipient_id']][$f['kind']] ?? 0) + 1;
+    }
+    $stepLabel = static fn(array $r): string => match ($r['status']) {
+        'Signed' => $r['role'] === 'Approver' ? 'Approved' : 'Signed',
+        'Pending' => 'Their turn',
+        'Declined' => 'Declined',
+        default => 'Waiting',
+    };
+    $eventIcon = static fn(string $e): string => match (true) {
+        str_starts_with($e, 'Signed'), str_starts_with($e, 'Approved') => 'fa-signature',
+        str_starts_with($e, 'Declined') => 'fa-rotate-left',
+        str_starts_with($e, 'Sent') => 'fa-paper-plane',
+        str_starts_with($e, 'Completed') => 'fa-circle-check',
+        str_starts_with($e, 'Reminder') => 'fa-bell',
+        str_starts_with($e, 'Cancelled') => 'fa-ban',
+        default => 'fa-pen',
+    };
+    $eventsByDay = [];
+    foreach (array_reverse($events) as $ev) {
+        $eventsByDay[date('Y-m-d', (int)strtotime((string)$ev['created_at']))][] = $ev;
+    }
+    $statusText = match ($status) {
+        'Draft' => 'Draft: place the fields, then send.',
+        'In Progress' => $current ? 'Waiting for ' . $current['full_name'] . ' to ' . ($current['role'] === 'Approver' ? 'approve' : 'sign') . '.' : 'In progress.',
+        'Completed' => 'Completed and returned to ' . $envelope['sender_name'] . '.',
+        'Declined' => 'Declined and returned to ' . $envelope['sender_name'] . '.',
+        default => 'Cancelled by the sender.',
+    };
+    $tabs = [
+        'document' => ['Document', 'fa-file-pdf', null],
+        'signers' => ['Signers', 'fa-users', $total],
+        'activity' => ['Activity', 'fa-clock-rotate-left', count($events)],
+        'details' => ['Details', 'fa-circle-info', null],
+    ];
+    $hiddenInput = '<input type="hidden" name="envelope_id" value="' . $eid . '">';
 ?>
-    <div class="esg-layout">
-        <div class="esg-main">
-            <?php if ($mode === 'prepare'): ?>
-                <div class="card esg-toolbar" id="esgToolbar">
-                    <div class="esg-toolbar-row">
-                        <label for="esgFieldFor" class="esg-toolbar-label">Fields for</label>
-                        <select id="esgFieldFor" class="form-control">
-                            <?php foreach ($viewer['recipients'] as $r): ?>
-                                <option value="<?= $r['id'] ?>" data-color="<?= esg_h($r['color']) ?>"><?= $r['order'] ?>. <?= esg_h($r['name']) ?> (<?= esg_h($r['role']) ?>)</option>
-                            <?php endforeach; ?>
-                        </select>
-                        <div class="esg-kinds" role="radiogroup" aria-label="Field type">
-                            <button type="button" class="btn btn-sm is-active" data-kind="signature" aria-pressed="true"><i class="fas fa-signature" aria-hidden="true"></i> Signature</button>
-                            <button type="button" class="btn btn-sm" data-kind="name" aria-pressed="false"><i class="fas fa-font" aria-hidden="true"></i> Name</button>
-                            <button type="button" class="btn btn-sm" data-kind="date" aria-pressed="false"><i class="fas fa-calendar-day" aria-hidden="true"></i> Date signed</button>
-                        </div>
-                    </div>
-                    <p class="form-hint">Click on a page to drop the field. Drag to move, drag the corner to resize, × to remove. People without a field sign on the signing certificate only.</p>
+    <!-- Summary -->
+    <section class="card esg-summary" aria-labelledby="esgDocTitle">
+        <div class="esg-summary-main">
+            <span class="esg-summary-icon" aria-hidden="true"><i class="fas fa-file-signature"></i></span>
+            <div class="esg-summary-text">
+                <div class="esg-summary-kicker"><?= esg_h(esg_ref($eid)) ?> · <?= $badge($status, $status === 'Declined' ? 'Returned to sender' : null) ?></div>
+                <h2 id="esgDocTitle"><?= esg_h($envelope['title']) ?></h2>
+                <p class="esg-summary-status"><?= esg_h($statusText) ?></p>
+                <ul class="esg-meta">
+                    <li><i class="fas fa-user" aria-hidden="true"></i> From <strong><?= esg_h($envelope['sender_name']) ?></strong></li>
+                    <?php if ($envelope['sent_at']): ?><li><i class="fas fa-paper-plane" aria-hidden="true"></i> Sent <?= esg_h($when($envelope['sent_at'])) ?></li><?php endif; ?>
+                    <?php if ($envelope['due_date']): ?><li class="<?= $status === 'In Progress' && strtotime((string)$envelope['due_date']) < strtotime('today') ? 'is-late' : '' ?>"><i class="fas fa-calendar-day" aria-hidden="true"></i> Due <?= esg_h(date('j M Y', (int)strtotime((string)$envelope['due_date']))) ?></li><?php endif; ?>
+                    <?php if ($envelope['completed_at']): ?><li><i class="fas fa-circle-check" aria-hidden="true"></i> Completed <?= esg_h($when($envelope['completed_at'])) ?></li><?php endif; ?>
+                </ul>
+            </div>
+            <div class="esg-summary-progress" aria-label="<?= $done ?> of <?= $total ?> signed">
+                <div class="esg-ring" style="--p:<?= $pct ?>"><span><?= $done ?>/<?= $total ?></span></div>
+                <span class="cell-muted"><?= $status === 'Draft' ? 'not sent' : 'signed' ?></span>
+            </div>
+        </div>
+        <div class="esg-summary-actions">
+            <div class="esg-actions">
+                <?php if ($envelope['final_name']): ?>
+                    <a class="btn btn-primary btn-sm" href="esign-file?id=<?= $eid ?>&amp;type=final&amp;download=1"><i class="fas fa-download" aria-hidden="true"></i> Signed PDF</a>
+                <?php endif; ?>
+                <a class="btn btn-secondary btn-sm" href="esign-file?id=<?= $eid ?>&amp;type=original&amp;download=1"><i class="fas fa-file-arrow-down" aria-hidden="true"></i> Original</a>
+                <?php if ($envelope['certificate_name']): ?>
+                    <a class="btn btn-secondary btn-sm" href="esign-file?id=<?= $eid ?>&amp;type=certificate&amp;download=1"><i class="fas fa-certificate" aria-hidden="true"></i> Certificate</a>
+                <?php endif; ?>
+            </div>
+            <?php if ($isSender): ?>
+                <div class="esg-actions">
+                    <?php if ($status === 'Draft'): ?>
+                        <a href="esign?edit=<?= $eid ?>" class="btn btn-soft btn-sm"><i class="fas fa-pen" aria-hidden="true"></i> Edit details &amp; people</a>
+                    <?php endif; ?>
+                    <?php if ($status === 'In Progress' && $current): ?>
+                        <form method="POST" action="esign"><?= csrf_field() ?><?= $hiddenInput ?>
+                            <button type="submit" name="action" value="remind" class="btn btn-secondary btn-sm"><i class="fas fa-bell" aria-hidden="true"></i> Remind <?= esg_h($current['full_name']) ?></button></form>
+                    <?php endif; ?>
+                    <?php if (in_array($status, ['Declined', 'Cancelled'], true)): ?>
+                        <form method="POST" action="esign"><?= csrf_field() ?><?= $hiddenInput ?>
+                            <button type="submit" name="action" value="revise" class="btn btn-primary btn-sm"><i class="fas fa-pen-to-square" aria-hidden="true"></i> Correct &amp; resend</button></form>
+                    <?php endif; ?>
+                    <?php if (in_array($status, ['In Progress', 'Declined'], true)): ?>
+                        <form method="POST" action="esign" onsubmit="return confirm('Cancel this signing request?')"><?= csrf_field() ?><?= $hiddenInput ?>
+                            <button type="submit" name="action" value="cancel" class="btn btn-soft btn-sm"><i class="fas fa-ban" aria-hidden="true"></i> Cancel request</button></form>
+                    <?php endif; ?>
+                    <?php if (in_array($status, ['Draft', 'Cancelled'], true)): ?>
+                        <form method="POST" action="esign" onsubmit="return confirm('Delete this document and its history?')"><?= csrf_field() ?><?= $hiddenInput ?>
+                            <button type="submit" name="action" value="delete" class="btn btn-soft btn-sm esg-danger-text"><i class="fas fa-trash" aria-hidden="true"></i> Delete</button></form>
+                    <?php endif; ?>
                 </div>
             <?php endif; ?>
-            <div class="esg-pages" id="esgPages" aria-live="polite">
-                <div class="esg-loading"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Loading document…</div>
+        </div>
+        <?php if ($status !== 'Draft'): ?>
+            <ol class="esg-track" aria-label="Signing progress">
+                <?php foreach ($recipients as $i => $r): ?>
+                    <li class="is-<?= esg_h(strtolower($r['status'])) ?>" style="--c:<?= esg_h($palette[$i % count($palette)]) ?>" title="<?= esg_h($r['full_name'] . ' · ' . $stepLabel($r)) ?>">
+                        <span class="esg-track-dot"><?php if ($r['status'] === 'Signed'): ?><i class="fas fa-check" aria-hidden="true"></i><?php elseif ($r['status'] === 'Declined'): ?><i class="fas fa-xmark" aria-hidden="true"></i><?php else: ?><?= (int)$r['sign_order'] ?><?php endif; ?></span>
+                        <span class="esg-track-name"><?= esg_h($r['full_name']) ?></span>
+                        <span class="esg-track-state"><?= esg_h($stepLabel($r)) ?></span>
+                    </li>
+                <?php endforeach; ?>
+                <li class="is-return<?= $status === 'Completed' ? ' is-signed' : '' ?>">
+                    <span class="esg-track-dot"><i class="fas fa-reply" aria-hidden="true"></i></span>
+                    <span class="esg-track-name">Back to sender</span>
+                    <span class="esg-track-state"><?= $status === 'Completed' ? 'Returned' : 'At the end' ?></span>
+                </li>
+            </ol>
+        <?php endif; ?>
+    </section>
+
+    <!-- Tabs -->
+    <div class="card esg-tabs" data-esg-tabs>
+        <div class="esg-tablist" role="tablist" aria-label="Document sections">
+            <?php foreach ($tabs as $key => [$label, $icon, $count]): ?>
+                <button type="button" role="tab" id="esgTab-<?= $key ?>" aria-controls="esgPanel-<?= $key ?>" data-tab="<?= $key ?>"
+                        aria-selected="<?= $key === 'document' ? 'true' : 'false' ?>" tabindex="<?= $key === 'document' ? '0' : '-1' ?>">
+                    <i class="fas <?= $icon ?>" aria-hidden="true"></i> <?= esg_h($label) ?><?php if ($count): ?> <span class="esg-tab-count"><?= (int)$count ?></span><?php endif; ?>
+                </button>
+            <?php endforeach; ?>
+        </div>
+
+        <!-- Document -->
+        <div class="esg-panel" role="tabpanel" id="esgPanel-document" aria-labelledby="esgTab-document">
+            <div class="esg-layout<?= $mode === 'view' ? ' is-wide' : '' ?>">
+                <div class="esg-main">
+                    <?php if ($mode === 'prepare'): ?>
+                        <div class="esg-toolbar" id="esgToolbar">
+                            <div class="esg-toolbar-row">
+                                <label for="esgFieldFor" class="esg-toolbar-label">Fields for</label>
+                                <select id="esgFieldFor" class="form-control">
+                                    <?php foreach ($viewer['recipients'] as $r): ?>
+                                        <option value="<?= $r['id'] ?>" data-color="<?= esg_h($r['color']) ?>"><?= $r['order'] ?>. <?= esg_h($r['name']) ?> (<?= esg_h($r['role']) ?>)</option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <div class="esg-kinds" role="radiogroup" aria-label="Field type">
+                                    <button type="button" class="btn btn-sm is-active" data-kind="signature" aria-pressed="true"><i class="fas fa-signature" aria-hidden="true"></i> Signature</button>
+                                    <button type="button" class="btn btn-sm" data-kind="name" aria-pressed="false"><i class="fas fa-font" aria-hidden="true"></i> Name</button>
+                                    <button type="button" class="btn btn-sm" data-kind="date" aria-pressed="false"><i class="fas fa-calendar-day" aria-hidden="true"></i> Date signed</button>
+                                </div>
+                            </div>
+                            <p class="form-hint">Click on a page to drop the field. Drag to move, drag the corner to resize, × to remove.</p>
+                        </div>
+                    <?php endif; ?>
+                    <div class="esg-pages" id="esgPages" aria-live="polite">
+                        <div class="esg-loading"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Loading document…</div>
+                    </div>
+                </div>
+
+                <?php if ($mode === 'prepare'): ?>
+                    <aside class="esg-side">
+                        <section class="esg-box">
+                            <h3><i class="fas fa-paper-plane" aria-hidden="true"></i> Ready to send?</h3>
+                            <form method="POST" action="esign" id="esgFieldsForm">
+                                <?= csrf_field() ?><?= $hiddenInput ?>
+                                <input type="hidden" name="fields_json" id="esgFieldsJson" value="[]">
+                                <p class="form-hint" id="esgFieldSummary"></p>
+                                <div class="esg-actions">
+                                    <button type="submit" name="action" value="save_fields" class="btn btn-secondary btn-sm"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save draft</button>
+                                    <button type="submit" name="action" value="send" class="btn btn-primary btn-sm" id="esgSendBtn"><i class="fas fa-paper-plane" aria-hidden="true"></i> Send for signature</button>
+                                </div>
+                            </form>
+                        </section>
+                        <section class="esg-box">
+                            <h3><i class="fas fa-palette" aria-hidden="true"></i> Colour key</h3>
+                            <ul class="esg-legend-list">
+                                <?php foreach ($viewer['recipients'] as $r): ?>
+                                    <li><span class="esg-swatch" style="--c:<?= esg_h($r['color']) ?>"></span><?= $r['order'] ?>. <?= esg_h($r['name']) ?> <span class="cell-muted"><?= esg_h($r['role']) ?></span></li>
+                                <?php endforeach; ?>
+                            </ul>
+                        </section>
+                    </aside>
+                <?php elseif ($mode === 'sign'): ?>
+                    <aside class="esg-side">
+                        <section class="esg-box esg-sign-card" id="esgSignCard">
+                            <h3><i class="fas fa-pen-nib" aria-hidden="true"></i> Your <?= $current['role'] === 'Approver' ? 'approval' : 'signature' ?></h3>
+                            <?php if (trim((string)$envelope['message']) !== ''): ?>
+                                <div class="esg-message"><?= nl2br(esg_h($envelope['message'])) ?></div>
+                            <?php endif; ?>
+                            <form method="POST" action="esign" enctype="multipart/form-data" id="esgSignForm">
+                                <?= csrf_field() ?><?= $hiddenInput ?>
+                                <input type="hidden" name="action" value="sign">
+                                <div class="esg-sign-box" data-sign-box data-profile="<?= esg_h($mySignatureUri) ?>">
+                                    <img class="esg-signed-img" data-sign-preview alt="Your signature" style="display:none">
+                                    <canvas class="esg-sign-canvas" width="440" height="130" data-sign-canvas aria-label="Draw your signature" style="display:none"></canvas>
+                                    <input type="hidden" name="signature_data" data-sign-value>
+                                    <input type="hidden" name="use_profile_signature" value="0" data-sign-use-profile>
+                                    <div class="esg-sign-tools">
+                                        <button type="button" class="btn btn-sm btn-secondary" data-sign-profile <?= $mySignatureUri === '' ? 'disabled' : '' ?>><i class="fas fa-id-card" aria-hidden="true"></i> Profile signature</button>
+                                        <button type="button" class="btn btn-sm btn-secondary" data-sign-draw><i class="fas fa-pen" aria-hidden="true"></i> Draw</button>
+                                        <button type="button" class="btn btn-sm btn-secondary" data-sign-clear><i class="fas fa-eraser" aria-hidden="true"></i> Clear</button>
+                                    </div>
+                                    <input type="file" class="form-control form-control-sm" name="signature_file" accept="image/png,image/jpeg" data-sign-file aria-label="Upload signature image">
+                                    <span class="form-hint" data-sign-hint></span>
+                                </div>
+                                <details class="esg-collapse">
+                                    <summary>Add a comment <span class="cell-muted">(optional)</span></summary>
+                                    <label for="esgComments" class="sr-only">Comment</label>
+                                    <textarea id="esgComments" name="comments" class="form-control" rows="2" maxlength="1000"></textarea>
+                                </details>
+                                <label class="esg-consent">
+                                    <input type="checkbox" name="consent" value="1" required>
+                                    <span>I agree that my electronic signature is the legal equivalent of my handwritten signature on this document.</span>
+                                </label>
+                                <p class="form-hint" id="esgSignStatus" aria-live="polite"></p>
+                                <button type="submit" class="btn btn-primary btn-block"><i class="fas fa-check" aria-hidden="true"></i> <?= $current['role'] === 'Approver' ? 'Approve and sign' : 'Sign' ?> &amp; send on</button>
+                            </form>
+                            <details class="esg-collapse esg-decline">
+                                <summary>Decline and return to sender</summary>
+                                <form method="POST" action="esign">
+                                    <?= csrf_field() ?><?= $hiddenInput ?>
+                                    <input type="hidden" name="action" value="decline">
+                                    <label for="esgReason" class="sr-only">Reason</label>
+                                    <textarea id="esgReason" name="reason" class="form-control" rows="3" maxlength="1000" required placeholder="What needs to change?"></textarea>
+                                    <button type="submit" class="btn btn-danger btn-sm"><i class="fas fa-rotate-left" aria-hidden="true"></i> Decline &amp; return</button>
+                                </form>
+                            </details>
+                        </section>
+                    </aside>
+                <?php endif; ?>
             </div>
         </div>
 
-        <aside class="esg-side">
-            <div class="card">
-                <div class="card-header"><h3><i class="fas fa-file-pdf" aria-hidden="true"></i> <?= esg_h($envelope['title']) ?></h3></div>
-                <div class="card-body">
-                    <p><?= $badge($status, $status === 'Declined' ? 'Returned to sender' : null) ?> <span class="cell-muted"><?= esg_h(esg_ref($eid)) ?></span></p>
-                    <dl class="detail-grid">
-                        <div class="detail-item is-wide"><dt class="detail-label">From</dt><dd class="detail-value"><?= esg_h($envelope['sender_name']) ?></dd></div>
-                        <div class="detail-item is-wide"><dt class="detail-label">File</dt><dd class="detail-value"><?= esg_h($envelope['original_name']) ?></dd></div>
-                        <?php if ($envelope['sent_at']): ?><div class="detail-item"><dt class="detail-label">Sent</dt><dd class="detail-value"><?= esg_h($when($envelope['sent_at'])) ?></dd></div><?php endif; ?>
-                        <?php if ($envelope['due_date']): ?><div class="detail-item"><dt class="detail-label">Complete by</dt><dd class="detail-value"><?= esg_h(date('j M Y', (int)strtotime((string)$envelope['due_date']))) ?></dd></div><?php endif; ?>
-                        <?php if ($envelope['completed_at']): ?><div class="detail-item"><dt class="detail-label">Completed</dt><dd class="detail-value"><?= esg_h($when($envelope['completed_at'])) ?></dd></div><?php endif; ?>
-                    </dl>
-                    <?php if (trim((string)$envelope['message']) !== ''): ?>
-                        <div class="esg-message"><?= nl2br(esg_h($envelope['message'])) ?></div>
-                    <?php endif; ?>
-                    <div class="esg-actions">
-                        <?php if ($envelope['final_name']): ?>
-                            <a class="btn btn-primary btn-sm" href="esign-file?id=<?= $eid ?>&amp;type=final&amp;download=1"><i class="fas fa-download" aria-hidden="true"></i> Signed PDF</a>
-                        <?php endif; ?>
-                        <a class="btn btn-secondary btn-sm" href="esign-file?id=<?= $eid ?>&amp;type=original&amp;download=1"><i class="fas fa-file-arrow-down" aria-hidden="true"></i> Original</a>
-                        <?php if ($envelope['certificate_name']): ?>
-                            <a class="btn btn-secondary btn-sm" href="esign-file?id=<?= $eid ?>&amp;type=certificate&amp;download=1"><i class="fas fa-certificate" aria-hidden="true"></i> Certificate</a>
-                        <?php endif; ?>
-                    </div>
+        <!-- Signers -->
+        <div class="esg-panel" role="tabpanel" id="esgPanel-signers" aria-labelledby="esgTab-signers" hidden>
+            <div class="esg-panel-head">
+                <p class="cell-muted">People sign one at a time, top to bottom. The completed document then goes back to <?= esg_h($envelope['sender_name']) ?>.</p>
+                <div class="esg-expand-tools" data-expand-scope="esgSignerList">
+                    <button type="button" class="btn btn-soft btn-sm" data-expand="open"><i class="fas fa-angles-down" aria-hidden="true"></i> Expand all</button>
+                    <button type="button" class="btn btn-soft btn-sm" data-expand="close"><i class="fas fa-angles-up" aria-hidden="true"></i> Collapse all</button>
                 </div>
             </div>
-
-            <div class="card">
-                <div class="card-header"><h3><i class="fas fa-list-ol" aria-hidden="true"></i> Signing order</h3></div>
-                <div class="card-body">
-                    <ol class="esg-steps">
-                        <?php foreach ($recipients as $i => $r): ?>
-                            <li class="esg-step is-<?= esg_h(strtolower($r['status'])) ?>">
-                                <span class="esg-dot" style="--c:<?= esg_h($palette[$i % count($palette)]) ?>"><?= (int)$r['sign_order'] ?></span>
-                                <div>
-                                    <strong><?= esg_h($r['full_name']) ?></strong> <span class="cell-muted"><?= esg_h($r['role']) ?></span>
-                                    <?php if ((int)$r['user_id'] === 0): ?><br><span class="cell-muted"><i class="fas fa-envelope" aria-hidden="true"></i> <?= esg_h($r['email']) ?> · outside signer</span><?php endif; ?><br>
-                                    <?php if ($status === 'Draft'): ?>
-                                        <span class="cell-muted">Not sent yet</span>
-                                    <?php else: ?>
-                                        <?= $badge((string)$r['status'], match ($r['status']) { 'Signed' => $r['role'] === 'Approver' ? 'Approved' : 'Signed', 'Pending' => 'Their turn', default => null }) ?>
-                                        <?php if ($r['signed_at']): ?><span class="cell-muted"><?= esg_h($when($r['signed_at'])) ?></span><?php endif; ?>
-                                    <?php endif; ?>
-                                    <?php if (trim((string)$r['comments']) !== ''): ?>
-                                        <div class="esg-comment"><?= nl2br(esg_h($r['comments'])) ?></div>
-                                    <?php endif; ?>
-                                </div>
-                            </li>
-                        <?php endforeach; ?>
-                        <li class="esg-step is-return">
-                            <span class="esg-dot"><i class="fas fa-reply" aria-hidden="true"></i></span>
-                            <div><strong>Returned to <?= esg_h($envelope['sender_name']) ?></strong><br><span class="cell-muted"><?= $status === 'Completed' ? 'Done' : 'After the last signature' ?></span></div>
-                        </li>
-                    </ol>
-                </div>
-            </div>
-
-            <?php if ($mode === 'prepare'): ?>
-                <div class="card">
-                    <div class="card-body">
-                        <form method="POST" action="esign" id="esgFieldsForm">
-                            <?= csrf_field() ?>
-                            <input type="hidden" name="envelope_id" value="<?= $eid ?>">
-                            <input type="hidden" name="fields_json" id="esgFieldsJson" value="[]">
-                            <p class="form-hint" id="esgFieldSummary"></p>
-                            <div class="esg-actions">
-                                <button type="submit" name="action" value="save_fields" class="btn btn-secondary"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save draft</button>
-                                <button type="submit" name="action" value="send" class="btn btn-primary" id="esgSendBtn"><i class="fas fa-paper-plane" aria-hidden="true"></i> Send for signature</button>
+            <ol class="esg-signers" id="esgSignerList">
+                <?php foreach ($recipients as $i => $r):
+                    $rid = (int)$r['recipient_id'];
+                    $isExternal = (int)$r['user_id'] === 0;
+                    $counts = $fieldCount[$rid] ?? [];
+                ?>
+                    <li class="esg-signer is-<?= esg_h(strtolower($r['status'])) ?>" style="--c:<?= esg_h($palette[$i % count($palette)]) ?>">
+                        <details<?= $r['status'] === 'Pending' || ($current === null && $r['status'] === 'Declined') ? ' open' : '' ?>>
+                            <summary>
+                                <span class="esg-dot"><?= (int)$r['sign_order'] ?></span>
+                                <span class="esg-signer-who">
+                                    <strong><?= esg_h($r['full_name']) ?></strong>
+                                    <span class="cell-muted"><?= $r['role'] === 'Approver' ? 'Needs to approve' : 'Needs to sign' ?><?= $isExternal ? ' · outside signer' : '' ?></span>
+                                </span>
+                                <span class="esg-signer-state">
+                                    <?= $status === 'Draft' ? '<span class="badge badge-secondary">Not sent</span>' : $badge((string)$r['status'], $stepLabel($r)) ?>
+                                    <?php if ($r['signed_at']): ?><span class="cell-muted"><?= esg_h($when($r['signed_at'])) ?></span><?php endif; ?>
+                                </span>
+                                <i class="fas fa-chevron-down esg-chevron" aria-hidden="true"></i>
+                            </summary>
+                            <div class="esg-signer-body">
+                                <dl class="esg-kv">
+                                    <div><dt>Email</dt><dd><?= esg_h($r['email'] ?: '—') ?></dd></div>
+                                    <div><dt>Signs through</dt><dd><?= $isExternal ? 'Personal email link (no account)' : 'IMS account' . ($r['user_role'] ? ' · ' . esg_h($r['user_role']) : '') ?></dd></div>
+                                    <div><dt>Fields on the document</dt><dd><?= $counts ? esg_h(implode(', ', array_map(static fn($k, $n) => $n . ' ' . ($k === 'date' ? 'date' : $k), array_keys($counts), $counts))) : 'None (signs on the certificate only)' ?></dd></div>
+                                    <?php if ($r['notified_at']): ?><div><dt>Notified</dt><dd><?= esg_h($when($r['notified_at'])) ?></dd></div><?php endif; ?>
+                                    <?php if ($r['reminded_at']): ?><div><dt>Last reminder</dt><dd><?= esg_h($when($r['reminded_at'])) ?></dd></div><?php endif; ?>
+                                    <?php if ($r['signed_at']): ?><div><dt><?= $r['status'] === 'Declined' ? 'Declined' : 'Signed' ?></dt><dd><?= esg_h($when($r['signed_at'])) ?></dd></div><?php endif; ?>
+                                    <?php if ($seeAudit && !empty($r['ip_address'])): ?><div><dt>IP address</dt><dd><?= esg_h($r['ip_address']) ?></dd></div><?php endif; ?>
+                                </dl>
+                                <?php if ($r['status'] === 'Signed' && !empty($viewer['signatures']->{$rid} ?? null)): ?>
+                                    <figure class="esg-signer-sig"><img src="<?= esg_h($viewer['signatures']->{$rid}) ?>" alt="Signature of <?= esg_h($r['full_name']) ?>"><figcaption><?= esg_h($r['full_name']) ?></figcaption></figure>
+                                <?php endif; ?>
+                                <?php if (trim((string)$r['comments']) !== ''): ?>
+                                    <div class="esg-comment"><strong><?= $r['status'] === 'Declined' ? 'Reason' : 'Comment' ?>:</strong> <?= nl2br(esg_h($r['comments'])) ?></div>
+                                <?php endif; ?>
                             </div>
-                        </form>
-                        <div class="esg-actions esg-actions-minor">
-                            <a href="esign?edit=<?= $eid ?>" class="btn btn-soft btn-sm"><i class="fas fa-pen" aria-hidden="true"></i> Edit details / people</a>
-                            <form method="POST" action="esign" onsubmit="return confirm('Delete this draft?')">
-                                <?= csrf_field() ?>
-                                <input type="hidden" name="envelope_id" value="<?= $eid ?>">
-                                <button type="submit" name="action" value="delete" class="btn btn-soft btn-sm"><i class="fas fa-trash" aria-hidden="true"></i> Delete</button>
-                            </form>
-                        </div>
-                    </div>
-                </div>
-            <?php endif; ?>
-
-            <?php if ($mode === 'sign'): ?>
-                <div class="card esg-sign-card" id="esgSignCard">
-                    <div class="card-header"><h3><i class="fas fa-pen-nib" aria-hidden="true"></i> Your <?= $current['role'] === 'Approver' ? 'approval' : 'signature' ?></h3></div>
-                    <div class="card-body">
-                        <form method="POST" action="esign" enctype="multipart/form-data" id="esgSignForm">
-                            <?= csrf_field() ?>
-                            <input type="hidden" name="action" value="sign">
-                            <input type="hidden" name="envelope_id" value="<?= $eid ?>">
-                            <div class="esg-sign-box" data-sign-box data-profile="<?= esg_h($mySignatureUri) ?>">
-                                <img class="esg-signed-img" data-sign-preview alt="Your signature" style="display:none">
-                                <canvas class="esg-sign-canvas" width="440" height="130" data-sign-canvas aria-label="Draw your signature" style="display:none"></canvas>
-                                <input type="hidden" name="signature_data" data-sign-value>
-                                <input type="hidden" name="use_profile_signature" value="0" data-sign-use-profile>
-                                <div class="esg-sign-tools">
-                                    <button type="button" class="btn btn-sm btn-secondary" data-sign-profile <?= $mySignatureUri === '' ? 'disabled' : '' ?>><i class="fas fa-id-card" aria-hidden="true"></i> Profile signature</button>
-                                    <button type="button" class="btn btn-sm btn-secondary" data-sign-draw><i class="fas fa-pen" aria-hidden="true"></i> Draw</button>
-                                    <button type="button" class="btn btn-sm btn-secondary" data-sign-clear><i class="fas fa-eraser" aria-hidden="true"></i> Clear</button>
-                                </div>
-                                <input type="file" class="form-control form-control-sm" name="signature_file" accept="image/png,image/jpeg" data-sign-file aria-label="Upload signature image">
-                                <span class="form-hint" data-sign-hint></span>
-                            </div>
-                            <div class="form-group">
-                                <label for="esgComments">Comment (optional)</label>
-                                <textarea id="esgComments" name="comments" class="form-control" rows="2" maxlength="1000"></textarea>
-                            </div>
-                            <label class="esg-consent">
-                                <input type="checkbox" name="consent" value="1" required>
-                                <span>I agree that my electronic signature is the legal equivalent of my handwritten signature on this document.</span>
-                            </label>
-                            <p class="form-hint" id="esgSignStatus" aria-live="polite"></p>
-                            <button type="submit" class="btn btn-primary btn-block"><i class="fas fa-check" aria-hidden="true"></i> <?= $current['role'] === 'Approver' ? 'Approve and sign' : 'Sign' ?> &amp; send on</button>
-                        </form>
-                        <details class="esg-decline">
-                            <summary>Decline and return to sender</summary>
-                            <form method="POST" action="esign">
-                                <?= csrf_field() ?>
-                                <input type="hidden" name="action" value="decline">
-                                <input type="hidden" name="envelope_id" value="<?= $eid ?>">
-                                <label for="esgReason" class="sr-only">Reason</label>
-                                <textarea id="esgReason" name="reason" class="form-control" rows="3" maxlength="1000" required placeholder="What needs to change?"></textarea>
-                                <button type="submit" class="btn btn-danger btn-sm"><i class="fas fa-rotate-left" aria-hidden="true"></i> Decline &amp; return</button>
-                            </form>
                         </details>
+                    </li>
+                <?php endforeach; ?>
+                <li class="esg-signer is-return">
+                    <div class="esg-signer-static">
+                        <span class="esg-dot"><i class="fas fa-reply" aria-hidden="true"></i></span>
+                        <span class="esg-signer-who"><strong>Returned to <?= esg_h($envelope['sender_name']) ?></strong><span class="cell-muted">Signed PDF and certificate emailed</span></span>
+                        <span class="esg-signer-state"><?= $status === 'Completed' ? $badge('Completed', 'Returned') : '<span class="badge badge-secondary">At the end</span>' ?></span>
                     </div>
-                </div>
-            <?php endif; ?>
+                </li>
+            </ol>
+        </div>
 
-            <?php if ($mode === 'view' && $isSender && in_array($status, ['In Progress', 'Declined', 'Cancelled'], true)): ?>
-                <div class="card">
-                    <div class="card-header"><h3><i class="fas fa-sliders" aria-hidden="true"></i> Manage</h3></div>
-                    <div class="card-body esg-actions">
-                        <?php if ($status === 'In Progress'): ?>
-                            <form method="POST" action="esign"><?= csrf_field() ?><input type="hidden" name="envelope_id" value="<?= $eid ?>">
-                                <button type="submit" name="action" value="remind" class="btn btn-secondary btn-sm"><i class="fas fa-bell" aria-hidden="true"></i> Remind <?= esg_h($current['full_name'] ?? '') ?></button></form>
-                        <?php endif; ?>
-                        <?php if (in_array($status, ['Declined', 'Cancelled'], true)): ?>
-                            <form method="POST" action="esign"><?= csrf_field() ?><input type="hidden" name="envelope_id" value="<?= $eid ?>">
-                                <button type="submit" name="action" value="revise" class="btn btn-primary btn-sm"><i class="fas fa-pen-to-square" aria-hidden="true"></i> Correct &amp; resend</button></form>
-                        <?php endif; ?>
-                        <?php if (in_array($status, ['In Progress', 'Declined'], true)): ?>
-                            <form method="POST" action="esign" onsubmit="return confirm('Cancel this signing request?')"><?= csrf_field() ?><input type="hidden" name="envelope_id" value="<?= $eid ?>">
-                                <button type="submit" name="action" value="cancel" class="btn btn-soft btn-sm"><i class="fas fa-ban" aria-hidden="true"></i> Cancel request</button></form>
-                        <?php endif; ?>
-                        <?php if ($status === 'Cancelled'): ?>
-                            <form method="POST" action="esign" onsubmit="return confirm('Delete this document and its history?')"><?= csrf_field() ?><input type="hidden" name="envelope_id" value="<?= $eid ?>">
-                                <button type="submit" name="action" value="delete" class="btn btn-soft btn-sm"><i class="fas fa-trash" aria-hidden="true"></i> Delete</button></form>
-                        <?php endif; ?>
-                    </div>
+        <!-- Activity -->
+        <div class="esg-panel" role="tabpanel" id="esgPanel-activity" aria-labelledby="esgTab-activity" hidden>
+            <div class="esg-panel-head">
+                <p class="cell-muted">Every step is recorded and printed on the signing certificate. Newest first.</p>
+                <div class="esg-expand-tools" data-expand-scope="esgActivityList">
+                    <button type="button" class="btn btn-soft btn-sm" data-expand="open"><i class="fas fa-angles-down" aria-hidden="true"></i> Expand all</button>
+                    <button type="button" class="btn btn-soft btn-sm" data-expand="close"><i class="fas fa-angles-up" aria-hidden="true"></i> Collapse all</button>
                 </div>
-            <?php endif; ?>
-
-            <?php if ($mode !== 'sign'): ?>
-                <details class="card esg-history">
-                    <summary class="card-header"><h3><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> History</h3></summary>
-                    <div class="card-body">
-                        <ul class="esg-events">
-                            <?php foreach (esg_events($conn, $eid) as $ev): ?>
-                                <li><strong><?= esg_h($ev['event']) ?></strong> <span class="cell-muted"><?= esg_h($ev['full_name'] ?? 'System') ?> · <?= esg_h($when($ev['created_at'])) ?></span>
-                                    <?php if (trim((string)$ev['detail']) !== ''): ?><div class="cell-muted"><?= esg_h($ev['detail']) ?></div><?php endif; ?></li>
+            </div>
+            <div id="esgActivityList" class="esg-days">
+                <?php if (!$eventsByDay): ?>
+                    <div class="empty-state"><i class="fas fa-clock" aria-hidden="true"></i><p>No activity yet.</p></div>
+                <?php endif; ?>
+                <?php $first = true; foreach ($eventsByDay as $day => $dayEvents): ?>
+                    <details class="esg-day"<?= $first ? ' open' : '' ?>>
+                        <summary>
+                            <span><?= esg_h($day === date('Y-m-d') ? 'Today' : ($day === date('Y-m-d', strtotime('-1 day')) ? 'Yesterday' : date('l, j M Y', (int)strtotime($day)))) ?></span>
+                            <span class="esg-tab-count"><?= count($dayEvents) ?></span>
+                            <i class="fas fa-chevron-down esg-chevron" aria-hidden="true"></i>
+                        </summary>
+                        <ul class="esg-timeline">
+                            <?php foreach ($dayEvents as $ev): ?>
+                                <li>
+                                    <span class="esg-tl-icon"><i class="fas <?= $eventIcon((string)$ev['event']) ?>" aria-hidden="true"></i></span>
+                                    <div>
+                                        <div><strong><?= esg_h($ev['event']) ?></strong> <span class="cell-muted">by <?= esg_h($ev['full_name'] ?? 'System') ?> · <?= esg_h(date('H:i', (int)strtotime((string)$ev['created_at']))) ?></span></div>
+                                        <?php if (trim((string)$ev['detail']) !== ''): ?><div class="esg-tl-detail"><?= esg_h($ev['detail']) ?></div><?php endif; ?>
+                                        <?php if ($seeAudit && !empty($ev['ip_address'])): ?><div class="cell-muted esg-tl-ip">IP <?= esg_h($ev['ip_address']) ?></div><?php endif; ?>
+                                    </div>
+                                </li>
                             <?php endforeach; ?>
                         </ul>
+                    </details>
+                <?php $first = false; endforeach; ?>
+            </div>
+        </div>
+
+        <!-- Details -->
+        <div class="esg-panel" role="tabpanel" id="esgPanel-details" aria-labelledby="esgTab-details" hidden>
+            <div class="esg-sections">
+                <details class="esg-section" open>
+                    <summary><i class="fas fa-message" aria-hidden="true"></i> Message to signers <i class="fas fa-chevron-down esg-chevron" aria-hidden="true"></i></summary>
+                    <div class="esg-section-body">
+                        <?php if (trim((string)$envelope['message']) !== ''): ?>
+                            <div class="esg-message"><?= nl2br(esg_h($envelope['message'])) ?></div>
+                        <?php else: ?>
+                            <p class="cell-muted">No message was added.</p>
+                        <?php endif; ?>
                     </div>
                 </details>
-            <?php endif; ?>
-        </aside>
+                <details class="esg-section" open>
+                    <summary><i class="fas fa-file-pdf" aria-hidden="true"></i> File <i class="fas fa-chevron-down esg-chevron" aria-hidden="true"></i></summary>
+                    <div class="esg-section-body">
+                        <dl class="esg-kv">
+                            <div><dt>File name</dt><dd><?= esg_h($envelope['original_name']) ?></dd></div>
+                            <div><dt>Size</dt><dd><?= esg_h(number_format((int)$envelope['file_size'] / 1048576, 2)) ?> MB<?= (int)$envelope['page_count'] > 0 ? ' · ' . (int)$envelope['page_count'] . ' page(s)' : '' ?></dd></div>
+                            <div><dt>Fields placed</dt><dd><?= count($fields) ?></dd></div>
+                            <div><dt>Signed copy</dt><dd><?= $envelope['final_name'] ? 'Signatures stamped on the pages, certificate appended' : ($status === 'Completed' ? 'Original plus separate signing certificate' : 'Produced when everyone has signed') ?></dd></div>
+                        </dl>
+                    </div>
+                </details>
+                <details class="esg-section">
+                    <summary><i class="fas fa-fingerprint" aria-hidden="true"></i> Integrity <i class="fas fa-chevron-down esg-chevron" aria-hidden="true"></i></summary>
+                    <div class="esg-section-body">
+                        <dl class="esg-kv">
+                            <div><dt>Original SHA-256</dt><dd><code class="esg-hash"><?= esg_h($envelope['original_sha256']) ?></code></dd></div>
+                            <?php if ($envelope['final_sha256']): ?><div><dt>Signed copy SHA-256</dt><dd><code class="esg-hash"><?= esg_h($envelope['final_sha256']) ?></code></dd></div><?php endif; ?>
+                        </dl>
+                        <p class="form-hint">The fingerprint identifies the exact file that was sent. Any change to the file gives a different value.</p>
+                    </div>
+                </details>
+                <details class="esg-section">
+                    <summary><i class="fas fa-calendar" aria-hidden="true"></i> Dates <i class="fas fa-chevron-down esg-chevron" aria-hidden="true"></i></summary>
+                    <div class="esg-section-body">
+                        <dl class="esg-kv">
+                            <div><dt>Created</dt><dd><?= esg_h($when($envelope['created_at'])) ?></dd></div>
+                            <?php if ($envelope['sent_at']): ?><div><dt>Sent</dt><dd><?= esg_h($when($envelope['sent_at'])) ?></dd></div><?php endif; ?>
+                            <?php if ($envelope['due_date']): ?><div><dt>Complete by</dt><dd><?= esg_h(date('j M Y', (int)strtotime((string)$envelope['due_date']))) ?></dd></div><?php endif; ?>
+                            <?php if ($envelope['completed_at']): ?><div><dt>Completed</dt><dd><?= esg_h($when($envelope['completed_at'])) ?></dd></div><?php endif; ?>
+                            <?php if ($envelope['updated_at']): ?><div><dt>Last change</dt><dd><?= esg_h($when($envelope['updated_at'])) ?></dd></div><?php endif; ?>
+                        </dl>
+                    </div>
+                </details>
+            </div>
+        </div>
     </div>
 
     <script>window.ESIGN = <?= json_encode($viewer, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
