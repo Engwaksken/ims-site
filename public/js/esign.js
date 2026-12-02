@@ -36,7 +36,7 @@
         var processing = false;
 
         Array.prototype.forEach.call(pick.options, function (o) {
-            if (o.value) people[o.value] = { name: o.dataset.name, meta: o.dataset.meta };
+            if (o.value) people[o.value] = { name: o.dataset.name, meta: o.dataset.meta, group: o.dataset.group || 'staff' };
         });
 
         function renumber() {
@@ -72,7 +72,12 @@
             li.dataset.key = key;
             li.appendChild(el('span', 'esg-rec-num'));
             var who = el('div', 'esg-rec-who');
-            who.appendChild(el('strong', '', name));
+            var whoName = el('strong', '', name);
+            who.appendChild(whoName);
+            if (!external && people[userId].group === 'member') {
+                whoName.appendChild(document.createTextNode(' '));
+                whoName.appendChild(el('span', 'esg-tag is-member', 'Member'));
+            }
             who.appendChild(el('span', 'cell-muted', external ? entry.email + ' · outside signer (email link)' : (people[userId].meta || '')));
             li.appendChild(who);
 
@@ -140,17 +145,43 @@
             filter();
         });
 
+        /* Staff / Members switch: the list and the search only cover the chosen group. */
+        var groupRadios = document.querySelectorAll('[data-people-group]');
+        function currentGroup() {
+            var on = document.querySelector('[data-people-group]:checked');
+            return on ? on.value : 'staff';
+        }
+        var searchHints = { staff: 'Type to filter staff…', member: 'Type to filter members…' };
         function filter() {
             var term = search.value.trim().toLowerCase();
+            var group = currentGroup();
             var first = null;
             Array.prototype.forEach.call(pick.options, function (o) {
                 if (!o.value) return;
-                var show = !term || o.textContent.toLowerCase().indexOf(term) !== -1;
+                var show = (o.dataset.group || 'staff') === group && (!term || o.textContent.toLowerCase().indexOf(term) !== -1);
                 o.hidden = !show;
+                o.disabled = !show;
                 if (show && !first) first = o;
             });
+            Array.prototype.forEach.call(pick.querySelectorAll('optgroup'), function (g) {
+                var show = g.dataset.group === group;
+                g.hidden = !show;
+                g.disabled = !show;
+            });
+            var selected = pick.options[pick.selectedIndex];
+            if (selected && selected.value && selected.disabled) pick.value = '';
             if (term && first) pick.value = first.value;
+            search.placeholder = searchHints[group] || 'Type to filter people…';
+            pick.options[0].textContent = group === 'member' ? 'Choose a member…' : 'Choose a staff member…';
         }
+        Array.prototype.forEach.call(groupRadios, function (r) {
+            r.addEventListener('change', function () {
+                pick.value = '';
+                filter();
+                search.focus();
+            });
+        });
+        filter();
         search.addEventListener('input', filter);
         search.addEventListener('keydown', function (e) {
             if (e.key === 'Enter') {

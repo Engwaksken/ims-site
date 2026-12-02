@@ -73,6 +73,36 @@ try {
  * Build the menu: validate each row, then group by menu_items.category so the
  * sidebar shows collapsible sections instead of one long scrolling list.
  */
+/*
+ * Counts shown as badges on menu links, keyed by page name. Only pages in
+ * this user's menu are queried; a missing table or query error just means
+ * no badge.
+ */
+$sidebar_badges = [];
+$sidebar_menu_pages = [];
+foreach ($menu_items as $item) {
+    $sidebar_menu_pages[strtolower(basename((string)strtok((string)preg_replace('#\.php(?=[?\#]|$)#i', '', trim((string)($item['page'] ?? ''))), '?#')))] = true;
+}
+$sidebar_uid = (int)($_SESSION['user_id'] ?? 0);
+if ($sidebar_uid > 0 && isset($conn) && $conn instanceof mysqli && isset($sidebar_menu_pages['esign'])) {
+    try {
+        // Documents where it is this user's turn to sign or approve.
+        $badge_stmt = $conn->prepare(
+            "SELECT COUNT(*) FROM esign_recipients r
+               JOIN esign_envelopes e ON e.envelope_id = r.envelope_id
+              WHERE r.user_id = ? AND r.status = 'Pending' AND e.status = 'In Progress'"
+        );
+        if ($badge_stmt) {
+            $badge_stmt->bind_param('i', $sidebar_uid);
+            $badge_stmt->execute();
+            $sidebar_badges['esign'] = (int)($badge_stmt->get_result()->fetch_row()[0] ?? 0);
+            $badge_stmt->close();
+        }
+    } catch (Throwable $e) {
+        // e-sign tables not created yet
+    }
+}
+
 $sidebar_pinned = [];   // dashboards: always visible at the top
 $sidebar_groups = [];   // category => list of entries, in first-seen order
 
@@ -97,6 +127,7 @@ foreach ($menu_items as $item) {
         'icon'   => (string)($item['icon'] ?? 'fa-circle'),
         'label'  => (string)($item['label'] ?? 'Menu'),
         'active' => $is_local && $current_page_name !== '' && $current_page_name === $basename,
+        'badge'  => $is_local ? (int)($sidebar_badges[strtolower($basename)] ?? 0) : 0,
     ];
 
     if ($is_local && preg_match('/(^|-)dashboard$/i', $basename)) {
@@ -144,6 +175,11 @@ $sidebar_link = static function (array $e): string {
         . '<a href="' . $h($e['href']) . '"' . ($e['active'] ? ' aria-current="page"' : '') . '>'
         . '<i class="fas ' . $h($e['icon']) . '" aria-hidden="true"></i>'
         . '<span>' . $h($e['label']) . '</span>'
+        . (!empty($e['badge'])
+            ? '<span class="sidebar-badge" title="' . (int)$e['badge'] . ' waiting for you">'
+                . ($e['badge'] > 99 ? '99+' : (int)$e['badge'])
+                . '<span class="sr-only"> waiting for you</span></span>'
+            : '')
         . '</a></li>';
 };
 ?>
@@ -189,6 +225,7 @@ $sidebar_link = static function (array $e): string {
                     <?php
                     $group_active = (bool)array_filter($entries, static fn(array $e): bool => $e['active']);
                     $group_icon   = $sidebar_group_icons[$category] ?? 'fa-folder';
+                    $group_badge  = array_sum(array_map(static fn(array $e): int => (int)($e['badge'] ?? 0), $entries));
                     ?>
                     <li class="sidebar-group<?= $group_active ? ' has-active' : '' ?>">
                         <?php /* Same name = only one section open at a time (native accordion). */ ?>
@@ -196,7 +233,11 @@ $sidebar_link = static function (array $e): string {
                             <summary class="sidebar-group-toggle">
                                 <i class="fas <?= htmlspecialchars($group_icon, ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
                                 <span><?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?></span>
-                                <span class="sidebar-group-count"><?= count($entries) ?></span>
+                                <?php if ($group_badge > 0): ?>
+                                    <span class="sidebar-badge" title="<?= $group_badge ?> waiting for you"><?= $group_badge > 99 ? '99+' : $group_badge ?><span class="sr-only"> waiting for you</span></span>
+                                <?php else: ?>
+                                    <span class="sidebar-group-count"><?= count($entries) ?></span>
+                                <?php endif; ?>
                                 <i class="fas fa-chevron-down sidebar-group-chevron" aria-hidden="true"></i>
                             </summary>
                             <ul class="sidebar-submenu">

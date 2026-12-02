@@ -401,14 +401,33 @@ include 'includes/header.php';
                     <legend class="esg-legend">Signing order *</legend>
                     <p class="form-hint">People are asked one at a time, top to bottom. When the last person signs or approves, the completed document is returned to you.</p>
                     <ol class="esg-recipients" id="esgRecipients"></ol>
+                    <?php
+                        $peopleBy = ['staff' => [], 'member' => []];
+                        foreach ($people as $p) {
+                            $peopleBy[$p['group']][] = $p;
+                        }
+                        $groupLabels = ['staff' => 'Staff', 'member' => 'Members'];
+                    ?>
+                    <div class="esg-seg" role="radiogroup" aria-label="Show people from">
+                        <?php foreach ($groupLabels as $gKey => $gLabel): ?>
+                            <label class="esg-seg-opt">
+                                <input type="radio" name="esg_people_group" value="<?= $gKey ?>"<?= $gKey === 'staff' ? ' checked' : '' ?> data-people-group>
+                                <span><i class="fas <?= $gKey === 'staff' ? 'fa-user-tie' : 'fa-id-card' ?>" aria-hidden="true"></i> <?= $gLabel ?> <span class="esg-seg-count"><?= count($peopleBy[$gKey]) ?></span></span>
+                            </label>
+                        <?php endforeach; ?>
+                    </div>
                     <div class="esg-add-row">
                         <label class="sr-only" for="esgPersonSearch">Find a person</label>
                         <input type="search" id="esgPersonSearch" class="form-control" placeholder="Type to filter people…" autocomplete="off">
                         <label class="sr-only" for="esgPersonPick">Person</label>
                         <select id="esgPersonPick" class="form-control">
                             <option value="">Choose a person…</option>
-                            <?php foreach ($people as $p): ?>
-                                <option value="<?= (int)$p['user_id'] ?>" data-name="<?= esg_h($p['full_name']) ?>" data-meta="<?= esg_h(trim($p['role'] . ($p['department'] !== '' ? ' · ' . $p['department'] : ''))) ?>"><?= esg_h($p['full_name']) ?><?= (int)$p['user_id'] === $uid ? ' (me)' : '' ?> — <?= esg_h($p['role']) ?><?= $p['department'] !== '' ? ' · ' . esg_h($p['department']) : '' ?></option>
+                            <?php foreach ($groupLabels as $gKey => $gLabel): if (!$peopleBy[$gKey]) continue; ?>
+                                <optgroup label="<?= $gLabel ?>" data-group="<?= $gKey ?>">
+                                    <?php foreach ($peopleBy[$gKey] as $p): ?>
+                                        <option value="<?= (int)$p['user_id'] ?>" data-group="<?= $gKey ?>" data-name="<?= esg_h($p['full_name']) ?>" data-meta="<?= esg_h(trim($p['role'] . ($p['department'] !== '' ? ' · ' . $p['department'] : ''))) ?>"><?= esg_h($p['full_name']) ?><?= (int)$p['user_id'] === $uid ? ' (me)' : '' ?> — <?= esg_h($p['role']) ?><?= $p['department'] !== '' ? ' · ' . esg_h($p['department']) : '' ?></option>
+                                    <?php endforeach; ?>
+                                </optgroup>
                             <?php endforeach; ?>
                         </select>
                         <button type="button" class="btn btn-secondary" id="esgAddPerson"><i class="fas fa-user-plus" aria-hidden="true"></i> Add</button>

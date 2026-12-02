@@ -281,3 +281,14 @@ details[open] > summary .esg-chevron { transform: rotate(180deg); }
 
 /* Large working cards must not lift on hover (keeps the sticky toolbar steady). */
 .esg-screen .card:hover, .esg-tabs:hover, .esg-summary:hover, .esg-verify:hover { transform: none; }
+
+/* Staff / Members switch on the "who signs" picker */
+.esg-seg { display: inline-flex; gap: 4px; padding: 4px; margin: 0 0 8px; border-radius: 10px; background: var(--ink-50, #f1f5f9); }
+.esg-seg-opt { position: relative; margin: 0; cursor: pointer; }
+.esg-seg-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.esg-seg-opt > span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 7px; font-size: 13px; font-weight: 600; color: var(--ink-600, #475569); }
+.esg-seg-opt input:checked + span { background: #fff; color: var(--brand-700, #4338ca); box-shadow: 0 1px 3px rgba(15, 23, 42, .12); }
+.esg-seg-opt input:focus-visible + span { outline: 2px solid var(--brand-500, #6366f1); outline-offset: 1px; }
+.esg-seg-count { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 99px; background: var(--ink-100, #e2e8f0); color: var(--ink-600, #475569); }
+.esg-tag { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; padding: 1px 7px; border-radius: 99px; vertical-align: 2px; }
+.esg-tag.is-member { background: #e0f2fe; color: #0369a1; }

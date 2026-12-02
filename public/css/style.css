@@ -1010,6 +1010,22 @@ table tbody tr:hover {
     color: rgba(255, 255, 255, 0.75);
 }
 
+/* Action count on a menu link / closed section (e.g. documents to sign) */
+.sidebar-badge {
+    margin-left: auto;
+    min-width: 20px;
+    padding: 3px 6px;
+    border-radius: 999px;
+    background: #f59e0b;
+    color: #111827;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+.sidebar-group-toggle .sidebar-badge + .sidebar-group-chevron { margin-left: 8px; }
+
 .sidebar-group-chevron {
     font-size: 11px;
     transition: transform 0.2s ease;

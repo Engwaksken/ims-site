@@ -353,6 +353,19 @@ if (!function_exists('esg_people')) {
      *
      * @return list<array{user_id:int,full_name:string,role:string,department:string,email:string}>
      */
+    /**
+     * 'staff' for team roles, 'member' for members, partners and other
+     * external accounts: the two lists on the "who signs" picker.
+     */
+    function esg_person_group(string $role): string
+    {
+        $external = defined('IMS_EXTERNAL_ROLES') ? IMS_EXTERNAL_ROLES : ['Member', 'Donor/Partner', 'Applicant'];
+        if (in_array($role, $external, true) || in_array(strtolower($role), ['member', 'job_seeker'], true)) {
+            return 'member';
+        }
+        return 'staff';
+    }
+
     function esg_people(mysqli $conn): array
     {
         $staff = defined('IMS_STAFF_ROLES') ? IMS_STAFF_ROLES : ['Administrator'];
@@ -380,6 +393,7 @@ if (!function_exists('esg_people')) {
                 'role' => (string)$row['role'],
                 'department' => (string)$row['department'],
                 'email' => (string)$row['email'],
+                'group' => esg_person_group((string)$row['role']),
             ];
         }
         $stmt->close();
