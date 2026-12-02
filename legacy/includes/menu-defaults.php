@@ -20,6 +20,7 @@ if (!function_exists('ims_default_menu_items')) {
         return [
             'appointments' => ['icon' => 'fa-handshake', 'label' => 'Appointments', 'category' => 'Operations', 'sort_order' => 16],
             'it-support' => ['icon' => 'fa-screwdriver-wrench', 'label' => 'IT Support', 'category' => 'Operations', 'sort_order' => 17],
+            'esign' => ['icon' => 'fa-file-signature', 'label' => 'E-Signatures', 'category' => 'Operations', 'sort_order' => 18],
             'my-hr' => ['icon' => 'fa-id-card-clip', 'label' => 'My HR', 'category' => 'People', 'sort_order' => 32],
             // 'roles': granted only to these roles instead of every staff role.
             'hr-operations' => ['icon' => 'fa-people-roof', 'label' => 'HR Operations', 'category' => 'People', 'sort_order' => 30, 'roles' => ['Administrator', 'HR']],

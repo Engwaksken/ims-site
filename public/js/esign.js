@@ -1,0 +1,589 @@
+/*
+ * E-Signatures (legacy/esign.php)
+ *  - Draft form: ordered recipient list, PDF normalisation with pdf-lib
+ *    (re-saved without object streams so the server-side stamper can read it).
+ *  - Viewer: renders the PDF with pdf.js and overlays fields.
+ *      prepare: click to place Signature / Name / Date fields per recipient,
+ *               drag to move, corner to resize, x to remove.
+ *      sign:    your fields are highlighted and preview your signature.
+ *      view:    signed fields show signatures (or the stamped final PDF).
+ *  - Signature pad: profile signature, draw, or upload.
+ */
+(function () {
+    'use strict';
+
+    function el(tag, className, text) {
+        var node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text != null) node.textContent = text;
+        return node;
+    }
+
+    /* ------------------------------------------------------------------
+     * Draft form
+     * ---------------------------------------------------------------- */
+    function initDraftForm(form) {
+        var list = document.getElementById('esgRecipients');
+        var pick = document.getElementById('esgPersonPick');
+        var search = document.getElementById('esgPersonSearch');
+        var addBtn = document.getElementById('esgAddPerson');
+        var fileInput = document.getElementById('esgFile');
+        var fileInfo = document.getElementById('esgFileInfo');
+        var pageCount = document.getElementById('esgPageCount');
+        var titleInput = document.getElementById('esgTitle');
+        var submit = document.getElementById('esgDraftSubmit');
+        var people = {};
+        var processing = false;
+
+        Array.prototype.forEach.call(pick.options, function (o) {
+            if (o.value) people[o.value] = { name: o.dataset.name, meta: o.dataset.meta };
+        });
+
+        function renumber() {
+            Array.prototype.forEach.call(list.children, function (li, i) {
+                li.querySelector('.esg-rec-num').textContent = String(i + 1);
+                li.querySelector('[data-up]').disabled = i === 0;
+                li.querySelector('[data-down]').disabled = i === list.children.length - 1;
+            });
+            if (!list.children.length) {
+                var empty = el('li', 'esg-rec-empty', 'Nobody added yet. Choose a person below.');
+                list.appendChild(empty);
+            }
+        }
+
+        function add(userId, role) {
+            userId = String(userId);
+            if (!people[userId]) return;
+            if (list.querySelector('[data-user="' + userId + '"]')) {
+                alertInline('That person is already in the signing order.');
+                return;
+            }
+            var empty = list.querySelector('.esg-rec-empty');
+            if (empty) empty.remove();
+
+            var li = el('li', 'esg-rec');
+            li.dataset.user = userId;
+            li.appendChild(el('span', 'esg-rec-num'));
+            var who = el('div', 'esg-rec-who');
+            who.appendChild(el('strong', '', people[userId].name));
+            who.appendChild(el('span', 'cell-muted', people[userId].meta || ''));
+            li.appendChild(who);
+
+            var hidden = el('input');
+            hidden.type = 'hidden';
+            hidden.name = 'recipient_user[]';
+            hidden.value = userId;
+            li.appendChild(hidden);
+
+            var select = el('select', 'form-control esg-rec-role');
+            select.name = 'recipient_role[]';
+            select.setAttribute('aria-label', 'Role of ' + people[userId].name);
+            ['Signer', 'Approver'].forEach(function (r) {
+                var o = el('option', '', r === 'Signer' ? 'Needs to sign' : 'Needs to approve');
+                o.value = r;
+                if (r === role) o.selected = true;
+                select.appendChild(o);
+            });
+            li.appendChild(select);
+
+            var tools = el('div', 'esg-rec-tools');
+            [['up', 'fa-arrow-up', 'Move up'], ['down', 'fa-arrow-down', 'Move down'], ['remove', 'fa-xmark', 'Remove']].forEach(function (t) {
+                var b = el('button', 'btn btn-sm btn-soft');
+                b.type = 'button';
+                b.setAttribute('data-' + t[0], '');
+                b.setAttribute('aria-label', t[2] + ' ' + people[userId].name);
+                b.innerHTML = '<i class="fas ' + t[1] + '" aria-hidden="true"></i>';
+                tools.appendChild(b);
+            });
+            li.appendChild(tools);
+            list.appendChild(li);
+            renumber();
+        }
+
+        var inlineMsg = null;
+        function alertInline(text) {
+            if (!inlineMsg) {
+                inlineMsg = el('p', 'form-hint esg-error');
+                inlineMsg.setAttribute('role', 'alert');
+                list.parentNode.appendChild(inlineMsg);
+            }
+            inlineMsg.textContent = text;
+        }
+
+        list.addEventListener('click', function (e) {
+            var btn = e.target.closest('button');
+            if (!btn) return;
+            var li = btn.closest('li');
+            if (btn.hasAttribute('data-remove')) li.remove();
+            else if (btn.hasAttribute('data-up') && li.previousElementSibling) list.insertBefore(li, li.previousElementSibling);
+            else if (btn.hasAttribute('data-down') && li.nextElementSibling) list.insertBefore(li.nextElementSibling, li);
+            renumber();
+        });
+
+        addBtn.addEventListener('click', function () {
+            if (!pick.value) {
+                alertInline('Choose a person first.');
+                return;
+            }
+            add(pick.value, 'Signer');
+            pick.value = '';
+            search.value = '';
+            filter();
+        });
+
+        function filter() {
+            var term = search.value.trim().toLowerCase();
+            var first = null;
+            Array.prototype.forEach.call(pick.options, function (o) {
+                if (!o.value) return;
+                var show = !term || o.textContent.toLowerCase().indexOf(term) !== -1;
+                o.hidden = !show;
+                if (show && !first) first = o;
+            });
+            if (term && first) pick.value = first.value;
+        }
+        search.addEventListener('input', filter);
+        search.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                addBtn.click();
+            }
+        });
+
+        (window.ESIGN_FORM && window.ESIGN_FORM.recipients || []).forEach(function (r) { add(r.user_id, r.role); });
+        renumber();
+
+        // Normalise the PDF in the browser (keeps the content, rewrites the
+        // file structure) and count its pages.
+        fileInput.addEventListener('change', function () {
+            var file = fileInput.files[0];
+            fileInfo.textContent = '';
+            if (!file) return;
+            if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
+                fileInfo.textContent = 'Only PDF files can be signed. Save the document as PDF first.';
+                fileInput.value = '';
+                return;
+            }
+            if (titleInput && !titleInput.value.trim()) {
+                titleInput.value = file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim();
+            }
+            if (!window.PDFLib || typeof DataTransfer === 'undefined') return;
+            processing = true;
+            submit.disabled = true;
+            fileInfo.textContent = 'Checking the PDF…';
+            file.arrayBuffer().then(function (bytes) {
+                return PDFLib.PDFDocument.load(bytes).then(function (doc) {
+                    pageCount.value = String(doc.getPageCount());
+                    return doc.save({ useObjectStreams: false }).then(function (out) {
+                        var dt = new DataTransfer();
+                        dt.items.add(new File([out], file.name, { type: 'application/pdf' }));
+                        fileInput.files = dt.files;
+                        fileInfo.textContent = doc.getPageCount() + ' page(s) ready.';
+                    });
+                });
+            }).catch(function (err) {
+                pageCount.value = '0';
+                var encrypted = err && /encrypt/i.test(String(err.message || err));
+                fileInfo.textContent = encrypted
+                    ? 'This PDF is password-protected or encrypted. It can still be sent, but signatures will appear on the signing certificate rather than on the pages. Remove the protection for best results.'
+                    : 'This PDF could not be checked in the browser; it will be uploaded as is.';
+            }).then(function () {
+                processing = false;
+                submit.disabled = false;
+            });
+        });
+
+        form.addEventListener('submit', function (e) {
+            if (processing) {
+                e.preventDefault();
+                return;
+            }
+            if (!list.querySelector('.esg-rec')) {
+                e.preventDefault();
+                alertInline('Add at least one person to sign or approve.');
+            }
+        });
+    }
+
+    /* ------------------------------------------------------------------
+     * Signature pad (same behaviour as the payment voucher pad)
+     * ---------------------------------------------------------------- */
+    function initSignBox(box, onChange) {
+        var canvas = box.querySelector('[data-sign-canvas]');
+        var preview = box.querySelector('[data-sign-preview]');
+        var value = box.querySelector('[data-sign-value]');
+        var useProfileInput = box.querySelector('[data-sign-use-profile]');
+        var file = box.querySelector('[data-sign-file]');
+        var hint = box.querySelector('[data-sign-hint]');
+        var profile = box.dataset.profile || '';
+        var context = canvas.getContext('2d');
+        var drawing = false;
+        var drawn = false;
+        var current = '';
+
+        context.lineWidth = 2.5;
+        context.lineCap = 'round';
+        context.strokeStyle = '#111827';
+
+        function changed(src) {
+            current = src || '';
+            if (onChange) onChange(current);
+        }
+
+        function point(event) {
+            var rect = canvas.getBoundingClientRect();
+            return { x: (event.clientX - rect.left) * canvas.width / rect.width, y: (event.clientY - rect.top) * canvas.height / rect.height };
+        }
+
+        canvas.addEventListener('pointerdown', function (event) {
+            drawing = true;
+            canvas.setPointerCapture(event.pointerId);
+            var p = point(event);
+            context.beginPath();
+            context.moveTo(p.x, p.y);
+        });
+        canvas.addEventListener('pointermove', function (event) {
+            if (!drawing) return;
+            var p = point(event);
+            context.lineTo(p.x, p.y);
+            context.stroke();
+            drawn = true;
+        });
+        function endStroke() {
+            if (!drawing) return;
+            drawing = false;
+            if (drawn) {
+                value.value = canvas.toDataURL('image/png');
+                useProfileInput.value = '0';
+                changed(value.value);
+            }
+        }
+        canvas.addEventListener('pointerup', endStroke);
+        canvas.addEventListener('pointercancel', endStroke);
+
+        function showImage(src, text) {
+            preview.src = src || '';
+            preview.style.display = src ? '' : 'none';
+            canvas.style.display = 'none';
+            hint.textContent = text;
+        }
+
+        function startDrawing() {
+            context.clearRect(0, 0, canvas.width, canvas.height);
+            drawn = false;
+            value.value = '';
+            useProfileInput.value = '0';
+            file.value = '';
+            preview.style.display = 'none';
+            canvas.style.display = 'block';
+            hint.textContent = 'Draw your signature in the box, or upload a PNG/JPEG image (max 2 MB).';
+            changed('');
+        }
+
+        function useProfile() {
+            if (!profile) {
+                startDrawing();
+                hint.textContent = 'No signature on your profile yet (My Profile > Certification). Draw or upload one.';
+                return;
+            }
+            value.value = profile;
+            useProfileInput.value = '1';
+            file.value = '';
+            showImage(profile, 'Your profile signature will be used. Draw or upload to use a different one.');
+            changed(profile);
+        }
+
+        box.querySelector('[data-sign-profile]').addEventListener('click', useProfile);
+        box.querySelector('[data-sign-draw]').addEventListener('click', startDrawing);
+        box.querySelector('[data-sign-clear]').addEventListener('click', startDrawing);
+        file.addEventListener('change', function () {
+            if (!file.files.length) return;
+            value.value = '';
+            useProfileInput.value = '0';
+            var url = URL.createObjectURL(file.files[0]);
+            showImage(url, 'The uploaded image will be used as your signature.');
+            changed(url);
+        });
+
+        useProfile();
+        return {
+            has: function () { return value.value !== '' || file.files.length > 0; },
+            src: function () { return current; }
+        };
+    }
+
+    /* ------------------------------------------------------------------
+     * Viewer / field editor
+     * ---------------------------------------------------------------- */
+    function initViewer(cfg) {
+        var pagesBox = document.getElementById('esgPages');
+        var recipients = {};
+        cfg.recipients.forEach(function (r) { recipients[r.id] = r; });
+        var fields = cfg.fields.slice();
+        var mode = cfg.mode;
+        var pageEls = [];
+        var mySignature = '';
+        var defaults = { signature: [0.24, 0.055], name: [0.24, 0.03], date: [0.16, 0.03] };
+        var labels = { signature: 'Signature', name: 'Name', date: 'Date signed' };
+
+        if (!window.pdfjsLib) {
+            pagesBox.innerHTML = '';
+            pagesBox.appendChild(el('div', 'alert alert-warning', 'The PDF viewer could not load (no internet access to the viewer library?). Use the download buttons to open the document.'));
+            return;
+        }
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        function fieldText(f) {
+            var r = recipients[f.recipient_id] || {};
+            var signed = r.status === 'Signed';
+            var mine = mode === 'sign' && f.recipient_id === cfg.me;
+            if (f.kind === 'name') return (signed || mine) ? (mine ? cfg.myName : r.name) : '';
+            if (f.kind === 'date') return signed ? r.date : (mine ? cfg.today : '');
+            return '';
+        }
+
+        function drawField(f) {
+            var host = pageEls[f.page - 1];
+            if (!host) return;
+            var r = recipients[f.recipient_id] || { color: '#64748b', name: '?' };
+            var box = el('div', 'esg-field esg-field-' + f.kind);
+            box.style.left = (f.x * 100) + '%';
+            box.style.top = (f.y * 100) + '%';
+            box.style.width = (f.w * 100) + '%';
+            box.style.height = (f.h * 100) + '%';
+            box.style.setProperty('--c', r.color);
+            f.node = box;
+
+            var signed = r.status === 'Signed';
+            var mine = mode === 'sign' && f.recipient_id === cfg.me;
+            var img = null;
+
+            if (f.kind === 'signature' && (signed || mine)) {
+                img = el('img');
+                img.alt = 'Signature of ' + r.name;
+                if (signed && cfg.signatures[f.recipient_id]) img.src = cfg.signatures[f.recipient_id];
+                box.appendChild(img);
+            }
+            var text = fieldText(f);
+            if (text) {
+                var span = el('span', 'esg-field-text', text);
+                box.appendChild(span);
+            }
+
+            if (mode === 'prepare') {
+                box.classList.add('is-edit');
+                box.appendChild(el('span', 'esg-field-label', labels[f.kind] + ' · ' + r.name));
+                var del = el('button', 'esg-field-del', '×');
+                del.type = 'button';
+                del.setAttribute('aria-label', 'Remove field');
+                box.appendChild(del);
+                box.appendChild(el('span', 'esg-field-resize'));
+                makeEditable(box, f, del);
+            } else if (mine) {
+                box.classList.add('is-mine');
+                if (f.kind === 'signature') {
+                    box.appendChild(el('span', 'esg-field-label', 'Sign here'));
+                    box.tabIndex = 0;
+                    box.addEventListener('click', function () {
+                        document.getElementById('esgSignCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    });
+                }
+            } else if (signed) {
+                box.classList.add('is-signed');
+            } else {
+                box.classList.add('is-other');
+                box.appendChild(el('span', 'esg-field-label', labels[f.kind] + ' · ' + r.name));
+            }
+            if (mine && f.kind === 'signature') f.img = img;
+            host.overlay.appendChild(box);
+        }
+
+        function refreshMine() {
+            fields.forEach(function (f) {
+                if (f.img) {
+                    f.img.src = mySignature || '';
+                    f.img.style.display = mySignature ? '' : 'none';
+                    f.node.classList.toggle('is-done', !!mySignature);
+                }
+            });
+        }
+
+        function makeEditable(box, f, del) {
+            del.addEventListener('click', function (e) {
+                e.stopPropagation();
+                fields.splice(fields.indexOf(f), 1);
+                box.remove();
+                syncForm();
+            });
+            box.addEventListener('pointerdown', function (e) {
+                if (e.target === del) return;
+                e.preventDefault();
+                e.stopPropagation();
+                var resizing = e.target.classList.contains('esg-field-resize');
+                var rect = box.parentNode.getBoundingClientRect();
+                var start = { x: e.clientX, y: e.clientY, fx: f.x, fy: f.y, fw: f.w, fh: f.h };
+                box.setPointerCapture(e.pointerId);
+                box.classList.add('is-dragging');
+                function move(ev) {
+                    var dx = (ev.clientX - start.x) / rect.width;
+                    var dy = (ev.clientY - start.y) / rect.height;
+                    if (resizing) {
+                        f.w = Math.min(1 - f.x, Math.max(0.03, start.fw + dx));
+                        f.h = Math.min(1 - f.y, Math.max(0.015, start.fh + dy));
+                    } else {
+                        f.x = Math.min(1 - f.w, Math.max(0, start.fx + dx));
+                        f.y = Math.min(1 - f.h, Math.max(0, start.fy + dy));
+                    }
+                    box.style.left = (f.x * 100) + '%';
+                    box.style.top = (f.y * 100) + '%';
+                    box.style.width = (f.w * 100) + '%';
+                    box.style.height = (f.h * 100) + '%';
+                }
+                function up() {
+                    box.classList.remove('is-dragging');
+                    box.removeEventListener('pointermove', move);
+                    box.removeEventListener('pointerup', up);
+                    box.removeEventListener('pointercancel', up);
+                    syncForm();
+                }
+                box.addEventListener('pointermove', move);
+                box.addEventListener('pointerup', up);
+                box.addEventListener('pointercancel', up);
+            });
+        }
+
+        /* prepare: toolbar + form sync */
+        var forSelect = document.getElementById('esgFieldFor');
+        var kind = 'signature';
+        function syncForm() {
+            var input = document.getElementById('esgFieldsJson');
+            if (!input) return;
+            input.value = JSON.stringify(fields.map(function (f) {
+                return { recipient_id: f.recipient_id, page: f.page, kind: f.kind,
+                    x: +f.x.toFixed(5), y: +f.y.toFixed(5), w: +f.w.toFixed(5), h: +f.h.toFixed(5) };
+            }));
+            var missing = cfg.recipients.filter(function (r) {
+                return !fields.some(function (f) { return f.recipient_id === r.id && f.kind === 'signature'; });
+            }).map(function (r) { return r.name; });
+            var summary = document.getElementById('esgFieldSummary');
+            summary.textContent = fields.length + ' field(s) placed.' + (missing.length
+                ? ' No signature field yet for: ' + missing.join(', ') + ' (they will sign on the certificate only).'
+                : ' Everyone has a signature field.');
+        }
+        if (mode === 'prepare') {
+            document.querySelectorAll('[data-kind]').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    kind = b.dataset.kind;
+                    document.querySelectorAll('[data-kind]').forEach(function (o) {
+                        o.classList.toggle('is-active', o === b);
+                        o.setAttribute('aria-pressed', o === b ? 'true' : 'false');
+                    });
+                });
+            });
+            function colorSelect() {
+                var opt = forSelect.options[forSelect.selectedIndex];
+                forSelect.style.borderLeft = '6px solid ' + (opt ? opt.dataset.color : '#cbd5e1');
+            }
+            forSelect.addEventListener('change', colorSelect);
+            colorSelect();
+            document.getElementById('esgFieldsForm').addEventListener('submit', function (e) {
+                syncForm();
+                var btn = e.submitter;
+                if (btn && btn.value === 'send') {
+                    var summary = document.getElementById('esgFieldSummary').textContent;
+                    if (!confirm('Send this document for signature now? The first person will be notified.\n\n' + summary)) e.preventDefault();
+                }
+            });
+        }
+
+        function addFieldAt(pageNo, overlay, event) {
+            var rect = overlay.getBoundingClientRect();
+            var size = defaults[kind];
+            var f = {
+                recipient_id: parseInt(forSelect.value, 10),
+                page: pageNo,
+                kind: kind,
+                w: size[0],
+                h: size[1]
+            };
+            f.x = Math.min(1 - f.w, Math.max(0, (event.clientX - rect.left) / rect.width - f.w / 2));
+            f.y = Math.min(1 - f.h, Math.max(0, (event.clientY - rect.top) / rect.height - f.h / 2));
+            fields.push(f);
+            drawField(f);
+            syncForm();
+        }
+
+        /* sign: signature pad + checks */
+        if (mode === 'sign') {
+            var pad = initSignBox(document.querySelector('[data-sign-box]'), function (src) {
+                mySignature = src;
+                refreshMine();
+            });
+            document.getElementById('esgSignForm').addEventListener('submit', function (e) {
+                if (!pad.has()) {
+                    e.preventDefault();
+                    document.getElementById('esgSignStatus').textContent = 'Add your signature first: use your profile signature, draw, or upload one.';
+                }
+            });
+        }
+
+        /* render */
+        pdfjsLib.getDocument({ url: cfg.pdfUrl, withCredentials: true }).promise.then(function (pdf) {
+            pagesBox.innerHTML = '';
+            var chain = Promise.resolve();
+            for (var n = 1; n <= pdf.numPages; n++) {
+                (function (pageNo) {
+                    chain = chain.then(function () {
+                        return pdf.getPage(pageNo).then(function (page) {
+                            var width = Math.min(pagesBox.clientWidth || 800, 1000);
+                            var base = page.getViewport({ scale: 1 });
+                            var scale = width / base.width;
+                            var ratio = window.devicePixelRatio || 1;
+                            var viewport = page.getViewport({ scale: scale * ratio });
+
+                            var wrap = el('div', 'esg-page');
+                            wrap.style.aspectRatio = base.width + ' / ' + base.height;
+                            var canvas = el('canvas');
+                            canvas.width = Math.floor(viewport.width);
+                            canvas.height = Math.floor(viewport.height);
+                            canvas.setAttribute('aria-label', 'Page ' + pageNo);
+                            wrap.appendChild(canvas);
+                            var overlay = el('div', 'esg-overlay');
+                            wrap.appendChild(overlay);
+                            wrap.appendChild(el('span', 'esg-page-no', 'Page ' + pageNo + ' of ' + pdf.numPages));
+                            pagesBox.appendChild(wrap);
+                            wrap.overlay = overlay;
+                            pageEls[pageNo - 1] = wrap;
+
+                            if (mode === 'prepare') {
+                                overlay.classList.add('is-placing');
+                                overlay.addEventListener('click', function (e) {
+                                    if (e.target === overlay) addFieldAt(pageNo, overlay, e);
+                                });
+                            }
+                            return page.render({ canvasContext: canvas.getContext('2d'), viewport: viewport }).promise;
+                        });
+                    });
+                })(n);
+            }
+            return chain.then(function () {
+                // Fields beyond the last page (should not happen) are dropped.
+                fields = fields.filter(function (f) { return f.page <= pdf.numPages; });
+                if (cfg.overlay !== false) fields.forEach(drawField);
+                refreshMine();
+                if (mode === 'prepare') syncForm();
+                if (mode === 'sign') {
+                    var first = fields.filter(function (f) { return f.recipient_id === cfg.me; })[0];
+                    if (first && first.node) first.node.scrollIntoView({ block: 'center' });
+                }
+            });
+        }).catch(function (err) {
+            pagesBox.innerHTML = '';
+            pagesBox.appendChild(el('div', 'alert alert-warning', 'The document could not be displayed (' + (err && err.message ? err.message : 'unknown error') + '). Use the download buttons to open it.'));
+        });
+    }
+
+    var draft = document.getElementById('esgDraftForm');
+    if (draft) initDraftForm(draft);
+    if (window.ESIGN) initViewer(window.ESIGN);
+})();
