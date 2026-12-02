@@ -60,6 +60,8 @@ final class ModuleRegistry
         'esign' => 'esign.php',
         'esign.php' => 'esign.php',
         'e-signatures' => 'esign.php',
+        'esign-sign' => 'esign-sign.php',
+        'esign-sign.php' => 'esign-sign.php',
         'esign-file' => 'esign-file.php',
         'esign-file.php' => 'esign-file.php',
         'it-support' => 'it-support.php',

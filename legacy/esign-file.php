@@ -27,23 +27,35 @@ function esgFileFail(int $status, string $message): void
     exit;
 }
 
-if (empty($_SESSION['user_id'])) {
+$token = (string)($_GET['t'] ?? '');
+if ($token === '' && empty($_SESSION['user_id'])) {
     esgFileFail(401, 'Please log in again.');
 }
 if (!isset($conn) || !($conn instanceof mysqli) || !esg_ensure_schema($conn)) {
     esgFileFail(500, 'E-signatures are unavailable.');
 }
 
-$userId = (int)$_SESSION['user_id'];
-$envelopeId = (int)($_GET['id'] ?? 0);
+$userId = (int)($_SESSION['user_id'] ?? 0);
 $type = (string)($_GET['type'] ?? 'original');
-$envelope = $envelopeId > 0 ? esg_find($conn, $envelopeId) : null;
 
-if (!$envelope || !esg_can_view($envelope, esg_recipients($conn, $envelopeId), $userId)) {
-    if ($envelope) {
-        error_log(sprintf('[security] esign file denied: user=%d envelope=%d', $userId, $envelopeId));
+if ($token !== '') {
+    // External signer's personal link (see esign-sign.php).
+    $found = esg_by_token($conn, $token);
+    if (!$found || $found['recipient']['status'] === 'Waiting') {
+        esgFileFail(404, 'This link is not valid any more.');
     }
-    esgFileFail(404, 'Document not found.');
+    $envelope = $found['envelope'];
+    $envelopeId = (int)$envelope['envelope_id'];
+} else {
+    $envelopeId = (int)($_GET['id'] ?? 0);
+    $envelope = $envelopeId > 0 ? esg_find($conn, $envelopeId) : null;
+
+    if (!$envelope || !esg_can_view($envelope, esg_recipients($conn, $envelopeId), $userId)) {
+        if ($envelope) {
+            error_log(sprintf('[security] esign file denied: user=%d envelope=%d', $userId, $envelopeId));
+        }
+        esgFileFail(404, 'Document not found.');
+    }
 }
 
 $stored = match ($type) {

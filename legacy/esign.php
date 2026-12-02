@@ -169,7 +169,7 @@ if ($mode === 'list') {
                       s.full_name AS sender_name,
                       (SELECT COUNT(*) FROM esign_recipients x WHERE x.envelope_id = e.envelope_id) AS total,
                       (SELECT COUNT(*) FROM esign_recipients x WHERE x.envelope_id = e.envelope_id AND x.status = 'Signed') AS signed,
-                      (SELECT u2.full_name FROM esign_recipients x JOIN users u2 ON u2.user_id = x.user_id
+                      (SELECT COALESCE(u2.full_name, x.external_name) FROM esign_recipients x LEFT JOIN users u2 ON u2.user_id = x.user_id AND x.user_id > 0
                         WHERE x.envelope_id = e.envelope_id AND x.status IN ('Pending','Declined') ORDER BY x.sign_order LIMIT 1) AS waiting_on
                FROM esign_envelopes e
                LEFT JOIN users s ON s.user_id = e.sender_id";
@@ -203,7 +203,12 @@ $people = $mode === 'form' ? esg_people($conn) : [];
 $formRecipients = [];
 if ($mode === 'form') {
     foreach ($recipients as $r) {
-        $formRecipients[] = ['user_id' => (int)$r['user_id'], 'role' => (string)$r['role']];
+        $formRecipients[] = [
+            'user_id' => (int)$r['user_id'],
+            'role' => (string)$r['role'],
+            'name' => (string)($r['external_name'] ?? ''),
+            'email' => (string)($r['external_email'] ?? ''),
+        ];
     }
 }
 
@@ -408,6 +413,17 @@ include 'includes/header.php';
                         </select>
                         <button type="button" class="btn btn-secondary" id="esgAddPerson"><i class="fas fa-user-plus" aria-hidden="true"></i> Add</button>
                     </div>
+                    <details class="esg-external" id="esgExternal">
+                        <summary><i class="fas fa-envelope" aria-hidden="true"></i> Add someone outside the IMS (by email)</summary>
+                        <div class="esg-add-row">
+                            <label class="sr-only" for="esgExtName">Full name</label>
+                            <input type="text" id="esgExtName" class="form-control" maxlength="150" placeholder="Full name" autocomplete="off">
+                            <label class="sr-only" for="esgExtEmail">Email address</label>
+                            <input type="email" id="esgExtEmail" class="form-control" maxlength="190" placeholder="name@example.com" autocomplete="off">
+                            <button type="button" class="btn btn-secondary" id="esgAddExternal"><i class="fas fa-user-plus" aria-hidden="true"></i> Add</button>
+                        </div>
+                        <p class="form-hint">They get an email with a personal link to view and sign, no account needed. The link works only for them, expires after <?= ESG_TOKEN_DAYS ?> days and is replaced when you send a reminder.</p>
+                    </details>
                 </fieldset>
             </div>
         </div>
@@ -483,7 +499,8 @@ include 'includes/header.php';
                             <li class="esg-step is-<?= esg_h(strtolower($r['status'])) ?>">
                                 <span class="esg-dot" style="--c:<?= esg_h($palette[$i % count($palette)]) ?>"><?= (int)$r['sign_order'] ?></span>
                                 <div>
-                                    <strong><?= esg_h($r['full_name']) ?></strong> <span class="cell-muted"><?= esg_h($r['role']) ?></span><br>
+                                    <strong><?= esg_h($r['full_name']) ?></strong> <span class="cell-muted"><?= esg_h($r['role']) ?></span>
+                                    <?php if ((int)$r['user_id'] === 0): ?><br><span class="cell-muted"><i class="fas fa-envelope" aria-hidden="true"></i> <?= esg_h($r['email']) ?> · outside signer</span><?php endif; ?><br>
                                     <?php if ($status === 'Draft'): ?>
                                         <span class="cell-muted">Not sent yet</span>
                                     <?php else: ?>

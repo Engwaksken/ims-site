@@ -39,6 +39,7 @@ const ESG_MAX_RECIPIENTS = 20;
 const ESG_MAX_FIELDS = 200;
 const ESG_REMIND_GAP = 3600;         // seconds between reminders
 const ESG_NO_RECIPIENT_ROLES = ['Applicant'];
+const ESG_TOKEN_DAYS = 30;          // personal links for external signers
 
 if (!function_exists('esg_h')) {
     function esg_h(mixed $value): string
@@ -132,6 +133,36 @@ if (!function_exists('esg_ensure_schema')) {
                     return $ready = false;
                 }
             }
+
+            // External signers (2026-12-02b): added to tables created before them.
+            $columns = [
+                'esign_recipients' => [
+                    'external_name' => 'VARCHAR(150) NULL',
+                    'external_email' => 'VARCHAR(190) NULL',
+                    'token_hash' => 'CHAR(64) NULL',
+                    'token_expires' => 'DATETIME NULL',
+                ],
+                'esign_events' => [
+                    'actor_name' => 'VARCHAR(190) NULL',
+                ],
+            ];
+            foreach ($columns as $table => $wanted) {
+                $existing = [];
+                $result = $conn->query('SHOW COLUMNS FROM ' . $table);
+                while ($result && ($row = $result->fetch_assoc())) {
+                    $existing[strtolower((string)$row['Field'])] = true;
+                }
+                foreach ($wanted as $name => $definition) {
+                    if (!isset($existing[$name]) && !$conn->query("ALTER TABLE $table ADD COLUMN `$name` $definition")) {
+                        error_log('[esign] could not add ' . $table . '.' . $name . ': ' . $conn->error);
+                        return $ready = false;
+                    }
+                }
+            }
+            $index = $conn->query("SHOW INDEX FROM esign_recipients WHERE Key_name = 'idx_esign_rec_token'");
+            if ($index && $index->num_rows === 0) {
+                $conn->query('ALTER TABLE esign_recipients ADD INDEX idx_esign_rec_token (token_hash)');
+            }
             return $ready = true;
         } catch (Throwable $e) {
             error_log('[esign] schema check failed: ' . $e->getMessage());
@@ -222,15 +253,17 @@ if (!function_exists('esg_max_upload')) {
 }
 
 if (!function_exists('esg_log')) {
-    function esg_log(mysqli $conn, int $envelopeId, ?int $userId, string $event, string $detail = ''): void
+    /** $actorName names an external signer (no user account). */
+    function esg_log(mysqli $conn, int $envelopeId, ?int $userId, string $event, string $detail = '', string $actorName = ''): void
     {
-        $stmt = $conn->prepare('INSERT INTO esign_events (envelope_id, user_id, event, detail, ip_address) VALUES (?, ?, ?, ?, ?)');
+        $stmt = $conn->prepare('INSERT INTO esign_events (envelope_id, user_id, event, detail, ip_address, actor_name) VALUES (?, ?, ?, ?, ?, ?)');
         if (!$stmt) {
             return;
         }
         $detail = mb_substr($detail, 0, 500, 'UTF-8');
+        $actorName = $actorName !== '' ? mb_substr($actorName, 0, 190, 'UTF-8') : null;
         $ip = esg_ip();
-        $stmt->bind_param('iisss', $envelopeId, $userId, $event, $detail, $ip);
+        $stmt->bind_param('iissss', $envelopeId, $userId, $event, $detail, $ip, $actorName);
         $stmt->execute();
         $stmt->close();
     }
@@ -307,11 +340,13 @@ if (!function_exists('esg_recipients')) {
     function esg_recipients(mysqli $conn, int $envelopeId): array
     {
         $stmt = $conn->prepare(
-            'SELECT r.*, u.full_name, u.email, u.role AS user_role
+            "SELECT r.*, COALESCE(u.full_name, r.external_name, '') AS full_name,
+                    COALESCE(u.email, r.external_email, '') AS email, u.role AS user_role,
+                    (r.user_id = 0) AS is_external
              FROM esign_recipients r
-             LEFT JOIN users u ON u.user_id = r.user_id
+             LEFT JOIN users u ON u.user_id = r.user_id AND r.user_id > 0
              WHERE r.envelope_id = ?
-             ORDER BY r.sign_order, r.recipient_id'
+             ORDER BY r.sign_order, r.recipient_id"
         );
         if (!$stmt) {
             return [];
@@ -343,7 +378,7 @@ if (!function_exists('esg_events')) {
     function esg_events(mysqli $conn, int $envelopeId): array
     {
         $stmt = $conn->prepare(
-            'SELECT ev.*, u.full_name
+            'SELECT ev.*, COALESCE(u.full_name, ev.actor_name) AS full_name
              FROM esign_events ev
              LEFT JOIN users u ON u.user_id = ev.user_id
              WHERE ev.envelope_id = ?
@@ -401,8 +436,8 @@ if (!function_exists('esg_can_view')) {
  | Notifications
  * ---------------------------------------------------------------------- */
 
-if (!function_exists('esg_link')) {
-    function esg_link(int $envelopeId, string $extra = ''): string
+if (!function_exists('esg_base_url')) {
+    function esg_base_url(): string
     {
         $base = defined('APP_URL') ? (string)APP_URL : '';
         if ($base === '') {
@@ -410,13 +445,130 @@ if (!function_exists('esg_link')) {
             $host = preg_replace('/[^A-Za-z0-9.\-:]/', '', (string)($_SERVER['HTTP_HOST'] ?? '')) ?? '';
             $base = $host !== '' ? $scheme . '://' . $host : '';
         }
-        return $base !== '' ? rtrim($base, '/') . '/esign?id=' . $envelopeId . $extra : '';
+        return rtrim($base, '/');
+    }
+}
+
+if (!function_exists('esg_link')) {
+    function esg_link(int $envelopeId, string $extra = ''): string
+    {
+        $base = esg_base_url();
+        return $base !== '' ? $base . '/esign?id=' . $envelopeId . $extra : '';
+    }
+}
+
+/* -------------------------------------------------------------------------
+ | External signers: personal links
+ * ---------------------------------------------------------------------- */
+
+if (!function_exists('esg_issue_token')) {
+    /**
+     * New personal link for an external recipient. Only the SHA-256 of the
+     * token is stored; issuing a new one invalidates the previous link.
+     */
+    function esg_issue_token(mysqli $conn, int $recipientId): string
+    {
+        $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $hash = hash('sha256', $token);
+        $expires = date('Y-m-d H:i:s', time() + ESG_TOKEN_DAYS * 86400);
+        $stmt = $conn->prepare('UPDATE esign_recipients SET token_hash = ?, token_expires = ? WHERE recipient_id = ?');
+        if (!$stmt) {
+            return '';
+        }
+        $stmt->bind_param('ssi', $hash, $expires, $recipientId);
+        $stmt->execute();
+        $stmt->close();
+        return $token;
+    }
+}
+
+if (!function_exists('esg_sign_url')) {
+    function esg_sign_url(string $token): string
+    {
+        $base = esg_base_url();
+        return ($base !== '' && $token !== '') ? $base . '/esign-sign?t=' . rawurlencode($token) : '';
+    }
+}
+
+if (!function_exists('esg_by_token')) {
+    /**
+     * Resolves a personal link to [envelope, recipients, recipient], or null
+     * when the token is malformed, unknown or expired.
+     *
+     * @return array{envelope:array,recipients:array,recipient:array}|null
+     */
+    function esg_by_token(mysqli $conn, string $token): ?array
+    {
+        if (!preg_match('/\A[A-Za-z0-9_-]{40,60}\z/', $token)) {
+            return null;
+        }
+        $hash = hash('sha256', $token);
+        $stmt = $conn->prepare('SELECT recipient_id, envelope_id, token_hash, token_expires FROM esign_recipients WHERE token_hash = ? AND user_id = 0 LIMIT 1');
+        if (!$stmt) {
+            return null;
+        }
+        $stmt->bind_param('s', $hash);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$row || !hash_equals((string)$row['token_hash'], $hash)
+            || (int)strtotime((string)$row['token_expires']) < time()) {
+            return null;
+        }
+        $envelope = esg_find($conn, (int)$row['envelope_id']);
+        if (!$envelope || in_array($envelope['status'], ['Draft', 'Cancelled'], true)) {
+            return null;
+        }
+        $recipients = esg_recipients($conn, (int)$row['envelope_id']);
+        foreach ($recipients as $r) {
+            if ((int)$r['recipient_id'] === (int)$row['recipient_id']) {
+                return ['envelope' => $envelope, 'recipients' => $recipients, 'recipient' => $r];
+            }
+        }
+        return null;
+    }
+}
+
+/* -------------------------------------------------------------------------
+ | Notifications
+ * ---------------------------------------------------------------------- */
+
+if (!function_exists('esg_mail')) {
+    /**
+     * One email with a button. Failure is logged, never fatal.
+     *
+     * @param list<string> $attachments absolute file paths
+     */
+    function esg_mail(string $email, string $title, string $message, string $button, string $link, array $attachments = []): void
+    {
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return;
+        }
+        if (!function_exists('sendEmail') && is_file(__DIR__ . '/mail-function.php')) {
+            require_once __DIR__ . '/mail-function.php';
+        }
+        if (!function_exists('sendEmail')) {
+            return;
+        }
+        $body = '<h3>' . esg_h($title) . '</h3><p>' . nl2br(esg_h($message)) . '</p>'
+            . ($link !== '' ? '<p><a href="' . esg_h($link) . '" class="btn">' . esg_h($button) . '</a></p>' : '');
+        if (function_exists('email_wrapper')) {
+            $body = email_wrapper($body);
+        }
+        try {
+            $result = sendEmail($email, $title, $body, $message . ($link !== '' ? "\n\n" . $link : ''), [], [], array_values(array_filter($attachments, 'is_file')));
+            if ($result !== true) {
+                error_log('[esign] email failed: ' . (is_string($result) ? $result : 'unknown'));
+            }
+        } catch (Throwable $e) {
+            error_log('[esign] email failed: ' . $e->getMessage());
+        }
     }
 }
 
 if (!function_exists('esg_notify')) {
     /**
-     * In-app notification plus email. Email failure is logged, never fatal.
+     * In-app notification plus email to a user account.
      *
      * @param list<string> $attachments absolute file paths
      */
@@ -428,33 +580,30 @@ if (!function_exists('esg_notify')) {
         if (function_exists('notify_user')) {
             notify_user($userId, $title, $message, $type, $envelopeId, 'esign');
         }
-
         $email = function_exists('pva_user_email') ? pva_user_email($conn, $userId) : '';
-        if ($email === '') {
+        if ($email !== '') {
+            esg_mail($email, $title, $message, $button, esg_link($envelopeId, $linkExtra), $attachments);
+        }
+    }
+}
+
+if (!function_exists('esg_notify_recipient')) {
+    /**
+     * Notify a recipient: user accounts get an in-app notification + email
+     * linking to /esign; external signers get an email with a fresh personal
+     * link (when $withLink) to /esign-sign.
+     *
+     * @param list<string> $attachments
+     */
+    function esg_notify_recipient(mysqli $conn, array $envelope, array $recipient, string $title, string $message, string $type, string $button, array $attachments = [], bool $withLink = true): void
+    {
+        if ((int)$recipient['user_id'] > 0) {
+            esg_notify($conn, (int)$recipient['user_id'], $title, $message, $type, (int)$envelope['envelope_id'], $button, $attachments);
             return;
         }
-        if (!function_exists('sendEmail') && is_file(__DIR__ . '/mail-function.php')) {
-            require_once __DIR__ . '/mail-function.php';
-        }
-        if (!function_exists('sendEmail')) {
-            return;
-        }
-
-        $link = esg_link($envelopeId, $linkExtra);
-        $body = '<h3>' . esg_h($title) . '</h3><p>' . nl2br(esg_h($message)) . '</p>'
-            . ($link !== '' ? '<p><a href="' . esg_h($link) . '" class="btn">' . esg_h($button) . '</a></p>' : '');
-        if (function_exists('email_wrapper')) {
-            $body = email_wrapper($body);
-        }
-
-        try {
-            $result = sendEmail($email, $title, $body, $message . ($link !== '' ? "\n\n" . $link : ''), [], [], array_values(array_filter($attachments, 'is_file')));
-            if ($result !== true) {
-                error_log('[esign] email to user ' . $userId . ' failed: ' . (is_string($result) ? $result : 'unknown'));
-            }
-        } catch (Throwable $e) {
-            error_log('[esign] email to user ' . $userId . ' failed: ' . $e->getMessage());
-        }
+        $link = $withLink ? esg_sign_url(esg_issue_token($conn, (int)$recipient['recipient_id'])) : '';
+        $note = $link !== '' ? "\n\nThis link is personal to you; please do not forward it. It expires in " . ESG_TOKEN_DAYS . ' days.' : '';
+        esg_mail((string)$recipient['email'], $title, 'Dear ' . $recipient['full_name'] . ",\n\n" . $message . $note, $button, $link, $attachments);
     }
 }
 
@@ -467,7 +616,7 @@ if (!function_exists('esg_notify_turn')) {
         $message = ($envelope['sender_name'] ?? 'A colleague') . ' sent you "' . $envelope['title'] . '" (' . esg_ref((int)$envelope['envelope_id']) . ') to ' . $verb . '.'
             . (trim((string)$envelope['message']) !== '' ? "\n\nMessage: " . trim((string)$envelope['message']) : '')
             . (!empty($envelope['due_date']) ? "\n\nPlease complete by " . date('j M Y', (int)strtotime((string)$envelope['due_date'])) . '.' : '');
-        esg_notify($conn, (int)$recipient['user_id'], $title, $message, 'warning', (int)$envelope['envelope_id'], 'Review and ' . $verb);
+        esg_notify_recipient($conn, $envelope, $recipient, $title, $message, 'warning', 'Review and ' . $verb);
 
         $stmt = $conn->prepare('UPDATE esign_recipients SET ' . ($reminder ? 'reminded_at' : 'notified_at') . ' = NOW() WHERE recipient_id = ?');
         if ($stmt) {
@@ -485,35 +634,62 @@ if (!function_exists('esg_notify_turn')) {
 
 if (!function_exists('esg_read_recipients')) {
     /**
-     * Ordered recipients from the form (recipient_user[] + recipient_role[]).
+     * Ordered recipients from the form. Parallel arrays per row:
+     * recipient_user[] (user id, or "ext" for someone outside the IMS),
+     * recipient_name[] + recipient_email[] (external rows), recipient_role[].
+     * An external email that belongs to an active user becomes that user.
      *
-     * @return array{list:list<array{user_id:int,role:string}>,error:string}
+     * @return array{list:list<array{user_id:int,role:string,name:string,email:string,key:string}>,error:string}
      */
     function esg_read_recipients(mysqli $conn, array $post): array
     {
         $users = array_values((array)($post['recipient_user'] ?? []));
+        $names = array_values((array)($post['recipient_name'] ?? []));
+        $emails = array_values((array)($post['recipient_email'] ?? []));
         $roles = array_values((array)($post['recipient_role'] ?? []));
         $valid = [];
+        $byEmail = [];
         foreach (esg_people($conn) as $person) {
             $valid[$person['user_id']] = true;
+            if ($person['email'] !== '') {
+                $byEmail[strtolower($person['email'])] = $person['user_id'];
+            }
         }
 
         $list = [];
         $seen = [];
         foreach ($users as $i => $raw) {
-            $userId = (int)$raw;
-            if ($userId <= 0) {
-                continue;
+            $raw = (string)$raw;
+            $role = in_array((string)($roles[$i] ?? ''), ESG_ROLES, true) ? (string)$roles[$i] : 'Signer';
+            $name = '';
+            $email = '';
+
+            if ($raw === 'ext') {
+                $name = esg_clean($names[$i] ?? '', 150);
+                $email = strtolower(esg_clean($emails[$i] ?? '', 190));
+                if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                    return ['list' => [], 'error' => 'Give each outside signer a name and a valid email address.'];
+                }
+                $userId = $byEmail[$email] ?? 0;
+                if ($userId > 0) {
+                    $name = $email = '';   // has an IMS account: sign there
+                }
+            } else {
+                $userId = (int)$raw;
+                if ($userId <= 0) {
+                    continue;
+                }
+                if (!isset($valid[$userId])) {
+                    return ['list' => [], 'error' => 'One of the selected people is not an active user.'];
+                }
             }
-            if (!isset($valid[$userId])) {
-                return ['list' => [], 'error' => 'One of the selected people is not an active user.'];
-            }
-            if (isset($seen[$userId])) {
+
+            $key = $userId > 0 ? 'u:' . $userId : 'e:' . $email;
+            if (isset($seen[$key])) {
                 return ['list' => [], 'error' => 'Each person can appear only once in the signing order.'];
             }
-            $seen[$userId] = true;
-            $role = in_array((string)($roles[$i] ?? ''), ESG_ROLES, true) ? (string)$roles[$i] : 'Signer';
-            $list[] = ['user_id' => $userId, 'role' => $role];
+            $seen[$key] = true;
+            $list[] = ['user_id' => $userId, 'role' => $role, 'name' => $name, 'email' => $email, 'key' => $key];
         }
 
         if (!$list) {
@@ -654,20 +830,23 @@ if (!function_exists('esg_save_draft')) {
             // Recipients: keep rows (and their fields) for people still listed.
             $current = [];
             foreach (esg_recipients($conn, $envelopeId) as $r) {
-                $current[(int)$r['user_id']] = (int)$r['recipient_id'];
+                $key = (int)$r['user_id'] > 0 ? 'u:' . (int)$r['user_id'] : 'e:' . strtolower((string)$r['external_email']);
+                $current[$key] = (int)$r['recipient_id'];
             }
             $keep = [];
-            $update = $conn->prepare("UPDATE esign_recipients SET sign_order = ?, role = ?, status = 'Waiting' WHERE recipient_id = ?");
-            $insert = $conn->prepare("INSERT INTO esign_recipients (envelope_id, user_id, sign_order, role, status) VALUES (?, ?, ?, ?, 'Waiting')");
+            $update = $conn->prepare("UPDATE esign_recipients SET sign_order = ?, role = ?, external_name = ?, status = 'Waiting' WHERE recipient_id = ?");
+            $insert = $conn->prepare("INSERT INTO esign_recipients (envelope_id, user_id, sign_order, role, external_name, external_email, status) VALUES (?, ?, ?, ?, ?, ?, 'Waiting')");
             foreach ($recipients['list'] as $i => $r) {
                 $order = $i + 1;
-                if (isset($current[$r['user_id']])) {
-                    $rid = $current[$r['user_id']];
-                    $update->bind_param('isi', $order, $r['role'], $rid);
+                $extName = $r['user_id'] > 0 ? null : $r['name'];
+                $extEmail = $r['user_id'] > 0 ? null : $r['email'];
+                if (isset($current[$r['key']])) {
+                    $rid = $current[$r['key']];
+                    $update->bind_param('issi', $order, $r['role'], $extName, $rid);
                     $update->execute();
                     $keep[$rid] = true;
                 } else {
-                    $insert->bind_param('iiis', $envelopeId, $r['user_id'], $order, $r['role']);
+                    $insert->bind_param('iiisss', $envelopeId, $r['user_id'], $order, $r['role'], $extName, $extEmail);
                     $insert->execute();
                 }
             }
@@ -805,10 +984,10 @@ if (!function_exists('esg_send')) {
         $first = $recipients[0];
         $conn->begin_transaction();
         try {
-            $conn->query("UPDATE esign_recipients SET status = 'Waiting', signature = NULL, signature_mime = NULL, signed_at = NULL, comments = NULL, ip_address = NULL, user_agent = NULL, notified_at = NULL, reminded_at = NULL WHERE envelope_id = " . $envelopeId);
+            $conn->query("UPDATE esign_recipients SET status = 'Waiting', signature = NULL, signature_mime = NULL, signed_at = NULL, comments = NULL, ip_address = NULL, user_agent = NULL, notified_at = NULL, reminded_at = NULL, token_hash = NULL, token_expires = NULL WHERE envelope_id = " . $envelopeId);
             $conn->query("UPDATE esign_recipients SET status = 'Pending' WHERE recipient_id = " . (int)$first['recipient_id']);
             $conn->query("UPDATE esign_envelopes SET status = 'In Progress', sent_at = NOW(), completed_at = NULL, updated_at = NOW() WHERE envelope_id = " . $envelopeId);
-            $names = implode(' → ', array_map(static fn($r) => (string)$r['full_name'] . ' (' . $r['role'] . ')', $recipients));
+            $names = implode(' → ', array_map(static fn($r) => (string)$r['full_name'] . ((int)$r['user_id'] === 0 ? ' <' . $r['email'] . '>' : '') . ' (' . $r['role'] . ')', $recipients));
             esg_log($conn, $envelopeId, $userId, 'Sent', 'Signing order: ' . $names);
             $conn->commit();
         } catch (Throwable $e) {
@@ -826,42 +1005,46 @@ if (!function_exists('esg_send')) {
     }
 }
 
-if (!function_exists('esg_sign')) {
+if (!function_exists('esg_read_signature')) {
     /**
-     * The current recipient signs (or approves). Their signature comes from
-     * the form: profile signature, drawn, or uploaded image.
+     * Signature from the signing form: drawn / uploaded, or (for users with
+     * an account) their profile signature.
+     *
+     * @return array{data:string,mime:string}|string the image, or an error message
      */
-    function esg_sign(mysqli $conn, int $userId, int $envelopeId, string $comments): array
+    function esg_read_signature(mysqli $conn, int $userId): array|string
     {
-        $envelope = esg_find($conn, $envelopeId);
-        if (!$envelope) {
-            return ['ok' => false, 'message' => 'Document not found.', 'id' => 0];
-        }
-        $recipients = esg_recipients($conn, $envelopeId);
-        $current = esg_current($recipients);
-        if ($envelope['status'] !== 'In Progress' || !$current || (int)$current['user_id'] !== $userId) {
-            return ['ok' => false, 'message' => 'It is not your turn to sign this document.', 'id' => $envelopeId];
-        }
         if (empty($_POST['consent'])) {
-            return ['ok' => false, 'message' => 'Tick the box to agree to sign electronically.', 'id' => $envelopeId];
+            return 'Tick the box to agree to sign electronically.';
         }
-
         try {
             $signature = pva_read_signature_input('signature_data', 'signature_file');
         } catch (InvalidArgumentException $e) {
-            return ['ok' => false, 'message' => $e->getMessage(), 'id' => $envelopeId];
+            return $e->getMessage();
         }
-        if ($signature === null && !empty($_POST['use_profile_signature'])) {
+        if ($signature === null && $userId > 0 && !empty($_POST['use_profile_signature'])) {
             $signature = pva_profile_signature($conn, $userId);
         }
-        if ($signature === null) {
-            return ['ok' => false, 'message' => 'Add your signature (profile signature, draw or upload) before signing.', 'id' => $envelopeId];
-        }
+        return $signature ?? 'Add your signature (draw or upload' . ($userId > 0 ? ', or use your profile signature' : '') . ') before signing.';
+    }
+}
 
+if (!function_exists('esg_record_signature')) {
+    /**
+     * $current signs; moves the document on to the next person, or completes
+     * it and returns it to the sender. Used for account holders and for
+     * external signers (actorUserId null).
+     *
+     * @param array{data:string,mime:string} $signature
+     */
+    function esg_record_signature(mysqli $conn, array $envelope, array $recipients, array $current, ?int $actorUserId, array $signature, string $comments): array
+    {
+        $envelopeId = (int)$envelope['envelope_id'];
         $comments = esg_clean($comments, 1000);
         $agent = substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255);
         $ip = esg_ip();
         $rid = (int)$current['recipient_id'];
+        $external = (int)$current['user_id'] === 0;
         $next = null;
         foreach ($recipients as $r) {
             if ((int)$r['sign_order'] > (int)$current['sign_order'] && $r['status'] === 'Waiting') {
@@ -887,7 +1070,8 @@ if (!function_exists('esg_sign')) {
                 $conn->query("UPDATE esign_recipients SET status = 'Pending' WHERE recipient_id = " . (int)$next['recipient_id']);
             }
             $conn->query('UPDATE esign_envelopes SET updated_at = NOW() WHERE envelope_id = ' . $envelopeId);
-            esg_log($conn, $envelopeId, $userId, $current['role'] === 'Approver' ? 'Approved' : 'Signed', $comments !== '' ? 'Comment: ' . $comments : '');
+            $detail = trim(($external ? 'Via personal email link sent to ' . $current['email'] . '. ' : '') . ($comments !== '' ? 'Comment: ' . $comments : ''));
+            esg_log($conn, $envelopeId, $actorUserId, $current['role'] === 'Approver' ? 'Approved' : 'Signed', $detail, $external ? (string)$current['full_name'] : '');
             $conn->commit();
         } catch (Throwable $e) {
             $conn->rollback();
@@ -897,14 +1081,14 @@ if (!function_exists('esg_sign')) {
             return ['ok' => false, 'message' => $e instanceof RuntimeException ? $e->getMessage() : 'Your signature could not be saved.', 'id' => $envelopeId];
         }
 
-        if (function_exists('log_action')) {
-            log_action($userId, 'E-signed document', 'esign_envelopes', $envelopeId, (string)$envelope['title']);
+        if ($actorUserId && function_exists('log_action')) {
+            log_action($actorUserId, 'E-signed document', 'esign_envelopes', $envelopeId, (string)$envelope['title']);
         }
 
         $verbPast = $current['role'] === 'Approver' ? 'approved' : 'signed';
         if ($next) {
             esg_notify_turn($conn, $envelope, $next);
-            if ((int)$envelope['sender_id'] !== $userId) {
+            if ((int)$envelope['sender_id'] !== (int)$actorUserId && function_exists('notify_user')) {
                 notify_user((int)$envelope['sender_id'], ucfirst($verbPast) . ': ' . $envelope['title'],
                     $current['full_name'] . ' ' . $verbPast . ' "' . $envelope['title'] . '". It has moved on to ' . $next['full_name'] . '.',
                     'info', $envelopeId, 'esign');
@@ -912,14 +1096,35 @@ if (!function_exists('esg_sign')) {
             return ['ok' => true, 'message' => 'Thank you, you have ' . $verbPast . ' the document. ' . $next['full_name'] . ' has been notified.', 'id' => $envelopeId];
         }
 
-        esg_complete($conn, $envelopeId, $userId);
+        esg_complete($conn, $envelopeId);
         return ['ok' => true, 'message' => 'Thank you, you were the last to ' . ($current['role'] === 'Approver' ? 'approve' : 'sign') . '. The completed document has been returned to ' . $envelope['sender_name'] . '.', 'id' => $envelopeId];
+    }
+}
+
+if (!function_exists('esg_sign')) {
+    /** Signed-in user signs (or approves) when it is their turn. */
+    function esg_sign(mysqli $conn, int $userId, int $envelopeId, string $comments): array
+    {
+        $envelope = esg_find($conn, $envelopeId);
+        if (!$envelope) {
+            return ['ok' => false, 'message' => 'Document not found.', 'id' => 0];
+        }
+        $recipients = esg_recipients($conn, $envelopeId);
+        $current = esg_current($recipients);
+        if ($envelope['status'] !== 'In Progress' || !$current || (int)$current['user_id'] !== $userId) {
+            return ['ok' => false, 'message' => 'It is not your turn to sign this document.', 'id' => $envelopeId];
+        }
+        $signature = esg_read_signature($conn, $userId);
+        if (is_string($signature)) {
+            return ['ok' => false, 'message' => $signature, 'id' => $envelopeId];
+        }
+        return esg_record_signature($conn, $envelope, $recipients, $current, $userId, $signature, $comments);
     }
 }
 
 if (!function_exists('esg_complete')) {
     /** Everyone signed: build the final PDF, mark Completed, return it to the sender. */
-    function esg_complete(mysqli $conn, int $envelopeId, int $actorId): void
+    function esg_complete(mysqli $conn, int $envelopeId): void
     {
         $build = esg_build_final($conn, $envelopeId);
 
@@ -972,11 +1177,13 @@ if (!function_exists('esg_complete')) {
             'success', $envelopeId, 'Download the signed document', $attachments);
 
         foreach (esg_recipients($conn, $envelopeId) as $r) {
-            if ((int)$r['user_id'] !== (int)$envelope['sender_id']) {
-                esg_notify($conn, (int)$r['user_id'], $title,
-                    '"' . $envelope['title'] . '" has been signed by everyone. A copy is ' . ($attachments ? 'attached for your records.' : 'available in E-Signatures.'),
-                    'success', $envelopeId, 'Open the signed document', $attachments);
+            if ((int)$r['user_id'] === (int)$envelope['sender_id']) {
+                continue;
             }
+            // External signers get a fresh link to download the signed copy.
+            esg_notify_recipient($conn, $envelope, $r, $title,
+                '"' . $envelope['title'] . '" has been signed by everyone. A copy is ' . ($attachments ? 'attached for your records.' : 'available to download.'),
+                'success', (int)$r['user_id'] > 0 ? 'Open the signed document' : 'Download the signed document', $attachments);
         }
 
         foreach ($attachments as $a) {
@@ -988,8 +1195,50 @@ if (!function_exists('esg_complete')) {
     }
 }
 
+if (!function_exists('esg_record_decline')) {
+    /** $current declines: the document returns to the sender with the reason. */
+    function esg_record_decline(mysqli $conn, array $envelope, array $current, ?int $actorUserId, string $reason): array
+    {
+        $envelopeId = (int)$envelope['envelope_id'];
+        $reason = esg_clean($reason, 1000);
+        if ($reason === '') {
+            return ['ok' => false, 'message' => 'Give a reason so the sender knows what to correct.', 'id' => $envelopeId];
+        }
+        $external = (int)$current['user_id'] === 0;
+
+        $conn->begin_transaction();
+        try {
+            $stmt = $conn->prepare("UPDATE esign_recipients SET status = 'Declined', comments = ?, signed_at = NOW(), ip_address = ? WHERE recipient_id = ? AND status = 'Pending'");
+            $ip = esg_ip();
+            $rid = (int)$current['recipient_id'];
+            $stmt->bind_param('ssi', $reason, $ip, $rid);
+            $stmt->execute();
+            $changed = $stmt->affected_rows;
+            $stmt->close();
+            if ($changed !== 1) {
+                throw new RuntimeException('This document is no longer waiting for you.');
+            }
+            $conn->query("UPDATE esign_envelopes SET status = 'Declined', updated_at = NOW() WHERE envelope_id = " . $envelopeId);
+            esg_log($conn, $envelopeId, $actorUserId, 'Declined', 'Reason: ' . $reason, $external ? (string)$current['full_name'] : '');
+            $conn->commit();
+        } catch (Throwable $e) {
+            $conn->rollback();
+            if (!($e instanceof RuntimeException)) {
+                error_log('[esign] decline: ' . $e->getMessage());
+            }
+            return ['ok' => false, 'message' => $e instanceof RuntimeException ? $e->getMessage() : 'Could not record your decision.', 'id' => $envelopeId];
+        }
+
+        esg_notify($conn, (int)$envelope['sender_id'], 'Returned to you: ' . $envelope['title'],
+            $current['full_name'] . ($external ? ' (' . $current['email'] . ')' : '') . ' declined to ' . ($current['role'] === 'Approver' ? 'approve' : 'sign') . ' "' . $envelope['title'] . '" and returned it to you.' . "\n\nReason: " . $reason
+            . "\n\nYou can correct the document and send it again.",
+            'danger', $envelopeId, 'Review and resend');
+        return ['ok' => true, 'message' => 'The document was returned to ' . $envelope['sender_name'] . ' with your reason.', 'id' => $envelopeId];
+    }
+}
+
 if (!function_exists('esg_decline')) {
-    /** The current recipient declines: it returns to the sender with the reason. */
+    /** Signed-in user declines when it is their turn. */
     function esg_decline(mysqli $conn, int $userId, int $envelopeId, string $reason): array
     {
         $envelope = esg_find($conn, $envelopeId);
@@ -1000,33 +1249,7 @@ if (!function_exists('esg_decline')) {
         if ($envelope['status'] !== 'In Progress' || !$current || (int)$current['user_id'] !== $userId) {
             return ['ok' => false, 'message' => 'It is not your turn on this document.', 'id' => $envelopeId];
         }
-        $reason = esg_clean($reason, 1000);
-        if ($reason === '') {
-            return ['ok' => false, 'message' => 'Give a reason so the sender knows what to correct.', 'id' => $envelopeId];
-        }
-
-        $conn->begin_transaction();
-        try {
-            $stmt = $conn->prepare("UPDATE esign_recipients SET status = 'Declined', comments = ?, signed_at = NOW(), ip_address = ? WHERE recipient_id = ? AND status = 'Pending'");
-            $ip = esg_ip();
-            $rid = (int)$current['recipient_id'];
-            $stmt->bind_param('ssi', $reason, $ip, $rid);
-            $stmt->execute();
-            $stmt->close();
-            $conn->query("UPDATE esign_envelopes SET status = 'Declined', updated_at = NOW() WHERE envelope_id = " . $envelopeId);
-            esg_log($conn, $envelopeId, $userId, 'Declined', 'Reason: ' . $reason);
-            $conn->commit();
-        } catch (Throwable $e) {
-            $conn->rollback();
-            error_log('[esign] decline: ' . $e->getMessage());
-            return ['ok' => false, 'message' => 'Could not record your decision.', 'id' => $envelopeId];
-        }
-
-        esg_notify($conn, (int)$envelope['sender_id'], 'Returned to you: ' . $envelope['title'],
-            $current['full_name'] . ' declined to ' . ($current['role'] === 'Approver' ? 'approve' : 'sign') . ' "' . $envelope['title'] . '" and returned it to you.' . "\n\nReason: " . $reason
-            . "\n\nYou can correct the document and send it again.",
-            'danger', $envelopeId, 'Review and resend');
-        return ['ok' => true, 'message' => 'The document was returned to ' . $envelope['sender_name'] . ' with your reason.', 'id' => $envelopeId];
+        return esg_record_decline($conn, $envelope, $current, $userId, $reason);
     }
 }
 
@@ -1055,7 +1278,7 @@ if (!function_exists('esg_sender_action')) {
                     return ['ok' => false, 'message' => $current['full_name'] . ' was notified less than an hour ago.', 'id' => $envelopeId];
                 }
                 esg_notify_turn($conn, $envelope, $current, true);
-                esg_log($conn, $envelopeId, $userId, 'Reminder sent', 'To ' . $current['full_name']);
+                esg_log($conn, $envelopeId, $userId, 'Reminder sent', 'To ' . $current['full_name'] . ((int)$current['user_id'] === 0 ? ' (new personal link emailed)' : ''));
                 return ['ok' => true, 'message' => 'Reminder sent to ' . $current['full_name'] . '.', 'id' => $envelopeId];
 
             case 'cancel':
@@ -1064,10 +1287,11 @@ if (!function_exists('esg_sender_action')) {
                 }
                 $conn->query("UPDATE esign_envelopes SET status = 'Cancelled', updated_at = NOW() WHERE envelope_id = " . $envelopeId);
                 $conn->query("UPDATE esign_recipients SET status = 'Waiting' WHERE envelope_id = " . $envelopeId . " AND status = 'Pending'");
+                $conn->query('UPDATE esign_recipients SET token_hash = NULL, token_expires = NULL WHERE envelope_id = ' . $envelopeId);
                 esg_log($conn, $envelopeId, $userId, 'Cancelled');
                 if ($current && (int)$current['user_id'] !== $userId) {
-                    notify_user((int)$current['user_id'], 'Cancelled: ' . $envelope['title'],
-                        $envelope['sender_name'] . ' withdrew "' . $envelope['title'] . '". You no longer need to sign it.', 'info', $envelopeId, 'esign');
+                    esg_notify_recipient($conn, $envelope, $current, 'Cancelled: ' . $envelope['title'],
+                        $envelope['sender_name'] . ' withdrew "' . $envelope['title'] . '". You no longer need to sign it.', 'info', 'Open E-Signatures', [], false);
                 }
                 return ['ok' => true, 'message' => 'The signing request was cancelled.', 'id' => $envelopeId];
 
@@ -1075,7 +1299,7 @@ if (!function_exists('esg_sender_action')) {
                 if (!in_array($envelope['status'], ['Declined', 'Cancelled'], true)) {
                     return ['ok' => false, 'message' => 'Only declined or cancelled documents can be revised.', 'id' => $envelopeId];
                 }
-                $conn->query("UPDATE esign_recipients SET status = 'Waiting', signature = NULL, signature_mime = NULL, signed_at = NULL, ip_address = NULL, user_agent = NULL WHERE envelope_id = " . $envelopeId);
+                $conn->query("UPDATE esign_recipients SET status = 'Waiting', signature = NULL, signature_mime = NULL, signed_at = NULL, ip_address = NULL, user_agent = NULL, token_hash = NULL, token_expires = NULL WHERE envelope_id = " . $envelopeId);
                 $conn->query("UPDATE esign_envelopes SET status = 'Draft', updated_at = NOW() WHERE envelope_id = " . $envelopeId);
                 esg_log($conn, $envelopeId, $userId, 'Reopened as draft', 'Earlier signatures were cleared');
                 return ['ok' => true, 'message' => 'Back to draft. Correct the document, recipients or fields, then send it again.', 'id' => $envelopeId];
@@ -1164,7 +1388,7 @@ if (!function_exists('esg_certificate_pdf')) {
             . '</table>'
             . '<h2>Signers and approvers</h2><table><thead><tr><th>#</th><th>Name</th><th>Role</th><th>Status / time</th><th>Signature</th></tr></thead><tbody>' . $rows . '</tbody></table>'
             . '<h2>Audit trail</h2><table><thead><tr><th>Time</th><th>Event</th><th>By</th><th>Detail</th></tr></thead><tbody>' . $log . '</tbody></table>'
-            . '<p class="m" style="margin-top:14px">Each person signed electronically after logging in to the IMS with their own account and agreeing to sign electronically. '
+            . '<p class="m" style="margin-top:14px">Each person agreed to sign electronically. People with an IMS account signed after logging in with it; outside signers signed through a personal, single-recipient link emailed to the address shown. '
             . 'The SHA-256 fingerprint identifies the original file that was sent for signature.</p>'
             . '</body></html>';
 

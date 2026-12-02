@@ -51,33 +51,42 @@
             }
         }
 
-        function add(userId, role) {
-            userId = String(userId);
-            if (!people[userId]) return;
-            if (list.querySelector('[data-user="' + userId + '"]')) {
+        // entry: {user_id, role} for an IMS user, or {user_id: 0, name, email, role} for an outside signer.
+        // Every row posts all four arrays so they stay aligned by index.
+        function add(entry) {
+            var userId = String(entry.user_id || 0);
+            var external = userId === '0';
+            var role = entry.role || 'Signer';
+            var name = external ? entry.name : (people[userId] && people[userId].name);
+            if (!name) return;
+            var key = external ? 'e:' + String(entry.email).toLowerCase() : 'u:' + userId;
+            var exists = Array.prototype.some.call(list.querySelectorAll('.esg-rec'), function (li) { return li.dataset.key === key; });
+            if (exists) {
                 alertInline('That person is already in the signing order.');
                 return;
             }
             var empty = list.querySelector('.esg-rec-empty');
             if (empty) empty.remove();
 
-            var li = el('li', 'esg-rec');
-            li.dataset.user = userId;
+            var li = el('li', 'esg-rec' + (external ? ' is-external' : ''));
+            li.dataset.key = key;
             li.appendChild(el('span', 'esg-rec-num'));
             var who = el('div', 'esg-rec-who');
-            who.appendChild(el('strong', '', people[userId].name));
-            who.appendChild(el('span', 'cell-muted', people[userId].meta || ''));
+            who.appendChild(el('strong', '', name));
+            who.appendChild(el('span', 'cell-muted', external ? entry.email + ' · outside signer (email link)' : (people[userId].meta || '')));
             li.appendChild(who);
 
-            var hidden = el('input');
-            hidden.type = 'hidden';
-            hidden.name = 'recipient_user[]';
-            hidden.value = userId;
-            li.appendChild(hidden);
+            [['recipient_user[]', external ? 'ext' : userId], ['recipient_name[]', external ? name : ''], ['recipient_email[]', external ? entry.email : '']].forEach(function (pair) {
+                var hidden = el('input');
+                hidden.type = 'hidden';
+                hidden.name = pair[0];
+                hidden.value = pair[1];
+                li.appendChild(hidden);
+            });
 
             var select = el('select', 'form-control esg-rec-role');
             select.name = 'recipient_role[]';
-            select.setAttribute('aria-label', 'Role of ' + people[userId].name);
+            select.setAttribute('aria-label', 'Role of ' + name);
             ['Signer', 'Approver'].forEach(function (r) {
                 var o = el('option', '', r === 'Signer' ? 'Needs to sign' : 'Needs to approve');
                 o.value = r;
@@ -91,7 +100,7 @@
                 var b = el('button', 'btn btn-sm btn-soft');
                 b.type = 'button';
                 b.setAttribute('data-' + t[0], '');
-                b.setAttribute('aria-label', t[2] + ' ' + people[userId].name);
+                b.setAttribute('aria-label', t[2] + ' ' + name);
                 b.innerHTML = '<i class="fas ' + t[1] + '" aria-hidden="true"></i>';
                 tools.appendChild(b);
             });
@@ -125,7 +134,7 @@
                 alertInline('Choose a person first.');
                 return;
             }
-            add(pick.value, 'Signer');
+            add({ user_id: pick.value, role: 'Signer' });
             pick.value = '';
             search.value = '';
             filter();
@@ -150,7 +159,29 @@
             }
         });
 
-        (window.ESIGN_FORM && window.ESIGN_FORM.recipients || []).forEach(function (r) { add(r.user_id, r.role); });
+        var extName = document.getElementById('esgExtName');
+        var extEmail = document.getElementById('esgExtEmail');
+        document.getElementById('esgAddExternal').addEventListener('click', function () {
+            var name = extName.value.trim();
+            var email = extEmail.value.trim();
+            if (!name || !extEmail.checkValidity() || !email) {
+                alertInline('Enter the full name and a valid email address of the outside signer.');
+                return;
+            }
+            add({ user_id: 0, name: name, email: email, role: 'Signer' });
+            extName.value = '';
+            extEmail.value = '';
+        });
+        [extName, extEmail].forEach(function (input) {
+            input.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    document.getElementById('esgAddExternal').click();
+                }
+            });
+        });
+
+        (window.ESIGN_FORM && window.ESIGN_FORM.recipients || []).forEach(add);
         renumber();
 
         // Normalise the PDF in the browser (keeps the content, rewrites the

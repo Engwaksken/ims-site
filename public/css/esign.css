@@ -91,3 +91,17 @@
     .esg-rec { grid-template-columns: 28px minmax(0, 1fr); }
     .esg-rec-role, .esg-rec-tools { grid-column: 2; }
 }
+
+/* Outside signers */
+.esg-external { margin-top: 12px; }
+.esg-external summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--brand-700, #3730a3); margin-bottom: 8px; }
+.esg-rec.is-external { border-style: dashed; }
+
+/* Public signing page (esign-sign.php) */
+.esg-public { background: var(--ink-50, #f8fafc); margin: 0; }
+.esg-public-bar { display: flex; align-items: center; gap: 12px; padding: 12px 24px; background: #fff; border-bottom: 1px solid var(--border, #e2e8f0); }
+.esg-public-bar img { height: 34px; width: auto; }
+.esg-public-main { max-width: 1400px; margin: 0 auto; padding: 20px; }
+.esg-public-msg { text-align: center; padding: 48px 20px; }
+.esg-public-msg i { font-size: 40px; color: var(--ink-300, #94a3b8); }
+.esg-public-msg h1 { font-size: 22px; margin: 12px 0 6px; }
