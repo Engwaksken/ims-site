@@ -466,3 +466,21 @@ a:visited {
 .check-row input[type="checkbox"] { width: 18px; height: 18px; margin-top: 2px; flex: none; accent-color: var(--brand-600, #2563eb); }
 .field-hint { display: block; margin-top: 6px; font-size: 12px; color: #6b7280; }
 [hidden] { display: none !important; }
+
+/* Participant signature pad (finger, stylus or mouse) */
+.sig-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sig-optional { font-weight: 400; color: #9ca3af; }
+.sig-method { font-size: 12px; font-weight: 600; color: #15803d; background: #f0fdf4; border-radius: 999px; padding: 2px 10px; }
+.sig-pad { position: relative; height: 180px; border: 2px dashed #d1d5db; border-radius: 12px; background: #fafafa; overflow: hidden; transition: border-color .15s, background .15s; }
+.sig-pad:hover, .sig-pad:focus-within { border-color: var(--brand-400, #fb923c); }
+.sig-pad.has-ink { border-style: solid; border-color: var(--brand-600, #f97316); background: #fff; }
+.sig-pad canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; z-index: 2; }
+.sig-baseline { position: absolute; left: 20px; right: 20px; bottom: 42px; border-bottom: 1px solid #cbd5e1; pointer-events: none; z-index: 1; }
+.sig-baseline span { position: absolute; left: 0; bottom: 2px; font-size: 18px; color: #94a3b8; }
+.sig-placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 16px 30px; text-align: center; color: #9ca3af; font-size: 13px; pointer-events: none; z-index: 1; }
+.sig-tools { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-top: 4px; }
+.sig-buttons { display: flex; gap: 6px; flex: none; margin-top: 4px; }
+.sig-btn { font: inherit; font-size: 12px; font-weight: 600; color: #374151; background: #fff; border: 1px solid #d1d5db; border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+.sig-btn:hover:not(:disabled) { border-color: var(--brand-600, #f97316); color: var(--brand-700, #c2410c); }
+.sig-btn:disabled { opacity: .45; cursor: not-allowed; }
+@media (max-width: 480px) { .sig-pad { height: 200px; } .sig-tools { flex-direction: column; } }

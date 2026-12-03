@@ -346,6 +346,7 @@ function dl_can_access(mysqli $conn, string $relative, int $userId): bool
         case 'risk_reports':
         case 'risk_rating_reports':
         case 'risk_rating_signatures':
+        case 'event_signatures':
         case 'templates':
         case 'logos':
         case 'voucher_logos':

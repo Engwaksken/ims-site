@@ -1,6 +1,7 @@
 <?php
 $page_title = 'Event Attendance';
 include 'includes/header.php';
+require_once __DIR__ . '/includes/event-links.php';
 
 // Same roles as includes/event-attendance-process.php (page had no check).
 check_role(['Administrator', 'Programs Lead', 'MEAL Lead', 'Operations/Admin', 'Project Officer']);
@@ -112,6 +113,7 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
 .ea-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .ea-bulk-actions { margin-bottom: var(--space-4); }
 .ea-tag-sm { font-size: 10px; }
+.ea-signature { display: block; max-width: 140px; max-height: 48px; margin-top: 4px; background: #fff; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 2px 4px; }
 .ea-modal-md { max-width: 600px; }
 .ea-modal-lg { max-width: 700px; }
 .ea-pick-list { max-height: 400px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-4); }
@@ -256,7 +258,7 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
                             <tr<?= $canBulkDeleteAttendance ? ' data-row-id="' . (int)$record['registration_id'] . '"' : '' ?>>
                                 <td><input type="checkbox" name="registration_ids[]" value="<?= (int)$record['registration_id'] ?>" class="attendance-checkbox"></td>
                                 <td><?= $count++ ?></td>
-                                <td><strong><?= e($record['attendee_name']) ?></strong><?php if (!empty($record['is_beneficiary'])): ?><br><span class="badge badge-info ea-tag-sm">Participant</span><?php endif; ?><?php if (!empty($record['is_pwd'])): ?><br><span class="badge badge-warning ea-tag-sm" title="Person with a disability"><i class="fas fa-wheelchair" aria-hidden="true"></i> PWD<?= !empty($record['pwd_type']) ? ': ' . e($record['pwd_type']) : '' ?></span><?php endif; ?><?php if (array_key_exists('photo_consent', $record)): ?><br><span class="badge <?= !empty($record['photo_consent']) ? 'badge-success' : 'badge-secondary' ?> ea-tag-sm"><i class="fas fa-camera" aria-hidden="true"></i> <?= !empty($record['photo_consent']) ? 'Photo consent' : 'No photo consent' ?></span><?php endif; ?></td>
+                                <td><strong><?= e($record['attendee_name']) ?></strong><?php if (!empty($record['is_beneficiary'])): ?><br><span class="badge badge-info ea-tag-sm">Participant</span><?php endif; ?><?php if (!empty($record['is_pwd'])): ?><br><span class="badge badge-warning ea-tag-sm" title="Person with a disability"><i class="fas fa-wheelchair" aria-hidden="true"></i> PWD<?= !empty($record['pwd_type']) ? ': ' . e($record['pwd_type']) : '' ?></span><?php endif; ?><?php if (array_key_exists('photo_consent', $record)): ?><br><span class="badge <?= !empty($record['photo_consent']) ? 'badge-success' : 'badge-secondary' ?> ea-tag-sm"><i class="fas fa-camera" aria-hidden="true"></i> <?= !empty($record['photo_consent']) ? 'Photo consent' : 'No photo consent' ?></span><?php endif; ?><?php if (!empty($record['signature_path'])): ?><br><a href="<?= e(ims_upload_url($record['signature_path'])) ?>" target="_blank" rel="noopener" class="badge badge-primary ea-tag-sm" title="<?= e(ev_signature_method_label($record['signature_method'] ?? '') . (!empty($record['signed_at']) ? ' · ' . date('d M Y H:i', strtotime((string)$record['signed_at'])) : '')) ?>"><i class="fas fa-signature" aria-hidden="true"></i> Signed</a><br><img src="<?= e(ims_upload_url($record['signature_path'])) ?>" alt="Signature of <?= e($record['attendee_name']) ?>" class="ea-signature" loading="lazy"><?php endif; ?></td>
                                 <td><?= e(date('d M Y', strtotime($record['attendance_date'] ?: $selected_day))) ?></td>
                                 <td>
                                     <?php if (!empty($record['phone'])): ?><i class="fas fa-phone"></i> <?= e($record['phone']) ?><br><?php endif; ?>

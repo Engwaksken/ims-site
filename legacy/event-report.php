@@ -14,6 +14,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/event-reminders.php';
+require_once __DIR__ . '/includes/event-links.php';
 
 const EVENT_REPORT_ROLES = ['Administrator', 'Programs Lead', 'MEAL Lead', 'Operations/Admin', 'Project Officer', 'Program Director', 'Program Manager', 'Program Officer'];
 check_role(EVENT_REPORT_ROLES);
@@ -206,7 +207,7 @@ if ($export === 'csv') {
     }
     $put([]);
     $put(['Registrations']);
-    $put(['#', 'Name', 'Type', 'Organisation', 'Email', 'Phone', 'Event day', 'Registered at', 'Status', 'How recorded', 'Check-in time', 'Self-confirmation', 'Confirmed at', 'Reminders sent', 'PWD', 'Disability type', 'Photo consent', 'Feedback score']);
+    $put(['#', 'Name', 'Type', 'Organisation', 'Email', 'Phone', 'Event day', 'Registered at', 'Status', 'How recorded', 'Check-in time', 'Self-confirmation', 'Confirmed at', 'Reminders sent', 'PWD', 'Disability type', 'Photo consent', 'Signed', 'Signed with', 'Signed at', 'Feedback score']);
     foreach ($rows as $i => $r) {
         $put([
             $i + 1,
@@ -226,6 +227,9 @@ if ($export === 'csv') {
             !empty($r['is_pwd']) ? 'Yes' : 'No',
             $r['pwd_type'] ?? '',
             !empty($r['photo_consent']) ? 'Yes' : 'No',
+            !empty($r['signature_path']) ? 'Yes' : 'No',
+            !empty($r['signature_path']) ? ev_signature_method_label($r['signature_method'] ?? '') : '',
+            $fmt($r['signed_at'] ?? '', 'Y-m-d H:i'),
             $r['feedback_score'] ?? '',
         ]);
     }
@@ -269,10 +273,11 @@ if ($export === 'pdf') {
             . '<td>' . $h($r['registration_status'] ?? '') . '</td>'
             . '<td>' . $h($howRecorded($r) ?: '-') . '</td>'
             . '<td>' . (!empty($r['is_pwd']) ? 'Yes' . (!empty($r['pwd_type']) ? ' (' . $h($r['pwd_type']) . ')' : '') : 'No') . '</td>'
+            . '<td>' . (($sigUri = ev_signature_data_uri($r['signature_path'] ?? '')) !== '' ? '<img src="' . $sigUri . '" alt="Signature" style="max-width:110px;max-height:36px">' : '-') . '</td>'
             . '</tr>';
     }
     if ($listRows === '') {
-        $listRows = '<tr><td colspan="7" style="text-align:center;color:#777;padding:18px">No registrations match these filters.</td></tr>';
+        $listRows = '<tr><td colspan="8" style="text-align:center;color:#777;padding:18px">No registrations match these filters.</td></tr>';
     }
 
     $html = '<!doctype html><html><head><meta charset="utf-8"><style>
@@ -298,7 +303,7 @@ if ($export === 'pdf') {
         <h2>By day</h2>
         <table><thead><tr><th>Day</th><th>Registered</th><th>Attended</th><th>No show</th><th>Awaiting</th><th>Cancelled</th><th>Rate</th></tr></thead><tbody>' . $dayRows . '</tbody></table>
         <h2>Registrations (' . count($rows) . ')</h2>
-        <table><thead><tr><th>#</th><th>Name</th><th>Contact</th><th>Day</th><th>Status</th><th>How recorded</th><th>PWD</th></tr></thead><tbody>' . $listRows . '</tbody></table>
+        <table><thead><tr><th>#</th><th>Name</th><th>Contact</th><th>Day</th><th>Status</th><th>How recorded</th><th>PWD</th><th>Signature</th></tr></thead><tbody>' . $listRows . '</tbody></table>
         <div class="footer">Generated ' . $h(date('j M Y, H:i')) . '</div>
     </body></html>';
 

@@ -6,6 +6,9 @@ require_once __DIR__ . '/includes/mail-function.php';
 require_once __DIR__ . '/includes/event-links.php';
 
 $pwdColumns = ev_links_ensure_schema($conn) || ev_has_column($conn, 'event_registrations', 'is_pwd');
+$sigColumns = ev_has_column($conn, 'event_registrations', 'signature_path')
+    && ev_has_column($conn, 'event_registrations', 'signature_method')
+    && ev_has_column($conn, 'event_registrations', 'signed_at');
 
 if (!function_exists('e')) {
     function e($v): string
@@ -150,6 +153,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
     }
     $photo_consent = !empty($_POST['photo_consent']) ? 1 : 0;
 
+    // Optional hand-drawn signature (finger, stylus or mouse on the pad).
+    $signature_data = $sigColumns ? (string)($_POST['signature_data'] ?? '') : '';
+    $signature_method = (string)($_POST['signature_method'] ?? '');
+    if (!array_key_exists($signature_method, ev_signature_methods())) {
+        $signature_method = '';
+    }
+    $signature_path = '';
+
     // Staff picked from the lookup: use the email/phone on their account.
     if ($staff_user_id > 0 && ($email === '' || $phone === '' || $organization === '')) {
         $staffStmt = $conn->prepare("
@@ -226,6 +237,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
         }
     }
 
+    // Store the signature only once everything else is valid.
+    if ($error === '' && trim($signature_data) !== '') {
+        $saved = ev_save_signature($signature_data, $event_id);
+        if ($saved === null) {
+            $error = 'Your signature could not be saved. Please clear it and sign again.';
+        } else {
+            $signature_path = $saved;
+        }
+    }
+
     if ($error === '') {
         $ins = $conn->prepare("
             INSERT INTO event_registrations (
@@ -243,8 +264,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                 payment_reference,
                 special_requirements,
                 " . ($pwdColumns ? "is_pwd, pwd_type, photo_consent," : "") . "
+                " . ($sigColumns ? "signature_path, signature_method, signed_at," : "") . "
                 registered_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, " . ($pwdColumns ? "?, NULLIF(?, ''), ?, " : "") . "NOW())
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+                . ($pwdColumns ? "?, NULLIF(?, ''), ?, " : "")
+                . ($sigColumns ? "NULLIF(?, ''), NULLIF(?, ''), IF(? = '', NULL, NOW()), " : "")
+                . "NOW())
         ");
 
         if (!$ins) {
@@ -270,6 +295,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                 array_push($params, $is_pwd, $pwd_type, $photo_consent);
                 $types .= "isi";
             }
+            if ($sigColumns) {
+                $signature_method_db = $signature_path !== '' ? ($signature_method ?: 'mouse') : '';
+                array_push($params, $signature_path, $signature_method_db, $signature_path);
+                $types .= "sss";
+            }
             $ins->bind_param($types, ...$params);
 
             if ($ins->execute()) {
@@ -291,6 +321,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                 $success = true;
             } else {
                 $error = 'Registration failed: ' . $ins->error;
+                if ($signature_path !== '') {
+                    @unlink(__DIR__ . '/' . $signature_path);
+                }
             }
 
             $ins->close();
@@ -577,6 +610,40 @@ setTimeout(function () {
                 ><?= e($_POST['special_requirements'] ?? '') ?></textarea>
             </div>
 
+            <?php if ($sigColumns): ?>
+            <div class="form-section">Signature</div>
+
+            <div class="form-group sig-group">
+                <div class="sig-head">
+                    <label class="form-label" for="sigCanvas" id="sigLabel">Sign below <span class="sig-optional">(optional)</span></label>
+                    <span class="sig-method" id="sigMethod" hidden>
+                        <i class="fas fa-hand-pointer" aria-hidden="true"></i> <span></span>
+                    </span>
+                </div>
+
+                <div class="sig-pad" id="sigPad">
+                    <canvas id="sigCanvas" aria-labelledby="sigLabel" aria-describedby="sigHint"></canvas>
+                    <div class="sig-baseline" aria-hidden="true"><span>&times;</span></div>
+                    <div class="sig-placeholder" id="sigPlaceholder" aria-hidden="true">
+                        <i class="fas fa-signature"></i>
+                        Use your finger, a stylus pen or the mouse
+                    </div>
+                </div>
+
+                <div class="sig-tools">
+                    <small class="field-hint" id="sigHint">By signing, you confirm the details above are correct.</small>
+                    <div class="sig-buttons">
+                        <button type="button" class="sig-btn" id="sigUndo" disabled><i class="fas fa-rotate-left"></i> Undo</button>
+                        <button type="button" class="sig-btn" id="sigClear" disabled><i class="fas fa-eraser"></i> Clear</button>
+                    </div>
+                </div>
+
+                <?php $postedSig = (string)($_POST['signature_data'] ?? ''); ?>
+                <input type="hidden" name="signature_data" id="signature_data" value="<?= strncmp($postedSig, 'data:image/png;base64,', 22) === 0 && strlen($postedSig) < 1500000 ? e($postedSig) : '' ?>">
+                <input type="hidden" name="signature_method" id="signature_method" value="<?= array_key_exists((string)($_POST['signature_method'] ?? ''), ev_signature_methods()) ? e($_POST['signature_method']) : '' ?>">
+            </div>
+            <?php endif; ?>
+
             <button type="submit" class="submit-btn">
                 <i class="fas fa-paper-plane"></i> Complete Registration
             </button>
@@ -588,6 +655,164 @@ setTimeout(function () {
     </div>
 </div>
 
+<?php endif; ?>
+
+<?php if (!$success && $sigColumns): ?>
+<script src="https://cdn.jsdelivr.net/npm/signature_pad@4.0.0/dist/signature_pad.umd.min.js" integrity="sha384-WlgD02h8MN9icrgEOX8hj4xb9fs/MgaMecdLh5G2cdgDLPn1DNJSm6o2/MMVPt7m" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script>
+(function () {
+    const canvas = document.getElementById('sigCanvas');
+    const form = document.getElementById('regForm');
+    const dataInput = document.getElementById('signature_data');
+    const methodInput = document.getElementById('signature_method');
+    const placeholder = document.getElementById('sigPlaceholder');
+    const methodBadge = document.getElementById('sigMethod');
+    const undoBtn = document.getElementById('sigUndo');
+    const clearBtn = document.getElementById('sigClear');
+    if (!canvas || !form || typeof SignaturePad === 'undefined') {
+        const group = document.querySelector('.sig-group');
+        if (group) group.hidden = true; // library blocked: register without signing
+        return;
+    }
+
+    const labels = { touch: 'Signed with finger', pen: 'Signed with pen', mouse: 'Signed with mouse' };
+    // Fingers are blunt, so draw a thicker line; a stylus gets a finer nib.
+    const nibs = {
+        touch: { minWidth: 1.2, maxWidth: 3.6 },
+        pen:   { minWidth: 0.6, maxWidth: 2.4 },
+        mouse: { minWidth: 0.8, maxWidth: 2.8 }
+    };
+
+    const pad = new SignaturePad(canvas, {
+        penColor: '#0f172a',
+        backgroundColor: 'rgba(255,255,255,0)',
+        throttle: 8,
+        minDistance: 2
+    });
+
+    let method = methodInput.value || '';
+
+    // Pick the nib before SignaturePad starts the stroke.
+    canvas.addEventListener('pointerdown', function (ev) {
+        const type = ev.pointerType === 'touch' || ev.pointerType === 'pen' ? ev.pointerType : 'mouse';
+        const nib = nibs[type];
+        pad.minWidth = nib.minWidth;
+        pad.maxWidth = nib.maxWidth;
+        if (!method || type !== 'mouse') method = type;
+    }, true);
+
+    function sync() {
+        const empty = pad.isEmpty();
+        placeholder.hidden = !empty;
+        undoBtn.disabled = empty;
+        clearBtn.disabled = empty;
+        canvas.parentElement.classList.toggle('has-ink', !empty);
+        if (empty) {
+            method = '';
+            methodBadge.hidden = true;
+        } else if (method) {
+            methodBadge.hidden = false;
+            methodBadge.querySelector('span').textContent = labels[method] || 'Signed';
+        }
+    }
+
+    pad.addEventListener('endStroke', sync);
+
+    // Keep the drawing crisp on high-density screens and across rotations.
+    let lastSize = '';
+    function resize() {
+        const ratio = Math.max(window.devicePixelRatio || 1, 1);
+        const size = canvas.offsetWidth + 'x' + canvas.offsetHeight + '@' + ratio;
+        if (size === lastSize) return; // e.g. mobile address bar showing/hiding
+        lastSize = size;
+        const strokes = pad.toData();
+        canvas.width = canvas.offsetWidth * ratio;
+        canvas.height = canvas.offsetHeight * ratio;
+        canvas.getContext('2d').scale(ratio, ratio);
+        pad.clear();
+        if (strokes.length) pad.fromData(strokes);
+        sync();
+    }
+
+    let resizeTimer = null;
+    window.addEventListener('resize', function () {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(resize, 150);
+    });
+    resize();
+
+    // Signature kept from a submission that failed validation.
+    if (dataInput.value) {
+        const kept = new Image();
+        kept.onload = function () {
+            const ratio = Math.max(window.devicePixelRatio || 1, 1);
+            const scale = Math.min(1, canvas.offsetWidth / (kept.width / ratio), canvas.offsetHeight / (kept.height / ratio));
+            const w = kept.width / ratio * scale, h = kept.height / ratio * scale;
+            pad.fromDataURL(dataInput.value, {
+                width: w,
+                height: h,
+                xOffset: (canvas.offsetWidth - w) / 2,
+                yOffset: (canvas.offsetHeight - h) / 2
+            }).then(function () {
+                method = methodInput.value || method;
+                sync();
+            }).catch(function () { dataInput.value = ''; });
+        };
+        kept.src = dataInput.value;
+    }
+
+    undoBtn.addEventListener('click', function () {
+        const strokes = pad.toData();
+        strokes.pop();
+        pad.clear();
+        pad.fromData(strokes);
+        sync();
+    });
+
+    clearBtn.addEventListener('click', function () {
+        pad.clear();
+        dataInput.value = '';
+        sync();
+    });
+
+    form.addEventListener('submit', function () {
+        if (pad.isEmpty()) {
+            dataInput.value = '';
+            methodInput.value = '';
+            return;
+        }
+        dataInput.value = trimmedPng();
+        methodInput.value = method || 'mouse';
+    });
+
+    // Crop to the ink (plus a margin) so stored images stay small.
+    function trimmedPng() {
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width, h = canvas.height;
+        const px = ctx.getImageData(0, 0, w, h).data;
+        let top = h, left = w, right = -1, bottom = -1;
+        for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+                if (px[(y * w + x) * 4 + 3] > 0) {
+                    if (x < left) left = x;
+                    if (x > right) right = x;
+                    if (y < top) top = y;
+                    if (y > bottom) bottom = y;
+                }
+            }
+        }
+        if (right < 0) return pad.toDataURL('image/png');
+        const pad8 = 12;
+        left = Math.max(0, left - pad8); top = Math.max(0, top - pad8);
+        right = Math.min(w - 1, right + pad8); bottom = Math.min(h - 1, bottom + pad8);
+        const out = document.createElement('canvas');
+        out.width = right - left + 1;
+        out.height = bottom - top + 1;
+        out.getContext('2d').drawImage(canvas, left, top, out.width, out.height, 0, 0, out.width, out.height);
+        return out.toDataURL('image/png');
+    }
+})();
+</script>
 <?php endif; ?>
 
 <script>

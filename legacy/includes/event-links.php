@@ -74,6 +74,10 @@ if (!function_exists('ev_is_meeting_type')) {
             ['event_registrations', 'is_pwd', 'TINYINT(1) NOT NULL DEFAULT 0'],
             ['event_registrations', 'pwd_type', 'VARCHAR(100) NULL'],
             ['event_registrations', 'photo_consent', 'TINYINT(1) NOT NULL DEFAULT 0'],
+            // Hand-drawn participant signature (finger, stylus or mouse).
+            ['event_registrations', 'signature_path', 'VARCHAR(255) NULL'],
+            ['event_registrations', 'signature_method', 'VARCHAR(20) NULL'],
+            ['event_registrations', 'signed_at', 'DATETIME NULL'],
         ];
 
         $done = true;
@@ -202,5 +206,81 @@ if (!function_exists('ev_is_meeting_type')) {
             $stmt->execute();
             $stmt->close();
         }
+    }
+}
+
+if (!function_exists('ev_signature_methods')) {
+    /** How a participant drew their signature (from the browser's pointer type). */
+    function ev_signature_methods(): array
+    {
+        return ['touch' => 'Finger', 'pen' => 'Pen / stylus', 'mouse' => 'Mouse'];
+    }
+
+    function ev_signature_method_label(?string $method): string
+    {
+        return ev_signature_methods()[(string)$method] ?? 'Drawn';
+    }
+
+    /**
+     * Validate a canvas PNG data URL and store it under
+     * uploads/event_signatures/{eventId}/. Staff-only through download-file.php.
+     *
+     * Returns the stored path ("uploads/event_signatures/12/sig_....png"),
+     * '' when nothing was drawn, or null when the data is not a valid PNG
+     * or could not be written.
+     */
+    function ev_save_signature(string $dataUrl, int $eventId): ?string
+    {
+        $dataUrl = trim($dataUrl);
+        if ($dataUrl === '') {
+            return '';
+        }
+        if (!preg_match('#^data:image/png;base64,([A-Za-z0-9+/=\s]+)$#', $dataUrl, $m)) {
+            return null;
+        }
+
+        $png = base64_decode(str_replace([' ', "\r", "\n"], ['+', '', ''], $m[1]), true);
+        if (
+            $png === false
+            || strlen($png) > 1024 * 1024
+            || substr($png, 0, 8) !== "\x89PNG\r\n\x1a\n"
+        ) {
+            return null;
+        }
+        $size = @getimagesizefromstring($png);
+        if ($size === false || ($size[2] ?? 0) !== IMAGETYPE_PNG || $size[0] > 4000 || $size[1] > 2000) {
+            return null;
+        }
+
+        $relativeDir = 'uploads/event_signatures/' . max(0, $eventId) . '/';
+        $absoluteDir = dirname(__DIR__) . '/' . $relativeDir;
+        if (!is_dir($absoluteDir) && !@mkdir($absoluteDir, 0755, true) && !is_dir($absoluteDir)) {
+            error_log('event-links: cannot create ' . $absoluteDir);
+            return null;
+        }
+
+        $name = 'sig_' . date('Ymd_His') . '_' . bin2hex(random_bytes(6)) . '.png';
+        if (@file_put_contents($absoluteDir . $name, $png) === false) {
+            error_log('event-links: cannot write signature ' . $absoluteDir . $name);
+            return null;
+        }
+
+        return $relativeDir . $name;
+    }
+
+    /** Inline data URI of a stored signature (for PDFs); '' if missing. */
+    function ev_signature_data_uri(?string $stored): string
+    {
+        $relative = function_exists('ims_upload_relative') ? ims_upload_relative((string)$stored) : null;
+        if ($relative === null || strpos($relative, 'event_signatures/') !== 0) {
+            return '';
+        }
+        $base = realpath(dirname(__DIR__) . '/uploads');
+        $path = $base !== false ? realpath($base . '/' . $relative) : false;
+        if ($path === false || strpos($path, $base . DIRECTORY_SEPARATOR) !== 0 || !is_file($path)) {
+            return '';
+        }
+        $png = @file_get_contents($path);
+        return $png === false ? '' : 'data:image/png;base64,' . base64_encode($png);
     }
 }
