@@ -160,3 +160,10 @@ textarea.af-input { resize: vertical; min-height: 90px; }
 @media (max-width: 520px) {
     .af-region-district { grid-template-columns: 1fr; }
 }
+
+/* Login details shown once after submitting */
+.af-account-note p { margin: 4px 0; }
+.af-cred { display: grid; gap: 6px; margin: 8px 0; padding: 10px 12px; background: #fff; border: 1px dashed var(--af-border); border-radius: 8px; }
+.af-cred span { display: block; font-size: 12px; color: var(--af-muted); }
+.af-cred-pass { font-family: ui-monospace, Consolas, monospace; font-size: 16px; letter-spacing: .08em; }
+.af-cred-note { font-size: 13px; color: var(--af-muted); }

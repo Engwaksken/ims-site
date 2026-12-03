@@ -676,6 +676,67 @@ function send_draft_saved_email(
     sendEmail($email, $subject, email_wrapper($content), $altBody);
 }
 
+/**
+ * Account made when an application is submitted without a saved draft
+ * (custom application forms): login details with a temporary password.
+ */
+function send_application_account_email(
+    string $email,
+    string $name,
+    string $title,
+    string $reference,
+    string $temp_pass
+): void {
+    $subject    = "Your Applicant Account - " . email_brand()['name'];
+    $login_url  = email_app_url() . 'login.php';
+    $portal_url = email_app_url() . 'my-applications.php';
+
+    $content = "
+        <h3>Your Applicant Account</h3>
+        <p>Hi " . htmlspecialchars($name) . ",</p>
+        <p>Thank you for applying for <strong>" . htmlspecialchars($title) . "</strong>.
+           We have created a " . email_h(email_brand()['name']) . " account for you so you can follow your
+           application and apply for other opportunities.</p>
+
+        <div class='info-box'>
+            <div><strong>Application Reference:</strong> " . htmlspecialchars($reference) . "</div>
+            <div><strong>Submitted:</strong> " . date('d M Y, h:i A') . "</div>
+        </div>
+
+        <div class='cred-box'>
+            <h4>Your Login Credentials</h4>
+            <p style='margin:0 0 8px;font-size:14px;'>
+                <strong>Email / Username:</strong><br>
+                " . htmlspecialchars($email) . "
+            </p>
+            <p style='margin:8px 0 4px;font-size:14px;'><strong>Temporary Password:</strong></p>
+            <div class='password'>" . htmlspecialchars($temp_pass) . "</div>
+            <div class='warning'>
+                 <strong>Please save this password now.</strong>
+                For security, change it in your account settings after you log in.
+            </div>
+        </div>
+
+        <a href='{$login_url}' class='btn'>Log In</a>
+
+        <p style='font-size:13px;color:#7f8c8d;'>
+            After logging in, your application is under <em>My Applications</em>:
+            <a href='{$portal_url}'>{$portal_url}</a>
+        </p>
+
+        " . email_signoff() . "
+    ";
+
+    $altBody = "Your Applicant Account - " . $title . "\n"
+             . "Application reference: {$reference}\n"
+             . "Email / Username: {$email}\n"
+             . "Temporary Password: {$temp_pass}\n"
+             . "IMPORTANT: Save this password - change it after logging in.\n"
+             . "Log in at: {$login_url}";
+
+    sendEmail($email, $subject, email_wrapper($content), $altBody);
+}
+
 
 function send_draft_updated_email(
     string $email,

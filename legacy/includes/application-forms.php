@@ -1231,7 +1231,7 @@ if (!function_exists('apf_types')) {
         $q[] = apf_q('short_text', 'National ID Number - NIN', ['placeholder' => 'e.g. CF12345678ABCD', 'help' => 'Enter your NIN: 14 characters, letters and numbers, as on your National ID', 'max_length' => 14, 'format' => 'nin']);
         $q[] = apf_q('phone', 'Phone Number', ['placeholder' => '0772 123 456', 'required' => true, 'maps_to' => 'phone',
             'help' => "Please enter a valid Ugandan phone number. If you don't have your own number, use that of your parent or guardian. Format: 0772 123 456 (10 digits)."]);
-        $q[] = apf_q('email', 'Email address', ['placeholder' => 'name@example.com', 'help' => 'Enter a valid email address if you have one.', 'maps_to' => 'email']);
+        $q[] = apf_q('email', 'Email address', ['placeholder' => 'name@example.com', 'required' => true, 'help' => 'We send your login details and application updates to this email.', 'maps_to' => 'email']);
         $q[] = apf_q('dropdown', 'In which district do you live?', ['placeholder' => 'Select your district', 'required' => true, 'help' => 'Choose your region first, then your district',
             'options' => apf_uganda_districts(), 'maps_to' => 'district', 'format' => 'region']);
         $q[] = apf_q('single', 'Where would you prefer to attend the Cohort 1 Bootcamp from?', [

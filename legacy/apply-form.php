@@ -73,6 +73,21 @@ $isApplicant = $sessionUserId > 0 && $sessionRole === 'applicant';
 $isGuest = $sessionUserId < 1;
 $canDraft = !$preview && ($isGuest || $isApplicant);
 
+// The applicant's email question is always required: the account and its
+// login details go to that address. Staff registering someone without an
+// email (e.g. at an outreach event) are not held to it.
+if ($isGuest || $isApplicant || $preview) {
+    foreach ($questions as &$q) {
+        if (($q['maps_to'] ?? '') === 'email' && $q['type'] === 'email' && empty($q['required'])) {
+            $q['required'] = true;
+            if (preg_match('/if you have one/i', (string)($q['help'] ?? ''))) {
+                $q['help'] = 'We send your login details and application updates to this email.';
+            }
+        }
+    }
+    unset($q);
+}
+
 $draftId = (int)($_GET['draft_id'] ?? $_POST['draft_id'] ?? 0);
 $draft = null;
 if ($draftId > 0) {
@@ -345,15 +360,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     }
                 }
 
-                // New account made at submission: email a link to choose a password.
+                // New account made at submission: email the login details
+                // with a temporary password (same as a saved draft).
                 $setupEmailed = false;
-                if ($userInfo['is_new'] && $email !== '') {
+                if ($userInfo['is_new'] && $email !== '' && (string)$userInfo['temp_password'] !== '') {
                     try {
-                        require_once __DIR__ . '/includes/password-reset.php';
-                        pr_request($conn, $email);
-                        $setupEmailed = true;
+                        if (function_exists('send_application_account_email')) {
+                            send_application_account_email($email, $name, $title, $reference, (string)$userInfo['temp_password']);
+                            $setupEmailed = true;
+                        }
                     } catch (Throwable $e) {
-                        error_log('apply-form account setup email failed: ' . $e->getMessage());
+                        error_log('apply-form account email failed: ' . $e->getMessage());
                     }
                 }
 
@@ -362,7 +379,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     'reference' => $reference,
                     'name' => (string)($columns['contact_person'] ?? ''),
                     'at' => $now,
-                    'account_email' => $setupEmailed ? $email : '',
+                    'account_email' => $userInfo['is_new'] ? $email : '',
+                    'account_emailed' => $setupEmailed,
+                    // Shown once on the confirmation page, then forgotten.
+                    'temp_password' => $userInfo['is_new'] ? (string)$userInfo['temp_password'] : '',
                     'has_account' => $submittedBy !== null,
                 ];
                 header('Location: /apply-form?opportunity_id=' . $opportunityId . '&done=1');
@@ -711,7 +731,17 @@ $cssVersion = @filemtime(dirname(__DIR__) . '/public/css/apply-form.css') ?: 1;
         <p><?= nl2br(af_e($form['confirmation_message'] ?: 'Thank you. Your application has been received.')) ?></p>
         <p class="af-ref">Reference: <strong><?= af_e($done['reference'] ?? '') ?></strong></p>
         <?php if (!empty($done['account_email'])): ?>
-            <p class="af-account-note"><i class="fas fa-user-check" aria-hidden="true"></i> We created an applicant account for <strong><?= af_e($done['account_email']) ?></strong> and emailed a link to set your password, so you can follow your application in My Applications.</p>
+            <div class="af-account-note">
+                <p><i class="fas fa-user-check" aria-hidden="true"></i> We created an applicant account for you so you can follow your application in My Applications<?= !empty($done['account_emailed']) ? ' and emailed your login details to <strong>' . af_e($done['account_email']) . '</strong>' : '' ?>.</p>
+                <?php if (($done['temp_password'] ?? '') !== ''): ?>
+                    <div class="af-cred">
+                        <div><span>Email / Username</span><strong><?= af_e($done['account_email']) ?></strong></div>
+                        <div><span>Temporary password</span><strong class="af-cred-pass"><?= af_e($done['temp_password']) ?></strong></div>
+                    </div>
+                    <p class="af-cred-note">Save this password now: it is shown only once. Change it after you <a href="/login">log in</a>.</p>
+                    <?php unset($_SESSION['apf_done'][$opportunityId]['temp_password']); ?>
+                <?php endif; ?>
+            </div>
         <?php elseif (!empty($done['has_account'])): ?>
             <p><a class="af-btn af-btn--ghost" href="/my-applications"><i class="fas fa-folder-open" aria-hidden="true"></i> My Applications</a></p>
         <?php endif; ?>
