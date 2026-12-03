@@ -78,6 +78,11 @@ if (!function_exists('ev_is_meeting_type')) {
             ['event_registrations', 'signature_path', 'VARCHAR(255) NULL'],
             ['event_registrations', 'signature_method', 'VARCHAR(20) NULL'],
             ['event_registrations', 'signed_at', 'DATETIME NULL'],
+            // Attendance list details.
+            ['event_registrations', 'designation', 'VARCHAR(150) NULL'],
+            ['event_registrations', 'gender', 'VARCHAR(20) NULL'],
+            // Second scan of the event QR code at the end of the event.
+            ['event_registrations', 'attendance_confirmed_at', 'DATETIME NULL'],
         ];
 
         $done = true;
@@ -209,6 +214,14 @@ if (!function_exists('ev_is_meeting_type')) {
     }
 }
 
+if (!function_exists('ev_genders')) {
+    /** Gender options on the registration form. */
+    function ev_genders(): array
+    {
+        return ['Male', 'Female', 'Other'];
+    }
+}
+
 if (!function_exists('ev_signature_methods')) {
     /** How a participant drew their signature (from the browser's pointer type). */
     function ev_signature_methods(): array
@@ -282,5 +295,139 @@ if (!function_exists('ev_signature_methods')) {
         }
         $png = @file_get_contents($path);
         return $png === false ? '' : 'data:image/png;base64,' . base64_encode($png);
+    }
+}
+
+/*
+|--------------------------------------------------------------------------
+| Scan-again attendance confirmation
+|--------------------------------------------------------------------------
+| Registering through the event QR code is not attendance. At the end of the
+| event the participant scans the same QR code again: the registration page
+| recognises them (a signed cookie set when they registered, or the email
+| they registered with) and records the attendance.
+*/
+if (!function_exists('ev_confirm_window')) {
+    /** Minutes before the end time at which "scan again" confirmation opens. */
+    if (!defined('EV_CONFIRM_OPENS_BEFORE_END')) {
+        define('EV_CONFIRM_OPENS_BEFORE_END', 30);
+    }
+
+    /**
+     * [opensAt, closesAt] timestamps for confirming attendance on $day:
+     * from 30 minutes before the end time (or from the start time when no
+     * end time is set, or from midnight when neither is) until the day ends.
+     */
+    function ev_confirm_window(array $event, string $day): array
+    {
+        $end = trim((string)($event['end_time'] ?? ''));
+        $start = trim((string)($event['start_time'] ?? ''));
+        $dayStart = (int)strtotime($day . ' 00:00:00');
+        $opensAt = $dayStart;
+
+        if ($end !== '' && ($t = strtotime($day . ' ' . $end)) !== false) {
+            $opensAt = $t - EV_CONFIRM_OPENS_BEFORE_END * 60;
+            if ($start !== '' && ($s = strtotime($day . ' ' . $start)) !== false) {
+                $opensAt = max($opensAt, $s); // short events: never before the start
+            }
+        } elseif ($start !== '' && ($t = strtotime($day . ' ' . $start)) !== false) {
+            $opensAt = $t;
+        }
+
+        return [$opensAt, $dayStart + 86399];
+    }
+
+    function ev_confirm_cookie_name(int $eventId): string
+    {
+        return 'ims_evreg_' . $eventId;
+    }
+
+    /** Remember on this device who registered, so a second scan can confirm. */
+    function ev_set_confirm_cookie(int $registrationId, int $eventId): void
+    {
+        if (headers_sent() || !function_exists('ims_event_checkin_signature')) {
+            return;
+        }
+        $value = $registrationId . '.' . $eventId . '.' . ims_event_checkin_signature($registrationId, $eventId);
+        setcookie(ev_confirm_cookie_name($eventId), $value, [
+            'expires' => time() + 14 * 86400,
+            'path' => '/',
+            'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+        $_COOKIE[ev_confirm_cookie_name($eventId)] = $value;
+    }
+
+    /** Registration id from this device's cookie for the event, or 0. */
+    function ev_confirm_cookie_registration(int $eventId): int
+    {
+        $raw = (string)($_COOKIE[ev_confirm_cookie_name($eventId)] ?? '');
+        if (!function_exists('ims_event_checkin_signature')
+            || !preg_match('/^(\d+)\.(\d+)\.([a-f0-9]{32})$/', $raw, $m)
+            || (int)$m[2] !== $eventId
+            || !hash_equals(ims_event_checkin_signature((int)$m[1], $eventId), $m[3])) {
+            return 0;
+        }
+        return (int)$m[1];
+    }
+
+    /** One registration for the event day, by id or by email. */
+    function ev_find_day_registration(mysqli $conn, int $eventId, string $day, int $registrationId = 0, string $email = ''): ?array
+    {
+        if ($registrationId > 0) {
+            $stmt = $conn->prepare("SELECT * FROM event_registrations WHERE registration_id = ? AND event_id = ? AND attendance_date = ? LIMIT 1");
+            $stmt->bind_param('iis', $registrationId, $eventId, $day);
+        } elseif ($email !== '') {
+            $stmt = $conn->prepare("SELECT * FROM event_registrations WHERE event_id = ? AND attendance_date = ? AND email = ? ORDER BY registration_id DESC LIMIT 1");
+            $stmt->bind_param('iss', $eventId, $day, $email);
+        } else {
+            return null;
+        }
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc() ?: null;
+        $stmt->close();
+        return $row;
+    }
+
+    /** True once the attendance has been recorded (scan, check-in or staff). */
+    function ev_attendance_recorded(array $reg): bool
+    {
+        return !empty($reg['attendance_confirmed_at'])
+            || ($reg['registration_status'] ?? '') === 'Attended'
+            || ($reg['attendance_status'] ?? '') === 'Checked In';
+    }
+
+    /** Record attendance from the second scan and refresh the event count. */
+    function ev_confirm_attendance(mysqli $conn, int $registrationId, int $eventId): bool
+    {
+        $hasCol = ev_has_column($conn, 'event_registrations', 'attendance_confirmed_at');
+        $stmt = $conn->prepare("
+            UPDATE event_registrations
+            SET registration_status = 'Attended',
+                attendance_status = 'Checked In',
+                check_in_time = COALESCE(check_in_time, NOW())"
+                . ($hasCol ? ", attendance_confirmed_at = COALESCE(attendance_confirmed_at, NOW())" : "") . "
+            WHERE registration_id = ? AND event_id = ? AND registration_status <> 'Cancelled'
+        ");
+        if (!$stmt) {
+            return false;
+        }
+        $stmt->bind_param('ii', $registrationId, $eventId);
+        $ok = $stmt->execute() && $stmt->affected_rows >= 0;
+        $stmt->close();
+
+        $count = $conn->prepare("
+            UPDATE hub_events
+            SET actual_participants = (SELECT COUNT(*) FROM event_registrations WHERE event_id = ? AND registration_status = 'Attended')
+            WHERE event_id = ?
+        ");
+        if ($count) {
+            $count->bind_param('ii', $eventId, $eventId);
+            $count->execute();
+            $count->close();
+        }
+
+        return $ok;
     }
 }

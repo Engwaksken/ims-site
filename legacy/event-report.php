@@ -72,7 +72,15 @@ $filters = [
 | Data: every registration for the event (filtered in PHP; events are small)
 |--------------------------------------------------------------------------
 */
-$stmt = $conn->prepare('SELECT * FROM event_registrations WHERE event_id = ? ORDER BY attendance_date, attendee_name');
+ev_links_ensure_schema($conn);
+// Beneficiary gender fills the gap for registrations made before gender was asked.
+$stmt = $conn->prepare('
+    SELECT er.*, b.gender AS beneficiary_gender
+    FROM event_registrations er
+    LEFT JOIN beneficiaries b ON b.beneficiary_id = er.beneficiary_id
+    WHERE er.event_id = ?
+    ORDER BY er.attendance_date, er.attendee_name
+');
 $stmt->bind_param('i', $eventId);
 $stmt->execute();
 $all = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -91,9 +99,14 @@ if ($filters['day'] !== '' && !in_array($filters['day'], $days, true)) {
 
 $typeOf = static fn(array $r): string => !empty($r['member_id']) ? 'Member' : (!empty($r['beneficiary_id']) ? 'Participant' : 'Guest');
 $fmt = static fn($dt, string $format = 'j M Y, H:i'): string => !empty($dt) && strtotime((string)$dt) ? date($format, strtotime((string)$dt)) : '';
+$genderOf = static fn(array $r): string => trim((string)(($r['gender'] ?? '') ?: ($r['beneficiary_gender'] ?? '')));
+$pwdYn = static fn(array $r): string => !empty($r['is_pwd']) ? 'Y' : 'N';
 
 /** How the attendance outcome was recorded. */
 $howRecorded = static function (array $r) use ($fmt): string {
+    if (!empty($r['attendance_confirmed_at'])) {
+        return 'Scanned to confirm' . (($t = $fmt($r['attendance_confirmed_at'], 'H:i')) !== '' ? ' at ' . $t : '');
+    }
     if (($r['attendance_status'] ?? '') === 'Checked In') {
         return 'QR check-in' . (($t = $fmt($r['check_in_time'] ?? '', 'H:i')) !== '' ? ' at ' . $t : '');
     }
@@ -207,15 +220,19 @@ if ($export === 'csv') {
     }
     $put([]);
     $put(['Registrations']);
-    $put(['#', 'Name', 'Type', 'Organisation', 'Email', 'Phone', 'Event day', 'Registered at', 'Status', 'How recorded', 'Check-in time', 'Self-confirmation', 'Confirmed at', 'Reminders sent', 'PWD', 'Disability type', 'Photo consent', 'Signed', 'Signed with', 'Signed at', 'Feedback score']);
+    $put(['#', 'Name', 'Designation', 'Organisation', 'Gender', 'PWD (Y/N)', 'Phone', 'Email', 'Signed', 'Type', 'Event day', 'Registered at', 'Status', 'How recorded', 'Check-in time', 'Self-confirmation', 'Confirmed at', 'Reminders sent', 'Disability type', 'Photo consent', 'Signed with', 'Signed at', 'Feedback score']);
     foreach ($rows as $i => $r) {
         $put([
             $i + 1,
             $r['attendee_name'] ?? '',
-            $typeOf($r),
+            $r['designation'] ?? '',
             $r['organization'] ?? '',
-            $r['email'] ?? '',
+            $genderOf($r),
+            $pwdYn($r),
             $r['phone'] ?? '',
+            $r['email'] ?? '',
+            !empty($r['signature_path']) ? 'Yes' : 'No',
+            $typeOf($r),
             substr((string)($r['attendance_date'] ?? ''), 0, 10),
             $fmt($r['registered_at'] ?? '', 'Y-m-d H:i'),
             $r['registration_status'] ?? '',
@@ -224,10 +241,8 @@ if ($export === 'csv') {
             ($r['confirmation_response'] ?? '') === 'Attended' ? 'Attending' : (($r['confirmation_response'] ?? '') === 'Not Attending' ? 'Not attending' : ''),
             $fmt($r['confirmed_at'] ?? '', 'Y-m-d H:i'),
             (int)($r['reminder_stage'] ?? 0) . '/' . count(EVR_OFFSETS),
-            !empty($r['is_pwd']) ? 'Yes' : 'No',
             $r['pwd_type'] ?? '',
             !empty($r['photo_consent']) ? 'Yes' : 'No',
-            !empty($r['signature_path']) ? 'Yes' : 'No',
             !empty($r['signature_path']) ? ev_signature_method_label($r['signature_method'] ?? '') : '',
             $fmt($r['signed_at'] ?? '', 'Y-m-d H:i'),
             $r['feedback_score'] ?? '',
@@ -265,15 +280,17 @@ if ($export === 'pdf') {
     }
     $listRows = '';
     foreach ($rows as $i => $r) {
+        $contact = array_filter([trim((string)($r['phone'] ?? '')), trim((string)($r['email'] ?? ''))], 'strlen');
+        $sigUri = ev_signature_data_uri($r['signature_path'] ?? '');
         $listRows .= '<tr>'
-            . '<td>' . ($i + 1) . '</td>'
-            . '<td><strong>' . $h($r['attendee_name'] ?? '') . '</strong><br><small>' . $h($typeOf($r)) . (!empty($r['organization']) ? ' · ' . $h($r['organization']) : '') . '</small></td>'
-            . '<td>' . $h($r['email'] ?? '') . '<br>' . $h($r['phone'] ?? '') . '</td>'
-            . '<td>' . $h(date('j M Y', strtotime((string)($r['attendance_date'] ?? 'now')))) . '</td>'
-            . '<td>' . $h($r['registration_status'] ?? '') . '</td>'
-            . '<td>' . $h($howRecorded($r) ?: '-') . '</td>'
-            . '<td>' . (!empty($r['is_pwd']) ? 'Yes' . (!empty($r['pwd_type']) ? ' (' . $h($r['pwd_type']) . ')' : '') : 'No') . '</td>'
-            . '<td>' . (($sigUri = ev_signature_data_uri($r['signature_path'] ?? '')) !== '' ? '<img src="' . $sigUri . '" alt="Signature" style="max-width:110px;max-height:36px">' : '-') . '</td>'
+            . '<td class="num">' . ($i + 1) . '</td>'
+            . '<td><strong>' . $h($r['attendee_name'] ?? '') . '</strong></td>'
+            . '<td>' . ($h($r['designation'] ?? '') ?: '-') . '</td>'
+            . '<td>' . ($h($r['organization'] ?? '') ?: '-') . '</td>'
+            . '<td>' . ($h($genderOf($r)) ?: '-') . '</td>'
+            . '<td class="yn">' . $pwdYn($r) . '</td>'
+            . '<td>' . ($contact ? implode('<br>', array_map($h, $contact)) : '-') . '</td>'
+            . '<td class="sig">' . ($sigUri !== '' ? '<img src="' . $sigUri . '" alt="Signature">' : '') . '</td>'
             . '</tr>';
     }
     if ($listRows === '') {
@@ -285,7 +302,9 @@ if ($export === 'pdf') {
         h1{font-size:18px;margin:0 0 4px} h2{font-size:13px;margin:16px 0 6px}
         .muted{color:#666} .meta{margin:10px 0 12px;border:1px solid #ddd;padding:8px 10px;border-radius:6px;line-height:1.6}
         table{width:100%;border-collapse:collapse} th,td{border:1px solid #ddd;padding:5px 6px;vertical-align:top;text-align:left}
-        th{background:#f2f2f2} .stats td{text-align:center} .footer{margin-top:14px;font-size:9px;color:#777;text-align:right}
+        th{background:#f2f2f2} .stats td{text-align:center}
+        .att td{vertical-align:middle} .att .num,.att .yn{text-align:center;width:28px}
+        .att .sig{width:130px;height:40px;text-align:center} .att .sig img{max-width:120px;max-height:36px} .footer{margin-top:14px;font-size:9px;color:#777;text-align:right}
     </style></head><body>
         <h1>' . $h($event['event_title']) . '</h1>
         <div class="muted">Registration &amp; attendance report · ' . $h($filterText) . '</div>
@@ -302,8 +321,8 @@ if ($export === 'pdf') {
         . '</tr></table>
         <h2>By day</h2>
         <table><thead><tr><th>Day</th><th>Registered</th><th>Attended</th><th>No show</th><th>Awaiting</th><th>Cancelled</th><th>Rate</th></tr></thead><tbody>' . $dayRows . '</tbody></table>
-        <h2>Registrations (' . count($rows) . ')</h2>
-        <table><thead><tr><th>#</th><th>Name</th><th>Contact</th><th>Day</th><th>Status</th><th>How recorded</th><th>PWD</th><th>Signature</th></tr></thead><tbody>' . $listRows . '</tbody></table>
+        <h2>Attendance list (' . count($rows) . ')</h2>
+        <table class="att"><thead><tr><th>#</th><th>Name</th><th>Designation</th><th>Organisation</th><th>Gender</th><th>PWD (Y/N)</th><th>Contact</th><th>Signature</th></tr></thead><tbody>' . $listRows . '</tbody></table>
         <div class="footer">Generated ' . $h(date('j M Y, H:i')) . '</div>
     </body></html>';
 

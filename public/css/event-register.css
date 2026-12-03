@@ -484,3 +484,28 @@ a:visited {
 .sig-btn:hover:not(:disabled) { border-color: var(--brand-600, #f97316); color: var(--brand-700, #c2410c); }
 .sig-btn:disabled { opacity: .45; cursor: not-allowed; }
 @media (max-width: 480px) { .sig-pad { height: 200px; } .sig-tools { flex-direction: column; } }
+
+/* Scan-again attendance confirmation */
+.scan-again { display: flex; gap: 12px; align-items: flex-start; text-align: left; margin: 18px auto 0; max-width: 420px; padding: 14px 16px; border-radius: 12px; background: #fff7ed; border: 1px solid #fed7aa; color: #7c2d12; font-size: 13px; line-height: 1.5; }
+.scan-again > i { font-size: 22px; margin-top: 2px; color: var(--brand-600, #ea580c); }
+.scan-again strong { display: block; color: #431407; }
+.confirm-card { text-align: center; }
+.info-box { text-align: left; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; border-radius: 10px; padding: 10px 14px; font-size: 13px; margin-bottom: 16px; }
+.confirm-person { display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px 14px; border: 1px solid #f3f4f6; border-radius: 12px; background: #fafafa; }
+.confirm-person strong { display: block; color: #1e2530; font-size: 15px; }
+.confirm-person small { color: #6b7280; font-size: 12px; }
+.confirm-avatar { width: 42px; height: 42px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff; background: var(--brand-600, #f97316); }
+.confirm-state { padding: 26px 8px 18px; }
+.confirm-state > i { font-size: 44px; color: var(--brand-600, #f97316); margin-bottom: 10px; }
+.confirm-state.is-done > i { color: #16a34a; }
+.confirm-state.is-wait > i { color: #d97706; }
+.confirm-state h2 { font-size: 20px; font-weight: 800; color: #1e2530; margin-bottom: 6px; }
+.confirm-state p { color: #6b7280; font-size: 14px; }
+.confirm-switch { display: inline-block; margin-top: 18px; font-size: 13px; color: #6b7280; }
+.confirm-switch:hover { color: var(--brand-700, #c2410c); }
+.already-box { margin-bottom: 18px; border: 1px solid #e5e7eb; border-radius: 12px; padding: 10px 14px; background: #fafafa; }
+.already-box summary { cursor: pointer; font-weight: 700; font-size: 13px; color: #374151; list-style-position: inside; }
+.already-box[open] summary { margin-bottom: 10px; }
+.already-row { display: flex; gap: 8px; }
+.already-row .form-control { flex: 1; min-width: 0; }
+.already-btn { padding: 0 16px; font-size: 13px; }

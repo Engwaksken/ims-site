@@ -9,6 +9,8 @@ $pwdColumns = ev_links_ensure_schema($conn) || ev_has_column($conn, 'event_regis
 $sigColumns = ev_has_column($conn, 'event_registrations', 'signature_path')
     && ev_has_column($conn, 'event_registrations', 'signature_method')
     && ev_has_column($conn, 'event_registrations', 'signed_at');
+$dgColumns = ev_has_column($conn, 'event_registrations', 'designation')
+    && ev_has_column($conn, 'event_registrations', 'gender');
 
 if (!function_exists('e')) {
     function e($v): string
@@ -109,6 +111,53 @@ if ($selectedEventDate === '') {
 $success = false;
 $error   = '';
 
+/* =========================
+   Scan-again attendance confirmation
+   Registering is not attendance: at the end of the event the participant
+   scans the same QR code again. This device is recognised by a signed
+   cookie set at registration; on another device they enter their email.
+========================= */
+[$confirmOpensAt, $confirmClosesAt] = ev_confirm_window($event, $selectedEventDate);
+$now = time();
+$confirmOpen = $selectedEventDate === $today && $now >= $confirmOpensAt && $now <= $confirmClosesAt;
+$confirmReg = null;          // registration shown on the confirmation card
+$confirmDone = false;        // attendance recorded by this request
+$confirmNotice = '';
+$confirmLookupError = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_attendance'])) {
+    $lookupEmail = trim((string)($_POST['lookup_email'] ?? ''));
+    $cookieRid = $lookupEmail === '' ? ev_confirm_cookie_registration($event_id) : 0;
+    $found = ev_find_day_registration($conn, $event_id, $selectedEventDate, $cookieRid, $lookupEmail);
+
+    if (!$found || ($found['registration_status'] ?? '') === 'Cancelled') {
+        $confirmLookupError = $lookupEmail !== ''
+            ? 'We could not find a registration with that email for ' . date('l, d F Y', strtotime($selectedEventDate)) . '. If you have not registered yet, please register below.'
+            : 'We could not find your registration on this device. Enter the email you registered with.';
+    } else {
+        $confirmReg = $found;
+        ev_set_confirm_cookie((int)$found['registration_id'], $event_id);
+
+        if (!ev_attendance_recorded($found) && $confirmOpen) {
+            if (ev_confirm_attendance($conn, (int)$found['registration_id'], $event_id)) {
+                $confirmDone = true;
+                $confirmReg = ev_find_day_registration($conn, $event_id, $selectedEventDate, (int)$found['registration_id']) ?: $found;
+            } else {
+                $confirmNotice = 'Your attendance could not be saved. Please try again or ask the organisers.';
+            }
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] !== 'POST' && !isset($_GET['new'])) {
+    // Second scan on the same device: show the confirmation card.
+    $cookieRid = ev_confirm_cookie_registration($event_id);
+    if ($cookieRid > 0) {
+        $found = ev_find_day_registration($conn, $event_id, $selectedEventDate, $cookieRid);
+        if ($found && ($found['registration_status'] ?? '') !== 'Cancelled') {
+            $confirmReg = $found;
+        }
+    }
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
     $record_type = trim((string)($_POST['record_type'] ?? 'Guest'));
 
@@ -138,6 +187,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
     $phone = trim((string)($_POST['phone'] ?? ''));
     $organization = trim((string)($_POST['organization'] ?? ''));
     $special_requirements = trim((string)($_POST['special_requirements'] ?? ''));
+    $designation = mb_substr(trim((string)($_POST['designation'] ?? '')), 0, 150);
+    $gender = trim((string)($_POST['gender'] ?? ''));
+    if (!in_array($gender, ev_genders(), true)) {
+        $gender = '';
+    }
 
     // Disability (PWD) status and photo consent.
     $is_pwd = !empty($_POST['is_pwd']) ? 1 : 0;
@@ -214,13 +268,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
         $error = 'Email address is required.';
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $error = 'Please enter a valid email address.';
+    } elseif ($dgColumns && $gender === '') {
+        $error = 'Please select your gender.';
     } elseif ($is_pwd && $pwd_type === '') {
         $error = 'Please select the type of disability.';
     }
 
     if ($error === '') {
         $dup = $conn->prepare("
-            SELECT registration_id
+            SELECT *
             FROM event_registrations
             WHERE event_id = ?
               AND email = ?
@@ -234,6 +290,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
 
         if ($exists) {
             $error = 'You already registered for this event day using this email.';
+            // Scanning again to register = coming back to confirm attendance.
+            if (($exists['registration_status'] ?? '') !== 'Cancelled') {
+                $confirmReg = $exists;
+                $confirmNotice = 'You are already registered for this day.';
+                ev_set_confirm_cookie((int)$exists['registration_id'], $event_id);
+            }
         }
     }
 
@@ -265,10 +327,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                 special_requirements,
                 " . ($pwdColumns ? "is_pwd, pwd_type, photo_consent," : "") . "
                 " . ($sigColumns ? "signature_path, signature_method, signed_at," : "") . "
+                " . ($dgColumns ? "designation, gender," : "") . "
                 registered_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
                 . ($pwdColumns ? "?, NULLIF(?, ''), ?, " : "")
                 . ($sigColumns ? "NULLIF(?, ''), NULLIF(?, ''), IF(? = '', NULL, NOW()), " : "")
+                . ($dgColumns ? "NULLIF(?, ''), NULLIF(?, ''), " : "")
                 . "NOW())
         ");
 
@@ -300,6 +364,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                 array_push($params, $signature_path, $signature_method_db, $signature_path);
                 $types .= "sss";
             }
+            if ($dgColumns) {
+                array_push($params, $designation, $gender);
+                $types .= "ss";
+            }
             $ins->bind_param($types, ...$params);
 
             if ($ins->execute()) {
@@ -316,6 +384,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                     'attendee_name'   => $attendee_name,
                     'email'           => $email
                 ]);
+
+                ev_set_confirm_cookie($registration_id, $event_id);
 
                 $selectedEventDate = $attendanceDate;
                 $success = true;
@@ -368,28 +438,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
             <?= e(date('l, d F Y', strtotime($selectedEventDate))) ?>
         </p>
 
-        <p style="margin-top:10px;">
-            <i class="fas fa-clock"></i> Redirecting you shortly...
-        </p>
+        <div class="scan-again">
+            <i class="fas fa-qrcode" aria-hidden="true"></i>
+            <div>
+                <strong>Registration is not attendance yet.</strong>
+                At the end of the event, scan the same QR code again to confirm that you attended<?php
+                    if ($endTime !== ''): ?> (from <?= e(date('h:i A', $confirmOpensAt)) ?>)<?php endif; ?>.
+            </div>
+        </div>
 
         <a href="<?= e(ims_brand()['website']) ?>" class="btn btn-primary" style="margin-top:15px;display:inline-block;">
-            Go Now
+            Done
         </a>
     </div>
 </div>
-
-<script>
-setTimeout(function () {
-    window.location.href = <?= json_encode(ims_brand()['website'], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES) ?>;
-}, 5000);
-</script>
 
 <?php else: ?>
 
 <div class="reg-wrap">
     <div class="reg-hero">
         <div class="reg-hero-label">
-            <i class="fas fa-calendar-alt"></i> Event Registration
+            <?php if ($confirmReg !== null): ?>
+                <i class="fas fa-user-check"></i> Confirm Attendance
+            <?php else: ?>
+                <i class="fas fa-calendar-alt"></i> Event Registration
+            <?php endif; ?>
         </div>
 
         <h1><?= e($eventTitle) ?></h1>
@@ -419,6 +492,80 @@ setTimeout(function () {
     </div>
 
     <div class="reg-body">
+        <?php if ($confirmReg !== null):
+            $recorded = ev_attendance_recorded($confirmReg);
+            $recordedAt = (string)(($confirmReg['attendance_confirmed_at'] ?? '') ?: ($confirmReg['check_in_time'] ?? ''));
+            $isToday = $selectedEventDate === $today;
+        ?>
+            <div class="confirm-card">
+                <?php if ($confirmNotice !== '' && !$recorded): ?>
+                    <div class="info-box"><i class="fas fa-circle-info"></i> <?= e($confirmNotice) ?></div>
+                <?php endif; ?>
+
+                <div class="confirm-person">
+                    <div class="confirm-avatar"><?= e(mb_strtoupper(mb_substr(trim((string)$confirmReg['attendee_name']), 0, 1)) ?: '?') ?></div>
+                    <div>
+                        <strong><?= e($confirmReg['attendee_name']) ?></strong>
+                        <small><i class="fas fa-calendar-day"></i> <?= e(date('l, d F Y', strtotime($selectedEventDate))) ?></small>
+                    </div>
+                </div>
+
+                <?php if ($recorded): ?>
+                    <div class="confirm-state is-done">
+                        <i class="fas fa-circle-check"></i>
+                        <h2><?= $confirmDone ? 'Attendance confirmed' : 'Attendance already confirmed' ?></h2>
+                        <p>Thank you for attending<?= $recordedAt !== '' && strtotime($recordedAt) ? ' &middot; recorded at ' . e(date('h:i A', strtotime($recordedAt))) : '' ?>.</p>
+                    </div>
+                <?php elseif ($confirmOpen): ?>
+                    <div class="confirm-state">
+                        <i class="fas fa-qrcode"></i>
+                        <h2>Confirm your attendance</h2>
+                        <p>You registered for this event. Tap below to confirm that you attended.</p>
+                    </div>
+                    <form method="POST">
+                        <input type="hidden" name="confirm_attendance" value="1">
+                        <button type="submit" class="submit-btn"><i class="fas fa-user-check"></i> Confirm my attendance</button>
+                    </form>
+                <?php else: ?>
+                    <div class="confirm-state is-wait">
+                        <i class="fas fa-hourglass-half"></i>
+                        <h2>You are registered</h2>
+                        <p>
+                            <?php if ($isToday && $now < $confirmOpensAt): ?>
+                                Attendance confirmation opens at <strong><?= e(date('h:i A', $confirmOpensAt)) ?></strong>.
+                                Scan this QR code again at the end of the event to confirm that you attended.
+                            <?php else: ?>
+                                At the end of the event on <strong><?= e(date('l, d F Y', strtotime($selectedEventDate))) ?></strong>,
+                                scan this QR code again to confirm that you attended.
+                            <?php endif; ?>
+                        </p>
+                    </div>
+                <?php endif; ?>
+
+                <a class="confirm-switch" href="?token=<?= e(rawurlencode($token)) ?>&amp;new=1">
+                    Not <?= e($confirmReg['attendee_name']) ?>? Register someone else
+                </a>
+            </div>
+        <?php else: ?>
+        <details class="already-box"<?= $confirmLookupError !== '' ? ' open' : '' ?>>
+            <summary><i class="fas fa-user-check"></i> Already registered? Confirm your attendance</summary>
+            <?php if ($confirmLookupError !== ''): ?>
+                <div class="err-box"><i class="fas fa-circle-exclamation"></i> <?= e($confirmLookupError) ?></div>
+            <?php endif; ?>
+            <form method="POST" class="already-form">
+                <input type="hidden" name="confirm_attendance" value="1">
+                <label class="form-label" for="lookup_email">Email you registered with</label>
+                <div class="already-row">
+                    <input type="email" id="lookup_email" name="lookup_email" class="form-control" required
+                        placeholder="you@example.com" value="<?= e($_POST['lookup_email'] ?? '') ?>">
+                    <button type="submit" class="sig-btn already-btn">Continue</button>
+                </div>
+                <small class="field-hint">
+                    <?= $endTime !== '' ? 'Confirmation opens at ' . e(date('h:i A', $confirmOpensAt)) . ' on the event day.' : 'Confirm at the end of the event.' ?>
+                </small>
+            </form>
+        </details>
+
         <?php if ($error !== ''): ?>
             <div class="err-box">
                 <i class="fas fa-circle-exclamation"></i>
@@ -516,6 +663,36 @@ setTimeout(function () {
                     placeholder="Enter full name"
                 >
             </div>
+
+            <?php if ($dgColumns): ?>
+            <div class="form-row-2">
+                <div class="form-group">
+                    <label class="form-label" for="designation">Designation / Position</label>
+                    <input
+                        type="text"
+                        id="designation"
+                        name="designation"
+                        class="form-control"
+                        maxlength="150"
+                        value="<?= e($_POST['designation'] ?? '') ?>"
+                        placeholder="e.g. Founder, Programme Officer"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="gender">
+                        Gender <sup style="color:#b91c1c">*</sup>
+                    </label>
+                    <?php $postedGender = (string)($_POST['gender'] ?? ''); ?>
+                    <select id="gender" name="gender" class="form-control" required>
+                        <option value="">Select gender...</option>
+                        <?php foreach (ev_genders() as $genderOption): ?>
+                            <option value="<?= e($genderOption) ?>" <?= $postedGender === $genderOption ? 'selected' : '' ?>><?= e($genderOption) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
+            <?php endif; ?>
 
             <div class="form-row-2">
                 <div class="form-group">
@@ -648,6 +825,7 @@ setTimeout(function () {
                 <i class="fas fa-paper-plane"></i> Complete Registration
             </button>
         </form>
+        <?php endif; ?>
 
         <div class="reg-footer">
             Your information is used only for event registration and attendance tracking.
