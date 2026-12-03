@@ -173,6 +173,9 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
                 </select>
             </div>
             <button class="btn btn-primary" type="submit"><i class="fas fa-filter"></i> View Day</button>
+            <a class="btn btn-secondary" href="<?= e('event-report?' . http_build_query(['id' => (int)$event_id, 'export' => 'daily', 'day' => $selected_day, 'who' => 'attended', 'format' => 'pdf'])) ?>" title="People marked Attended on this day"><i class="fas fa-file-pdf"></i> Download attendance list</a>
+            <a class="btn btn-secondary" href="<?= e('event-report?' . http_build_query(['id' => (int)$event_id, 'export' => 'daily', 'day' => $selected_day, 'who' => 'attended', 'format' => 'csv'])) ?>" title="Attendance list as CSV"><i class="fas fa-file-csv"></i> CSV</a>
+            <a class="btn btn-secondary" href="<?= e('event-report?' . http_build_query(['id' => (int)$event_id, 'export' => 'daily', 'day' => $selected_day, 'who' => 'all', 'format' => 'pdf'])) ?>" title="Everyone registered for this day, e.g. to print as a sign-in sheet"><i class="fas fa-list-check"></i> Sign-in sheet</a>
         </form>
     </div>
 </div>

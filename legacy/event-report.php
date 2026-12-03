@@ -186,10 +186,150 @@ $fileName = $baseName . '-attendance-report-' . date('Y-m-d');
 
 /*
 |--------------------------------------------------------------------------
+| Daily attendance list (?export=daily&day=Y-m-d&who=attended|all&format=pdf|csv)
+|--------------------------------------------------------------------------
+| One event day, columns #, Name, Designation, Organisation, Gender,
+| PWD (Y/N), Contact, Signature. "attended" lists people marked Attended
+| (scan-again, QR check-in or staff); "all" lists everyone registered for
+| the day (not cancelled), e.g. to print as a sign-in sheet.
+*/
+$dailyListUrl = static fn(string $day, string $who = 'attended', string $format = 'pdf'): string
+    => 'event-report?' . http_build_query(['id' => $eventId, 'export' => 'daily', 'day' => $day, 'who' => $who, 'format' => $format]);
+
+$export = (string)($_GET['export'] ?? '');
+if ($export === 'daily') {
+    $listDay = (string)($_GET['day'] ?? '');
+    $who = ($_GET['who'] ?? '') === 'all' ? 'all' : 'attended';
+    $format = ($_GET['format'] ?? '') === 'csv' ? 'csv' : 'pdf';
+    if (!in_array($listDay, $days, true)) {
+        $_SESSION['notification'] = ['message' => 'Choose an event day to download its attendance list.', 'type' => 'danger'];
+        header('Location: event-report?id=' . $eventId);
+        exit;
+    }
+
+    $list = array_values(array_filter($all, static function (array $r) use ($listDay, $who): bool {
+        if (substr((string)($r['attendance_date'] ?? ''), 0, 10) !== $listDay) return false;
+        $status = (string)($r['registration_status'] ?? '');
+        return $who === 'all' ? $status !== 'Cancelled' : $status === 'Attended';
+    }));
+    usort($list, static fn($a, $b) => strcasecmp((string)($a['attendee_name'] ?? ''), (string)($b['attendee_name'] ?? '')));
+
+    $listTitle = $who === 'all' ? 'Registered participants' : 'Attendance list';
+    $listFile = $baseName . '-' . ($who === 'all' ? 'registered' : 'attendance') . '-' . $listDay;
+    $dayLabel = date('l, j F Y', strtotime($listDay));
+    if (function_exists('log_action')) {
+        log_action((int)($_SESSION['user_id'] ?? 0), 'Export Event Report', 'hub_events', $eventId, strtoupper($format) . ' · daily ' . $who . ' · ' . $listDay);
+    }
+
+    if ($format === 'csv') {
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $listFile . '.csv"');
+        header('Cache-Control: no-store');
+        $out = fopen('php://output', 'w');
+        fwrite($out, "\xEF\xBB\xBF");
+        $put = static fn(array $fields) => function_exists('ims_fputcsv') ? ims_fputcsv($out, $fields) : fputcsv($out, $fields);
+        $put([$event['event_title'] . ' - ' . $listTitle]);
+        $put(['Day', $dayLabel]);
+        $put(['Venue', (string)($event['venue'] ?? '')]);
+        $put([]);
+        $put(['#', 'Name', 'Designation', 'Organisation', 'Gender', 'PWD (Y/N)', 'Phone', 'Email', 'Signed']);
+        foreach ($list as $i => $r) {
+            $put([$i + 1, $r['attendee_name'] ?? '', $r['designation'] ?? '', $r['organization'] ?? '', $genderOf($r), $pwdYn($r),
+                $r['phone'] ?? '', $r['email'] ?? '', !empty($r['signature_path']) ? 'Yes' : 'No']);
+        }
+        fclose($out);
+        exit;
+    }
+
+    foreach ([__DIR__ . '/vendor/autoload.php', dirname(__DIR__) . '/vendor/autoload.php'] as $autoload) {
+        if (is_file($autoload)) {
+            require_once $autoload;
+            break;
+        }
+    }
+    if (!class_exists('Dompdf\\Dompdf')) {
+        $_SESSION['notification'] = ['message' => 'PDF export is unavailable: the Dompdf library is not installed.', 'type' => 'danger'];
+        header('Location: event-report?id=' . $eventId);
+        exit;
+    }
+
+    $male = $female = $pwd = 0;
+    $listRows = '';
+    foreach ($list as $i => $r) {
+        $g = strtolower($genderOf($r));
+        $male += $g === 'male' ? 1 : 0;
+        $female += $g === 'female' ? 1 : 0;
+        $pwd += !empty($r['is_pwd']) ? 1 : 0;
+        $contact = array_filter([trim((string)($r['phone'] ?? '')), trim((string)($r['email'] ?? ''))], 'strlen');
+        $sigUri = ev_signature_data_uri($r['signature_path'] ?? '');
+        $listRows .= '<tr>'
+            . '<td class="num">' . ($i + 1) . '</td>'
+            . '<td><strong>' . $h($r['attendee_name'] ?? '') . '</strong></td>'
+            . '<td>' . ($h($r['designation'] ?? '') ?: '-') . '</td>'
+            . '<td>' . ($h($r['organization'] ?? '') ?: '-') . '</td>'
+            . '<td>' . ($h($genderOf($r)) ?: '-') . '</td>'
+            . '<td class="yn">' . $pwdYn($r) . '</td>'
+            . '<td>' . ($contact ? implode('<br>', array_map($h, $contact)) : '-') . '</td>'
+            . '<td class="sig">' . ($sigUri !== '' ? '<img src="' . $sigUri . '" alt="Signature">' : '') . '</td>'
+            . '</tr>';
+    }
+    if ($listRows === '') {
+        $listRows = '<tr><td colspan="8" style="text-align:center;color:#777;padding:18px">'
+            . ($who === 'all' ? 'Nobody is registered for this day.' : 'No attendance has been recorded for this day yet.') . '</td></tr>';
+    }
+
+    $html = '<!doctype html><html><head><meta charset="utf-8"><style>
+        body{font-family:"DejaVu Sans",Arial,sans-serif;font-size:10px;color:#222;margin:20px}
+        h1{font-size:16px;margin:0 0 2px} h2{font-size:12px;margin:0 0 10px;color:#444;font-weight:normal}
+        .meta{margin:8px 0 10px;border:1px solid #ddd;padding:7px 9px;border-radius:6px;line-height:1.6}
+        table{width:100%;border-collapse:collapse} th,td{border:1px solid #ccc;padding:5px 6px;text-align:left;vertical-align:middle}
+        th{background:#f2f2f2} .num,.yn{text-align:center;width:26px} .sig{width:120px;height:34px;text-align:center}
+        .sig img{max-width:112px;max-height:30px} .totals{margin-top:8px}
+        .sign-off{margin-top:26px;width:100%} .sign-off td{border:none;padding:4px 10px 4px 0;width:33%}
+        .line{border-bottom:1px solid #555;height:18px}
+        .footer{margin-top:12px;font-size:8.5px;color:#777;text-align:right}
+    </style></head><body>
+        <h1>' . $h($event['event_title']) . '</h1>
+        <h2>' . $h($listTitle) . ' &middot; ' . $h($dayLabel) . '</h2>
+        <div class="meta">
+            <strong>Venue:</strong> ' . $h(($event['venue'] ?? '') ?: '-') . ($timeText !== '' ? ' &nbsp; <strong>Time:</strong> ' . $h($timeText) : '')
+            . ' &nbsp; <strong>Organiser:</strong> ' . $h(($event['organizer'] ?? '') ?: '-')
+            . (($event['project_name'] ?? '') || ($event['program_name'] ?? '') ? ' &nbsp; <strong>Project/Program:</strong> ' . $h(($event['project_name'] ?? '') ?: ($event['program_name'] ?? '')) : '') . '
+        </div>
+        <table><thead><tr><th>#</th><th>Name</th><th>Designation</th><th>Organisation</th><th>Gender</th><th>PWD (Y/N)</th><th>Contact</th><th>Signature</th></tr></thead>
+        <tbody>' . $listRows . '</tbody></table>
+        <div class="totals"><strong>Total: ' . count($list) . '</strong> &nbsp; Male: ' . $male . ' &nbsp; Female: ' . $female
+            . ' &nbsp; Other/not stated: ' . (count($list) - $male - $female) . ' &nbsp; PWD: ' . $pwd . '</div>
+        <table class="sign-off"><tr>
+            <td>Verified by (name)<div class="line"></div></td>
+            <td>Signature<div class="line"></div></td>
+            <td>Date<div class="line"></div></td>
+        </tr></table>
+        <div class="footer">Generated ' . $h(date('j M Y, H:i')) . '</div>
+    </body></html>';
+
+    $options = new Dompdf\Options();
+    $options->set('isRemoteEnabled', true);
+    $options->set('defaultFont', 'DejaVu Sans');
+    $dompdf = new Dompdf\Dompdf($options);
+    $dompdf->loadHtml($html, 'UTF-8');
+    $dompdf->setPaper('A4', 'landscape');
+    $dompdf->render();
+    if (is_file(__DIR__ . '/includes/pdf-branding.php')) {
+        require_once __DIR__ . '/includes/pdf-branding.php';
+        if (function_exists('ims_brand_pdf')) {
+            ims_brand_pdf($dompdf);
+        }
+    }
+    $dompdf->stream($listFile . '.pdf', ['Attachment' => true]);
+    exit;
+}
+
+/*
+|--------------------------------------------------------------------------
 | CSV export
 |--------------------------------------------------------------------------
 */
-$export = (string)($_GET['export'] ?? '');
 if ($export === 'csv') {
     if (function_exists('log_action')) {
         log_action((int)($_SESSION['user_id'] ?? 0), 'Export Event Report', 'hub_events', $eventId, 'CSV · ' . $filterText);
@@ -359,6 +499,7 @@ include 'includes/header.php';
 .er-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .er-filters .form-control{width:auto;min-width:150px;flex:1 1 150px}
 .er-reminders{font-variant-numeric:tabular-nums}
+.er-daily{flex-wrap:wrap;gap:4px}
 </style>
 
 <div class="page-stack">
@@ -391,7 +532,7 @@ include 'includes/header.php';
         <div class="card-body">
             <div class="table-responsive">
                 <table class="table table-stack">
-                    <thead><tr><th scope="col">Day</th><th scope="col">Registered</th><th scope="col">Attended</th><th scope="col">No show</th><th scope="col">Awaiting</th><th scope="col">Cancelled</th><th scope="col">Attendance</th></tr></thead>
+                    <thead><tr><th scope="col">Day</th><th scope="col">Registered</th><th scope="col">Attended</th><th scope="col">No show</th><th scope="col">Awaiting</th><th scope="col">Cancelled</th><th scope="col">Attendance</th><th scope="col">Daily list</th></tr></thead>
                     <tbody>
                         <?php foreach ($byDay as $day => $s): ?>
                             <tr>
@@ -405,9 +546,16 @@ include 'includes/header.php';
                                     <div class="meter" role="img" aria-label="<?= $s['rate'] ?>% attended"><div class="meter-fill tone-<?= $s['rate'] >= 70 ? 'green' : ($s['rate'] >= 40 ? 'amber' : 'red') ?>" style="width:<?= min(100, $s['rate']) ?>%"></div></div>
                                     <span class="cell-muted"><?= $s['rate'] ?>%</span>
                                 </td>
+                                <td data-label="Daily list">
+                                    <div class="table-actions er-daily">
+                                        <a href="<?= $h($dailyListUrl($day)) ?>" class="btn btn-sm btn-primary" title="Attendance list (attended) as PDF"><i class="fas fa-file-pdf" aria-hidden="true"></i> Attended</a>
+                                        <a href="<?= $h($dailyListUrl($day, 'attended', 'csv')) ?>" class="btn btn-sm btn-secondary" title="Attendance list (attended) as CSV"><i class="fas fa-file-csv" aria-hidden="true"></i></a>
+                                        <a href="<?= $h($dailyListUrl($day, 'all')) ?>" class="btn btn-sm btn-secondary" title="Everyone registered for the day (sign-in sheet) as PDF"><i class="fas fa-list-check" aria-hidden="true"></i> All registered</a>
+                                    </div>
+                                </td>
                             </tr>
                         <?php endforeach; ?>
-                        <?php if (!$byDay): ?><tr><td colspan="7" class="cell-muted">No event days.</td></tr><?php endif; ?>
+                        <?php if (!$byDay): ?><tr><td colspan="8" class="cell-muted">No event days.</td></tr><?php endif; ?>
                     </tbody>
                 </table>
             </div>
