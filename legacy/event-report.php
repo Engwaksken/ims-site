@@ -186,6 +186,17 @@ $filterText = implode(' · ', array_filter([
 ]));
 $daysText = $days ? implode(', ', array_map(static fn($d) => date('j M Y', strtotime($d)), $days)) : '-';
 $timeText = trim(substr((string)($event['start_time'] ?? ''), 0, 5) . (!empty($event['end_time']) ? ' – ' . substr((string)$event['end_time'], 0, 5) : ''));
+$projectText = trim((string)(($event['project_name'] ?? '') ?: ($event['program_name'] ?? '')));
+/** PDF event details listed vertically, one "Label: value" per line (empty values skipped). */
+$metaTable = static function (array $pairs) use ($h): string {
+    $rows = '';
+    foreach ($pairs as $label => $value) {
+        if (trim((string)$value) !== '') {
+            $rows .= '<tr><td class="k">' . $h($label) . ':</td><td>' . $h($value) . '</td></tr>';
+        }
+    }
+    return '<table class="meta">' . $rows . '</table>';
+};
 $baseName = trim((string)preg_replace('/[^A-Za-z0-9]+/', '-', (string)$event['event_title']), '-') ?: 'event';
 $fileName = $baseName . '-attendance-report-' . date('Y-m-d');
 
@@ -286,7 +297,7 @@ if ($export === 'daily') {
     $html = '<!doctype html><html><head><meta charset="utf-8"><style>
         body{font-family:"DejaVu Sans",Arial,sans-serif;font-size:10px;color:#222;margin:20px}
         h1{font-size:16px;margin:0 0 2px} h2{font-size:12px;margin:0 0 10px;color:#444;font-weight:normal}
-        .meta{margin:8px 0 10px;border:1px solid #ddd;padding:7px 9px;border-radius:6px;line-height:1.6}
+        .meta{width:auto;margin:8px 0 12px;border-collapse:collapse} .meta td{border:none;padding:1px 10px 1px 0;line-height:1.5} .meta td.k{font-weight:bold;white-space:nowrap}
         table{width:100%;border-collapse:collapse} th,td{border:1px solid #ccc;padding:5px 6px;text-align:left;vertical-align:middle}
         th{background:#f2f2f2} .num,.yn{text-align:center;width:26px} .sig{width:120px;height:34px;text-align:center}
         .sig img{max-width:112px;max-height:30px} .totals{margin-top:8px}
@@ -296,11 +307,12 @@ if ($export === 'daily') {
     </style></head><body>
         <h1>' . $h($event['event_title']) . '</h1>
         <h2>' . $h($listTitle) . ' &middot; ' . $h($dayLabel) . '</h2>
-        <div class="meta">
-            <strong>Venue:</strong> ' . $h(($event['venue'] ?? '') ?: '-') . ($timeText !== '' ? ' &nbsp; <strong>Time:</strong> ' . $h($timeText) : '')
-            . ' &nbsp; <strong>Organiser:</strong> ' . $h(($event['organizer'] ?? '') ?: '-')
-            . (($event['project_name'] ?? '') || ($event['program_name'] ?? '') ? ' &nbsp; <strong>Project/Program:</strong> ' . $h(($event['project_name'] ?? '') ?: ($event['program_name'] ?? '')) : '') . '
-        </div>
+        ' . $metaTable([
+            'Venue' => ($event['venue'] ?? '') ?: '-',
+            'Time' => $timeText,
+            'Organiser' => ($event['organizer'] ?? '') ?: '-',
+            'Project/Program' => $projectText,
+        ]) . '
         <table><thead><tr><th>#</th><th>Name</th><th>Designation</th><th>Organisation</th><th>Gender</th><th>PWD (Y/N)</th><th>Contact</th><th>Signature</th></tr></thead>
         <tbody>' . $listRows . '</tbody></table>
         <div class="totals"><strong>Total: ' . count($list) . '</strong> &nbsp; Male: ' . $male . ' &nbsp; Female: ' . $female
@@ -445,7 +457,7 @@ if ($export === 'pdf') {
     $html = '<!doctype html><html><head><meta charset="utf-8"><style>
         body{font-family:"DejaVu Sans",Arial,sans-serif;font-size:10.5px;color:#222;margin:22px}
         h1{font-size:18px;margin:0 0 4px} h2{font-size:13px;margin:16px 0 6px}
-        .muted{color:#666} .meta{margin:10px 0 12px;border:1px solid #ddd;padding:8px 10px;border-radius:6px;line-height:1.6}
+        .muted{color:#666} .meta{width:auto;margin:8px 0 12px;border-collapse:collapse} .meta td{border:none;padding:1px 10px 1px 0;line-height:1.5} .meta td.k{font-weight:bold;white-space:nowrap}
         table{width:100%;border-collapse:collapse} th,td{border:1px solid #ddd;padding:5px 6px;vertical-align:top;text-align:left}
         th{background:#f2f2f2} .stats td{text-align:center}
         .att td{vertical-align:middle} .att .num,.att .yn{text-align:center;width:28px}
@@ -453,10 +465,14 @@ if ($export === 'pdf') {
     </style></head><body>
         <h1>' . $h($event['event_title']) . '</h1>
         <div class="muted">Registration &amp; attendance report · ' . $h($filterText) . '</div>
-        <div class="meta">
-            <strong>Type:</strong> ' . $h($event['event_type'] ?? '-') . ' &nbsp; <strong>Days:</strong> ' . $h($daysText) . ($timeText !== '' ? ' &nbsp; <strong>Time:</strong> ' . $h($timeText) : '') . '<br>
-            <strong>Venue:</strong> ' . $h(($event['venue'] ?? '') ?: '-') . ' &nbsp; <strong>Organiser:</strong> ' . $h(($event['organizer'] ?? '') ?: '-') . ' &nbsp; <strong>Project/Program:</strong> ' . $h(($event['project_name'] ?? '') ?: (($event['program_name'] ?? '') ?: '-')) . '
-        </div>
+        ' . $metaTable([
+            'Type' => ($event['event_type'] ?? '') ?: '-',
+            'Days' => $daysText,
+            'Venue' => ($event['venue'] ?? '') ?: '-',
+            'Time' => $timeText,
+            'Organiser' => ($event['organizer'] ?? '') ?: '-',
+            'Project/Program' => $projectText ?: '-',
+        ]) . '
         <table class="stats"><tr>'
             . $stat('Registered', $totals['registered']) . $stat('Attended', $totals['attended']) . $stat('No show', $totals['no_show'])
             . $stat('Awaiting outcome', $totals['pending']) . $stat('Cancelled', $totals['cancelled']) . $stat('Attendance rate', $totals['rate'] . '%')
