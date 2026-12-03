@@ -213,6 +213,8 @@ $dailyListUrl = static fn(string $day, string $who = 'attended', string $format 
     => 'event-report?' . http_build_query(['id' => $eventId, 'export' => 'daily', 'day' => $day, 'who' => $who, 'format' => $format]);
 
 $export = (string)($_GET['export'] ?? '');
+// ?preview=1 shows a PDF in the browser (preview modal / new tab) instead of downloading it.
+$pdfInline = (string)($_GET['preview'] ?? '') === '1';
 if ($export === 'daily') {
     $listDay = (string)($_GET['day'] ?? '');
     $who = ($_GET['who'] ?? '') === 'all' ? 'all' : 'attended';
@@ -338,7 +340,7 @@ if ($export === 'daily') {
             ims_brand_pdf($dompdf);
         }
     }
-    $dompdf->stream($listFile . '.pdf', ['Attachment' => true]);
+    $dompdf->stream($listFile . '.pdf', ['Attachment' => !$pdfInline]);
     exit;
 }
 
@@ -500,7 +502,7 @@ if ($export === 'pdf') {
             ims_brand_pdf($dompdf);
         }
     }
-    $dompdf->stream($fileName . '.pdf', ['Attachment' => true]);
+    $dompdf->stream($fileName . '.pdf', ['Attachment' => !$pdfInline]);
     exit;
 }
 
@@ -511,6 +513,17 @@ if ($export === 'pdf') {
 */
 $page_title = 'Event Report';
 $query = static fn(array $extra = []): string => 'event-report?' . http_build_query(['id' => $eventId] + array_filter($filters, static fn($v) => $v !== '') + $extra);
+
+// Tabs: "By day" (every day, all registrations) and "Registrations" (filtered list).
+// A filtered link (e.g. ?status=Registered) opens the Registrations tab.
+$tab = (string)($_GET['tab'] ?? '');
+if (!in_array($tab, ['days', 'registrations'], true)) {
+    $tab = array_filter($filters, static fn($v) => $v !== '') ? 'registrations' : 'days';
+}
+$byDayAll = [];
+foreach ($days as $day) {
+    $byDayAll[$day] = $summarise(array_filter($all, static fn($r) => substr((string)($r['attendance_date'] ?? ''), 0, 10) === $day));
+}
 $statusClass = ['Registered' => 'badge-warning', 'Attended' => 'badge-success', 'No Show' => 'badge-danger', 'Cancelled' => 'badge-secondary'];
 include 'includes/header.php';
 ?>
@@ -521,6 +534,11 @@ include 'includes/header.php';
 .er-filters .form-control{width:auto;min-width:150px;flex:1 1 150px}
 .er-reminders{font-variant-numeric:tabular-nums}
 .er-daily{flex-wrap:wrap;gap:4px}
+.er-pdf-modal{max-width:min(1100px,96vw);width:100%}
+.er-pdf-body{position:relative;padding:0;height:min(78vh,900px);background:#525659}
+.er-pdf-body iframe{display:block;width:100%;height:100%;border:0}
+.er-pdf-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:8px;color:#fff;font-size:14px}
+.er-pdf-loading[hidden]{display:none}
 </style>
 
 <div class="page-stack">
@@ -534,6 +552,7 @@ include 'includes/header.php';
             <a href="event-attendance?id=<?= $eventId ?>" class="btn btn-secondary"><i class="fas fa-user-check" aria-hidden="true"></i> Mark attendance</a>
             <a href="event-outreach?id=<?= $eventId ?>" class="btn btn-secondary"><i class="fas fa-envelope-open-text" aria-hidden="true"></i> Invite &amp; thank</a>
             <a href="<?= $h($query(['export' => 'csv'])) ?>" class="btn btn-secondary"><i class="fas fa-file-csv" aria-hidden="true"></i> CSV</a>
+            <button type="button" class="btn btn-secondary" data-pdf-preview="<?= $h($query(['export' => 'pdf'])) ?>" data-pdf-title="Event report"><i class="fas fa-eye" aria-hidden="true"></i> Preview</button>
             <a href="<?= $h($query(['export' => 'pdf'])) ?>" class="btn btn-primary"><i class="fas fa-file-pdf" aria-hidden="true"></i> PDF</a>
         </div>
     </div>
@@ -547,17 +566,21 @@ include 'includes/header.php';
         <div class="stat-card"><div class="stat-icon bg-slate"><i class="fas fa-qrcode" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Arrived (QR check-in)</span><span class="stat-value"><?= $totals['checked_in'] ?></span></div></div>
     </div>
 
-    <?php if (count($byDay) > 1 || $filters['day'] === ''): ?>
     <div class="card">
-        <div class="card-header"><h3><i class="fas fa-calendar-days" aria-hidden="true"></i> By day</h3></div>
+        <nav class="tab-nav" aria-label="Report sections">
+            <a class="tab-btn<?= $tab === 'days' ? ' active' : '' ?>" href="<?= $h($query(['tab' => 'days'])) ?>"<?= $tab === 'days' ? ' aria-current="page"' : '' ?>><i class="fas fa-calendar-days" aria-hidden="true"></i> By day <span class="badge"><?= count($byDayAll) ?></span></a>
+            <a class="tab-btn<?= $tab === 'registrations' ? ' active' : '' ?>" href="<?= $h($query(['tab' => 'registrations'])) ?>"<?= $tab === 'registrations' ? ' aria-current="page"' : '' ?>><i class="fas fa-list" aria-hidden="true"></i> Registrations <span class="badge"><?= count($rows) ?></span></a>
+        </nav>
+
+    <?php if ($tab === 'days'): ?>
         <div class="card-body">
             <div class="table-responsive">
                 <table class="table table-stack">
                     <thead><tr><th scope="col">Day</th><th scope="col">Registered</th><th scope="col">Attended</th><th scope="col">No show</th><th scope="col">Awaiting</th><th scope="col">Cancelled</th><th scope="col">Attendance</th><th scope="col">Daily list</th></tr></thead>
                     <tbody>
-                        <?php foreach ($byDay as $day => $s): ?>
+                        <?php foreach ($byDayAll as $day => $s): ?>
                             <tr>
-                                <td data-label="Day"><a href="<?= $h($query(['day' => $day])) ?>"><?= $h(date('D j M Y', strtotime($day))) ?></a></td>
+                                <td data-label="Day"><a href="<?= $h('event-report?' . http_build_query(['id' => $eventId, 'tab' => 'registrations', 'day' => $day])) ?>" title="Show this day's registrations"><?= $h(date('D j M Y', strtotime($day))) ?></a></td>
                                 <td data-label="Registered"><?= $s['registered'] ?></td>
                                 <td data-label="Attended"><?= $s['attended'] ?></td>
                                 <td data-label="No show"><?= $s['no_show'] ?></td>
@@ -569,25 +592,26 @@ include 'includes/header.php';
                                 </td>
                                 <td data-label="Daily list">
                                     <div class="table-actions er-daily">
+                                        <button type="button" class="btn btn-sm btn-soft" data-pdf-preview="<?= $h($dailyListUrl($day)) ?>" data-pdf-title="<?= $h('Attendance list · ' . date('D j M Y', strtotime($day))) ?>" title="Preview attendance list"><i class="fas fa-eye" aria-hidden="true"></i><span class="sr-only"> Preview attendance list</span></button>
                                         <a href="<?= $h($dailyListUrl($day)) ?>" class="btn btn-sm btn-primary" title="Attendance list (attended) as PDF"><i class="fas fa-file-pdf" aria-hidden="true"></i> Attended</a>
                                         <a href="<?= $h($dailyListUrl($day, 'attended', 'csv')) ?>" class="btn btn-sm btn-secondary" title="Attendance list (attended) as CSV"><i class="fas fa-file-csv" aria-hidden="true"></i></a>
                                         <a href="<?= $h($dailyListUrl($day, 'all')) ?>" class="btn btn-sm btn-secondary" title="Everyone registered for the day (sign-in sheet) as PDF"><i class="fas fa-list-check" aria-hidden="true"></i> All registered</a>
+                                        <button type="button" class="btn btn-sm btn-soft" data-pdf-preview="<?= $h($dailyListUrl($day, 'all')) ?>" data-pdf-title="<?= $h('Sign-in sheet · ' . date('D j M Y', strtotime($day))) ?>" title="Preview sign-in sheet"><i class="fas fa-eye" aria-hidden="true"></i><span class="sr-only"> Preview sign-in sheet</span></button>
                                     </div>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
-                        <?php if (!$byDay): ?><tr><td colspan="8" class="cell-muted">No event days.</td></tr><?php endif; ?>
+                        <?php if (!$byDayAll): ?><tr><td colspan="8" class="cell-muted">No event days.</td></tr><?php endif; ?>
                     </tbody>
                 </table>
             </div>
+            <p class="form-hint">Counts cover every registration for each day. Click a day to see its registrations, or download its attendance list.</p>
         </div>
-    </div>
-    <?php endif; ?>
 
-    <div class="card">
-        <div class="card-header"><h3><i class="fas fa-list" aria-hidden="true"></i> Registrations <span class="badge"><?= count($rows) ?></span></h3></div>
+    <?php else: ?>
         <form method="GET" action="event-report" class="filters-bar card-body er-filters">
             <input type="hidden" name="id" value="<?= $eventId ?>">
+            <input type="hidden" name="tab" value="registrations">
             <label class="sr-only" for="erQ">Search</label>
             <input id="erQ" type="search" name="q" class="form-control" value="<?= $h($filters['q']) ?>" placeholder="Search name, email, phone, organisation">
             <label class="sr-only" for="erDay">Day</label>
@@ -606,7 +630,7 @@ include 'includes/header.php';
                 <?php foreach ($responses as $key => $label): ?><option value="<?= $h($key) ?>"<?= $filters['response'] === $key ? ' selected' : '' ?>><?= $h($label) ?></option><?php endforeach; ?>
             </select>
             <button type="submit" class="btn btn-secondary"><i class="fas fa-filter" aria-hidden="true"></i> Filter</button>
-            <?php if (array_filter($filters)): ?><a href="event-report?id=<?= $eventId ?>" class="btn btn-soft">Clear</a><?php endif; ?>
+            <?php if (array_filter($filters)): ?><a href="event-report?id=<?= $eventId ?>&amp;tab=registrations" class="btn btn-soft">Clear</a><?php endif; ?>
         </form>
         <div class="card-body">
             <?php if (!$rows): ?>
@@ -646,9 +670,62 @@ include 'includes/header.php';
                     </table>
                 </div>
             <?php endif; ?>
-            <p class="form-hint">Registrants get reminders 30, 20 and 10 minutes before each event day starts and at the start, asking them to confirm. Their answer sets the status to Attended or No Show; you can still correct it on the attendance page.</p>
+            <p class="form-hint">Registrants get reminders 30, 20 and 10 minutes before each event day starts and at the start, asking whether they are coming (Confirmed or No Show). The emailed QR code records arrival; attendance is recorded when they scan the event QR code again at the end, and you can still correct it on the attendance page.</p>
+        </div>
+    <?php endif; ?>
+    </div>
+</div>
+
+<div id="erPdfModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="erPdfTitle" aria-hidden="true">
+    <div class="modal-content er-pdf-modal">
+        <div class="modal-header">
+            <h3 id="erPdfTitle"><i class="fas fa-file-pdf" aria-hidden="true"></i> <span>PDF preview</span></h3>
+            <button type="button" class="close" aria-label="Close" data-pdf-close>&times;</button>
+        </div>
+        <div class="modal-body er-pdf-body">
+            <div class="er-pdf-loading" id="erPdfLoading"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Building the PDF&hellip;</div>
+            <iframe id="erPdfFrame" title="PDF preview" src="about:blank"></iframe>
+        </div>
+        <div class="modal-footer">
+            <a id="erPdfOpen" href="#" target="_blank" rel="noopener" class="btn btn-soft"><i class="fas fa-up-right-from-square" aria-hidden="true"></i> Open in new tab</a>
+            <a id="erPdfDownload" href="#" class="btn btn-primary"><i class="fas fa-download" aria-hidden="true"></i> Download</a>
+            <button type="button" class="btn btn-secondary" data-pdf-close>Close</button>
         </div>
     </div>
 </div>
+
+<script>
+(function () {
+    const modal = document.getElementById('erPdfModal');
+    const frame = document.getElementById('erPdfFrame');
+    const loading = document.getElementById('erPdfLoading');
+    const title = modal.querySelector('#erPdfTitle span');
+    const openLink = document.getElementById('erPdfOpen');
+    const download = document.getElementById('erPdfDownload');
+    const previewUrl = (url) => url + (url.indexOf('?') === -1 ? '?' : '&') + 'preview=1';
+
+    document.querySelectorAll('[data-pdf-preview]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const url = btn.getAttribute('data-pdf-preview');
+            title.textContent = btn.getAttribute('data-pdf-title') || 'PDF preview';
+            download.href = url;
+            openLink.href = previewUrl(url);
+            loading.hidden = false;
+            frame.src = previewUrl(url);
+            window.setTimeout(function () { loading.hidden = true; }, 15000); // some viewers never fire load
+            openModal('erPdfModal');
+        });
+    });
+    frame.addEventListener('load', function () { loading.hidden = true; });
+
+    function close() {
+        closeModal(modal);
+        frame.src = 'about:blank';
+    }
+    modal.querySelectorAll('[data-pdf-close]').forEach((b) => b.addEventListener('click', close));
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && modal.classList.contains('show')) close(); });
+})();
+</script>
 
 <?php include 'includes/footer.php'; ?>
