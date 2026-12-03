@@ -381,16 +381,16 @@ $vmaAlertClass = [
 
 <div class="page-hero">
     <div>
-        <h1><i class="fas fa-file-alt" aria-hidden="true"></i> <?= h(vma_value($application, 'opportunity_title', 'Application Details')) ?></h1>
+        <h1><?= ims_brand_mark(28) ?> <?= h(vma_value($application, 'opportunity_title', 'Application Details')) ?></h1>
         <p class="vma-hero-meta">
             <span><?= h(vma_value($application, 'opportunity_type', 'Opportunity')) ?></span>
             <?php if (!empty($application['is_featured'])): ?>
-                <span><i class="fas fa-star" aria-hidden="true"></i>Featured</span>
+                <span>Featured</span>
             <?php endif; ?>
-            <span><i class="fas fa-hashtag" aria-hidden="true"></i><?= (int)$application_id ?></span>
+            <span><?= (int)$application_id ?></span>
             <?php if ($submitted_ts !== null): ?>
                 <span>
-                    <i class="fas fa-calendar" aria-hidden="true"></i><?= $status === 'Draft' ? 'Last saved' : 'Submitted' ?>
+                    <?= $status === 'Draft' ? 'Last saved' : 'Submitted' ?>
                     <?= h(vma_date($submitted_at)) ?>
                 </span>
             <?php endif; ?>
@@ -400,11 +400,11 @@ $vmaAlertClass = [
 
     <div class="hero-actions">
         <a href="my-applications" class="btn">
-            <i class="fas fa-arrow-left" aria-hidden="true"></i> My Applications
+            My Applications
         </a>
 
         <button type="button" onclick="window.print()" class="btn">
-            <i class="fas fa-print" aria-hidden="true"></i> Print
+            Print
         </button>
 
         <?php if ($status === 'Draft'): ?>
@@ -412,7 +412,7 @@ $vmaAlertClass = [
                 href="submit-application?opportunity_id=<?= (int)($application['opportunity_id'] ?? 0) ?>&draft_id=<?= (int)$application_id ?>"
                 class="btn btn-primary"
             >
-                <i class="fas fa-edit" aria-hidden="true"></i> Continue Draft
+                Continue Draft
             </a>
         <?php endif; ?>
     </div>
@@ -440,7 +440,7 @@ $vmaAlertClass = [
 </div>
 
 <div class="alert <?= h($vmaAlertClass) ?> vma-alert">
-    <i class="fas fa-<?= h($alert[1]) ?>" aria-hidden="true"></i>
+    
     <div>
         <strong><?= h($alert[2]) ?></strong>
         <?= h($alert[3]) ?>
@@ -449,22 +449,22 @@ $vmaAlertClass = [
 
 <div class="detail-tabs">
 <div class="tab-nav">
-    <button type="button" class="tab-btn vma-tab-btn active" data-tab="overview"><i class="fas fa-rocket" aria-hidden="true"></i> Venture</button>
-    <button type="button" class="tab-btn vma-tab-btn" data-tab="team"><i class="fas fa-users" aria-hidden="true"></i> Team</button>
-    <button type="button" class="tab-btn vma-tab-btn" data-tab="solution"><i class="fas fa-lightbulb" aria-hidden="true"></i> Problem & Solution</button>
-    <button type="button" class="tab-btn vma-tab-btn" data-tab="traction"><i class="fas fa-chart-line" aria-hidden="true"></i> Traction</button>
-    <button type="button" class="tab-btn vma-tab-btn" data-tab="business"><i class="fas fa-briefcase" aria-hidden="true"></i> Business & Funding</button>
-    <button type="button" class="tab-btn vma-tab-btn" data-tab="safeguarding"><i class="fas fa-shield-alt" aria-hidden="true"></i> Safeguarding</button>
-    <button type="button" class="tab-btn vma-tab-btn" data-tab="mel"><i class="fas fa-chart-bar" aria-hidden="true"></i> MEL</button>
+    <button type="button" class="tab-btn vma-tab-btn active" data-tab="overview">Venture</button>
+    <button type="button" class="tab-btn vma-tab-btn" data-tab="team">Team</button>
+    <button type="button" class="tab-btn vma-tab-btn" data-tab="solution">Problem & Solution</button>
+    <button type="button" class="tab-btn vma-tab-btn" data-tab="traction">Traction</button>
+    <button type="button" class="tab-btn vma-tab-btn" data-tab="business">Business & Funding</button>
+    <button type="button" class="tab-btn vma-tab-btn" data-tab="safeguarding">Safeguarding</button>
+    <button type="button" class="tab-btn vma-tab-btn" data-tab="mel">MEL</button>
     <?php if ($has_docs): ?>
-        <button type="button" class="tab-btn vma-tab-btn" data-tab="documents"><i class="fas fa-paperclip" aria-hidden="true"></i> Documents</button>
+        <button type="button" class="tab-btn vma-tab-btn" data-tab="documents">Documents</button>
     <?php endif; ?>
-    <button type="button" class="tab-btn vma-tab-btn" data-tab="timeline"><i class="fas fa-history" aria-hidden="true"></i> Timeline</button>
+    <button type="button" class="tab-btn vma-tab-btn" data-tab="timeline">Timeline</button>
 </div>
 
 <div class="tab-panels">
 <div class="tab-panel vma-tab-panel active" id="tab-overview">
-            <h3 class="vma-panel-title"><i class="fas fa-rocket" aria-hidden="true"></i> Venture Information</h3>
+            <h3 class="vma-panel-title"><?= ims_brand_mark(20) ?> Venture Information</h3>
 
             <div class="vma-detail-grid">
                 <?php
@@ -542,7 +542,7 @@ $vmaAlertClass = [
 </div>
 
 <div class="tab-panel vma-tab-panel" id="tab-team">
-            <h3 class="vma-panel-title"><i class="fas fa-users" aria-hidden="true"></i> Team Information</h3>
+            <h3 class="vma-panel-title"><?= ims_brand_mark(20) ?> Team Information</h3>
 
             <div class="vma-detail-grid">
                 <?php foreach ([
@@ -617,7 +617,7 @@ $vmaAlertClass = [
 </div>
 
 <div class="tab-panel vma-tab-panel" id="tab-solution">
-            <h3 class="vma-panel-title"><i class="fas fa-lightbulb" aria-hidden="true"></i> Problem & Solution</h3>
+            <h3 class="vma-panel-title"><?= ims_brand_mark(20) ?> Problem & Solution</h3>
 
             <?php foreach ([
                 'problem_solution' => 'Problem & Solution',
@@ -646,7 +646,7 @@ $vmaAlertClass = [
 </div>
 
 <div class="tab-panel vma-tab-panel" id="tab-traction">
-            <h3 class="vma-panel-title"><i class="fas fa-chart-line" aria-hidden="true"></i> Traction</h3>
+            <h3 class="vma-panel-title"><?= ims_brand_mark(20) ?> Traction</h3>
 
             <div class="vma-detail-grid">
                 <?php foreach ([
@@ -684,7 +684,7 @@ $vmaAlertClass = [
 </div>
 
 <div class="tab-panel vma-tab-panel" id="tab-business">
-            <h3 class="vma-panel-title"><i class="fas fa-briefcase" aria-hidden="true"></i> Business & Funding</h3>
+            <h3 class="vma-panel-title"><?= ims_brand_mark(20) ?> Business & Funding</h3>
 
             <?php if ($revenue_models): ?>
                 <div class="vma-prose-block">
@@ -732,7 +732,7 @@ $vmaAlertClass = [
 </div>
 
 <div class="tab-panel vma-tab-panel" id="tab-safeguarding">
-            <h3 class="vma-panel-title"><i class="fas fa-shield-alt" aria-hidden="true"></i> Safeguarding & Inclusion</h3>
+            <h3 class="vma-panel-title"><?= ims_brand_mark(20) ?> Safeguarding & Inclusion</h3>
 
             <?php foreach ([
                 'has_safeguarding_policy' => 'Has Safeguarding Policy',
@@ -756,7 +756,7 @@ $vmaAlertClass = [
 </div>
 
 <div class="tab-panel vma-tab-panel" id="tab-mel">
-            <h3 class="vma-panel-title"><i class="fas fa-chart-bar" aria-hidden="true"></i> Monitoring, Evaluation & Learning</h3>
+            <h3 class="vma-panel-title"><?= ims_brand_mark(20) ?> Monitoring, Evaluation & Learning</h3>
 
             <?php foreach ([
                 'impact_measurement' => 'Impact Measurement',
@@ -785,7 +785,7 @@ $vmaAlertClass = [
 
 <?php if ($has_docs): ?>
 <div class="tab-panel vma-tab-panel" id="tab-documents">
-            <h3 class="vma-panel-title"><i class="fas fa-paperclip" aria-hidden="true"></i> Supporting Documents</h3>
+            <h3 class="vma-panel-title"><?= ims_brand_mark(20) ?> Supporting Documents</h3>
 
             <div class="vma-doc-list">
                 <?php foreach ($doc_fields as $field => [$label, $icon, $type]):
@@ -794,9 +794,7 @@ $vmaAlertClass = [
                 ?>
                     <div class="vma-doc-item">
                         <div class="vma-doc-left">
-                            <div class="vma-doc-icon <?= h($type) ?>">
-                                <i class="fas <?= h($icon) ?>" aria-hidden="true"></i>
-                            </div>
+                            <div class="vma-doc-icon <?= h($type) ?>"><?= ims_brand_mark(24) ?></div>
                             <div>
                                 <div class="vma-doc-name"><?= h($label) ?></div>
                                 <div class="vma-doc-file cell-muted"><?= h(basename($path)) ?></div>
@@ -804,7 +802,7 @@ $vmaAlertClass = [
                         </div>
 
                         <a href="<?= h(ims_upload_url($path)) ?>" target="_blank" rel="noopener" class="btn btn-primary btn-sm">
-                            <i class="fas fa-eye" aria-hidden="true"></i> Open
+                            Open
                         </a>
                     </div>
                 <?php endforeach; ?>
@@ -813,7 +811,7 @@ $vmaAlertClass = [
 <?php endif; ?>
 
 <div class="tab-panel vma-tab-panel" id="tab-timeline">
-            <h3 class="vma-panel-title"><i class="fas fa-history" aria-hidden="true"></i> Application Timeline</h3>
+            <h3 class="vma-panel-title"><?= ims_brand_mark(20) ?> Application Timeline</h3>
 
             <div class="vma-timeline">
                 <?php if (!empty($application['created_at'])): ?>
@@ -859,7 +857,7 @@ $vmaAlertClass = [
 
             <?php if (!empty($application['reviewer_notes'])): ?>
                 <div class="alert alert-info vma-feedback">
-                    <i class="fas fa-comment-dots" aria-hidden="true"></i>
+                    
                     <div>
                         <strong>Reviewer Notes</strong>
                         <div class="vma-feedback-body"><?= nl2br(h($application['reviewer_notes'])) ?></div>
@@ -869,7 +867,7 @@ $vmaAlertClass = [
 
             <?php if ($status === 'Rejected' && !empty($application['rejection_reason'])): ?>
                 <div class="alert alert-danger vma-feedback">
-                    <i class="fas fa-times-circle" aria-hidden="true"></i>
+                    
                     <div>
                         <strong>Rejection Reason</strong>
                         <div class="vma-feedback-body"><?= nl2br(h($application['rejection_reason'])) ?></div>

@@ -365,7 +365,6 @@ $cssVersion = @filemtime(dirname(__DIR__) . '/public/css/apply-form.css') ?: 1;
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous" referrerpolicy="no-referrer">
 <?= ims_theme_style_tag((array)($GLOBALS['IMS_SITE_BRANDING']['theme'] ?? [])) ?>
 <link rel="stylesheet" href="css/apply-form.css?v=<?= (int)$cssVersion ?>">
 </head>
@@ -373,17 +372,17 @@ $cssVersion = @filemtime(dirname(__DIR__) . '/public/css/apply-form.css') ?: 1;
 
 <header class="af-topbar">
     <a href="./" class="af-brand" aria-label="<?= af_e($brandName) ?> home"><img src="<?= af_e($brand['logo']) ?>" alt="<?= af_e($brandName) ?>"></a>
-    <span class="af-deadline"><i class="fas fa-clock" aria-hidden="true"></i> Closes <?= af_e(date('d M Y', strtotime((string)$opportunity['deadline']))) ?></span>
+    <span class="af-deadline">Closes <?= af_e(date('d M Y', strtotime((string)$opportunity['deadline']))) ?></span>
 </header>
 
 <main class="af-shell">
 
 <?php if ($preview): ?>
-    <div class="af-banner af-banner--preview"><i class="fas fa-eye" aria-hidden="true"></i> Preview<?= !$form['is_enabled'] ? ' (form is switched off)' : '' ?><?= !$isOpen ? ' (opportunity is not open)' : '' ?>. Responses are not saved. <a href="/opportunity-form-builder?id=<?= $opportunityId ?>">Back to the builder</a></div>
+    <div class="af-banner af-banner--preview">Preview<?= !$form['is_enabled'] ? ' (form is switched off)' : '' ?><?= !$isOpen ? ' (opportunity is not open)' : '' ?>. Responses are not saved. <a href="/opportunity-form-builder?id=<?= $opportunityId ?>">Back to the builder</a></div>
 <?php endif; ?>
 
 <section class="af-card af-card--head">
-    <h1><?= af_e($form['title'] ?: $opportunity['opportunity_title']) ?></h1>
+    <h1><img src="<?= af_e($brand['favicon']) ?>" alt="" class="af-mark" width="30" height="30"> <?= af_e($form['title'] ?: $opportunity['opportunity_title']) ?></h1>
     <?php if ((string)$form['title'] !== (string)$opportunity['opportunity_title']): ?>
         <p class="af-sub"><?= af_e($opportunity['opportunity_title']) ?></p>
     <?php endif; ?>
@@ -407,7 +406,7 @@ $cssVersion = @filemtime(dirname(__DIR__) . '/public/css/apply-form.css') ?: 1;
 
 <?php if ($done): ?>
     <section class="af-card af-done">
-        <i class="fas fa-circle-check" aria-hidden="true"></i>
+        <img src="<?= af_e($brand['favicon']) ?>" alt="" class="af-mark af-mark--lg" width="56" height="56">
         <h2>Response submitted</h2>
         <p><?= nl2br(af_e($form['confirmation_message'] ?: 'Thank you. Your application has been received.')) ?></p>
         <p class="af-ref">Reference: <strong><?= af_e($done['reference'] ?? '') ?></strong></p>
@@ -416,7 +415,7 @@ $cssVersion = @filemtime(dirname(__DIR__) . '/public/css/apply-form.css') ?: 1;
     <script>try { localStorage.removeItem('apf_<?= $opportunityId ?>'); } catch (e) {}</script>
 <?php elseif ($isFull && !$preview): ?>
     <section class="af-card af-done af-done--closed">
-        <i class="fas fa-lock" aria-hidden="true"></i>
+        <img src="<?= af_e($brand['favicon']) ?>" alt="" class="af-mark af-mark--lg" width="56" height="56">
         <h2>Applications are full</h2>
         <p>This opportunity has reached the maximum number of applicants.</p>
     </section>
@@ -424,8 +423,7 @@ $cssVersion = @filemtime(dirname(__DIR__) . '/public/css/apply-form.css') ?: 1;
 
     <?php if ($errors): ?>
         <div class="af-banner af-banner--error" role="alert">
-            <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
-            <div>
+                        <div>
                 <?php if (isset($errors['_'])): ?><strong><?= af_e($errors['_']) ?></strong><?php else: ?><strong>Please check the highlighted answers.</strong><?php endif; ?>
                 <?php $listed = array_diff_key($errors, ['_' => 1]); if ($listed): ?>
                     <ul><?php foreach ($listed as $msg): ?><li><?= af_e($msg) ?></li><?php endforeach; ?></ul>
@@ -446,7 +444,7 @@ $cssVersion = @filemtime(dirname(__DIR__) . '/public/css/apply-form.css') ?: 1;
         <div class="af-page" data-page="<?= $pi ?>"<?= $cond ? ' data-show-q="' . af_e($cond['q']) . '" data-show-v="' . af_e($cond['value']) . '"' : '' ?>>
             <?php if ($sec): ?>
                 <div class="af-card af-card--section">
-                    <h2><?= af_e($sec['label']) ?></h2>
+                    <h2><img src="<?= af_e($brand['favicon']) ?>" alt="" class="af-mark" width="22" height="22"> <?= af_e($sec['label']) ?></h2>
                     <?php if (($sec['help'] ?? '') !== ''): ?><p><?= nl2br(af_e($sec['help'])) ?></p><?php endif; ?>
                 </div>
             <?php endif; ?>
@@ -468,15 +466,15 @@ $cssVersion = @filemtime(dirname(__DIR__) . '/public/css/apply-form.css') ?: 1;
                         </label>
                         <?php if (($q['help'] ?? '') !== ''): ?><div class="af-help" id="h_<?= af_e($qid) ?>"><?= nl2br(af_e($q['help'])) ?></div><?php endif; ?>
                         <?= af_input($q) ?>
-                        <div class="af-error" role="alert"><?= isset($errors[$qid]) ? '<i class="fas fa-circle-exclamation" aria-hidden="true"></i> ' . af_e($errors[$qid]) : '' ?></div>
+                        <div class="af-error" role="alert"><?= isset($errors[$qid]) ? af_e($errors[$qid]) : '' ?></div>
                     </div>
                 <?php endif; ?>
             <?php endforeach; ?>
 
             <div class="af-nav">
-                <button type="button" class="af-btn af-btn--ghost" data-nav="back"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back</button>
-                <button type="button" class="af-btn" data-nav="next">Next <i class="fas fa-arrow-right" aria-hidden="true"></i></button>
-                <button type="submit" class="af-btn af-btn--submit" data-nav="submit"><i class="fas fa-paper-plane" aria-hidden="true"></i> Submit</button>
+                <button type="button" class="af-btn af-btn--ghost" data-nav="back">Back</button>
+                <button type="button" class="af-btn" data-nav="next">Next</button>
+                <button type="submit" class="af-btn af-btn--submit" data-nav="submit">Submit</button>
                 <span class="af-progress" aria-live="polite"></span>
                 <button type="button" class="af-link" data-nav="clear">Clear form</button>
             </div>

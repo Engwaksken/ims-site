@@ -698,7 +698,7 @@ require_once 'includes/header.php';
 
     <div class="page-hero">
         <div>
-            <h1><i class="fas fa-star-half-alt" aria-hidden="true"></i> Review Application</h1>
+            <h1><?= ims_brand_mark(28) ?> Review Application</h1>
             <p>
                 <strong><?= h($app['startup_name'] ?? 'Unnamed Venture') ?></strong>
                 &mdash;
@@ -709,7 +709,7 @@ require_once 'includes/header.php';
 
         <div class="hero-actions">
             <a href="startups-shortlisting" class="btn">
-                <i class="fas fa-arrow-left" aria-hidden="true"></i>
+                
                 Back
             </a>
         </div>
@@ -717,14 +717,14 @@ require_once 'includes/header.php';
 
     <?php if ($success_msg !== ''): ?>
         <div class="alert alert-success">
-            <i class="fas fa-check-circle"></i>
+            
             <?= h($success_msg) ?>
         </div>
     <?php endif; ?>
 
     <?php if ($error_msg !== ''): ?>
         <div class="alert alert-danger">
-            <i class="fas fa-exclamation-circle"></i>
+            
             <?= h($error_msg) ?>
         </div>
     <?php endif; ?>
@@ -745,7 +745,7 @@ require_once 'includes/header.php';
                     href="review-applicant?id=<?= $application_id ?>&rt=<?= $reviewTypeId ?>"
                     class="tab-btn <?= $active ? 'active' : '' ?> <?= $assigned ? 'assigned' : '' ?>"
                 >
-                    <i class="fas fa-layer-group"></i>
+                    
                     <?= h($review_type['name']) ?>
                 </a>
             <?php endforeach; ?>
@@ -755,7 +755,7 @@ require_once 'includes/header.php';
 
     <?php if ($existing): ?>
         <div class="alert alert-success">
-            <i class="fas fa-check-double"></i>
+            
             Existing review loaded from
             <?= h(review_datetime($existing['updated_at'] ?? null)) ?>.
             You can update it below.
@@ -768,7 +768,7 @@ require_once 'includes/header.php';
         <div class="app-reader">
 
             <div class="alert alert-info">
-                <i class="fas fa-hand-pointer"></i>
+                
                 Click a section to expand and read it. Only one section opens at a time to reduce scrolling.
             </div>
 
@@ -776,11 +776,11 @@ require_once 'includes/header.php';
             <section class="reader-card open">
                 <button type="button" class="reader-card-header">
                     <span class="reader-card-title">
-                        <i class="fas fa-id-card"></i>
+                        
                         <strong>Applicant Snapshot</strong>
                         <span class="reader-card-summary">Basic application details</span>
                     </span>
-                    <i class="fas fa-chevron-down reader-chevron"></i>
+                    
                 </button>
 
                 <div class="reader-card-body">
@@ -834,11 +834,11 @@ require_once 'includes/header.php';
             <section class="reader-card">
                 <button type="button" class="reader-card-header">
                     <span class="reader-card-title">
-                        <i class="fas fa-rocket"></i>
+                        
                         <strong>Venture</strong>
                         <span class="reader-card-summary">Registration, location and programmes</span>
                     </span>
-                    <i class="fas fa-chevron-down reader-chevron"></i>
+                    
                 </button>
 
                 <div class="reader-card-body">
@@ -905,11 +905,11 @@ require_once 'includes/header.php';
             <section class="reader-card">
                 <button type="button" class="reader-card-header">
                     <span class="reader-card-title">
-                        <i class="fas fa-users"></i>
+                        
                         <strong>Team</strong>
                         <span class="reader-card-summary">Founders and other team members</span>
                     </span>
-                    <i class="fas fa-chevron-down reader-chevron"></i>
+                    
                 </button>
 
                 <div class="reader-card-body">
@@ -998,11 +998,11 @@ require_once 'includes/header.php';
             <section class="reader-card">
                 <button type="button" class="reader-card-header">
                     <span class="reader-card-title">
-                        <i class="fas fa-lightbulb"></i>
+                        
                         <strong>Problem &amp; Solution</strong>
                         <span class="reader-card-summary">Problem, users, product and reach</span>
                     </span>
-                    <i class="fas fa-chevron-down reader-chevron"></i>
+                    
                 </button>
 
                 <div class="reader-card-body">
@@ -1052,11 +1052,11 @@ require_once 'includes/header.php';
             <section class="reader-card">
                 <button type="button" class="reader-card-header">
                     <span class="reader-card-title">
-                        <i class="fas fa-chart-line"></i>
+                        
                         <strong>Traction</strong>
                         <span class="reader-card-summary">Users, learners, customers and growth</span>
                     </span>
-                    <i class="fas fa-chevron-down reader-chevron"></i>
+                    
                 </button>
 
                 <div class="reader-card-body">
@@ -1101,11 +1101,11 @@ require_once 'includes/header.php';
             <section class="reader-card">
                 <button type="button" class="reader-card-header">
                     <span class="reader-card-title">
-                        <i class="fas fa-briefcase"></i>
+                        
                         <strong>Business &amp; Funding</strong>
                         <span class="reader-card-summary">Revenue model, funding and grant use</span>
                     </span>
-                    <i class="fas fa-chevron-down reader-chevron"></i>
+                    
                 </button>
 
                 <div class="reader-card-body">
@@ -1167,11 +1167,11 @@ require_once 'includes/header.php';
             <section class="reader-card">
                 <button type="button" class="reader-card-header">
                     <span class="reader-card-title">
-                        <i class="fas fa-shield-alt"></i>
+                        
                         <strong>Safeguarding &amp; Inclusion</strong>
                         <span class="reader-card-summary">Policy, minors and accessibility</span>
                     </span>
-                    <i class="fas fa-chevron-down reader-chevron"></i>
+                    
                 </button>
 
                 <div class="reader-card-body">
@@ -1211,11 +1211,11 @@ require_once 'includes/header.php';
             <section class="reader-card">
                 <button type="button" class="reader-card-header">
                     <span class="reader-card-title">
-                        <i class="fas fa-chart-bar"></i>
+                        
                         <strong>Monitoring, Evaluation &amp; Learning</strong>
                         <span class="reader-card-summary">Impact, data use and evidence</span>
                     </span>
-                    <i class="fas fa-chevron-down reader-chevron"></i>
+                    
                 </button>
 
                 <div class="reader-card-body">
@@ -1248,11 +1248,11 @@ require_once 'includes/header.php';
                 <section class="reader-card">
                     <button type="button" class="reader-card-header">
                         <span class="reader-card-title">
-                            <i class="fas fa-paperclip"></i>
+                            
                             <strong>Supporting Documents</strong>
                             <span class="reader-card-summary">Open submitted files</span>
                         </span>
-                        <i class="fas fa-chevron-down reader-chevron"></i>
+                        
                     </button>
 
                     <div class="reader-card-body">
@@ -1263,7 +1263,7 @@ require_once 'includes/header.php';
                             ?>
                                 <div class="doc-item">
                                     <div class="doc-info">
-                                        <i class="<?= h($icon) ?>"></i>
+                                        
                                         <div>
                                             <strong><?= h($label) ?></strong>
                                             <small><?= h(basename($path)) ?></small>
@@ -1276,7 +1276,7 @@ require_once 'includes/header.php';
                                         rel="noopener"
                                         class="btn btn-sm btn-secondary"
                                     >
-                                        <i class="fas fa-eye"></i>
+                                        
                                         View
                                     </a>
                                 </div>
@@ -1307,7 +1307,7 @@ require_once 'includes/header.php';
 
                 <div class="card">
                     <div class="card-header">
-                        <h3><i class="fas fa-star"></i> Overall Score</h3>
+                        <h3><?= ims_brand_mark(20) ?> Overall Score</h3>
                     </div>
 
                     <div class="card-body">
@@ -1380,7 +1380,7 @@ require_once 'includes/header.php';
                                 aria-expanded="false"
                             >
                                 <span class="review-list-title">
-                                    <i class="fas fa-layer-group"></i>
+                                    
                                     <strong><?= h($category) ?></strong>
                                 </span>
 
@@ -1391,7 +1391,7 @@ require_once 'includes/header.php';
                                     >
                                         0 / <?= number_format($categoryMax, 1) ?>
                                     </span>
-                                    <i class="fas fa-chevron-down review-list-chevron"></i>
+                                    
                                 </span>
                             </button>
 
@@ -1454,7 +1454,7 @@ require_once 'includes/header.php';
 
                     <div class="card review-details-fixed">
                         <div class="card-header">
-                            <h3><i class="fas fa-clipboard-check"></i> Review Details</h3>
+                            <h3><?= ims_brand_mark(20) ?> Review Details</h3>
                         </div>
 
                         <div class="card-body">
@@ -1494,7 +1494,7 @@ require_once 'includes/header.php';
                                                 for="rec-<?= h(strtolower($value)) ?>"
                                                 class="rec-label"
                                             >
-                                                <i class="fas <?= h($icon) ?>"></i>
+                                                
                                                 <?= h($value) ?>
                                             </label>
                                         </div>
@@ -1521,7 +1521,7 @@ require_once 'includes/header.php';
                                 type="submit"
                                 class="btn btn-primary btn-block"
                             >
-                                <i class="fas fa-save"></i>
+                                
                                 <?= $existing ? 'Update Review' : 'Submit Review' ?>
                             </button>
 

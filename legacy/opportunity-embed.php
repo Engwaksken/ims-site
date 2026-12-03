@@ -531,24 +531,24 @@ body{
 
             <div class="badge-row">
                 <span class="badge">
-                    <i class="fas fa-tag"></i>
+                    
                     <?= h($type) ?>
                 </span>
 
                 <?php if ($deadlineDays !== null): ?>
                     <?php if ($deadlinePassed): ?>
                         <span class="badge deadline-closed">
-                            <i class="fas fa-lock"></i>
+                            
                             Closed
                         </span>
                     <?php elseif ($deadlineDays <= 7): ?>
                         <span class="badge deadline-warn">
-                            <i class="fas fa-hourglass-half"></i>
+                            
                             <?= $deadlineDays === 0 ? 'Closes today' : h($deadlineDays . ' day' . ($deadlineDays === 1 ? '' : 's') . ' left') ?>
                         </span>
                     <?php else: ?>
                         <span class="badge">
-                            <i class="fas fa-circle-check"></i>
+                            
                             Open for applications
                         </span>
                     <?php endif; ?>
@@ -563,12 +563,12 @@ body{
 
             <?php if ($deadlinePassed): ?>
                 <span class="btn disabled">
-                    <i class="fas fa-ban"></i>
+                    
                     Applications Closed
                 </span>
             <?php else: ?>
                 <a class="btn" href="<?= h($applyUrl) ?>" target="_blank" rel="noopener">
-                    <i class="fas fa-paper-plane"></i>
+                    
                     Apply Now
                 </a>
             <?php endif; ?>
@@ -583,7 +583,7 @@ body{
         <div class="grid">
 
             <div class="info">
-                <div class="info-icon"><i class="fas fa-calendar-plus"></i></div>
+                <div class="info-icon"><?= ims_brand_mark(18) ?></div>
                 <div>
                     <div class="label">Start Date</div>
                     <div class="value"><?= h(fmtDate($opp['start_date'] ?? null)) ?></div>
@@ -591,7 +591,7 @@ body{
             </div>
 
             <div class="info">
-                <div class="info-icon"><i class="fas fa-calendar-xmark"></i></div>
+                <div class="info-icon"><?= ims_brand_mark(18) ?></div>
                 <div>
                     <div class="label">Deadline</div>
                     <div class="value <?= $deadlinePassed ? 'deadline-warn-text' : 'deadline-ok-text' ?>">
@@ -602,7 +602,7 @@ body{
 
             <?php if (!empty($opp['announcement_date'])): ?>
                 <div class="info">
-                    <div class="info-icon"><i class="fas fa-bullhorn"></i></div>
+                    <div class="info-icon"><?= ims_brand_mark(18) ?></div>
                     <div>
                         <div class="label">Announcement</div>
                         <div class="value"><?= h(fmtDate($opp['announcement_date'])) ?></div>
@@ -612,7 +612,7 @@ body{
 
             <?php if (!empty($opp['available_slots'])): ?>
                 <div class="info">
-                    <div class="info-icon"><i class="fas fa-users"></i></div>
+                    <div class="info-icon"><?= ims_brand_mark(18) ?></div>
                     <div>
                         <div class="label">Available Slots</div>
                         <div class="value"><?= (int)$opp['available_slots'] ?></div>
@@ -632,7 +632,7 @@ body{
             ?>
             <div class="section">
                 <?php if ($sectionHeading !== ''): ?>
-                    <h3><i class="fas fa-layer-group"></i> <?= h($sectionHeading) ?></h3>
+                    <h3><?= ims_brand_mark(20) ?> <?= h($sectionHeading) ?></h3>
                 <?php endif; ?>
                 <?php if ($sectionHtml !== ''): ?>
                     <div class="rich"><?= richText($sectionHtml) ?></div>
@@ -651,7 +651,7 @@ body{
 
         <?php if ($eligibilityHtml !== '' || $eligibilityBullets !== []): ?>
             <div class="section">
-                <h3><i class="fas fa-clipboard-check"></i> <?= h($eligibilityHeading) ?></h3>
+                <h3><?= ims_brand_mark(20) ?> <?= h($eligibilityHeading) ?></h3>
                 <?php if ($eligibilityHtml !== ''): ?>
                     <div class="rich"><?= richText($eligibilityHtml) ?></div>
                 <?php endif; ?>
@@ -669,7 +669,7 @@ body{
 
         <?php if ($documentsHtml !== ''): ?>
             <div class="section">
-                <h3><i class="fas fa-file-lines"></i> <?= h($documentsHeading) ?></h3>
+                <h3><?= ims_brand_mark(20) ?> <?= h($documentsHeading) ?></h3>
                 <div class="rich"><?= richText($documentsHtml) ?></div>
             </div>
         <?php endif; ?>
@@ -680,12 +680,12 @@ body{
 
             <?php if ($deadlinePassed): ?>
                 <span class="btn-outline disabled">
-                    <i class="fas fa-ban"></i>
+                    
                     Applications Closed
                 </span>
             <?php else: ?>
                 <a class="btn-outline" href="<?= h($applyUrl) ?>" target="_blank" rel="noopener">
-                    <i class="fas fa-paper-plane"></i>
+                    
                     Apply Now
                 </a>
             <?php endif; ?>

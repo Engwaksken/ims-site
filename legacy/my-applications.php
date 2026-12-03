@@ -467,12 +467,12 @@ $ma_badge_class = [
 
     <div class="page-hero">
         <div>
-            <h1><i class="fas fa-briefcase" aria-hidden="true"></i> My Applications</h1>
+            <h1><?= ims_brand_mark(28) ?> My Applications</h1>
             <p>Track submitted applications, continue saved drafts and filter applications by status.</p>
         </div>
         <div class="hero-actions">
             <a href="opportunities" class="btn btn-primary">
-                <i class="fas fa-search" aria-hidden="true"></i>
+                
                 Browse Opportunities
             </a>
         </div>
@@ -494,7 +494,7 @@ $ma_badge_class = [
 
     <div class="stats-grid reports-stats" aria-label="Application filters">
         <button type="button" class="stat-card ma-stat active" data-filter="all">
-            <span class="stat-icon bg-primary"><i class="fas fa-clipboard-list" aria-hidden="true"></i></span>
+            <span class="stat-icon bg-primary"><?= ims_brand_mark(24) ?></span>
             <span class="stat-info">
                 <span class="stat-label">Total Submitted</span>
                 <span class="stat-value"><?= (int)$stats['total'] ?></span>
@@ -502,7 +502,7 @@ $ma_badge_class = [
         </button>
 
         <button type="button" class="stat-card ma-stat pending" data-filter="pending">
-            <span class="stat-icon bg-blue"><i class="fas fa-clock" aria-hidden="true"></i></span>
+            <span class="stat-icon bg-blue"><?= ims_brand_mark(24) ?></span>
             <span class="stat-info">
                 <span class="stat-label">Pending Review</span>
                 <span class="stat-value"><?= (int)$stats['pending'] ?></span>
@@ -510,7 +510,7 @@ $ma_badge_class = [
         </button>
 
         <button type="button" class="stat-card ma-stat shortlisted" data-filter="shortlisted">
-            <span class="stat-icon bg-amber"><i class="fas fa-star" aria-hidden="true"></i></span>
+            <span class="stat-icon bg-amber"><?= ims_brand_mark(24) ?></span>
             <span class="stat-info">
                 <span class="stat-label">Shortlisted</span>
                 <span class="stat-value"><?= (int)$stats['shortlisted'] ?></span>
@@ -518,7 +518,7 @@ $ma_badge_class = [
         </button>
 
         <button type="button" class="stat-card ma-stat accepted" data-filter="accepted">
-            <span class="stat-icon bg-green"><i class="fas fa-check-circle" aria-hidden="true"></i></span>
+            <span class="stat-icon bg-green"><?= ims_brand_mark(24) ?></span>
             <span class="stat-info">
                 <span class="stat-label">Accepted</span>
                 <span class="stat-value"><?= (int)$stats['accepted'] ?></span>
@@ -526,7 +526,7 @@ $ma_badge_class = [
         </button>
 
         <button type="button" class="stat-card ma-stat drafts" data-filter="draft">
-            <span class="stat-icon bg-purple"><i class="fas fa-edit" aria-hidden="true"></i></span>
+            <span class="stat-icon bg-purple"><?= ims_brand_mark(24) ?></span>
             <span class="stat-info">
                 <span class="stat-label">Saved Drafts</span>
                 <span class="stat-value"><?= (int)$stats['draft'] ?></span>
@@ -537,12 +537,12 @@ $ma_badge_class = [
     <div class="card">
         <div class="card-header">
             <div class="ma-filter-head">
-                <h3><i class="fas fa-list" aria-hidden="true"></i> Applications</h3>
+                <h3><?= ims_brand_mark(20) ?> Applications</h3>
                 <span class="badge badge-warning" id="applicationFilterLabel">Showing all submitted applications</span>
             </div>
 
             <button type="button" class="btn btn-secondary btn-sm" id="clearApplicationFilter">
-                <i class="fas fa-undo" aria-hidden="true"></i>
+                
                 Clear Filter
             </button>
         </div>
@@ -550,12 +550,12 @@ $ma_badge_class = [
         <div class="card-body">
         <?php if (empty($applications)): ?>
             <div class="empty-state">
-                <i class="fas fa-folder-open" aria-hidden="true"></i>
+                <?= ims_brand_mark(44) ?>
                 <h4>No Applications Yet</h4>
                 <p>Browse available opportunities and submit your first application.</p>
 
                 <a href="opportunities" class="btn btn-primary">
-                    <i class="fas fa-search" aria-hidden="true"></i>
+                    
                     Browse Opportunities
                 </a>
             </div>
@@ -593,28 +593,28 @@ $ma_badge_class = [
                                         </div>
 
                                         <span class="badge badge-secondary">
-                                            <i class="fas fa-edit" aria-hidden="true"></i>
+                                            
                                             Draft
                                         </span>
                                     </div>
 
                                     <div class="ma-card-meta">
                                         <div class="ma-meta">
-                                            <i class="fas fa-building" aria-hidden="true"></i>
+                                            
                                             <strong>
                                                 <?= ma_h(($draft['startup_name'] ?? '') !== '' ? $draft['startup_name'] : 'Unnamed venture') ?>
                                             </strong>
                                         </div>
 
                                         <div class="ma-meta">
-                                            <i class="fas fa-save" aria-hidden="true"></i>
+                                            
                                             <span>
                                                 Last saved <?= ma_h(ma_date($savedAt, 'd M Y, h:i A')) ?>
                                             </span>
                                         </div>
 
                                         <div class="ma-meta">
-                                            <i class="fas fa-calendar-alt" aria-hidden="true"></i>
+                                            
                                             <span>
                                                 Deadline:
                                                 <?= ma_h(ma_date($draft['deadline'] ?? null, 'd M Y', 'No deadline')) ?>
@@ -623,9 +623,7 @@ $ma_badge_class = [
                                     </div>
 
                                     <div class="ma-score">
-                                        <span class="ma-score-icon">
-                                            <i class="fas fa-file-alt" aria-hidden="true"></i>
-                                        </span>
+                                        <span class="ma-score-icon"><?= ims_brand_mark(24) ?></span>
                                         <div>
                                             <strong>Application not yet submitted</strong>
                                             <span>
@@ -640,12 +638,12 @@ $ma_badge_class = [
                                                 href="submit-application?opportunity_id=<?= (int)($draft['opportunity_id'] ?? 0) ?>&draft_id=<?= $draftId ?>"
                                                 class="btn btn-soft btn-sm"
                                             >
-                                                <i class="fas fa-pen" aria-hidden="true"></i>
+                                                
                                                 Continue
                                             </a>
                                         <?php else: ?>
                                             <span class="btn btn-secondary btn-sm ma-btn-disabled" aria-disabled="true">
-                                                <i class="fas fa-lock" aria-hidden="true"></i>
+                                                
                                                 Closed
                                             </span>
                                         <?php endif; ?>
@@ -655,7 +653,7 @@ $ma_badge_class = [
                                             class="btn btn-danger btn-sm js-delete-draft"
                                             data-id="<?= $draftId ?>"
                                         >
-                                            <i class="fas fa-trash-alt" aria-hidden="true"></i>
+                                            
                                             Discard
                                         </button>
                                     </div>
@@ -703,21 +701,21 @@ $ma_badge_class = [
                                         </div>
 
                                         <span class="badge <?= ma_h($ma_badge_class[$meta['class']] ?? 'badge-secondary') ?>">
-                                            <i class="fas <?= ma_h($meta['icon']) ?>" aria-hidden="true"></i>
+                                            
                                             <?= ma_h($meta['label']) ?>
                                         </span>
                                     </div>
 
                                     <div class="ma-card-meta">
                                         <div class="ma-meta">
-                                            <i class="fas fa-building" aria-hidden="true"></i>
+                                            
                                             <strong>
                                                 <?= ma_h(($app['startup_name'] ?? '') !== '' ? $app['startup_name'] : 'Unnamed venture') ?>
                                             </strong>
                                         </div>
 
                                         <div class="ma-meta">
-                                            <i class="fas fa-paper-plane" aria-hidden="true"></i>
+                                            
                                             <span>
                                                 Submitted <?= ma_h(ma_date($submittedAt)) ?>
                                             </span>
@@ -725,16 +723,14 @@ $ma_badge_class = [
 
                                         <?php if (!empty($app['opportunity_type'])): ?>
                                             <div class="ma-meta">
-                                                <i class="fas fa-tag" aria-hidden="true"></i>
+                                                
                                                 <span><?= ma_h($app['opportunity_type']) ?></span>
                                             </div>
                                         <?php endif; ?>
                                     </div>
 
                                     <div class="ma-score">
-                                        <span class="ma-score-icon">
-                                            <i class="fas <?= $reviewCount > 0 ? 'fa-star-half-alt' : 'fa-hourglass-half' ?>" aria-hidden="true"></i>
-                                        </span>
+                                        <span class="ma-score-icon"><?= ims_brand_mark(24) ?></span>
 
                                         <div>
                                             <?php if ($reviewCount > 0): ?>
@@ -754,7 +750,7 @@ $ma_badge_class = [
                                             href="view-my-application?id=<?= $applicationId ?>"
                                             class="btn btn-primary btn-sm"
                                         >
-                                            <i class="fas fa-eye" aria-hidden="true"></i>
+                                            
                                             View
                                         </a>
 
@@ -764,7 +760,7 @@ $ma_badge_class = [
                                                 class="btn btn-danger btn-sm js-withdraw-application"
                                                 data-id="<?= $applicationId ?>"
                                             >
-                                                <i class="fas fa-times-circle" aria-hidden="true"></i>
+                                                
                                                 Withdraw
                                             </button>
                                         <?php endif; ?>
@@ -776,7 +772,7 @@ $ma_badge_class = [
                                                 : 'contact-support?app_id=' . (int)$applicationId ?>"
                                             class="btn btn-secondary btn-sm"
                                         >
-                                            <i class="fas fa-envelope" aria-hidden="true"></i>
+                                            
                                             Support
                                         </a>
                                     </div>
@@ -788,7 +784,7 @@ $ma_badge_class = [
             <?php endif; ?>
 
             <div class="empty-state ma-no-filter-results" id="noApplicationResults">
-                <i class="fas fa-filter" aria-hidden="true"></i>
+                <?= ims_brand_mark(44) ?>
                 <h4>No applications match this filter</h4>
                 <p>Select another statistics card or clear the current filter.</p>
             </div>

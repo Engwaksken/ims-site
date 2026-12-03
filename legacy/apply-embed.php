@@ -403,7 +403,7 @@ a, a:hover, a:focus, a:active, a:visited { text-decoration: none; }
     <!-- Header -->
     <div class="hc-header">
         <div class="hc-eyebrow">
-            <i class="fas fa-rocket"></i> Open Applications
+            Open Applications
         </div>
         <h1 class="hc-title">Grow with <span><?php echo htmlspecialchars($brand['name'], ENT_QUOTES, 'UTF-8'); ?></span></h1>
         <p class="hc-subtitle">
@@ -414,7 +414,7 @@ a, a:hover, a:focus, a:active, a:visited { text-decoration: none; }
     <?php if (empty($opportunities)): ?>
 
         <div class="hc-empty">
-            <div class="hc-empty-icon"><i class="fas fa-hourglass-half"></i></div>
+            <div class="hc-empty-icon"><?= ims_brand_mark(44) ?></div>
             <h3>No Open Applications Right Now</h3>
             <p>We're preparing exciting new programs.<br>Check back soon or follow us for updates.</p>
         </div>
@@ -437,7 +437,7 @@ a, a:hover, a:focus, a:active, a:visited { text-decoration: none; }
 
                 <?php if ($is_featured): ?>
                     <div class="hc-featured-bar"></div>
-                    <span class="hc-featured-badge"><i class="fas fa-star"></i> Featured</span>
+                    <span class="hc-featured-badge">Featured</span>
                 <?php endif; ?>
 
                 <span class="hc-type-tag">
@@ -453,24 +453,24 @@ a, a:hover, a:focus, a:active, a:visited { text-decoration: none; }
                 </p>
 
                 <div class="<?php echo $deadline_cls; ?>">
-                    <i class="fas fa-clock"></i>
+                    
                     <?php echo $days_left; ?> day<?php echo $days_left !== 1 ? 's' : ''; ?> left to apply
                 </div>
 
                 <div class="hc-meta">
                     <div class="hc-meta-row">
-                        <i class="fas fa-calendar-alt"></i>
+                        
                         <span><strong>Deadline:</strong> <?php echo date('d M Y', strtotime($opp['deadline'])); ?></span>
                     </div>
                     <?php if (!empty($opp['start_date'])): ?>
                     <div class="hc-meta-row">
-                        <i class="fas fa-calendar-check"></i>
+                        
                         <span><strong>Starts:</strong> <?php echo date('d M Y', strtotime($opp['start_date'])); ?></span>
                     </div>
                     <?php endif; ?>
                     <?php if (!empty($opp['available_slots'])): ?>
                     <div class="hc-meta-row">
-                        <i class="fas fa-users"></i>
+                        
                         <span><strong>Slots:</strong> <?php echo (int)$opp['available_slots']; ?> startups</span>
                     </div>
                     <?php endif; ?>
@@ -488,7 +488,7 @@ a, a:hover, a:focus, a:active, a:visited { text-decoration: none; }
                 <a href="submit-application?opportunity_id=<?php echo (int)$opp['opportunity_id']; ?>"
                    class="hc-btn"
                    target="_parent">
-                    <i class="fas fa-paper-plane"></i> Apply Now
+                    Apply Now
                 </a>
 
             </div>

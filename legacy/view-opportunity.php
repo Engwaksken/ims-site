@@ -372,44 +372,43 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
 <div class="page-hero">
     <div>
         <h1>
-            <i class="fas fa-bullhorn" aria-hidden="true"></i>
-            <?= h($opportunity['opportunity_title']) ?>
+            <?= ims_brand_mark(28) ?> <?= h($opportunity['opportunity_title']) ?>
 
             <?php if (!empty($opportunity['is_featured'])): ?>
-                <span class="badge badge-pending"><i class="fas fa-star" aria-hidden="true"></i> Featured</span>
+                <span class="badge badge-pending">Featured</span>
             <?php endif; ?>
         </h1>
 
         <p class="vo-hero-meta">
             <span class="badge <?= h($badgeClass) ?>"><?= h($status) ?></span>
 
-            <span><i class="fas fa-tag" aria-hidden="true"></i> <?= h($opportunity['opportunity_type']) ?></span>
+            <span><?= h($opportunity['opportunity_type']) ?></span>
 
             <?php if (!empty($opportunity['cohort_name'])): ?>
-                <span><i class="fas fa-layer-group" aria-hidden="true"></i> <?= h($opportunity['cohort_name']) ?></span>
+                <span><?= h($opportunity['cohort_name']) ?></span>
             <?php endif; ?>
 
-            <span><i class="fas fa-calendar" aria-hidden="true"></i> Created <?= h(format_date_value($opportunity['created_at'])) ?></span>
+            <span>Created <?= h(format_date_value($opportunity['created_at'])) ?></span>
 
             <?php if (!empty($opportunity['created_by_name'])): ?>
-                <span><i class="fas fa-user" aria-hidden="true"></i> <?= h($opportunity['created_by_name']) ?></span>
+                <span><?= h($opportunity['created_by_name']) ?></span>
             <?php endif; ?>
         </p>
     </div>
 
     <div class="hero-actions">
         <a href="application-opportunities" class="btn">
-            <i class="fas fa-arrow-left" aria-hidden="true"></i> Back
+            Back
         </a>
 
         <?php if ($status === 'Published'): ?>
             <a href="submit-application?opportunity_id=<?= $opportunity_id ?>" target="_blank" class="btn">
-                <i class="fas fa-up-right-from-square" aria-hidden="true"></i> Applicant View
+                Applicant View
             </a>
         <?php endif; ?>
 
         <a href="manage-applications?opportunity_id=<?= $opportunity_id ?>" class="btn btn-primary">
-            <i class="fas fa-file-alt" aria-hidden="true"></i>
+            
             Applications
             <span class="badge badge-light"><?= (int)$stats['total'] ?></span>
         </a>
@@ -419,36 +418,36 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
 <div class="controls-bar vo-actionbar">
     <?php if ($status === 'Draft'): ?>
         <button type="button" onclick="publishOpportunity(<?= $opportunity_id ?>)" class="btn btn-primary btn-sm">
-            <i class="fas fa-check" aria-hidden="true"></i> Publish
+            Publish
         </button>
     <?php endif; ?>
 
     <?php if ($status === 'Published'): ?>
         <button type="button" onclick="closeOpportunity(<?= $opportunity_id ?>)" class="btn btn-warning btn-sm">
-            <i class="fas fa-lock" aria-hidden="true"></i> Close Applications
+            Close Applications
         </button>
 
         <button type="button" onclick="openModal('extendDeadlineModal')" class="btn btn-secondary btn-sm">
-            <i class="fas fa-clock" aria-hidden="true"></i> Extend Deadline
+            Extend Deadline
         </button>
     <?php endif; ?>
 
     <?php if ($status === 'Closed'): ?>
         <button type="button" onclick="reopenOpportunity(<?= $opportunity_id ?>)" class="btn btn-primary btn-sm">
-            <i class="fas fa-unlock" aria-hidden="true"></i> Reopen
+            Reopen
         </button>
 
         <button type="button" onclick="completeOpportunity(<?= $opportunity_id ?>)" class="btn btn-dark btn-sm">
-            <i class="fas fa-flag-checkered" aria-hidden="true"></i> Mark Completed
+            Mark Completed
         </button>
     <?php endif; ?>
 
     <a href="edit-opportunity?id=<?= $opportunity_id ?>" class="btn btn-secondary btn-sm">
-        <i class="fas fa-edit" aria-hidden="true"></i> Edit
+        Edit
     </a>
 
     <button type="button" onclick="toggleFeatured(<?= $opportunity_id ?>)" class="btn btn-secondary btn-sm">
-        <i class="fas fa-star" aria-hidden="true"></i>
+        
         <?= !empty($opportunity['is_featured']) ? 'Unfeature' : 'Feature' ?>
     </button>
 
@@ -457,7 +456,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
             type="button"
             onclick="confirmDelete('<?= $titleJs ?>','includes/opportunity-process.php?action=delete&id=<?= $opportunity_id ?>&csrf_token=<?= h(csrf_token()) ?>')"
             class="btn btn-danger btn-sm">
-            <i class="fas fa-trash" aria-hidden="true"></i> Delete
+            Delete
         </button>
     <?php endif; ?>
 </div>
@@ -474,7 +473,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
     ?>
 
     <div class="alert <?= h($alertClass) ?>">
-        <i class="fas fa-<?= h($alertIcon) ?>" aria-hidden="true"></i>
+        
         <div class="vo-alert-body">
             <?php if ($days_remaining < 0): ?>
                 <strong>Deadline Passed</strong>
@@ -495,7 +494,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
 
 <div class="stats-grid reports-stats">
     <div class="stat-card">
-        <div class="stat-icon bg-primary"><i class="fas fa-file-alt" aria-hidden="true"></i></div>
+        <div class="stat-icon bg-primary"><?= ims_brand_mark(24) ?></div>
         <div class="stat-info">
             <span class="stat-label">Total</span>
             <span class="stat-value"><?= (int)$stats['total'] ?></span>
@@ -503,7 +502,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
     </div>
 
     <div class="stat-card">
-        <div class="stat-icon bg-blue"><i class="fas fa-paper-plane" aria-hidden="true"></i></div>
+        <div class="stat-icon bg-blue"><?= ims_brand_mark(24) ?></div>
         <div class="stat-info">
             <span class="stat-label">Submitted</span>
             <span class="stat-value"><?= (int)$stats['Submitted'] ?></span>
@@ -511,7 +510,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
     </div>
 
     <div class="stat-card">
-        <div class="stat-icon bg-amber"><i class="fas fa-eye" aria-hidden="true"></i></div>
+        <div class="stat-icon bg-amber"><?= ims_brand_mark(24) ?></div>
         <div class="stat-info">
             <span class="stat-label">Reviewing</span>
             <span class="stat-value"><?= (int)$stats['Under Review'] ?></span>
@@ -519,7 +518,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
     </div>
 
     <div class="stat-card">
-        <div class="stat-icon bg-purple"><i class="fas fa-star" aria-hidden="true"></i></div>
+        <div class="stat-icon bg-purple"><?= ims_brand_mark(24) ?></div>
         <div class="stat-info">
             <span class="stat-label">Shortlisted</span>
             <span class="stat-value"><?= (int)$stats['Shortlisted'] ?></span>
@@ -527,7 +526,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
     </div>
 
     <div class="stat-card">
-        <div class="stat-icon bg-green"><i class="fas fa-check-circle" aria-hidden="true"></i></div>
+        <div class="stat-icon bg-green"><?= ims_brand_mark(24) ?></div>
         <div class="stat-info">
             <span class="stat-label">Selected</span>
             <span class="stat-value"><?= $selectedCount ?></span>
@@ -535,7 +534,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
     </div>
 
     <div class="stat-card">
-        <div class="stat-icon bg-red"><i class="fas fa-times-circle" aria-hidden="true"></i></div>
+        <div class="stat-icon bg-red"><?= ims_brand_mark(24) ?></div>
         <div class="stat-info">
             <span class="stat-label">Rejected</span>
             <span class="stat-value"><?= (int)$stats['Rejected'] ?></span>
@@ -549,19 +548,19 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
         <div class="tab-shell">
             <div class="tab-header">
                 <button type="button" class="tab-btn vo-tab-btn active" data-tab="overview">
-                    <i class="fas fa-circle-info" aria-hidden="true"></i> Overview
+                    Overview
                 </button>
                 <button type="button" class="tab-btn vo-tab-btn" data-tab="details">
-                    <i class="fas fa-layer-group" aria-hidden="true"></i> Application Details
+                    Application Details
                 </button>
                 <button type="button" class="tab-btn vo-tab-btn" data-tab="eligibility">
-                    <i class="fas fa-list-check" aria-hidden="true"></i> Eligibility
+                    Eligibility
                 </button>
                 <button type="button" class="tab-btn vo-tab-btn" data-tab="documents">
-                    <i class="fas fa-file-alt" aria-hidden="true"></i> Documents
+                    Documents
                 </button>
                 <button type="button" class="tab-btn vo-tab-btn" data-tab="sectors">
-                    <i class="fas fa-industry" aria-hidden="true"></i> Sectors
+                    Sectors
                 </button>
             </div>
 
@@ -621,7 +620,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
 
                 <div class="vo-section">
                     <div class="vo-section-title">
-                        <i class="fas fa-align-left" aria-hidden="true"></i>
+                        
                         Description
                     </div>
 
@@ -636,7 +635,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
                 <?php if ($content_sections !== []): ?>
                     <div class="vo-section">
                         <div class="vo-section-title">
-                            <i class="fas fa-layer-group" aria-hidden="true"></i>
+                            
                             Application Details
                         </div>
 
@@ -663,7 +662,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
                         <?php endforeach; ?>
                     </div>
                 <?php else: ?>
-                    <div class="empty-state"><i class="fas fa-layer-group" aria-hidden="true"></i><p>No application detail sections have been added.</p></div>
+                    <div class="empty-state"><?= ims_brand_mark(44) ?><p>No application detail sections have been added.</p></div>
                 <?php endif; ?>
                 </div>
 
@@ -675,7 +674,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
                 ): ?>
                     <div class="vo-section">
                         <div class="vo-section-title">
-                            <i class="fas fa-list-check" aria-hidden="true"></i>
+                            
                             <?= h($opportunity['eligibility_heading'] ?: 'Eligibility Criteria') ?>
                         </div>
 
@@ -694,7 +693,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
                         <?php endif; ?>
                     </div>
                 <?php else: ?>
-                    <div class="empty-state"><i class="fas fa-list-check" aria-hidden="true"></i><p>No eligibility criteria have been added.</p></div>
+                    <div class="empty-state"><?= ims_brand_mark(44) ?><p>No eligibility criteria have been added.</p></div>
                 <?php endif; ?>
                 </div>
 
@@ -702,7 +701,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
                 <?php if (!empty($opportunity['required_documents'])): ?>
                     <div class="vo-section">
                         <div class="vo-section-title">
-                            <i class="fas fa-file-alt" aria-hidden="true"></i>
+                            
                             <?= h($opportunity['documents_heading'] ?: 'Required Documents') ?>
                         </div>
 
@@ -711,7 +710,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
                         </div>
                     </div>
                 <?php else: ?>
-                    <div class="empty-state"><i class="fas fa-file-alt" aria-hidden="true"></i><p>No required documents have been added.</p></div>
+                    <div class="empty-state"><?= ims_brand_mark(44) ?><p>No required documents have been added.</p></div>
                 <?php endif; ?>
                 </div>
 
@@ -719,7 +718,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
                 <?php if ($sectors !== []): ?>
                     <div class="vo-section">
                         <div class="vo-section-title">
-                            <i class="fas fa-industry" aria-hidden="true"></i>
+                            
                             Allowed Sectors
                         </div>
 
@@ -730,7 +729,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
                         </div>
                     </div>
                 <?php else: ?>
-                    <div class="empty-state"><i class="fas fa-industry" aria-hidden="true"></i><p>No sector restrictions have been added.</p></div>
+                    <div class="empty-state"><?= ims_brand_mark(44) ?><p>No sector restrictions have been added.</p></div>
                 <?php endif; ?>
                 </div>
             </div>
@@ -738,7 +737,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
 
         <div class="card">
             <div class="card-header">
-                <h3><i class="fas fa-history" aria-hidden="true"></i> Recent Applications</h3>
+                <h3><?= ims_brand_mark(20) ?> Recent Applications</h3>
                 <a href="manage-applications?opportunity_id=<?= $opportunity_id ?>" class="btn btn-primary btn-sm">
                     View All
                 </a>
@@ -747,7 +746,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
             <div class="card-body vo-list-body">
                 <?php if ($recent_apps === []): ?>
                     <div class="empty-state">
-                        <i class="fas fa-inbox" aria-hidden="true"></i>
+                        <?= ims_brand_mark(44) ?>
                         <p>No applications have been received yet.</p>
                     </div>
                 <?php else: ?>
@@ -764,13 +763,13 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
 
                                     <div class="vo-app-sub">
                                         <?php if (!empty($app['reference_number'])): ?>
-                                            <span><i class="fas fa-hashtag" aria-hidden="true"></i> <?= h($app['reference_number']) ?></span>
+                                            <span><?= h($app['reference_number']) ?></span>
                                         <?php endif; ?>
 
-                                        <span><i class="fas fa-tag" aria-hidden="true"></i> <?= h(application_sector_label($app)) ?></span>
+                                        <span><?= h(application_sector_label($app)) ?></span>
 
                                         <?php if (!empty($displayDate)): ?>
-                                            <span><i class="fas fa-calendar" aria-hidden="true"></i> <?= h(format_date_value($displayDate)) ?></span>
+                                            <span><?= h(format_date_value($displayDate)) ?></span>
                                         <?php endif; ?>
                                     </div>
                                 </div>
@@ -781,7 +780,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
                                     </span>
 
                                     <a href="view-application?id=<?= (int)$app['application_id'] ?>" class="btn btn-secondary btn-sm">
-                                        <i class="fas fa-eye" aria-hidden="true"></i> View
+                                        View
                                     </a>
                                 </div>
                             </li>
@@ -796,7 +795,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
         <?php if (!empty($opportunity['cohort_name'])): ?>
             <div class="card">
                 <div class="card-header">
-                    <h3><i class="fas fa-layer-group" aria-hidden="true"></i> Cohort</h3>
+                    <h3><?= ims_brand_mark(20) ?> Cohort</h3>
                 </div>
                 <div class="card-body">
                     <div class="vo-cohort-box">
@@ -804,15 +803,15 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
 
                         <div class="vo-cohort-meta">
                             <?php if (!empty($opportunity['cohort_start_date'])): ?>
-                                <span><i class="fas fa-calendar-plus" aria-hidden="true"></i> <?= h(format_date_value($opportunity['cohort_start_date'])) ?></span>
+                                <span><?= h(format_date_value($opportunity['cohort_start_date'])) ?></span>
                             <?php endif; ?>
 
                             <?php if (!empty($opportunity['cohort_end_date'])): ?>
-                                <span><i class="fas fa-calendar-check" aria-hidden="true"></i> <?= h(format_date_value($opportunity['cohort_end_date'])) ?></span>
+                                <span><?= h(format_date_value($opportunity['cohort_end_date'])) ?></span>
                             <?php endif; ?>
 
                             <?php if (!empty($opportunity['cohort_status'])): ?>
-                                <span><i class="fas fa-circle" aria-hidden="true"></i> <?= h($opportunity['cohort_status']) ?></span>
+                                <span><?= h($opportunity['cohort_status']) ?></span>
                             <?php endif; ?>
                         </div>
                     </div>
@@ -823,7 +822,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
         <?php if (!empty($opportunity['max_applicants'])): ?>
             <div class="card">
                 <div class="card-header">
-                    <h3><i class="fas fa-users" aria-hidden="true"></i> Capacity</h3>
+                    <h3><?= ims_brand_mark(20) ?> Capacity</h3>
                 </div>
 
                 <div class="card-body">
@@ -867,7 +866,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
 
         <div class="card">
             <div class="card-header">
-                <h3><i class="fas fa-stream" aria-hidden="true"></i> Timeline</h3>
+                <h3><?= ims_brand_mark(20) ?> Timeline</h3>
             </div>
 
             <div class="card-body">
@@ -921,8 +920,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
     <div class="modal-content vo-modal-sm">
         <div class="modal-header">
             <h3>
-                <i class="fas fa-clock" aria-hidden="true"></i>
-                Extend Deadline
+                <?= ims_brand_mark(20) ?> Extend Deadline
             </h3>
 
             <button
@@ -940,7 +938,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
 
             <div class="modal-body">
                 <div class="alert alert-info">
-                    <i class="fas fa-info-circle" aria-hidden="true"></i>
+                    
                     <span>
                         Current deadline:
                         <strong><?= h(format_date_value($opportunity['deadline'])) ?></strong>
@@ -971,7 +969,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
                 </button>
 
                 <button type="submit" class="btn btn-primary">
-                    <i class="fas fa-check" aria-hidden="true"></i> Extend Deadline
+                    Extend Deadline
                 </button>
             </div>
         </form>

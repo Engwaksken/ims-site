@@ -110,7 +110,7 @@
     function setError(box, msg) {
         box.classList.toggle('has-error', !!msg);
         var e = box.querySelector('.af-error');
-        if (e) e.innerHTML = msg ? '<i class="fas fa-circle-exclamation" aria-hidden="true"></i> ' + msg.replace(/</g, '&lt;') : '';
+        if (e) e.textContent = msg || '';
     }
 
     function checkQuestion(box) {
@@ -270,7 +270,7 @@
         });
         submitting = true;
         var btn = pages[current].querySelector('[data-nav="submit"]');
-        if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Submitting...'; }
+        if (btn) { btn.disabled = true; btn.textContent = 'Submitting...'; }
     });
 
     var restoredPage = restore();

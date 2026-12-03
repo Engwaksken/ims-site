@@ -264,49 +264,49 @@ function pgUrl(int $p): string {
     <!-- -- Page Hero ------------------------------------------------ -->
     <div class="page-hero">
         <div>
-            <h1><i class="fas fa-star-half-stroke" aria-hidden="true"></i> Manage Application Scores</h1>
+            <h1><?= ims_brand_mark(28) ?> Manage Application Scores</h1>
             <p>Review, edit, and audit all submitted evaluation scores</p>
         </div>
         <div class="hero-actions">
             <a href="progress-board" class="btn btn-primary">
-                <i class="fas fa-chart-line" aria-hidden="true"></i> Progress Report
+                Progress Report
             </a>
         </div>
     </div>
 
     <!-- -- Alerts --------------------------------------------------- -->
     <?php if ($success_msg !== ''): ?>
-        <div class="alert alert-success"><i class="fas fa-check-circle"></i> <?= e($success_msg) ?></div>
+        <div class="alert alert-success"><?= e($success_msg) ?></div>
     <?php endif; ?>
     <?php if ($error_msg !== ''): ?>
-        <div class="alert alert-danger"><i class="fas fa-exclamation-circle"></i> <?= e($error_msg) ?></div>
+        <div class="alert alert-danger"><?= e($error_msg) ?></div>
     <?php endif; ?>
 
     <!-- -- Stats strip ---------------------------------------------- -->
     <div class="stats-grid reports-stats">
         <div class="stat-card">
-            <div class="stat-icon bg-primary"><i class="fas fa-star"></i></div>
+            <div class="stat-icon bg-primary"><?= ims_brand_mark(24) ?></div>
             <div class="stat-info">
                 <span class="stat-label">Total Reviews</span>
                 <span class="stat-value"><?= number_format((int)($stats['total_reviews']??0)) ?></span>
             </div>
         </div>
         <div class="stat-card">
-            <div class="stat-icon bg-blue"><i class="fas fa-building"></i></div>
+            <div class="stat-icon bg-blue"><?= ims_brand_mark(24) ?></div>
             <div class="stat-info">
                 <span class="stat-label">Applications</span>
                 <span class="stat-value"><?= number_format((int)($stats['total_apps']??0)) ?></span>
             </div>
         </div>
         <div class="stat-card">
-            <div class="stat-icon bg-teal"><i class="fas fa-users"></i></div>
+            <div class="stat-icon bg-teal"><?= ims_brand_mark(24) ?></div>
             <div class="stat-info">
                 <span class="stat-label">Reviewers</span>
                 <span class="stat-value"><?= number_format((int)($stats['total_reviewers']??0)) ?></span>
             </div>
         </div>
         <div class="stat-card">
-            <div class="stat-icon bg-green"><i class="fas fa-percent"></i></div>
+            <div class="stat-icon bg-green"><?= ims_brand_mark(24) ?></div>
             <div class="stat-info">
                 <span class="stat-label">Avg Score</span>
                 <span class="stat-value"><?= number_format((float)($stats['avg_score']??0),1) ?>%</span>
@@ -319,12 +319,12 @@ function pgUrl(int $p): string {
     <nav class="tab-nav mas-tab-nav" role="tablist">
         <a href="manage_application_scores?<?= e(http_build_query(array_filter(['review_type_id'=>$f_type,'reviewer_id'=>$f_rev,'application_id'=>$f_app,'q'=>$q,'per_page'=>$pp,'page'=>$page],fn($v)=>$v!==''&&$v!==0&&$v!=='0'))) ?>"
            class="tab-btn<?= $activeTab==='scores'?' active':'' ?>" role="tab">
-            <i class="fas fa-table-list"></i> All Reviews
+            All Reviews
             <span class="badge badge-secondary"><?= number_format($total_rows) ?></span>
         </a>
         <?php if ($editReview): ?>
         <a href="#" class="tab-btn active" role="tab">
-            <i class="fas fa-pen-to-square"></i>
+            
             Editing: <?= e($editReview['startup_name']) ?> - <?= e($editReview['rt_name']) ?>
         </a>
         <?php endif; ?>
@@ -364,7 +364,7 @@ function pgUrl(int $p): string {
 
                 <!-- Search -->
                 <div class="search-input-wrap">
-                    <i class="fas fa-search" aria-hidden="true"></i>
+                    
                     <input type="search" name="q" id="qInput" data-live-search="#scoresResults" value="<?= e($q) ?>" class="form-control"
                            placeholder="Startup, reviewer, recommendation..." autocomplete="off">
                 </div>
@@ -377,12 +377,12 @@ function pgUrl(int $p): string {
                 </select>
 
                 <button type="submit" class="btn btn-sm btn-primary">
-                    <i class="fas fa-search"></i> Search
+                    Search
                 </button>
 
                 <?php if ($f_type||$f_rev||$f_app||$q): ?>
                     <a href="manage_application_scores" class="btn btn-sm btn-secondary">
-                        <i class="fas fa-times"></i> Clear
+                        Clear
                     </a>
                 <?php endif; ?>
             </form>
@@ -449,7 +449,7 @@ function pgUrl(int $p): string {
                 <?php if (empty($rows)): ?>
                     <tr><td colspan="10">
                         <div class="empty-state">
-                            <i class="fas fa-inbox" aria-hidden="true"></i>
+                            <?= ims_brand_mark(44) ?>
                             <p>No review records found.</p>
                         </div>
                     </td></tr>
@@ -490,7 +490,7 @@ function pgUrl(int $p): string {
                         <td>
                             <div class="table-actions">
                                 <a href="<?= e($editHref) ?>" class="btn btn-sm btn-soft" title="Edit review">
-                                    <i class="fas fa-pen-to-square"></i>
+                                    
                                 </a>
                                 <form method="POST" action="includes/process_manage_application_scores.php"
                                       onsubmit="return confirm('Delete this review and all its criterion scores? This cannot be undone.');"
@@ -500,9 +500,7 @@ function pgUrl(int $p): string {
                                     <input type="hidden" name="application_id" value="<?= (int)$row['application_id'] ?>">
                                     <input type="hidden" name="reviewer_id"    value="<?= (int)$row['reviewer_id'] ?>">
                                     <input type="hidden" name="review_type_id" value="<?= (int)$row['review_type_id'] ?>">
-                                    <button type="submit" class="btn btn-sm btn-danger" title="Delete review">
-                                        <i class="fas fa-trash-alt"></i>
-                                    </button>
+                                    <button type="submit" class="btn btn-sm btn-danger" title="Delete review">Delete review</button>
                                 </form>
                             </div>
                         </td>
@@ -512,7 +510,7 @@ function pgUrl(int $p): string {
                     <tr class="comment-row">
                         <td></td>
                         <td colspan="9">
-                            <i class="fas fa-comment-dots"></i>
+                            
                             <?= nl2br(e(trim((string)$row['comments']))) ?>
                         </td>
                     </tr>
@@ -532,7 +530,7 @@ function pgUrl(int $p): string {
             </span>
             <div class="pagination">
                 <a href="<?= e(pgUrl($page-1)) ?>" class="<?= $page<=1?'disabled':'' ?>">
-                    <i class="fas fa-chevron-left"></i>
+                    
                 </a>
                 <?php foreach (pgRange($page,$total_pages) as $pn): ?>
                     <?php if ($pn==='...'): ?>
@@ -544,7 +542,7 @@ function pgUrl(int $p): string {
                     <?php endif; ?>
                 <?php endforeach; ?>
                 <a href="<?= e(pgUrl($page+1)) ?>" class="<?= $page>=$total_pages?'disabled':'' ?>">
-                    <i class="fas fa-chevron-right"></i>
+                    
                 </a>
             </div>
         </div>
@@ -562,7 +560,7 @@ function pgUrl(int $p): string {
         <!-- Edit panel head -->
         <div class="panel-head">
             <div>
-                <h3><i class="fas fa-pen-to-square"></i> Edit Review</h3>
+                <h3><?= ims_brand_mark(20) ?> Edit Review</h3>
                 <div class="cell-muted mas-edit-sub">
                     <strong><?= e($editReview['startup_name']) ?></strong>
                     &middot; Reviewer: <?= e($editReview['reviewer_name']) ?>
@@ -571,7 +569,7 @@ function pgUrl(int $p): string {
             </div>
             <a href="manage_application_scores?<?= e(http_build_query(array_filter(['review_type_id'=>$f_type,'reviewer_id'=>$f_rev,'application_id'=>$f_app,'q'=>$q,'per_page'=>$pp,'page'=>$page],fn($v)=>$v!==''&&$v!==0&&$v!=='0'))) ?>"
                class="btn btn-secondary">
-                <i class="fas fa-arrow-left"></i> Back to List
+                Back to List
             </a>
         </div>
 
@@ -610,7 +608,7 @@ function pgUrl(int $p): string {
                 <?php if (!empty($editScores)): ?>
                 <div class="mas-crit">
                     <div class="mas-crit-head">
-                        <h3><i class="fas fa-list-check"></i> Criterion Scores</h3>
+                        <h3><?= ims_brand_mark(20) ?> Criterion Scores</h3>
                         <span class="note"><?= count($editScores) ?> criteria</span>
                     </div>
                     <div class="score-grid">
@@ -647,11 +645,11 @@ function pgUrl(int $p): string {
 
                 <div class="mas-form-actions">
                     <button type="submit" class="btn btn-primary">
-                        <i class="fas fa-save"></i> Update Review
+                        Update Review
                     </button>
                     <a href="manage_application_scores?<?= e(http_build_query(array_filter(['review_type_id'=>$f_type,'reviewer_id'=>$f_rev,'application_id'=>$f_app,'q'=>$q,'per_page'=>$pp,'page'=>$page],fn($v)=>$v!==''&&$v!==0&&$v!=='0'))) ?>"
                        class="btn btn-secondary">
-                        <i class="fas fa-times"></i> Cancel
+                        Cancel
                     </a>
                 </div>
             </form>

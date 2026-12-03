@@ -825,7 +825,7 @@ if (!function_exists('apf_types')) {
 
         if ($type === 'file' && is_array($value) && !empty($value['path'])) {
             $url = function_exists('ims_upload_url') ? ims_upload_url((string)$value['path']) : (string)$value['path'];
-            return '<a href="' . $esc($url) . '" target="_blank" rel="noopener"><i class="fas fa-paperclip" aria-hidden="true"></i> '
+            return '<a href="' . $esc($url) . '" target="_blank" rel="noopener">'
                 . $esc((string)($value['name'] ?? 'Open file')) . '</a>';
         }
         if ($type === 'group' && is_array($value)) {
@@ -888,7 +888,7 @@ if (!function_exists('apf_types')) {
         $yesNo = ['Yes', 'No'];
         $q = [];
 
-        $q[] = apf_q('info', 'IMPORTANT – Consistency of Personal Information', ['body' =>
+        $q[] = apf_q('info', 'Important: Consistency of Personal Information', ['body' =>
             '<p>Throughout this programme, you will be asked to complete several forms at different stages, from initial outreach registration through to your application, team application, and post-event follow-up survey. It is essential that you use <strong>exactly the same full name and date of birth</strong> on every single form.</p>'
             . '<h4>Why does this matter?</h4>'
             . '<p>Our system uses your name and date of birth to identify you across all stages of the programme. If the information you provide does not match from one form to the next, the system will not be able to link your records correctly. This could affect your eligibility, delay your application, or result in your progress not being recognised.</p>'
@@ -897,7 +897,7 @@ if (!function_exists('apf_types')) {
             . '<ul><li>Use your full legal name exactly as you first registered it – do not use nicknames, abbreviations, or alternative spellings.</li>'
             . '<li>Enter your date of birth in the same format on every form.</li>'
             . '<li>If you have already registered at a previous outreach session, please make sure you remember and use the same name and date of birth you provided at that time.</li>'
-            . '<li>This applies to all stages: outreach registration → application form → team application → follow-up / post-event survey.</li></ul>'
+            . '<li>This applies to all stages: outreach registration, application form, team application and follow-up / post-event survey.</li></ul>'
             . '<p>If you are unsure which name or date of birth you used previously, please speak to a member of the registration team before completing your form.</p>',
         ]);
 

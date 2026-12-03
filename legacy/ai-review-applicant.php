@@ -209,7 +209,7 @@ require_once 'includes/header.php';
 
     <div class="page-hero">
         <div>
-            <h1><i class="fas fa-robot" aria-hidden="true"></i> AI Review Applicant</h1>
+            <h1><?= ims_brand_mark(28) ?> AI Review Applicant</h1>
             <p>
                 <?= h($app['startup_name']) ?> -
                 <?= h($app['opportunity_title'] ?? '-') ?>
@@ -218,10 +218,10 @@ require_once 'includes/header.php';
 
         <div class="hero-actions">
             <a href="startups-shortlisting" class="btn">
-                <i class="fas fa-arrow-left" aria-hidden="true"></i> Back
+                Back
             </a>
             <a href="review-applicant?id=<?= (int)$application_id ?>" class="btn">
-                <i class="fas fa-star-half-alt" aria-hidden="true"></i> Manual Review
+                Manual Review
             </a>
         </div>
     </div>
@@ -237,28 +237,28 @@ require_once 'includes/header.php';
     <!-- Human reviewer summary -->
     <div class="stats-grid reports-stats">
         <div class="stat-card">
-            <div class="stat-icon bg-primary"><i class="fas fa-users" aria-hidden="true"></i></div>
+            <div class="stat-icon bg-primary"><?= ims_brand_mark(24) ?></div>
             <div class="stat-info">
                 <span class="stat-label">Human Reviews</span>
                 <span class="stat-value"><?= (int)($reviewerSummary['total_reviews'] ?? 0) ?></span>
             </div>
         </div>
         <div class="stat-card">
-            <div class="stat-icon bg-blue"><i class="fas fa-chart-line" aria-hidden="true"></i></div>
+            <div class="stat-icon bg-blue"><?= ims_brand_mark(24) ?></div>
             <div class="stat-info">
                 <span class="stat-label">Average</span>
                 <span class="stat-value"><?= h($reviewerSummary['avg_score'] ?? '0') ?>%</span>
             </div>
         </div>
         <div class="stat-card">
-            <div class="stat-icon bg-amber"><i class="fas fa-arrow-down" aria-hidden="true"></i></div>
+            <div class="stat-icon bg-amber"><?= ims_brand_mark(24) ?></div>
             <div class="stat-info">
                 <span class="stat-label">Lowest</span>
                 <span class="stat-value"><?= h($reviewerSummary['min_score'] ?? '0') ?>%</span>
             </div>
         </div>
         <div class="stat-card">
-            <div class="stat-icon bg-green"><i class="fas fa-arrow-up" aria-hidden="true"></i></div>
+            <div class="stat-icon bg-green"><?= ims_brand_mark(24) ?></div>
             <div class="stat-info">
                 <span class="stat-label">Highest</span>
                 <span class="stat-value"><?= h($reviewerSummary['max_score'] ?? '0') ?>%</span>
@@ -269,7 +269,7 @@ require_once 'includes/header.php';
     <div class="ar-grid">
         <div class="ar-col">
             <div class="card">
-                <div class="card-header"><h3><i class="fas fa-building" aria-hidden="true"></i> Application Summary</h3></div>
+                <div class="card-header"><h3><?= ims_brand_mark(20) ?> Application Summary</h3></div>
                 <div class="card-body">
                     <div class="ar-info-grid">
                         <div class="ar-info-item"><span class="ar-info-label">Startup</span><div class="ar-info-value"><?= h($app['startup_name']) ?></div></div>
@@ -283,10 +283,10 @@ require_once 'includes/header.php';
             </div>
 
             <div class="card">
-                <div class="card-header"><h3><i class="fas fa-balance-scale" aria-hidden="true"></i> Human Criteria Average</h3></div>
+                <div class="card-header"><h3><?= ims_brand_mark(20) ?> Human Criteria Average</h3></div>
                 <div class="card-body ar-card-body-flush">
                     <?php if (empty($criteriaComparison)): ?>
-                        <div class="empty-state"><i class="fas fa-list-check" aria-hidden="true"></i><p>No criteria found for this review type.</p></div>
+                        <div class="empty-state"><?= ims_brand_mark(44) ?><p>No criteria found for this review type.</p></div>
                     <?php else: ?>
                     <div class="table-responsive">
                         <table class="table">
@@ -326,8 +326,7 @@ require_once 'includes/header.php';
                 <div class="card">
                     <div class="card-header">
                         <h3>
-                            <i class="fas fa-robot" aria-hidden="true"></i>
-                            AI Review Result -
+                            <?= ims_brand_mark(20) ?> AI Review Result -
                             <?= h($ai['provider_name'] ?? 'AI') ?>
                         </h3>
 
@@ -434,7 +433,7 @@ require_once 'includes/header.php';
             <?php if (empty($aiReviews)): ?>
                 <div class="card">
                     <div class="empty-state">
-                        <i class="fas fa-robot" aria-hidden="true"></i>
+                        <?= ims_brand_mark(44) ?>
                         <p>No AI reviews yet. Run an AI review from the panel on the right.</p>
                     </div>
                 </div>
@@ -443,7 +442,7 @@ require_once 'includes/header.php';
 
         <div class="ar-col">
             <div class="card">
-                <div class="card-header"><h3><i class="fas fa-play-circle" aria-hidden="true"></i> Run AI Review</h3></div>
+                <div class="card-header"><h3><?= ims_brand_mark(20) ?> Run AI Review</h3></div>
                 <div class="card-body">
                     <?php if (empty($aiApis)): ?>
                         <div class="alert alert-danger">
@@ -473,7 +472,7 @@ require_once 'includes/header.php';
                             </div>
 
                             <button type="submit" class="btn btn-primary ar-submit">
-                                <i class="fas fa-magic" aria-hidden="true"></i> Generate AI Review
+                                Generate AI Review
                             </button>
                         </form>
                     <?php endif; ?>
@@ -481,7 +480,7 @@ require_once 'includes/header.php';
             </div>
 
             <div class="card">
-                <div class="card-header"><h3><i class="fas fa-info-circle" aria-hidden="true"></i> Key Application Text</h3></div>
+                <div class="card-header"><h3><?= ims_brand_mark(20) ?> Key Application Text</h3></div>
                 <div class="card-body">
                     <span class="ar-section-title">Problem</span>
                     <div class="ar-text-block"><?= nl2br(h($app['problem_statement'] ?? '-')) ?></div>

@@ -251,20 +251,20 @@ a, a:hover, a:focus, a:active, a:visited { text-decoration: none; }
 <body>
 <div class="wrapper">
     <div class="banner">
-        <div class="banner-icon"><i class="fas fa-save"></i></div>
+        <div class="banner-icon"><?= ims_brand_mark(40) ?></div>
         <h1>Draft Saved!</h1>
         <p>Your application for <strong><?php echo htmlspecialchars($startup_name); ?></strong> has been saved as a draft.</p>
     </div>
 
     <div class="body">
         <div>
-            <span class="ref-tag"><i class="fas fa-hashtag"></i> <?php echo $reference; ?></span>
+            <span class="ref-tag"><?php echo $reference; ?></span>
         </div>
 
         <?php if ($is_new_user && $temp_password): ?>
         <!-- -- NEW ACCOUNT CREDENTIALS -- -->
         <div class="cred-box">
-            <h3><i class="fas fa-key"></i> Your Account Has Been Created</h3>
+            <h3><?= ims_brand_mark(20) ?> Your Account Has Been Created</h3>
 
             <table class="cred-table">
                 <tr>
@@ -277,7 +277,7 @@ a, a:hover, a:focus, a:active, a:visited { text-decoration: none; }
                         <div class="password-cell">
                             <span class="password-val" id="tempPass"><?php echo htmlspecialchars($temp_password); ?></span>
                             <button class="copy-btn" onclick="copyPass()" id="copyBtn">
-                                <i class="fas fa-copy"></i> Copy
+                                Copy
                             </button>
                         </div>
                     </td>
@@ -285,7 +285,7 @@ a, a:hover, a:focus, a:active, a:visited { text-decoration: none; }
             </table>
 
             <div class="cred-note">
-                <i class="fas fa-exclamation-triangle"></i>
+                
                 <strong>Write this down now.</strong>
                 This password is shown only once and has also been sent to your email.
                 You will need it to log in and finalize your application.
@@ -295,7 +295,7 @@ a, a:hover, a:focus, a:active, a:visited { text-decoration: none; }
         <!-- -- EXISTING ACCOUNT -- -->
         <div style="background:#d4edda;border:1px solid #c3e6cb;border-radius:8px;padding:16px;margin-bottom:24px;">
             <p style="color:#155724;font-size:14px;">
-                <i class="fas fa-info-circle"></i>
+                
                 Your draft has been updated. Log in with your existing credentials to continue.
             </p>
         </div>
@@ -303,7 +303,7 @@ a, a:hover, a:focus, a:active, a:visited { text-decoration: none; }
 
         <!-- -- NEXT STEPS -- -->
         <div class="steps">
-            <h3><i class="fas fa-list-ol" style="color:var(--ds-accent);margin-right:6px;"></i> What to do next</h3>
+            <h3><?= ims_brand_mark(20) ?> What to do next</h3>
 
             <?php if ($is_new_user): ?>
             <div class="step-item">
@@ -345,15 +345,15 @@ a, a:hover, a:focus, a:active, a:visited { text-decoration: none; }
         <!-- -- BUTTONS -- -->
         <div class="btn-row">
             <a href="my-applications" class="btn btn-primary">
-                <i class="fas fa-briefcase"></i> My Applications
+                My Applications
             </a>
             <a href="login" class="btn btn-secondary">
-                <i class="fas fa-sign-in-alt"></i> Log In Now
+                Log In Now
             </a>
         </div>
 
         <div class="email-notice">
-            <i class="fas fa-envelope"></i>
+            
             A copy of these details has been sent to <strong><?php echo htmlspecialchars($email); ?></strong>.
         </div>
     </div>
@@ -365,10 +365,10 @@ function copyPass() {
     navigator.clipboard.writeText(text).then(() => {
         const btn = document.getElementById('copyBtn');
         btn.classList.add('copied');
-        btn.innerHTML = '<i class="fas fa-check"></i> Copied!';
+        btn.innerHTML = 'Copied!';
         setTimeout(() => {
             btn.classList.remove('copied');
-            btn.innerHTML = '<i class="fas fa-copy"></i> Copy';
+            btn.innerHTML = 'Copy';
         }, 2500);
     });
 }
