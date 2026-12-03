@@ -298,6 +298,39 @@ if (!function_exists('apf_types')) {
         return $known * 2 >= count($options);
     }
 
+    /**
+     * The applicant's email question is always required (the applicant
+     * account and its login details go there): the question saved as
+     * "Applicant email", or else the form's first Email question. Applies
+     * to forms saved before this rule too.
+     */
+    function apf_require_email(array $questions): array
+    {
+        $target = null;
+        foreach ($questions as $i => $q) {
+            if (($q['type'] ?? '') === 'email' && ($q['maps_to'] ?? '') === 'email') {
+                $target = $i;
+                break;
+            }
+        }
+        if ($target === null) {
+            foreach ($questions as $i => $q) {
+                if (($q['type'] ?? '') === 'email') {
+                    $target = $i;
+                    break;
+                }
+            }
+        }
+        if ($target !== null && empty($questions[$target]['required'])) {
+            $questions[$target]['required'] = true;
+            if (preg_match('/if you have one/i', (string)($questions[$target]['help'] ?? ''))) {
+                $questions[$target]['help'] = 'We send your login details and application updates to this email.';
+            }
+        }
+
+        return $questions;
+    }
+
     /** Is this short-text question a NIN? Set in the builder, or named so. */
     function apf_is_nin(array $q): bool
     {
@@ -612,6 +645,11 @@ if (!function_exists('apf_types')) {
             $show = $q['show_if'] ?? null;
             if (is_array($show) && ($show['q'] ?? '') !== '' && apf_text($show['value'] ?? '', 300) !== '') {
                 $item['show_if'] = ['q' => (string)$show['q'], 'value' => apf_text($show['value'], 300)];
+            }
+
+            // Applicant email: always required (login details go there).
+            if ($type === 'email' && ($item['maps_to'] ?? '') === 'email') {
+                $item['required'] = true;
             }
 
             if ($item['label'] === '' && !in_array($type, ['info', 'section'], true)) {

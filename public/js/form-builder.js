@@ -221,7 +221,10 @@
         h += '<button type="button" class="btn btn-danger btn-sm" data-act="del" aria-label="Delete"><i class="fas fa-trash" aria-hidden="true"></i></button>';
         h += '<span class="fb-spacer"></span>';
         if (DISPLAY.indexOf(t) === -1) {
-            h += '<label class="form-check fb-required"><input type="checkbox" data-k="required"' + (q.required ? ' checked' : '') + '> Required</label>';
+            var emailLock = q.type === 'email' && q.maps_to === 'email';
+            if (emailLock) q.required = true;
+            h += '<label class="form-check fb-required"' + (emailLock ? ' title="The applicant email is always required: login details are sent there."' : '') + '><input type="checkbox" data-k="required"'
+                + (q.required ? ' checked' : '') + (emailLock ? ' disabled' : '') + '> Required</label>';
         }
         h += '</div>';
 
@@ -326,6 +329,7 @@
             markDirty();
         } else if (k === 'maps_to' || k === 'scale_max') {
             q[k] = k === 'scale_max' ? Number(el.value) : el.value;
+            if (k === 'maps_to' && q.type === 'email' && q.maps_to === 'email') q.required = true;
             rerenderCard(index);
         } else if (k === 'cond_q') {
             if (!el.value) {

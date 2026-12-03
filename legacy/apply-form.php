@@ -73,20 +73,9 @@ $isApplicant = $sessionUserId > 0 && $sessionRole === 'applicant';
 $isGuest = $sessionUserId < 1;
 $canDraft = !$preview && ($isGuest || $isApplicant);
 
-// The applicant's email question is always required: the account and its
-// login details go to that address. Staff registering someone without an
-// email (e.g. at an outreach event) are not held to it.
-if ($isGuest || $isApplicant || $preview) {
-    foreach ($questions as &$q) {
-        if (($q['maps_to'] ?? '') === 'email' && $q['type'] === 'email' && empty($q['required'])) {
-            $q['required'] = true;
-            if (preg_match('/if you have one/i', (string)($q['help'] ?? ''))) {
-                $q['help'] = 'We send your login details and application updates to this email.';
-            }
-        }
-    }
-    unset($q);
-}
+// The applicant's email is always required: the account and its login
+// details go to that address.
+$questions = apf_require_email($questions);
 
 $draftId = (int)($_GET['draft_id'] ?? $_POST['draft_id'] ?? 0);
 $draft = null;
