@@ -182,27 +182,30 @@ function opp_link_label(array $opp, array $lists): string
 .ao-stat-mark .ao-mark { width: 24px; height: 24px; background: #fff; padding: 2px; border-radius: 6px; }
 .ao-list-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .ao-list-count { flex: 1; font-size: 13px; font-weight: 600; color: var(--ink-500); }
-.ao-list { display: flex; flex-direction: column; gap: 6px; }
+.ao-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .ao-item { border: 1px solid var(--ink-100); border-left: 4px solid var(--ink-200); border-radius: var(--radius-md); background: var(--surface-card); }
 .ao-item[data-status="Published"] { border-left-color: var(--green-fg, #15803d); }
 .ao-item[data-status="Draft"] { border-left-color: var(--amber-fg, #b45309); }
 .ao-item[data-status="Completed"] { border-left-color: var(--purple-fg, #7c3aed); }
 .ao-item[open] { box-shadow: 0 4px 14px rgba(15, 23, 42, .06); }
-.ao-summary { display: flex; align-items: center; gap: 12px; padding: 10px 14px; cursor: pointer; list-style: none; }
+.ao-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 12px 14px; cursor: pointer; list-style: none; }
 .ao-summary::-webkit-details-marker { display: none; }
 .ao-summary:hover { background: var(--surface-hover); }
 .ao-title { flex: 1 1 auto; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ao-sum-meta { flex: 0 0 auto; font-size: 12px; color: var(--ink-500); white-space: nowrap; }
+.ao-sum-metas { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-left: 30px; }
+.ao-sum-meta { font-size: 12px; color: var(--ink-500); }
 .ao-sum-meta:empty { display: none; }
+.ao-summary .ao-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .ao-chevron { width: 8px; height: 8px; border-right: 2px solid var(--ink-400); border-bottom: 2px solid var(--ink-400); transform: rotate(45deg); transition: transform .15s; margin: 0 4px 4px; flex: 0 0 auto; }
 .ao-item[open] .ao-chevron { transform: rotate(-135deg); margin-bottom: 0; }
-.ao-body { padding: 4px 16px 14px 46px; border-top: 1px solid var(--ink-100); }
+.ao-body { padding: 4px 14px 14px; border-top: 1px solid var(--ink-100); }
 .ao-desc { margin: 10px 0; color: var(--ink-600); font-size: 14px; }
-.ao-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 16px; margin: 10px 0 12px; }
+.ao-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 10px 0 12px; }
 .ao-facts dt { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-400); }
 .ao-facts dd { margin: 2px 0 0; font-size: 14px; }
 .ao-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-@media (max-width: 900px) { .ao-sum-meta { display: none; } .ao-body { padding-left: 16px; } }
+@media (max-width: 1200px) { .ao-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .ao-list { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .ao-form-choice { grid-template-columns: 1fr; } }
 </style>
 
@@ -282,12 +285,14 @@ function opp_link_label(array $opp, array $lists): string
                     <summary class="ao-summary">
                         <?= $brandMark ?>
                         <span class="ao-title" title="<?= h($opp['opportunity_title']) ?>"><?= h($opp['opportunity_title']) ?></span>
-                        <?php if (!empty($opp['is_featured'])): ?><span class="badge badge-pending">Featured</span><?php endif; ?>
-                        <span class="ao-sum-meta"><?= h($linkLabel !== '' ? $linkLabel : ($opp['cohort_name'] ?? '')) ?></span>
-                        <span class="ao-sum-meta">Closes <?= h($deadlineText) ?></span>
-                        <span class="ao-sum-meta"><?= (int)$opp['total_applications'] ?> application<?= (int)$opp['total_applications'] === 1 ? '' : 's' ?></span>
                         <span class="badge <?= $badgeMap[$status] ?? 'badge-returned' ?>"><?= h($status) ?></span>
                         <span class="ao-chevron" aria-hidden="true"></span>
+                        <span class="ao-sum-metas">
+                            <?php if (!empty($opp['is_featured'])): ?><span class="badge badge-pending">Featured</span><?php endif; ?>
+                            <span class="ao-sum-meta"><?= h($linkLabel !== '' ? $linkLabel : ($opp['cohort_name'] ?? '')) ?></span>
+                            <span class="ao-sum-meta">Closes <?= h($deadlineText) ?></span>
+                            <span class="ao-sum-meta"><?= (int)$opp['total_applications'] ?> application<?= (int)$opp['total_applications'] === 1 ? '' : 's' ?></span>
+                        </span>
                     </summary>
                     <div class="ao-body">
                         <?php if ($preview !== ''): ?><p class="ao-desc"><?= h($preview) ?></p><?php endif; ?>
