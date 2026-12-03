@@ -144,3 +144,19 @@ textarea.af-input { resize: vertical; min-height: 90px; }
 @media (max-width: 640px) {
     .af-page > .af-card.is-half { grid-column: 1 / -1; }
 }
+
+/* Autosave note */
+.af-autosave { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--af-muted); margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; background: #f8fafc; border: 1px dashed #d1d5db; }
+.af-autosave.is-active { color: #166534; background: #f0fdf4; border-color: #bbf7d0; }
+.af-autosave i { margin-top: 2px; }
+
+/* Date of birth: day / month / year dropdowns */
+.af-dob { display: grid; grid-template-columns: minmax(70px, .8fr) minmax(110px, 1.5fr) minmax(80px, 1fr); gap: 8px; max-width: 420px; }
+
+/* Region first, then district */
+.af-region-district { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.af-sub { display: block; }
+.af-sub > span { display: block; font-size: 12px; font-weight: 600; color: var(--af-muted); margin-top: 6px; }
+@media (max-width: 520px) {
+    .af-region-district { grid-template-columns: 1fr; }
+}

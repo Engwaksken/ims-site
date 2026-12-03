@@ -84,6 +84,10 @@ if (!function_exists('apf_types')) {
         if (mb_strlen((string)($q['label'] ?? '')) > 70) {
             return false;
         }
+        // Region + district side by side need the whole row.
+        if (apf_is_region_district($q)) {
+            return false;
+        }
 
         switch ($q['type'] ?? '') {
             case 'email':
@@ -140,6 +144,159 @@ if (!function_exists('apf_types')) {
     | Answer checks: Uganda National ID Number (NIN) and phone numbers.
     | public/js/apply-form.js repeats the same rules in the browser.
     */
+
+    /**
+     * Answer formats the builder offers per question type. An empty format
+     * means "auto": worked out from the question's wording (apf_is_* below).
+     */
+    function apf_formats(): array
+    {
+        return [
+            'short_text' => ['nin' => 'Uganda NIN (14 characters)'],
+            'number'     => ['year' => 'Year (dropdown)', 'number' => 'Any number'],
+            'date'       => ['dob' => 'Date of birth (day, month, year dropdowns)', 'date' => 'Date picker'],
+            'dropdown'   => ['region' => 'Uganda district, chosen by region', 'plain' => 'Plain list'],
+        ];
+    }
+
+    /** A year (e.g. "In what year was the business established?"): a year dropdown. */
+    function apf_is_year(array $q): bool
+    {
+        if (($q['type'] ?? '') !== 'number') {
+            return false;
+        }
+        $format = (string)($q['format'] ?? '');
+        if ($format !== '') {
+            return $format === 'year';
+        }
+
+        return (bool)preg_match('/\b(what|which)\s+year\b|\byear\s+(of\s+)?(establish|found|start|incorporat|registr)|\byear\s+(established|founded|started|registered)\b/i', (string)($q['label'] ?? ''));
+    }
+
+    /** Oldest year offered in year dropdowns. */
+    function apf_year_min(): int
+    {
+        return 1900;
+    }
+
+    /** A date of birth: three dropdowns (day, month, year). */
+    function apf_is_dob(array $q): bool
+    {
+        if (($q['type'] ?? '') !== 'date') {
+            return false;
+        }
+        $format = (string)($q['format'] ?? '');
+        if ($format !== '') {
+            return $format === 'dob';
+        }
+
+        return (bool)preg_match('/\bbirth|\bD\.?O\.?B\b/i', (string)($q['label'] ?? ''));
+    }
+
+    /**
+     * Day/month/year dropdowns post f_date[id][d|m|y]; fold them into f[id]
+     * as "Y-m-d". Blanks are kept ("2001--05") so a half-filled answer is
+     * shown again and reported, not silently dropped.
+     */
+    function apf_merge_date_parts(array $f, mixed $parts): array
+    {
+        if (!is_array($parts)) {
+            return $f;
+        }
+        foreach ($parts as $id => $p) {
+            if (!is_string($id) || !preg_match('/^q[a-z0-9]{4,20}$/', $id) || !is_array($p)) {
+                continue;
+            }
+            $d = preg_replace('/\D+/', '', (string)($p['d'] ?? '')) ?? '';
+            $m = preg_replace('/\D+/', '', (string)($p['m'] ?? '')) ?? '';
+            $y = preg_replace('/\D+/', '', (string)($p['y'] ?? '')) ?? '';
+            if ($d === '' && $m === '' && $y === '') {
+                $f[$id] = '';
+                continue;
+            }
+            $f[$id] = substr($y, 0, 4) . '-' . ($m !== '' ? str_pad(substr($m, 0, 2), 2, '0', STR_PAD_LEFT) : '')
+                . '-' . ($d !== '' ? str_pad(substr($d, 0, 2), 2, '0', STR_PAD_LEFT) : '');
+        }
+
+        return $f;
+    }
+
+    /** Uganda districts by region (2024 list). */
+    function apf_uganda_regions(): array
+    {
+        return [
+            'Central' => [
+                'Buikwe', 'Bukomansimbi', 'Butambala', 'Buvuma', 'Gomba', 'Kalangala', 'Kalungu', 'Kampala',
+                'Kasanda', 'Kayunga', 'Kiboga', 'Kyankwanzi', 'Kyotera', 'Luwero', 'Lwengo', 'Lyantonde', 'Masaka',
+                'Mityana', 'Mpigi', 'Mubende', 'Mukono', 'Nakaseke', 'Nakasongola', 'Rakai', 'Sembabule', 'Wakiso',
+            ],
+            'Eastern' => [
+                'Amuria', 'Budaka', 'Bududa', 'Bugiri', 'Bugweri', 'Bukedea', 'Bukwo', 'Bulambuli', 'Busia',
+                'Butaleja', 'Butebo', 'Buyende', 'Iganga', 'Jinja', 'Kaberamaido', 'Kalaki', 'Kaliro', 'Kamuli',
+                'Kapchorwa', 'Kapelebyong', 'Katakwi', 'Kibuku', 'Kumi', 'Kween', 'Luuka', 'Manafwa', 'Mayuge',
+                'Mbale', 'Namayingo', 'Namisindwa', 'Namutumba', 'Ngora', 'Pallisa', 'Serere', 'Sironko', 'Soroti',
+                'Tororo',
+            ],
+            'Northern' => [
+                'Abim', 'Adjumani', 'Agago', 'Alebtong', 'Amolatar', 'Amudat', 'Amuru', 'Apac', 'Arua', 'Dokolo',
+                'Gulu', 'Kaabong', 'Karenga', 'Kitgum', 'Koboko', 'Kole', 'Kotido', 'Kwania', 'Lamwo', 'Lira',
+                'Madi-Okollo', 'Maracha', 'Moroto', 'Moyo', 'Nabilatuk', 'Nakapiripirit', 'Napak', 'Nebbi', 'Nwoya',
+                'Obongi', 'Omoro', 'Otuke', 'Oyam', 'Pader', 'Pakwach', 'Terego', 'Yumbe', 'Zombo',
+            ],
+            'Western' => [
+                'Buhweju', 'Buliisa', 'Bundibugyo', 'Bunyangabu', 'Bushenyi', 'Hoima', 'Ibanda', 'Isingiro', 'Kabale',
+                'Kabarole', 'Kagadi', 'Kakumiro', 'Kamwenge', 'Kanungu', 'Kasese', 'Kazo', 'Kibaale', 'Kikuube',
+                'Kiruhura', 'Kiryandongo', 'Kisoro', 'Kitagwenda', 'Kyegegwa', 'Kyenjojo', 'Masindi', 'Mbarara',
+                'Mitooma', 'Ntoroko', 'Ntungamo', 'Rubanda', 'Rubirizi', 'Rukiga', 'Rukungiri', 'Rwampara', 'Sheema',
+            ],
+        ];
+    }
+
+    /** Region of a district ('' when unknown). */
+    function apf_district_region(string $district): string
+    {
+        $district = mb_strtolower(trim($district));
+        foreach (apf_uganda_regions() as $region => $districts) {
+            foreach ($districts as $d) {
+                if (mb_strtolower($d) === $district) {
+                    return $region;
+                }
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * A district dropdown shown as Region first, then that region's
+     * districts. Set in the builder, or auto for a district question whose
+     * options are mostly Ugandan districts.
+     */
+    function apf_is_region_district(array $q): bool
+    {
+        if (($q['type'] ?? '') !== 'dropdown') {
+            return false;
+        }
+        $format = (string)($q['format'] ?? '');
+        if ($format !== '') {
+            return $format === 'region';
+        }
+        if (($q['maps_to'] ?? '') !== 'district' && !preg_match('/\bdistrict\b/i', (string)($q['label'] ?? ''))) {
+            return false;
+        }
+        $options = $q['options'] ?? [];
+        if (count($options) < 4) {
+            return false;
+        }
+        $known = 0;
+        foreach ($options as $option) {
+            if (apf_district_region((string)$option) !== '') {
+                $known++;
+            }
+        }
+
+        return $known * 2 >= count($options);
+    }
 
     /** Is this short-text question a NIN? Set in the builder, or named so. */
     function apf_is_nin(array $q): bool
@@ -424,7 +581,11 @@ if (!function_exists('apf_types')) {
             }
             if ($type === 'short_text') {
                 $item['max_length'] = max(0, min(500, (int)($q['max_length'] ?? 0)));
-                $item['format'] = in_array($q['format'] ?? '', ['nin'], true) ? (string)$q['format'] : '';
+            }
+            $formats = apf_formats()[$type] ?? [];
+            if ($formats) {
+                $format = (string)($q['format'] ?? '');
+                $item['format'] = isset($formats[$format]) ? $format : '';
             }
             if ($type === 'group') {
                 $item['rows'] = apf_clean_lines($q['rows'] ?? [], 30, 200);
@@ -783,6 +944,14 @@ if (!function_exists('apf_types')) {
                     break;
 
                 case 'number':
+                    if (apf_is_year($q)) {
+                        $year = (int)$value;
+                        if (!preg_match('/^\d{4}$/', $value) || $year < apf_year_min() || $year > (int)date('Y')) {
+                            $errors[$id] = "{$label}: please choose a year from the list.";
+                            continue 2;
+                        }
+                        break;
+                    }
                     if (!is_numeric(str_replace(',', '', $value))) {
                         $errors[$id] = "{$label}: please enter a number.";
                         continue 2;
@@ -790,9 +959,17 @@ if (!function_exists('apf_types')) {
                     break;
 
                 case 'date':
-                    $d = DateTime::createFromFormat('Y-m-d', $value);
+                    if (preg_match('/^\d{0,4}-\d{0,2}-\d{0,2}$/', $value) && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+                        $errors[$id] = "{$label}: please choose the day, month and year.";
+                        continue 2;
+                    }
+                    $d = DateTime::createFromFormat('!Y-m-d', $value);
                     if (!$d || $d->format('Y-m-d') !== $value) {
-                        $errors[$id] = "{$label}: please enter a valid date.";
+                        $errors[$id] = "{$label}: please enter a valid date (check the day and month).";
+                        continue 2;
+                    }
+                    if (apf_is_dob($q) && $d > new DateTime('today')) {
+                        $errors[$id] = "{$label}: the date of birth cannot be in the future.";
                         continue 2;
                     }
                     break;
@@ -1006,23 +1183,10 @@ if (!function_exists('apf_types')) {
     */
     function apf_uganda_districts(): array
     {
-        return [
-            'Abim', 'Adjumani', 'Agago', 'Alebtong', 'Amolatar', 'Amudat', 'Amuria', 'Amuru', 'Apac', 'Arua',
-            'Budaka', 'Bududa', 'Bugiri', 'Bugweri', 'Buhweju', 'Buikwe', 'Bukedea', 'Bukomansimbi', 'Bukwo',
-            'Bulambuli', 'Buliisa', 'Bundibugyo', 'Bunyangabu', 'Bushenyi', 'Busia', 'Butaleja', 'Butambala',
-            'Butebo', 'Buvuma', 'Buyende', 'Dokolo', 'Gomba', 'Gulu', 'Hoima', 'Ibanda', 'Iganga', 'Isingiro',
-            'Jinja', 'Kaabong', 'Kabale', 'Kabarole', 'Kaberamaido', 'Kagadi', 'Kakumiro', 'Kalaki', 'Kalangala',
-            'Kaliro', 'Kalungu', 'Kampala', 'Kamuli', 'Kamwenge', 'Kanungu', 'Kapchorwa', 'Kapelebyong', 'Karenga',
-            'Kasanda', 'Kasese', 'Katakwi', 'Kayunga', 'Kazo', 'Kibaale', 'Kiboga', 'Kibuku', 'Kikuube', 'Kiruhura',
-            'Kiryandongo', 'Kisoro', 'Kitagwenda', 'Kitgum', 'Koboko', 'Kole', 'Kotido', 'Kumi', 'Kwania', 'Kween',
-            'Kyankwanzi', 'Kyegegwa', 'Kyenjojo', 'Kyotera', 'Lamwo', 'Lira', 'Luuka', 'Luwero', 'Lwengo',
-            'Lyantonde', 'Madi-Okollo', 'Manafwa', 'Maracha', 'Masaka', 'Masindi', 'Mayuge', 'Mbale', 'Mbarara',
-            'Mitooma', 'Mityana', 'Moroto', 'Moyo', 'Mpigi', 'Mubende', 'Mukono', 'Nabilatuk', 'Nakapiripirit',
-            'Nakaseke', 'Nakasongola', 'Namayingo', 'Namisindwa', 'Namutumba', 'Napak', 'Nebbi', 'Ngora', 'Ntoroko',
-            'Ntungamo', 'Nwoya', 'Obongi', 'Omoro', 'Otuke', 'Oyam', 'Pader', 'Pakwach', 'Pallisa', 'Rakai',
-            'Rubanda', 'Rubirizi', 'Rukiga', 'Rukungiri', 'Rwampara', 'Sembabule', 'Serere', 'Sheema', 'Sironko',
-            'Soroti', 'Terego', 'Tororo', 'Wakiso', 'Yumbe', 'Zombo',
-        ];
+        $all = array_merge(...array_values(apf_uganda_regions()));
+        sort($all, SORT_STRING | SORT_FLAG_CASE);
+
+        return $all;
     }
 
     /** Short builder for template questions. */
@@ -1053,7 +1217,7 @@ if (!function_exists('apf_types')) {
         $q[] = apf_q('section', 'Section 1 - Informed Consent');
         $q[] = apf_q('short_text', 'Given Name', ['placeholder' => 'e.g. Sarah', 'required' => true, 'help' => 'Use same name as on your National ID', 'maps_to' => 'given_name']);
         $q[] = apf_q('short_text', 'Surname', ['placeholder' => 'e.g. Nakato', 'required' => true, 'help' => 'Use same name as on your National ID, if available', 'maps_to' => 'surname']);
-        $q[] = apf_q('date', 'Date of Birth', ['required' => true]);
+        $q[] = apf_q('date', 'Date of Birth', ['required' => true, 'format' => 'dob']);
         $q[] = apf_q('info', 'Application Consent Statement', ['body' =>
             '<p>By submitting this application, I confirm that the information provided is true and accurate. I grant the Organisation (ITC and Bayimba) permission to review and verify my details solely for the purpose of assessing my eligibility and selecting participants for the Uganda Creatives program.</p>'
             . '<p>I understand that if I am selected, I will be asked to provide a more detailed consent regarding the long-term use of my data for program tracking and impact evaluation.</p>'
@@ -1068,8 +1232,8 @@ if (!function_exists('apf_types')) {
         $q[] = apf_q('phone', 'Phone Number', ['placeholder' => '0772 123 456', 'required' => true, 'maps_to' => 'phone',
             'help' => "Please enter a valid Ugandan phone number. If you don't have your own number, use that of your parent or guardian. Format: 0772 123 456 (10 digits)."]);
         $q[] = apf_q('email', 'Email address', ['placeholder' => 'name@example.com', 'help' => 'Enter a valid email address if you have one.', 'maps_to' => 'email']);
-        $q[] = apf_q('dropdown', 'In which district do you live?', ['placeholder' => 'Select your district', 'required' => true, 'help' => 'Select your district from the list',
-            'options' => apf_uganda_districts(), 'maps_to' => 'district']);
+        $q[] = apf_q('dropdown', 'In which district do you live?', ['placeholder' => 'Select your district', 'required' => true, 'help' => 'Choose your region first, then your district',
+            'options' => apf_uganda_districts(), 'maps_to' => 'district', 'format' => 'region']);
         $q[] = apf_q('single', 'Where would you prefer to attend the Cohort 1 Bootcamp from?', [
             'options' => ['Central Region', 'Eastern Region', 'Western Region', 'Northern Region']]);
 
@@ -1098,7 +1262,7 @@ if (!function_exists('apf_types')) {
             'Business', 'Government or a government agency', 'Business support organisation', 'International Organisation',
             'Non profit organisation', 'Cooperative', 'Academia and training or research', 'Independent']]);
         $q[] = apf_q('short_text', 'What is the name of the business, organisation or entity?', ['placeholder' => 'e.g. Nakato Crafts Ltd', 'required' => true, 'maps_to' => 'organisation']);
-        $q[] = apf_q('number', 'In what year was the business, organisation or entity established?', ['placeholder' => 'e.g. 2021', 'required' => true]);
+        $q[] = apf_q('number', 'In what year was the business, organisation or entity established?', ['required' => true, 'format' => 'year']);
         $q[] = apf_q('single', 'Is your business registered with URSB?', ['required' => true, 'options' => ['Yes', 'In progress (Name reserved)', 'No']]);
         $q[] = apf_q('single', 'Business Stage?', ['required' => true, 'options' => ['Early stage (0-2 years)', 'Growth stage (3-5 years)', 'Established (6+ years)']]);
         $q[] = apf_q('paragraph', 'What is the Business Address (of the business, organisation or entity)?', ['placeholder' => 'Street name & number, postal code, city, country', 'required' => true,

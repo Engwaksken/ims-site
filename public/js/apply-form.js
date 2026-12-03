@@ -1,7 +1,9 @@
 /*
  * Public custom application form (legacy/apply-form.php):
  * section pages, "show only if" questions, required checks per page,
- * word counters, "Other" boxes and progress kept in localStorage.
+ * word counters, "Other" boxes, region -> district lists, and answers
+ * saved in localStorage as they are typed (kept through errors, refreshes
+ * and closed tabs until the form is submitted).
  * The server validates everything again.
  */
 (function () {
@@ -12,9 +14,16 @@
 
     var pages = Array.prototype.slice.call(form.querySelectorAll('.af-page'));
     var key = form.getAttribute('data-key');
+    var base = form.getAttribute('data-base') || '';
+    var statusBox = document.getElementById('afAutosave');
     var current = Number(form.getAttribute('data-start-page') || 0);
 
     /* ---------- answers & conditions ---------- */
+
+    /* The control that holds a question's answer (the district, not the region). */
+    function mainInput(box) {
+        return box.querySelector('[data-answer]') || box.querySelector('input:not(.af-other), select, textarea');
+    }
 
     function answerOf(qid) {
         var box = form.querySelector('[data-qid="' + qid + '"]');
@@ -33,7 +42,7 @@
             var r = box.querySelector('input[type=radio]:checked');
             return r ? r.value : '';
         }
-        var s = box.querySelector('select');
+        var s = mainInput(box);
         return s ? s.value : '';
     }
 
@@ -42,7 +51,50 @@
         return Array.isArray(answer) ? answer.indexOf(expected) !== -1 : answer === expected;
     }
 
+    /* ---------- region first, then that region's districts ---------- */
+
+    var districtLists = [];
+    form.querySelectorAll('select[data-region-select]').forEach(function (sel) {
+        var region = form.querySelector('select[data-region-for="' + sel.id + '"]');
+        if (!region) return;
+        var map = {};
+        sel.querySelectorAll('optgroup').forEach(function (g) {
+            map[g.label] = Array.prototype.map.call(g.querySelectorAll('option'), function (o) { return o.value; });
+        });
+        districtLists.push({
+            sel: sel,
+            region: region,
+            map: map,
+            other: !!sel.querySelector('option[value="__other__"]'),
+            placeholder: sel.options[0] ? sel.options[0].textContent : 'Choose',
+            shown: null
+        });
+    });
+
+    function addOption(sel, value, text) {
+        var o = document.createElement('option');
+        o.value = value;
+        o.textContent = text;
+        sel.appendChild(o);
+    }
+
+    function syncDistricts() {
+        districtLists.forEach(function (d) {
+            var r = d.region.value;
+            if (d.shown === r) return;
+            var keep = d.sel.value;
+            var list = r ? (d.map[r] || []) : [];
+            d.sel.innerHTML = '';
+            addOption(d.sel, '', r ? d.placeholder : 'Select a region first');
+            list.forEach(function (v) { addOption(d.sel, v, v); });
+            if (d.other) addOption(d.sel, '__other__', 'Other');
+            d.sel.value = (list.indexOf(keep) !== -1 || (keep === '__other__' && d.other)) ? keep : '';
+            d.shown = r;
+        });
+    }
+
     function applyConditions() {
+        syncDistricts();
         // Pages first (a hidden section hides its questions), then questions in order.
         form.querySelectorAll('[data-show-q]').forEach(function (el) {
             var show = matches(answerOf(el.getAttribute('data-show-q')), el.getAttribute('data-show-v'));
@@ -156,13 +208,27 @@
         return 'Start with 0 (e.g. 0772 123 456) or +256.';
     }
 
+    function dobProblem(box, required) {
+        var sels = box.querySelectorAll('.af-dob select');
+        var d = Number(sels[0].value), m = Number(sels[1].value), y = Number(sels[2].value);
+        var filled = (d ? 1 : 0) + (m ? 1 : 0) + (y ? 1 : 0);
+        if (!filled) return required ? 'This is a required question.' : '';
+        if (filled < 3) return 'Choose the day, month and year.';
+        var date = new Date(y, m - 1, d);
+        if (date.getMonth() !== m - 1) return 'That date does not exist. Check the day and month.';
+        if (date > new Date()) return 'The date of birth cannot be in the future.';
+        return '';
+    }
+
     function checkQuestion(box) {
         if (box.classList.contains('is-hidden')) { setError(box, ''); return true; }
         var type = box.getAttribute('data-type');
         var required = !!box.querySelector('[required]');
         var msg = '';
 
-        if (type === 'multi') {
+        if (box.querySelector('.af-dob')) {
+            msg = dobProblem(box, required);
+        } else if (type === 'multi') {
             var picked = box.querySelectorAll('input[type=checkbox]:checked').length;
             if (required && !picked) msg = 'Choose at least one option.';
         } else if (type === 'single' || type === 'scale') {
@@ -174,10 +240,11 @@
                 box.querySelectorAll('input').forEach(function (i) { if (!i.value.trim()) msg = 'Please answer every line.'; });
             }
         } else {
-            var input = box.querySelector('input:not(.af-other), select, textarea');
+            var input = mainInput(box);
             if (input) {
                 var v = input.type === 'file' ? input.value : input.value.trim();
-                if (required && !v) msg = 'This is a required question.';
+                var regionSel = input.id ? box.querySelector('select[data-region-for="' + input.id + '"]') : null;
+                if (required && !v) msg = regionSel && !regionSel.value ? 'Choose your region, then your district.' : 'This is a required question.';
                 else if (v && input.validity && !input.validity.valid) {
                     msg = input.type === 'email' ? 'Enter a valid email address.'
                         : input.type === 'tel' ? 'Enter a valid phone number.'
@@ -225,8 +292,18 @@
 
     /* ---------- saving progress in the browser ---------- */
 
+    function pad(n) { return n < 10 ? '0' + n : String(n); }
+
+    function setStatus(text) {
+        if (!statusBox) return;
+        var span = statusBox.querySelector('span');
+        if (span) span.textContent = text;
+        statusBox.classList.add('is-active');
+    }
+
+    var lastSave = 0;
     function save() {
-        if (!key || !window.localStorage) return;
+        if (!key || !window.localStorage || submitting) return;
         var data = {};
         Array.prototype.forEach.call(form.elements, function (el) {
             if (!el.name || el.type === 'file' || el.type === 'hidden' || el.type === 'submit' || el.type === 'button') return;
@@ -237,20 +314,32 @@
                 data[el.name] = el.value;
             }
         });
-        try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), page: current, data: data })); } catch (e) {}
+        try {
+            localStorage.setItem(key, JSON.stringify({ at: Date.now(), base: base, page: current, data: data }));
+            var now = new Date();
+            if (Date.now() - lastSave > 1000) setStatus('Saved on this device at ' + pad(now.getHours()) + ':' + pad(now.getMinutes()) + '. A refresh or an error will not lose your answers.');
+            lastSave = Date.now();
+        } catch (e) {}
     }
 
     function restore() {
         if (!key || !window.localStorage || form.getAttribute('data-restore') !== '1') return false;
         var saved;
         try { saved = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { saved = null; }
-        if (!saved || !saved.data) return false;
+        // Only answers typed on top of this same page state: a draft saved
+        // since then (new base) wins over older answers on this device.
+        if (!saved || !saved.data || (saved.base || '') !== base) return false;
         Array.prototype.forEach.call(form.elements, function (el) {
             if (!el.name || !(el.name in saved.data) || el.type === 'file' || el.type === 'hidden') return;
             var v = saved.data[el.name];
             if (el.type === 'checkbox' || el.type === 'radio') el.checked = Array.isArray(v) && v.indexOf(el.value) !== -1;
             else el.value = v;
         });
+        var any = Object.keys(saved.data).some(function (k) {
+            var v = saved.data[k];
+            return Array.isArray(v) ? v.length > 0 : String(v).trim() !== '';
+        });
+        if (any) setStatus('We brought back the answers you entered earlier on this device. Keep going where you left off.');
         return typeof saved.page === 'number' ? saved.page : 0;
     }
 
@@ -264,6 +353,11 @@
     });
 
     form.addEventListener('input', function (e) {
+        if (e.target.getAttribute('data-check') === 'nin') {
+            // Letters and numbers only, upper case, at most 14.
+            var clean = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 14);
+            if (clean !== e.target.value) e.target.value = clean;
+        }
         if (e.target.hasAttribute('data-max-words')) updateCounter(e.target);
         if (e.target.classList.contains('af-other')) {
             // Typing in "Other" selects it.
@@ -309,8 +403,8 @@
     function sendDraft() {
         if (submitting) return;
         if (actionInput) actionInput.value = 'draft';
+        save();
         submitting = true;
-        try { localStorage.removeItem(key); } catch (e) {}
         form.querySelectorAll('[data-nav="draft"], [data-nav="draft-confirm"]').forEach(function (b) {
             b.disabled = true;
             b.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Saving...';
@@ -378,13 +472,30 @@
         pages.forEach(function (p, idx) {
             if (!pageUsable(idx)) p.querySelectorAll('input, select, textarea').forEach(function (el) { el.disabled = true; });
         });
+        save();
         submitting = true;
         var btn = pages[current].querySelector('[data-nav="submit"]');
         if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Submitting...'; }
     });
 
+    // Save when leaving or hiding the page too (mobile browsers may not
+    // fire input events for autofill).
+    window.addEventListener('pagehide', save);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') save(); });
+
     var restoredPage = restore();
     applyConditions();
+
+    if (form.getAttribute('data-restore') !== '1') {
+        // Error page: the server put the posted answers back. Keep them on
+        // this device and make a refresh load the form again (GET) instead of
+        // re-sending the POST, so the answers come back from storage.
+        save();
+        var url = form.getAttribute('data-url');
+        if (url && window.history && history.replaceState) {
+            try { history.replaceState(null, '', url); } catch (e) {}
+        }
+    }
     form.querySelectorAll('[data-max-words]').forEach(updateCounter);
     var start = form.getAttribute('data-restore') === '1' && restoredPage !== false ? restoredPage : current;
     if (!pageUsable(start)) start = nextUsable(-1, 1);

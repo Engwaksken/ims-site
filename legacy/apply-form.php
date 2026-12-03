@@ -121,7 +121,8 @@ if ($isApplicant) {
 }
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
-    $posted = apf_clean_raw(is_array($_POST['f'] ?? null) ? $_POST['f'] : []);
+    // Date-of-birth dropdowns arrive as f_date[id][d|m|y].
+    $posted = apf_clean_raw(apf_merge_date_parts(is_array($_POST['f'] ?? null) ? $_POST['f'] : [], $_POST['f_date'] ?? null));
     $postedOther = apf_clean_raw(is_array($_POST['f_other'] ?? null) ? $_POST['f_other'] : []);
     $isDraftSave = ($_POST['form_action'] ?? '') === 'draft';
 
@@ -419,7 +420,7 @@ function af_input(array $q): string
         case 'short_text':
             if (apf_is_nin($q)) {
                 return '<input type="text" class="af-input af-input--short af-input--nin" id="i_' . $id . '" name="' . $name . '" value="' . af_e($scalar) . '"'
-                    . $ph . ' maxlength="17" autocapitalize="characters" autocomplete="off" spellcheck="false" data-check="nin"' . $req . $describedBy . '>';
+                    . $ph . ' maxlength="14" autocapitalize="characters" autocomplete="off" spellcheck="false" data-check="nin"' . $req . $describedBy . '>';
             }
             $max = !empty($q['max_length']) ? ' maxlength="' . (int)$q['max_length'] . '"' : '';
             $words = !empty($q['max_words']) ? ' data-max-words="' . (int)$q['max_words'] . '"' : '';
@@ -438,12 +439,42 @@ function af_input(array $q): string
             return '<input type="tel" class="af-input" id="i_' . $id . '" name="' . $name . '" value="' . af_e($scalar) . '" autocomplete="tel" inputmode="tel" maxlength="20" data-check="phone"' . $ph . $req . $describedBy . '>';
 
         case 'number':
+            if (apf_is_year($q)) {
+                $h = '<select class="af-input af-input--short" id="i_' . $id . '" name="' . $name . '"' . $req . $describedBy . '><option value="">Select year</option>';
+                for ($y = (int)date('Y'); $y >= apf_year_min(); $y--) {
+                    $h .= '<option' . ($scalar === (string)$y ? ' selected' : '') . '>' . $y . '</option>';
+                }
+                return $h . '</select>';
+            }
             return '<input type="text" inputmode="decimal" class="af-input af-input--short" id="i_' . $id . '" name="' . $name . '" value="' . af_e($scalar) . '" pattern="-?[0-9][0-9,]*(\.[0-9]+)?"' . $ph . $req . $describedBy . '>';
 
         case 'date':
+            if (apf_is_dob($q)) {
+                // Day / month / year dropdowns (posted as f_date[id][...]).
+                [$y, $m, $d] = array_pad(explode('-', $scalar, 3), 3, '');
+                $base = 'f_date[' . $id . ']';
+                $h = '<div class="af-dob" role="group" aria-labelledby="l_' . $id . '">';
+                $h .= '<select class="af-input" id="i_' . $id . '" name="' . $base . '[d]" aria-label="Day"' . $req . $describedBy . '><option value="">Day</option>';
+                for ($i = 1; $i <= 31; $i++) {
+                    $h .= '<option value="' . $i . '"' . ((int)$d === $i ? ' selected' : '') . '>' . $i . '</option>';
+                }
+                $h .= '</select><select class="af-input" name="' . $base . '[m]" aria-label="Month"' . $req . '><option value="">Month</option>';
+                for ($i = 1; $i <= 12; $i++) {
+                    $h .= '<option value="' . $i . '"' . ((int)$m === $i ? ' selected' : '') . '>' . date('F', mktime(0, 0, 0, $i, 1)) . '</option>';
+                }
+                $h .= '</select><select class="af-input" name="' . $base . '[y]" aria-label="Year"' . $req . '><option value="">Year</option>';
+                $thisYear = (int)date('Y');
+                for ($i = $thisYear; $i >= $thisYear - 100; $i--) {
+                    $h .= '<option value="' . $i . '"' . ((int)$y === $i ? ' selected' : '') . '>' . $i . '</option>';
+                }
+                return $h . '</select></div>';
+            }
             return '<input type="date" class="af-input af-input--short" id="i_' . $id . '" name="' . $name . '" value="' . af_e($scalar) . '"' . $req . $describedBy . '>';
 
         case 'dropdown':
+            if (apf_is_region_district($q)) {
+                return af_region_district($q, $scalar, $req, $describedBy, $otherVal);
+            }
             $h = '<select class="af-input" id="i_' . $id . '" name="' . $name . '"' . $req . $describedBy . ' data-has-other="' . (!empty($q['other']) ? '1' : '0') . '"><option value="">' . af_e(apf_placeholder($q)) . '</option>';
             foreach ($q['options'] ?? [] as $opt) {
                 $h .= '<option' . ($scalar === $opt ? ' selected' : '') . '>' . af_e($opt) . '</option>';
@@ -511,6 +542,58 @@ function af_input(array $q): string
     return '';
 }
 
+/*
+ * District dropdown with a Region dropdown before it. The district list is
+ * grouped by region; apply-form.js shows only the chosen region's districts
+ * (without JavaScript the grouped list still works).
+ */
+function af_region_district(array $q, string $value, string $req, string $describedBy, string $otherVal): string
+{
+    $id = $q['id'];
+    $groups = [];
+    foreach ($q['options'] ?? [] as $opt) {
+        $region = apf_district_region((string)$opt);
+        $groups[$region !== '' ? $region : 'Other districts'][] = (string)$opt;
+    }
+    $ordered = [];
+    foreach (array_merge(array_keys(apf_uganda_regions()), ['Other districts']) as $region) {
+        if (!empty($groups[$region])) {
+            $ordered[$region] = $groups[$region];
+        }
+    }
+    $chosen = '';
+    foreach ($ordered as $region => $list) {
+        if (in_array($value, $list, true)) {
+            $chosen = $region;
+        }
+    }
+
+    $h = '<div class="af-region-district">';
+    $h .= '<label class="af-sub"><span>Region</span><select class="af-input" name="f_region[' . $id . ']" data-region-for="i_' . $id . '"><option value="">Select region</option>';
+    foreach (array_keys($ordered) as $region) {
+        $h .= '<option value="' . af_e($region) . '"' . ($region === $chosen ? ' selected' : '') . '>' . af_e($region) . ($region === 'Other districts' ? '' : ' Region') . '</option>';
+    }
+    $h .= '</select></label>';
+    $h .= '<label class="af-sub"><span>District</span><select class="af-input" id="i_' . $id . '" name="f[' . $id . ']" data-answer="1" data-region-select="1"'
+        . $req . $describedBy . ' data-has-other="' . (!empty($q['other']) ? '1' : '0') . '"><option value="">' . af_e(apf_placeholder($q)) . '</option>';
+    foreach ($ordered as $region => $list) {
+        $h .= '<optgroup label="' . af_e($region) . '">';
+        foreach ($list as $opt) {
+            $h .= '<option' . ($value === $opt ? ' selected' : '') . '>' . af_e($opt) . '</option>';
+        }
+        $h .= '</optgroup>';
+    }
+    if (!empty($q['other'])) {
+        $h .= '<option value="__other__"' . ($value === '__other__' ? ' selected' : '') . '>Other</option>';
+    }
+    $h .= '</select></label></div>';
+    if (!empty($q['other'])) {
+        $h .= '<input type="text" class="af-input af-other" name="f_other[' . $id . ']" value="' . $otherVal . '" placeholder="Please specify" aria-label="Other, please specify">';
+    }
+
+    return $h;
+}
+
 /* Split into pages at each section. */
 $pages = [];
 $current = ['section' => null, 'items' => []];
@@ -557,6 +640,13 @@ foreach ($pages as $page) {
         } else {
             $waiting = null;
         }
+    }
+}
+
+$hasFileQuestion = false;
+foreach ($questions as $q) {
+    if ($q['type'] === 'file') {
+        $hasFileQuestion = true;
     }
 }
 
@@ -674,7 +764,9 @@ $cssVersion = @filemtime(dirname(__DIR__) . '/public/css/apply-form.css') ?: 1;
         </div>
     <?php endif; ?>
 
-    <form method="POST" action="/apply-form?opportunity_id=<?= $opportunityId ?><?= $preview ? '&amp;preview=1' : '' ?>" enctype="multipart/form-data" id="afForm" novalidate data-key="apf_<?= $opportunityId ?>" data-start-page="<?= $errorPage ?>" data-restore="<?= ($errors || $draft) ? '0' : '1' ?>" data-guest="<?= $isGuest ? '1' : '0' ?>">
+    <div class="af-autosave" id="afAutosave" role="status" aria-live="polite"><i class="fas fa-cloud-arrow-up" aria-hidden="true"></i> <span>Your answers are saved on this device as you type, so a refresh or an error will not lose them<?= $hasFileQuestion ? ' (attached files must be chosen again)' : '' ?>.</span></div>
+
+    <form method="POST" action="/apply-form?opportunity_id=<?= $opportunityId ?><?= $preview ? '&amp;preview=1' : '' ?>" enctype="multipart/form-data" id="afForm" novalidate data-key="apf_<?= $opportunityId ?>" data-start-page="<?= $errorPage ?>" data-restore="<?= $errors ? '0' : '1' ?>" data-base="<?= $draft ? af_e('d' . (int)$draft['application_id'] . '@' . $draft['saved_at']) : '' ?>" data-url="/apply-form?opportunity_id=<?= $opportunityId ?><?= $draft ? '&amp;draft_id=' . (int)$draft['application_id'] : '' ?><?= $preview ? '&amp;preview=1' : '' ?>" data-guest="<?= $isGuest ? '1' : '0' ?>">
         <input type="hidden" name="csrf_token" value="<?= af_e(csrf_token()) ?>">
         <input type="hidden" name="apf_nonce" value="<?= af_e($nonce) ?>">
         <input type="hidden" name="opportunity_id" value="<?= $opportunityId ?>">

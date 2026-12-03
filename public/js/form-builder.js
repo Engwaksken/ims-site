@@ -26,6 +26,12 @@
         number: 'e.g. 100', dropdown: 'Choose', group: 'Your answer'
     };
     var DISPLAY = ['section', 'info'];
+    var FORMATS = {
+        short_text: { nin: 'Uganda NIN (14 characters)' },
+        number: { year: 'Year (dropdown)', number: 'Any number' },
+        date: { dob: 'Date of birth (day, month, year)', date: 'Date picker' },
+        dropdown: { region: 'Uganda district, by region', plain: 'Plain list' }
+    };
     var ICONS = {
         short_text: 'fa-grip-lines', paragraph: 'fa-align-left', single: 'fa-circle-dot', multi: 'fa-square-check',
         dropdown: 'fa-caret-square-down', email: 'fa-at', phone: 'fa-phone', number: 'fa-hashtag', date: 'fa-calendar',
@@ -75,7 +81,7 @@
         if (q.show_if) n.show_if = q.show_if;
         if (q.maps_to && DISPLAY.indexOf(type) === -1 && type !== 'file') n.maps_to = q.maps_to;
         if (q.max_words) n.max_words = q.max_words;
-        if (q.format && type === 'short_text') n.format = q.format;
+        if (q.format && FORMATS[type] && FORMATS[type][q.format]) n.format = q.format;
         if (q.width && type !== 'section' && type !== 'info') n.width = q.width;
         if (q.placeholder && PLACEHOLDER.indexOf(type) !== -1) n.placeholder = q.placeholder;
         return n;
@@ -167,9 +173,14 @@
         }
         if (t === 'short_text') {
             extras += field('Character limit', '<input type="number" min="0" max="500" class="form-control" data-k="max_length" value="' + (q.max_length || '') + '" placeholder="None">', 'fb-narrow');
+        }
+        if (FORMATS[t]) {
+            // Same list as apf_formats() in application-forms.php; "Auto" goes by the question wording.
             extras += field('Answer format', '<select class="form-control" data-k="format">'
-                + '<option value=""' + (!q.format ? ' selected' : '') + '>Any text</option>'
-                + '<option value="nin"' + (q.format === 'nin' ? ' selected' : '') + '>Uganda NIN (14 characters)</option></select>', 'fb-narrow');
+                + '<option value=""' + (!q.format ? ' selected' : '') + '>' + (t === 'short_text' ? 'Any text' : 'Auto (from the question)') + '</option>'
+                + Object.keys(FORMATS[t]).map(function (k) {
+                    return '<option value="' + k + '"' + (q.format === k ? ' selected' : '') + '>' + esc(FORMATS[t][k]) + '</option>';
+                }).join('') + '</select>', 'fb-narrow');
         }
         if (DISPLAY.indexOf(t) === -1 && t !== 'file') {
             extras += field('Width', '<select class="form-control" data-k="width">'
