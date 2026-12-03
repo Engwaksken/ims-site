@@ -221,10 +221,11 @@
         h += '<button type="button" class="btn btn-danger btn-sm" data-act="del" aria-label="Delete"><i class="fas fa-trash" aria-hidden="true"></i></button>';
         h += '<span class="fb-spacer"></span>';
         if (DISPLAY.indexOf(t) === -1) {
-            var emailLock = q.type === 'email' && q.maps_to === 'email';
-            if (emailLock) q.required = true;
-            h += '<label class="form-check fb-required"' + (emailLock ? ' title="The applicant email is always required: login details are sent there."' : '') + '><input type="checkbox" data-k="required"'
-                + (q.required ? ' checked' : '') + (emailLock ? ' disabled' : '') + '> Required</label>';
+            // Applicant email / phone are always required (same rule as apf_require_contacts).
+            var contactLock = (q.type === 'email' || q.type === 'phone') && q.maps_to === q.type;
+            if (contactLock) q.required = true;
+            h += '<label class="form-check fb-required"' + (contactLock ? ' title="The applicant ' + q.type + ' is always required."' : '') + '><input type="checkbox" data-k="required"'
+                + (q.required ? ' checked' : '') + (contactLock ? ' disabled' : '') + '> Required</label>';
         }
         h += '</div>';
 
@@ -329,7 +330,7 @@
             markDirty();
         } else if (k === 'maps_to' || k === 'scale_max') {
             q[k] = k === 'scale_max' ? Number(el.value) : el.value;
-            if (k === 'maps_to' && q.type === 'email' && q.maps_to === 'email') q.required = true;
+            if (k === 'maps_to' && (q.type === 'email' || q.type === 'phone') && q.maps_to === q.type) q.required = true;
             rerenderCard(index);
         } else if (k === 'cond_q') {
             if (!el.value) {

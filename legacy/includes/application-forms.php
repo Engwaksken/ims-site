@@ -299,32 +299,38 @@ if (!function_exists('apf_types')) {
     }
 
     /**
-     * The applicant's email question is always required (the applicant
-     * account and its login details go there): the question saved as
-     * "Applicant email", or else the form's first Email question. Applies
-     * to forms saved before this rule too.
+     * The applicant's email and phone questions are always required (the
+     * account, login details and updates go there): for each, the question
+     * saved as "Applicant email" / "Applicant phone", or else the form's
+     * first Email / Phone question. Applies to forms saved before this rule.
      */
-    function apf_require_email(array $questions): array
+    function apf_require_contacts(array $questions): array
     {
-        $target = null;
-        foreach ($questions as $i => $q) {
-            if (($q['type'] ?? '') === 'email' && ($q['maps_to'] ?? '') === 'email') {
-                $target = $i;
-                break;
-            }
-        }
-        if ($target === null) {
+        $helps = [
+            'email' => 'We send your login details and application updates to this email.',
+            'phone' => 'We may call or text you about your application on this number.',
+        ];
+        foreach ($helps as $kind => $help) {
+            $target = null;
             foreach ($questions as $i => $q) {
-                if (($q['type'] ?? '') === 'email') {
+                if (($q['type'] ?? '') === $kind && ($q['maps_to'] ?? '') === $kind) {
                     $target = $i;
                     break;
                 }
             }
-        }
-        if ($target !== null && empty($questions[$target]['required'])) {
-            $questions[$target]['required'] = true;
-            if (preg_match('/if you have one/i', (string)($questions[$target]['help'] ?? ''))) {
-                $questions[$target]['help'] = 'We send your login details and application updates to this email.';
+            if ($target === null) {
+                foreach ($questions as $i => $q) {
+                    if (($q['type'] ?? '') === $kind) {
+                        $target = $i;
+                        break;
+                    }
+                }
+            }
+            if ($target !== null && empty($questions[$target]['required'])) {
+                $questions[$target]['required'] = true;
+                if (preg_match('/if you have one/i', (string)($questions[$target]['help'] ?? ''))) {
+                    $questions[$target]['help'] = $help;
+                }
             }
         }
 
@@ -647,8 +653,8 @@ if (!function_exists('apf_types')) {
                 $item['show_if'] = ['q' => (string)$show['q'], 'value' => apf_text($show['value'], 300)];
             }
 
-            // Applicant email: always required (login details go there).
-            if ($type === 'email' && ($item['maps_to'] ?? '') === 'email') {
+            // Applicant email and phone: always required.
+            if (($type === 'email' || $type === 'phone') && ($item['maps_to'] ?? '') === $type) {
                 $item['required'] = true;
             }
 

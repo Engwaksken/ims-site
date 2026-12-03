@@ -73,9 +73,9 @@ $isApplicant = $sessionUserId > 0 && $sessionRole === 'applicant';
 $isGuest = $sessionUserId < 1;
 $canDraft = !$preview && ($isGuest || $isApplicant);
 
-// The applicant's email is always required: the account and its login
-// details go to that address.
-$questions = apf_require_email($questions);
+// The applicant's email and phone are always required: the account, its
+// login details and updates go there.
+$questions = apf_require_contacts($questions);
 
 $draftId = (int)($_GET['draft_id'] ?? $_POST['draft_id'] ?? 0);
 $draft = null;
