@@ -402,7 +402,9 @@ a, a:hover, a:focus, a:active, a:visited { text-decoration: none; }
     <div class="success-container">
         <div class="success-card">
             <!-- Success Icon -->
-            <div class="success-icon"><?= ims_brand_mark(40) ?></div>
+            <div class="success-icon">
+                <i class="fas fa-check checkmark"></i>
+            </div>
             
             <!-- Main Message -->
             <h1>Application Submitted Successfully!</h1>
@@ -435,7 +437,7 @@ a, a:hover, a:focus, a:active, a:visited { text-decoration: none; }
                     <div class="info-label">Status</div>
                     <div class="info-value">
                         <span style="color: #3498DB;">
-                            Under Review
+                            <i class="fas fa-clock"></i> Under Review
                         </span>
                     </div>
                 </div>
@@ -444,7 +446,7 @@ a, a:hover, a:focus, a:active, a:visited { text-decoration: none; }
             <!-- Next Steps -->
             <div class="next-steps">
                 <h3>
-                    <?= ims_brand_mark(20) ?> What Happens Next?
+                    <i class="fas fa-list-check"></i> What Happens Next?
                 </h3>
                 <ol>
                     <li><strong>Application Review:</strong> Our team will carefully review your application within 5-7 business days.</li>
@@ -465,29 +467,29 @@ a, a:hover, a:focus, a:active, a:visited { text-decoration: none; }
             <!-- Contact Information -->
             <div class="contact-info">
                 <h4>
-                    <?= ims_brand_mark(20) ?> Need Help?
+                    <i class="fas fa-question-circle"></i> Need Help?
                 </h4>
                 <div class="contact-details">
                     <?php if ($brandEmail !== ''): ?>
                     <div>
-                        Email: 
+                        <i class="fas fa-envelope"></i> Email: 
                         <a href="mailto:<?php echo htmlspecialchars($brandEmail, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($brandEmail, ENT_QUOTES, 'UTF-8'); ?></a>
                     </div>
                     <?php endif; ?>
                     <?php if ($brand['phone'] !== ''): ?>
                     <div>
-                        Phone: 
+                        <i class="fas fa-phone"></i> Phone: 
                         <a href="tel:<?php echo htmlspecialchars($brandPhoneHref, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($brand['phone'], ENT_QUOTES, 'UTF-8'); ?></a>
                     </div>
                     <?php endif; ?>
                     <?php if ($brand['address'] !== ''): ?>
                     <div>
-                        Visit us at <?php echo htmlspecialchars($brand['address'], ENT_QUOTES, 'UTF-8'); ?>
+                        <i class="fas fa-map-marker-alt"></i> Visit us at <?php echo htmlspecialchars($brand['address'], ENT_QUOTES, 'UTF-8'); ?>
                     </div>
                     <?php endif; ?>
                     <?php if ($brand['website'] !== ''): ?>
                     <div>
-                        Website: 
+                        <i class="fas fa-globe"></i> Website: 
                         <a href="<?php echo htmlspecialchars($brand['website'], ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($brand['website_label'], ENT_QUOTES, 'UTF-8'); ?></a>
                     </div>
                     <?php endif; ?>
@@ -497,15 +499,15 @@ a, a:hover, a:focus, a:active, a:visited { text-decoration: none; }
             <!-- Action Buttons -->
             <div class="action-buttons">
                 <button onclick="window.print()" class="btn btn-success">
-                    Print Confirmation
+                    <i class="fas fa-print"></i> Print Confirmation
                 </button>
                 
                 <a href="apply-embed" class="btn btn-secondary">
-                    More Opportunities
+                    <i class="fas fa-search"></i> More Opportunities
                 </a>
                 
                 <a href="<?php echo htmlspecialchars($brand['website'], ENT_QUOTES, 'UTF-8'); ?>" class="btn btn-primary">
-                    Back to Home
+                    <i class="fas fa-home"></i> Back to Home
                 </a>
             </div>
             
@@ -514,16 +516,16 @@ a, a:hover, a:focus, a:active, a:visited { text-decoration: none; }
                 <h4>Share Your Achievement!</h4>
                 <div class="social-buttons">
                     <div class="social-btn twitter" onclick="shareTwitter()" title="Share on Twitter">
-                        
+                        <i class="fab fa-twitter"></i>
                     </div>
                     <div class="social-btn facebook" onclick="shareFacebook()" title="Share on Facebook">
-                        
+                        <i class="fab fa-facebook-f"></i>
                     </div>
                     <div class="social-btn linkedin" onclick="shareLinkedIn()" title="Share on LinkedIn">
-                        
+                        <i class="fab fa-linkedin-in"></i>
                     </div>
                     <div class="social-btn whatsapp" onclick="shareWhatsApp()" title="Share on WhatsApp">
-                        
+                        <i class="fab fa-whatsapp"></i>
                     </div>
                 </div>
             </div>
@@ -532,7 +534,7 @@ a, a:hover, a:focus, a:active, a:visited { text-decoration: none; }
         <!-- Footer Note -->
         <div style="text-align: center; color: #000000; margin-top: 20px; opacity: 0.9;">
             <!-- <p style="font-size: 14px;">
-                
+                <i class="fas fa-info-circle"></i> 
                 Please save your reference number: <strong><?php echo $reference; ?></strong>
             </p> -->
             <p style="font-size: 12px; margin-top: 10px; opacity: 0.8;">

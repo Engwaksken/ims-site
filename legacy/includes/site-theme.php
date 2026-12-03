@@ -308,20 +308,6 @@ function ims_brand(): array
     return $brand;
 }
 
-/**
- * The site favicon as a small inline mark, used in headings and stat boxes
- * in place of icon-font symbols. $size in pixels.
- */
-function ims_brand_mark(int $size = 20, string $class = 'brand-mark'): string
-{
-    $src = htmlspecialchars((string)(ims_brand()['favicon'] ?? ''), ENT_QUOTES, 'UTF-8');
-    $cls = htmlspecialchars($class, ENT_QUOTES, 'UTF-8');
-    $radius = max(3, (int)round($size / 5));
-
-    return '<img src="' . $src . '" alt="" class="' . $cls . '" width="' . $size . '" height="' . $size . '"'
-        . ' style="width:' . $size . 'px;height:' . $size . 'px;object-fit:contain;vertical-align:middle;border-radius:' . $radius . 'px;flex:0 0 auto">';
-}
-
 function ims_brand_name(): string
 {
     return ims_brand()['name'];

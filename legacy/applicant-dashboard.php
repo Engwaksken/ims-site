@@ -269,19 +269,19 @@ if ($stmt) {
 
 <div class="page-hero">
     <div>
-        <h1><?= ims_brand_mark(28) ?> Welcome, <?php echo h($applicant['full_name'] ?? 'Applicant'); ?>!</h1>
+        <h1><i class="fas fa-rocket" aria-hidden="true"></i> Welcome, <?php echo h($applicant['full_name'] ?? 'Applicant'); ?>!</h1>
         <p>Track your applications and discover new opportunities.</p>
     </div>
 
     <div class="hero-actions">
         <a href="my-applications" class="btn">
-            All Applications
+            <i class="fas fa-list" aria-hidden="true"></i> All Applications
         </a>
         <a href="user-profile" class="btn">
-            Update Profile
+            <i class="fas fa-user-edit" aria-hidden="true"></i> Update Profile
         </a>
         <a href="#available-opportunities" class="btn btn-primary">
-            Apply to Opportunity
+            <i class="fas fa-plus-circle" aria-hidden="true"></i> Apply to Opportunity
         </a>
     </div>
 </div>
@@ -289,7 +289,7 @@ if ($stmt) {
 <!-- Statistics -->
 <div class="stats-grid reports-stats">
     <div class="stat-card">
-        <div class="stat-icon bg-blue"><?= ims_brand_mark(24) ?></div>
+        <div class="stat-icon bg-blue"><i class="fas fa-clipboard-list" aria-hidden="true"></i></div>
         <div class="stat-info">
             <span class="stat-label">Total Applications</span>
             <span class="stat-value"><?php echo $stats['total']; ?></span>
@@ -297,7 +297,7 @@ if ($stmt) {
     </div>
 
     <div class="stat-card">
-        <div class="stat-icon bg-amber"><?= ims_brand_mark(24) ?></div>
+        <div class="stat-icon bg-amber"><i class="fas fa-clock" aria-hidden="true"></i></div>
         <div class="stat-info">
             <span class="stat-label">Pending Review</span>
             <span class="stat-value"><?php echo $stats['pending']; ?></span>
@@ -305,7 +305,7 @@ if ($stmt) {
     </div>
 
     <div class="stat-card">
-        <div class="stat-icon bg-green"><?= ims_brand_mark(24) ?></div>
+        <div class="stat-icon bg-green"><i class="fas fa-check-circle" aria-hidden="true"></i></div>
         <div class="stat-info">
             <span class="stat-label">Accepted</span>
             <span class="stat-value"><?php echo $stats['accepted']; ?></span>
@@ -313,7 +313,7 @@ if ($stmt) {
     </div>
 
     <div class="stat-card">
-        <div class="stat-icon bg-purple"><?= ims_brand_mark(24) ?></div>
+        <div class="stat-icon bg-purple"><i class="fas fa-star" aria-hidden="true"></i></div>
         <div class="stat-info">
             <span class="stat-label">Shortlisted</span>
             <span class="stat-value"><?php echo $stats['shortlisted']; ?></span>
@@ -332,7 +332,7 @@ if ($stmt) {
             aria-selected="true"
             aria-controls="dashboard-tab-recent"
         >
-            
+            <i class="fas fa-history" aria-hidden="true"></i>
             Recent Applications
             <span class="badge badge-light"><?php echo count($applications); ?></span>
         </button>
@@ -345,7 +345,7 @@ if ($stmt) {
             aria-selected="false"
             aria-controls="dashboard-tab-available"
         >
-            
+            <i class="fas fa-clipboard-check" aria-hidden="true"></i>
             Available Opportunities
             <span class="badge badge-light"><?php echo count($available_opportunities); ?></span>
         </button>
@@ -359,15 +359,15 @@ if ($stmt) {
         role="tabpanel"
     >
         <div class="ad-panel-head">
-            <h3><?= ims_brand_mark(20) ?> Recent Applications</h3>
+            <h3><i class="fas fa-history" aria-hidden="true"></i> Recent Applications</h3>
             <a href="my-applications" class="btn btn-secondary btn-sm">
-                All Applications
+                <i class="fas fa-list" aria-hidden="true"></i> All Applications
             </a>
         </div>
 
         <?php if (empty($applications)): ?>
             <div class="empty-state">
-                <?= ims_brand_mark(44) ?>
+                <i class="fas fa-inbox" aria-hidden="true"></i>
                 <h4>No Applications Yet</h4>
                 <p>You haven't submitted any applications. Browse available opportunities below to get started!</p>
             </div>
@@ -403,12 +403,12 @@ if ($stmt) {
                             </span>
                             <?php if (!empty($app['opportunity_type'])): ?>
                                 <span class="badge badge-light">
-                                    <?php echo h($app['opportunity_type'] ?? ''); ?>
+                                    <i class="fas fa-tag" aria-hidden="true"></i> <?php echo h($app['opportunity_type'] ?? ''); ?>
                                 </span>
                             <?php endif; ?>
                             <?php if ($days_ago === 0): ?>
                                 <span class="badge badge-purple">
-                                    New Today
+                                    <i class="fas fa-star" aria-hidden="true"></i> New Today
                                 </span>
                             <?php endif; ?>
                         </div>
@@ -532,17 +532,17 @@ if ($stmt) {
 
                 <div class="ad-card-actions">
                     <a href="view-my-application?id=<?php echo $app['application_id']; ?>" class="btn btn-info btn-sm">
-                        View Details
+                        <i class="fas fa-eye" aria-hidden="true"></i> View Details
                     </a>
 
                     <?php if (($app['status'] ?? '') === 'Draft'): ?>
                         <a href="submit-application?opportunity_id=<?php echo (int)($app['opportunity_id'] ?? 0); ?>&amp;draft_id=<?php echo (int)$app['application_id']; ?>" class="btn btn-warning btn-sm">
-                            Continue Draft
+                            <i class="fas fa-edit" aria-hidden="true"></i> Continue Draft
                         </a>
                     <?php endif; ?>
 
                     <a href="contact-support?app_id=<?php echo $app['application_id']; ?>" class="btn btn-secondary btn-sm">
-                        Contact Support
+                        <i class="fas fa-envelope" aria-hidden="true"></i> Contact Support
                     </a>
                 </div>
               </div>
@@ -552,7 +552,7 @@ if ($stmt) {
             <?php if (count($applications) > 3): ?>
                 <div class="ad-grid-footer">
                     <a href="my-applications" class="btn btn-primary">
-                        View All <?php echo count($applications); ?> Applications
+                        <i class="fas fa-list" aria-hidden="true"></i> View All <?php echo count($applications); ?> Applications
                     </a>
                 </div>
             <?php endif; ?>
@@ -568,15 +568,15 @@ if ($stmt) {
         hidden
     >
         <div class="ad-panel-head">
-            <h3><?= ims_brand_mark(20) ?> Available Opportunities</h3>
+            <h3><i class="fas fa-clipboard-check" aria-hidden="true"></i> Available Opportunities</h3>
             <a href="opportunities" class="btn btn-secondary btn-sm">
-                Browse All
+                <i class="fas fa-search" aria-hidden="true"></i> Browse All
             </a>
         </div>
 
         <?php if (empty($available_opportunities)): ?>
             <div class="empty-state">
-                <?= ims_brand_mark(44) ?>
+                <i class="fas fa-check-circle" aria-hidden="true"></i>
                 <h4>No New Opportunities Available</h4>
                 <p>You've applied to all available opportunities. Check back later for new ones!</p>
             </div>
@@ -594,14 +594,14 @@ if ($stmt) {
                     <div class="ad-card-title">
                         <h3><?php echo h($opportunity['opportunity_title'] ?? 'Opportunity'); ?></h3>
                         <small class="cell-muted">
-                            <?php echo h($opportunity['opportunity_type'] ?? ''); ?>
+                            <i class="fas fa-tag" aria-hidden="true"></i> <?php echo h($opportunity['opportunity_type'] ?? ''); ?>
                             <?php if (!empty($opportunity['is_featured'])): ?>
-                                &nbsp;<span class="badge badge-pending">Featured</span>
+                                &nbsp;<span class="badge badge-pending"><i class="fas fa-star" aria-hidden="true"></i> Featured</span>
                             <?php endif; ?>
                         </small>
                     </div>
                     <span class="badge <?php echo $deadline_ts === null ? 'badge-returned' : ($is_urgent ? 'badge-rejected' : 'badge-pending'); ?>">
-                        
+                        <i class="fas fa-clock" aria-hidden="true"></i>
                         <?php
                         if ($days_left === null) {
                             echo 'No Deadline';
@@ -625,34 +625,34 @@ if ($stmt) {
 
                 <div class="ad-opp-details">
                     <div class="ad-opp-detail">
-                        
+                        <i class="fas fa-calendar-alt" aria-hidden="true"></i>
                         <span>Deadline: <?php echo h(safe_date($deadline, 'd M Y', 'No deadline')); ?></span>
                     </div>
 
                     <?php if (!empty($opportunity['start_date'])): ?>
                     <div class="ad-opp-detail">
-                        
+                        <i class="fas fa-play-circle" aria-hidden="true"></i>
                         <span>Starts: <?php echo h(safe_date($opportunity['start_date'] ?? null)); ?></span>
                     </div>
                     <?php endif; ?>
 
                     <?php if (isset($opportunity['available_slots']) && $opportunity['available_slots'] !== null && $opportunity['available_slots'] !== ''): ?>
                     <div class="ad-opp-detail">
-                        
+                        <i class="fas fa-users" aria-hidden="true"></i>
                         <span>Slots Available: <?php echo h($opportunity['available_slots'] ?? ''); ?></span>
                     </div>
                     <?php endif; ?>
 
                     <?php if (!empty($opportunity['sectors_allowed'])): ?>
                     <div class="ad-opp-detail">
-                        
+                        <i class="fas fa-industry" aria-hidden="true"></i>
                         <span>Sectors: <?php echo h($opportunity['sectors_allowed'] ?? ''); ?></span>
                     </div>
                     <?php endif; ?>
 
                     <?php if (!empty($opportunity['min_team_size']) || !empty($opportunity['max_team_size'])): ?>
                     <div class="ad-opp-detail">
-                        
+                        <i class="fas fa-user-friends" aria-hidden="true"></i>
                         <span>Team Size:
                             <?php
                             if (!empty($opportunity['min_team_size']) && !empty($opportunity['max_team_size'])) {
@@ -680,10 +680,10 @@ if ($stmt) {
 
                 <div class="ad-card-actions">
                     <a href="submit-application?opportunity_id=<?php echo (int)($opportunity['opportunity_id'] ?? 0); ?>" class="btn btn-primary">
-                        Apply Now
+                        <i class="fas fa-paper-plane" aria-hidden="true"></i> Apply Now
                     </a>
                     <a href="view-opportunity?id=<?php echo $opportunity['opportunity_id']; ?>" class="btn btn-info">
-                        Learn More
+                        <i class="fas fa-info-circle" aria-hidden="true"></i> Learn More
                     </a>
                 </div>
               </div>

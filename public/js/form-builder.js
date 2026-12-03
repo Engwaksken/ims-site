@@ -21,7 +21,12 @@
 
     var CHOICE = ['single', 'multi', 'dropdown'];
     var DISPLAY = ['section', 'info'];
-    var MARK = DATA.mark || '';
+    var ICONS = {
+        short_text: 'fa-grip-lines', paragraph: 'fa-align-left', single: 'fa-circle-dot', multi: 'fa-square-check',
+        dropdown: 'fa-caret-square-down', email: 'fa-at', phone: 'fa-phone', number: 'fa-hashtag', date: 'fa-calendar',
+        scale: 'fa-sliders', group: 'fa-table-list', file: 'fa-paperclip', consent: 'fa-file-signature',
+        info: 'fa-circle-info', section: 'fa-bookmark'
+    };
 
     function esc(s) {
         return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -164,7 +169,7 @@
             var src = null;
             sources.forEach(function (s) { if (s.id === cond.q) src = s; });
             h += '<div class="fb-condition">';
-            h += '<span class="fb-condition-label">Show ' + (t === 'section' ? 'this section' : 'only') + ' if</span>';
+            h += '<span class="fb-condition-label"><i class="fas fa-code-branch" aria-hidden="true"></i> Show ' + (t === 'section' ? 'this section' : 'only') + ' if</span>';
             h += '<select class="form-control" data-k="cond_q"><option value="">Always shown</option>' + sources.map(function (s) {
                 return '<option value="' + s.id + '" data-qref="' + s.id + '"' + (s.id === cond.q ? ' selected' : '') + '>' + esc(s.label || 'Untitled question') + '</option>';
             }).join('') + '</select>';
@@ -178,11 +183,11 @@
 
         // Footer
         h += '<div class="fb-card-foot">';
-        h += '<button type="button" class="btn btn-soft btn-sm" data-act="up" aria-label="Move up"' + (index === 0 ? ' disabled' : '') + '>Up</button>';
-        h += '<button type="button" class="btn btn-soft btn-sm" data-act="down" aria-label="Move down"' + (index === questions.length - 1 ? ' disabled' : '') + '>Down</button>';
-        h += '<button type="button" class="btn btn-soft btn-sm" data-act="dup">Duplicate</button>';
-        h += '<button type="button" class="btn btn-soft btn-sm" data-act="insert">Question below</button>';
-        h += '<button type="button" class="btn btn-danger btn-sm" data-act="del">Delete</button>';
+        h += '<button type="button" class="btn btn-soft btn-sm" data-act="up" aria-label="Move up"' + (index === 0 ? ' disabled' : '') + '><i class="fas fa-arrow-up" aria-hidden="true"></i></button>';
+        h += '<button type="button" class="btn btn-soft btn-sm" data-act="down" aria-label="Move down"' + (index === questions.length - 1 ? ' disabled' : '') + '><i class="fas fa-arrow-down" aria-hidden="true"></i></button>';
+        h += '<button type="button" class="btn btn-soft btn-sm" data-act="dup"><i class="fas fa-clone" aria-hidden="true"></i> Duplicate</button>';
+        h += '<button type="button" class="btn btn-soft btn-sm" data-act="insert"><i class="fas fa-plus" aria-hidden="true"></i> Question below</button>';
+        h += '<button type="button" class="btn btn-danger btn-sm" data-act="del" aria-label="Delete"><i class="fas fa-trash" aria-hidden="true"></i></button>';
         h += '<span class="fb-spacer"></span>';
         if (DISPLAY.indexOf(t) === -1) {
             h += '<label class="form-check fb-required"><input type="checkbox" data-k="required"' + (q.required ? ' checked' : '') + '> Required</label>';
@@ -196,7 +201,7 @@
         var t = q.type;
         var bits = [];
         if (q.required) bits.push('<span class="fb-req">Required</span>');
-        if (q.show_if) bits.push('<span class="fb-tag">conditional</span>');
+        if (q.show_if) bits.push('<span class="fb-tag"><i class="fas fa-code-branch" aria-hidden="true"></i> conditional</span>');
         if (q.maps_to) bits.push('<span class="fb-tag">' + esc(MAPS[q.maps_to] || q.maps_to) + '</span>');
         if (CHOICE.indexOf(t) !== -1) bits.push('<span class="fb-tag">' + (q.options || []).length + ' options</span>');
 
@@ -204,10 +209,10 @@
         var title = q.label || (t === 'info' ? 'Text block' : (t === 'section' ? 'Untitled section' : 'Untitled question'));
 
         return '<button type="button" class="fb-card-head" data-act="toggle" aria-expanded="' + (expanded[q.id] ? 'true' : 'false') + '">'
-            + (t === 'section' && MARK ? '<img src="' + esc(MARK) + '" alt="" class="fb-mark" width="18" height="18">' : '')
+            + '<i class="fas ' + (ICONS[t] || 'fa-question') + ' fb-type-icon" aria-hidden="true"></i>'
             + num + '<span class="fb-card-title">' + esc(title) + '</span>'
             + '<span class="fb-card-meta">' + esc(TYPES[t] || t) + ' ' + bits.join(' ') + '</span>'
-            + '<span class="fb-chevron" aria-hidden="true"></span></button>';
+            + '<i class="fas fa-chevron-down fb-chevron" aria-hidden="true"></i></button>';
     }
 
     function renderCard(index) {
@@ -375,7 +380,7 @@
             if (input) {
                 input.select();
                 if (navigator.clipboard) navigator.clipboard.writeText(input.value);
-                btn.textContent = 'Copied';
+                btn.innerHTML = '<i class="fas fa-check" aria-hidden="true"></i>';
             }
         }
     });

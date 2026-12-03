@@ -11,9 +11,6 @@ require_once __DIR__ . '/includes/application-forms.php';
 apf_ensure_schema($conn); // adds project_id / program_id used below
 $linkLists = apf_projects_and_programs($conn);
 $formSummary = apf_form_summary($conn);
-$brandFavicon = (string)(ims_brand()['favicon'] ?? '');
-$brandMark = '<img src="' . htmlspecialchars($brandFavicon, ENT_QUOTES, 'UTF-8') . '" alt="" class="ao-mark" width="20" height="20">';
-$brandMarkLarge = '<img src="' . htmlspecialchars($brandFavicon, ENT_QUOTES, 'UTF-8') . '" alt="" class="ao-mark ao-mark--lg" width="44" height="44">';
 $canManage = ims_allowed('opportunities.manage', ['Administrator', 'MEAL Lead', 'Programs Lead', 'Program Manager', 'Program Director'], 'Create, edit, publish, close and delete opportunities');
 
 if (!function_exists('h')) {
@@ -176,10 +173,7 @@ function opp_link_label(array $opp, array $lists): string
 .ao-form-option:has(input:checked) { border-color: var(--brand-500); background: var(--brand-50, #fff8f1); }
 .ao-form-option input { margin-top: 3px; }
 .ao-form-option small { display: block; color: var(--ink-500); font-weight: 400; margin-top: 2px; }
-.ao-mark { width: 20px; height: 20px; object-fit: contain; flex: 0 0 auto; vertical-align: middle; border-radius: 4px; }
-.ao-mark--lg { width: 44px; height: 44px; margin-bottom: 8px; }
-.ao-brand-heading { display: flex; align-items: center; gap: 10px; }
-.ao-stat-mark .ao-mark { width: 24px; height: 24px; background: #fff; padding: 2px; border-radius: 6px; }
+.ao-icon { width: 20px; text-align: center; color: var(--brand-500); flex: 0 0 auto; }
 .ao-list-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .ao-list-count { flex: 1; font-size: 13px; font-weight: 600; color: var(--ink-500); }
 .ao-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
@@ -213,7 +207,7 @@ function opp_link_label(array $opp, array $lists): string
 
 <div class="page-hero">
     <div>
-        <h1 class="ao-brand-heading"><?= $brandMark ?> Application Opportunities</h1>
+        <h1><i class="fas fa-bullhorn" aria-hidden="true"></i> Application Opportunities</h1>
         <p>Create a call for each project or programme, give it its own application form (like a Google Form) and publish it.</p>
     </div>
     <?php if ($canManage): ?>
@@ -226,16 +220,16 @@ function opp_link_label(array $opp, array $lists): string
 </div>
 
 <div class="stats-grid reports-stats">
-    <div class="stat-card"><div class="stat-icon bg-primary ao-stat-mark"><?= $brandMark ?></div><div class="stat-info"><span class="stat-label">Total</span><span class="stat-value"><?= $total_opportunities ?></span></div></div>
-    <div class="stat-card"><div class="stat-icon bg-green ao-stat-mark"><?= $brandMark ?></div><div class="stat-info"><span class="stat-label">Published</span><span class="stat-value"><?= $published ?></span></div></div>
-    <div class="stat-card"><div class="stat-icon bg-amber ao-stat-mark"><?= $brandMark ?></div><div class="stat-info"><span class="stat-label">Drafts</span><span class="stat-value"><?= $draft ?></span></div></div>
-    <div class="stat-card"><div class="stat-icon bg-blue ao-stat-mark"><?= $brandMark ?></div><div class="stat-info"><span class="stat-label">Own forms</span><span class="stat-value"><?= $own_forms ?></span></div></div>
-    <div class="stat-card"><div class="stat-icon bg-purple ao-stat-mark"><?= $brandMark ?></div><div class="stat-info"><span class="stat-label">Applications</span><span class="stat-value"><?= $total_apps ?></span></div></div>
+    <div class="stat-card"><div class="stat-icon bg-primary"><i class="fas fa-bullhorn" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Total</span><span class="stat-value"><?= $total_opportunities ?></span></div></div>
+    <div class="stat-card"><div class="stat-icon bg-green"><i class="fas fa-check-circle" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Published</span><span class="stat-value"><?= $published ?></span></div></div>
+    <div class="stat-card"><div class="stat-icon bg-amber"><i class="fas fa-edit" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Drafts</span><span class="stat-value"><?= $draft ?></span></div></div>
+    <div class="stat-card"><div class="stat-icon bg-blue"><i class="fas fa-list-check" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Own forms</span><span class="stat-value"><?= $own_forms ?></span></div></div>
+    <div class="stat-card"><div class="stat-icon bg-purple"><i class="fas fa-file-alt" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Applications</span><span class="stat-value"><?= $total_apps ?></span></div></div>
 </div>
 
 <div class="card">
     <div class="card-header">
-        <h3 class="ao-brand-heading"><?= $brandMark ?> Opportunities</h3>
+        <h3><i class="fas fa-bullhorn" aria-hidden="true"></i> Opportunities</h3>
         <form method="GET" class="filters-bar ao-filters" role="search" aria-label="Filter opportunities">
             <select name="cohort_id" class="form-control ao-cohort-select">
                 <option value="">All Cohorts</option>
@@ -252,7 +246,7 @@ function opp_link_label(array $opp, array $lists): string
             <?php endif; ?>
             <select name="type" class="form-control"><option value="">All Types</option><?php foreach($allowed_types as $type): ?><option value="<?= h($type) ?>" <?= $filter_type===$type?'selected':'' ?>><?= h($type) ?></option><?php endforeach; ?></select>
             <select name="status" class="form-control"><option value="">All Statuses</option><?php foreach($allowed_statuses as $status): ?><option value="<?= h($status) ?>" <?= $filter_status===$status?'selected':'' ?>><?= h($status) ?></option><?php endforeach; ?></select>
-            <button class="btn btn-primary btn-sm">Filter</button>
+            <button class="btn btn-primary btn-sm"><i class="fas fa-filter" aria-hidden="true"></i> Filter</button>
             <?php if ($filter_status !== '' || $filter_type !== '' || $filter_cohort > 0 || $filter_link !== ''): ?><a href="application-opportunities" class="btn btn-secondary btn-sm">Clear</a><?php endif; ?>
         </form>
     </div>
@@ -260,15 +254,15 @@ function opp_link_label(array $opp, array $lists): string
     <div class="card-body">
         <?php if (!$opportunities): ?>
             <div class="empty-state">
-                <?= $brandMarkLarge ?>
+                <i class="fas fa-bullhorn" aria-hidden="true"></i>
                 <h4>No Opportunities Found</h4>
                 <p>Create your first opportunity or change the filters.</p>
             </div>
         <?php else: ?>
             <div class="ao-list-tools">
                 <span class="ao-list-count"><?= $total_opportunities ?> opportunit<?= $total_opportunities === 1 ? 'y' : 'ies' ?></span>
-                <button type="button" class="btn btn-soft btn-sm" data-ao-toggle="open">Expand all</button>
-                <button type="button" class="btn btn-soft btn-sm" data-ao-toggle="close">Collapse all</button>
+                <button type="button" class="btn btn-soft btn-sm" data-ao-toggle="open"><i class="fas fa-expand" aria-hidden="true"></i> Expand all</button>
+                <button type="button" class="btn btn-soft btn-sm" data-ao-toggle="close"><i class="fas fa-compress" aria-hidden="true"></i> Collapse all</button>
             </div>
             <div class="ao-list">
             <?php foreach($opportunities as $i => $opp):
@@ -283,12 +277,12 @@ function opp_link_label(array $opp, array $lists): string
             ?>
                 <details class="ao-item" data-status="<?= h($status) ?>" id="opp-<?= $oid ?>">
                     <summary class="ao-summary">
-                        <?= $brandMark ?>
+                        <span class="ao-icon"><i class="fas fa-bullhorn" aria-hidden="true"></i></span>
                         <span class="ao-title" title="<?= h($opp['opportunity_title']) ?>"><?= h($opp['opportunity_title']) ?></span>
                         <span class="badge <?= $badgeMap[$status] ?? 'badge-returned' ?>"><?= h($status) ?></span>
                         <span class="ao-chevron" aria-hidden="true"></span>
                         <span class="ao-sum-metas">
-                            <?php if (!empty($opp['is_featured'])): ?><span class="badge badge-pending">Featured</span><?php endif; ?>
+                            <?php if (!empty($opp['is_featured'])): ?><span class="badge badge-pending"><i class="fas fa-star" aria-hidden="true"></i> Featured</span><?php endif; ?>
                             <span class="ao-sum-meta"><?= h($linkLabel !== '' ? $linkLabel : ($opp['cohort_name'] ?? '')) ?></span>
                             <span class="ao-sum-meta">Closes <?= h($deadlineText) ?></span>
                             <span class="ao-sum-meta"><?= (int)$opp['total_applications'] ?> application<?= (int)$opp['total_applications'] === 1 ? '' : 's' ?></span>
@@ -309,17 +303,17 @@ function opp_link_label(array $opp, array $lists): string
                             </dd></div>
                         </dl>
                         <div class="ao-actions">
-                            <a href="view-opportunity?id=<?= $oid ?>" class="btn btn-secondary btn-sm">View</a>
-                            <?php if ($canManage): ?><a href="opportunity-form-builder?id=<?= $oid ?>" class="btn btn-primary btn-sm"><?= $formInfo ? 'Edit Form' : 'Create Form' ?></a><?php endif; ?>
-                            <?php if ($formInfo): ?><a href="apply-form?opportunity_id=<?= $oid ?>&amp;preview=1" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Preview Form</a><?php endif; ?>
-                            <a href="manage-applications?opportunity_id=<?= $oid ?>" class="btn btn-info btn-sm">Applications</a>
-                            <?php if($status==='Draft'): ?><button type="button" onclick="publishOpportunity(<?= $oid ?>)" class="btn btn-primary btn-sm">Publish</button><?php endif; ?>
-                            <?php if($status==='Published'): ?><button type="button" onclick="closeOpportunity(<?= $oid ?>)" class="btn btn-warning btn-sm">Close</button><?php endif; ?>
-                            <?php if($status==='Closed'): ?><a href="includes/opportunity-process.php?action=reopen&amp;id=<?= $oid ?>&amp;csrf_token=<?= $csrf ?>" class="btn btn-primary btn-sm" onclick="return confirm('Reopen this opportunity?')">Reopen</a><?php endif; ?>
-                            <?php if($status!=='Completed'): ?><a href="includes/opportunity-process.php?action=complete&amp;id=<?= $oid ?>&amp;csrf_token=<?= $csrf ?>" class="btn btn-dark btn-sm" onclick="return confirm('Mark as completed?')">Complete</a><?php endif; ?>
-                            <a href="edit-opportunity?id=<?= $oid ?>" class="btn btn-secondary btn-sm">Edit</a>
-                            <a href="includes/opportunity-process.php?action=toggle_featured&amp;id=<?= $oid ?>&amp;csrf_token=<?= $csrf ?>" class="btn btn-soft btn-sm"><?= !empty($opp['is_featured'])?'Unfeature':'Feature' ?></a>
-                            <?php if($status==='Draft'): ?><a href="includes/opportunity-process.php?action=delete&amp;id=<?= $oid ?>&amp;csrf_token=<?= $csrf ?>" class="btn btn-danger btn-sm" onclick="return confirm('Delete this draft opportunity?')">Delete</a><?php endif; ?>
+                            <a href="view-opportunity?id=<?= $oid ?>" class="btn btn-secondary btn-sm"><i class="fas fa-eye" aria-hidden="true"></i> View</a>
+                            <?php if ($canManage): ?><a href="opportunity-form-builder?id=<?= $oid ?>" class="btn btn-primary btn-sm"><i class="fas fa-list-check" aria-hidden="true"></i> <?= $formInfo ? 'Edit Form' : 'Create Form' ?></a><?php endif; ?>
+                            <?php if ($formInfo): ?><a href="apply-form?opportunity_id=<?= $oid ?>&amp;preview=1" target="_blank" rel="noopener" class="btn btn-secondary btn-sm"><i class="fas fa-eye" aria-hidden="true"></i> Preview Form</a><?php endif; ?>
+                            <a href="manage-applications?opportunity_id=<?= $oid ?>" class="btn btn-info btn-sm"><i class="fas fa-file-alt" aria-hidden="true"></i> Applications</a>
+                            <?php if($status==='Draft'): ?><button type="button" onclick="publishOpportunity(<?= $oid ?>)" class="btn btn-primary btn-sm"><i class="fas fa-check" aria-hidden="true"></i> Publish</button><?php endif; ?>
+                            <?php if($status==='Published'): ?><button type="button" onclick="closeOpportunity(<?= $oid ?>)" class="btn btn-warning btn-sm"><i class="fas fa-lock" aria-hidden="true"></i> Close</button><?php endif; ?>
+                            <?php if($status==='Closed'): ?><a href="includes/opportunity-process.php?action=reopen&amp;id=<?= $oid ?>&amp;csrf_token=<?= $csrf ?>" class="btn btn-primary btn-sm" onclick="return confirm('Reopen this opportunity?')"><i class="fas fa-unlock" aria-hidden="true"></i> Reopen</a><?php endif; ?>
+                            <?php if($status!=='Completed'): ?><a href="includes/opportunity-process.php?action=complete&amp;id=<?= $oid ?>&amp;csrf_token=<?= $csrf ?>" class="btn btn-dark btn-sm" onclick="return confirm('Mark as completed?')"><i class="fas fa-flag-checkered" aria-hidden="true"></i> Complete</a><?php endif; ?>
+                            <a href="edit-opportunity?id=<?= $oid ?>" class="btn btn-secondary btn-sm"><i class="fas fa-edit" aria-hidden="true"></i> Edit</a>
+                            <a href="includes/opportunity-process.php?action=toggle_featured&amp;id=<?= $oid ?>&amp;csrf_token=<?= $csrf ?>" class="btn btn-soft btn-sm"><i class="fas fa-star" aria-hidden="true"></i> <?= !empty($opp['is_featured'])?'Unfeature':'Feature' ?></a>
+                            <?php if($status==='Draft'): ?><a href="includes/opportunity-process.php?action=delete&amp;id=<?= $oid ?>&amp;csrf_token=<?= $csrf ?>" class="btn btn-danger btn-sm" onclick="return confirm('Delete this draft opportunity?')"><i class="fas fa-trash" aria-hidden="true"></i> Delete</a><?php endif; ?>
                         </div>
                     </div>
                 </details>
@@ -334,7 +328,7 @@ function opp_link_label(array $opp, array $lists): string
 <div id="createOpportunityModal" class="modal">
     <div class="modal-content ao-modal-wide">
         <div class="modal-header">
-            <h3 class="ao-brand-heading"><?= $brandMark ?> Create Application Opportunity</h3>
+            <h3><i class="fas fa-plus-circle" aria-hidden="true"></i> Create Application Opportunity</h3>
             <button type="button" class="modal-close" onclick="closeModal('createOpportunityModal')">&times;</button>
         </div>
 
@@ -412,7 +406,7 @@ function opp_link_label(array $opp, array $lists): string
                     <div class="form-group full">
                         <div class="alert alert-info">Add as many headings as required. Each section can contain formatted HTML descriptions and bullet points.</div>
                         <div id="contentSections" class="content-repeater"></div>
-                        <button type="button" class="btn btn-secondary btn-sm ao-add-btn" onclick="addContentSection()">Add Heading &amp; Description</button>
+                        <button type="button" class="btn btn-secondary btn-sm ao-add-btn" onclick="addContentSection()"><i class="fas fa-plus" aria-hidden="true"></i> Add Heading &amp; Description</button>
                     </div>
 
                     <div class="form-section-label">Eligibility Criteria</div>
@@ -435,7 +429,7 @@ function opp_link_label(array $opp, array $lists): string
                     <div class="form-group full">
                         <label class="form-label">Eligibility Bullets</label>
                         <div id="eligibilityBullets" class="bullet-list"></div>
-                        <button type="button" class="btn btn-secondary btn-sm ao-add-btn" onclick="addEligibilityBullet()">Add Bullet</button>
+                        <button type="button" class="btn btn-secondary btn-sm ao-add-btn" onclick="addEligibilityBullet()"><i class="fas fa-plus" aria-hidden="true"></i> Add Bullet</button>
                         <div class="form-hint">You may use &lt;strong&gt; inside bullets, e.g. &lt;strong&gt;Registered venture:&lt;/strong&gt; Must be legally registered.</div>
                     </div>
 
@@ -465,9 +459,9 @@ function opp_link_label(array $opp, array $lists): string
             </div>
 
             <div class="modal-footer">
-                <button type="button" onclick="closeModal('createOpportunityModal')" class="btn btn-secondary">Cancel</button>
-                <button type="submit" name="save_draft" class="btn btn-warning">Save as Draft</button>
-                <button type="submit" name="publish" class="btn btn-primary">Publish Now</button>
+                <button type="button" onclick="closeModal('createOpportunityModal')" class="btn btn-secondary"><i class="fas fa-times" aria-hidden="true"></i> Cancel</button>
+                <button type="submit" name="save_draft" class="btn btn-warning"><i class="fas fa-save" aria-hidden="true"></i> Save as Draft</button>
+                <button type="submit" name="publish" class="btn btn-primary"><i class="fas fa-check" aria-hidden="true"></i> Publish Now</button>
             </div>
         </form>
     </div>
@@ -475,13 +469,13 @@ function opp_link_label(array $opp, array $lists): string
 
 <template id="contentSectionTemplate">
     <div class="content-row">
-        <div class="content-row-head"><strong>Application Detail Section</strong><button type="button" class="btn btn-danger btn-sm" aria-label="Remove section" onclick="this.closest('.content-row').remove()">Remove</button></div>
+        <div class="content-row-head"><strong>Application Detail Section</strong><button type="button" class="btn btn-danger btn-sm" aria-label="Remove section" onclick="this.closest('.content-row').remove()"><i class="fas fa-trash" aria-hidden="true"></i></button></div>
         <div class="form-group"><label class="form-label">Heading</label><input type="text" data-field="heading" class="form-control" placeholder="e.g. About the Fellowship"></div>
         <div class="form-group">
             <label class="form-label">Description</label>
             <textarea data-field="description_html" class="form-control" placeholder="<p>Description with <strong>important text</strong>.</p>"></textarea>
         </div>
-        <div><label class="form-label">Bullets</label><div class="bullet-list section-bullets"></div><button type="button" class="btn btn-secondary btn-sm ao-add-btn" onclick="addSectionBullet(this)">Add Bullet</button></div>
+        <div><label class="form-label">Bullets</label><div class="bullet-list section-bullets"></div><button type="button" class="btn btn-secondary btn-sm ao-add-btn" onclick="addSectionBullet(this)"><i class="fas fa-plus" aria-hidden="true"></i> Add Bullet</button></div>
     </div>
 </template>
 
@@ -521,7 +515,7 @@ function addSectionBullet(btn) {
     const list = btn.parentElement.querySelector('.section-bullets');
     const row = document.createElement('div');
     row.className = 'bullet-row';
-    row.innerHTML = '<input type="text" class="form-control" placeholder="<strong>Label:</strong> bullet text"><button type="button" class="btn btn-danger btn-sm" aria-label="Remove bullet" onclick="this.parentElement.remove();renumberSections()">Remove</button>';
+    row.innerHTML = '<input type="text" class="form-control" placeholder="<strong>Label:</strong> bullet text"><button type="button" class="btn btn-danger btn-sm" aria-label="Remove bullet" onclick="this.parentElement.remove();renumberSections()"><i class="fas fa-trash" aria-hidden="true"></i></button>';
     list.appendChild(row);
     renumberSections();
 }
@@ -529,7 +523,7 @@ function addSectionBullet(btn) {
 function addEligibilityBullet() {
     const row = document.createElement('div');
     row.className = 'bullet-row';
-    row.innerHTML = `<input type="text" name="eligibility_bullets[${eligibilityBulletIndex++}]" class="form-control" placeholder="<strong>Requirement:</strong> Details"><button type="button" class="btn btn-danger btn-sm" aria-label="Remove bullet" onclick="this.parentElement.remove()">Remove</button>`;
+    row.innerHTML = `<input type="text" name="eligibility_bullets[${eligibilityBulletIndex++}]" class="form-control" placeholder="<strong>Requirement:</strong> Details"><button type="button" class="btn btn-danger btn-sm" aria-label="Remove bullet" onclick="this.parentElement.remove()"><i class="fas fa-trash" aria-hidden="true"></i></button>`;
     document.getElementById('eligibilityBullets').appendChild(row);
 }
 

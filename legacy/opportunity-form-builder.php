@@ -222,14 +222,10 @@ $builderData = [
     'templates' => $templates,
     'copies' => $copySources,
     'isNew' => $form === null,
-    'mark' => (string)(ims_brand()['favicon'] ?? ''),
 ];
 
 $formTitle = $form['title'] ?? (string)$opportunity['opportunity_title'];
 $formEnabled = $form ? (bool)$form['is_enabled'] : true;
-$brandFavicon = htmlspecialchars((string)(ims_brand()['favicon'] ?? ''), ENT_QUOTES, 'UTF-8');
-$brandMark = '<img src="' . $brandFavicon . '" alt="" class="fb-mark" width="20" height="20">';
-$brandMarkLarge = '<img src="' . $brandFavicon . '" alt="" class="fb-mark fb-mark--lg" width="44" height="44">';
 $cssVersion = @filemtime(dirname(__DIR__) . '/public/css/form-builder.css') ?: 1;
 $jsVersion = @filemtime(dirname(__DIR__) . '/public/js/form-builder.js') ?: 1;
 $status = (string)($opportunity['status'] ?? 'Draft');
@@ -241,7 +237,7 @@ $applyUrl = 'apply-form?opportunity_id=' . $opportunityId;
 
 <div class="page-hero">
     <div>
-        <h1 class="fb-brand-heading"><?= $brandMark ?> Application Form</h1>
+        <h1><i class="fas fa-list-check" aria-hidden="true"></i> Application Form</h1>
         <p>
             <?= h($opportunity['opportunity_title']) ?>
             <?php if ($link !== ''): ?>&middot; <?= h($link) ?><?php endif; ?>
@@ -252,20 +248,20 @@ $applyUrl = 'apply-form?opportunity_id=' . $opportunityId;
         </p>
     </div>
     <div class="hero-actions">
-        <a href="application-opportunities" class="btn">Opportunities</a>
+        <a href="application-opportunities" class="btn"><i class="fas fa-arrow-left" aria-hidden="true"></i> Opportunities</a>
         <?php if ($form): ?>
-            <a href="<?= h($applyUrl) ?>&amp;preview=1" target="_blank" rel="noopener" class="btn">Preview</a>
+            <a href="<?= h($applyUrl) ?>&amp;preview=1" target="_blank" rel="noopener" class="btn"><i class="fas fa-eye" aria-hidden="true"></i> Preview</a>
         <?php endif; ?>
-        <a href="manage-applications?opportunity_id=<?= $opportunityId ?>" class="btn">Responses (<?= $responseCount ?>)</a>
+        <a href="manage-applications?opportunity_id=<?= $opportunityId ?>" class="btn"><i class="fas fa-inbox" aria-hidden="true"></i> Responses (<?= $responseCount ?>)</a>
         <?php if ($responseCount > 0): ?>
-            <a href="<?= h($self) ?>&amp;export=csv" class="btn">Export CSV</a>
+            <a href="<?= h($self) ?>&amp;export=csv" class="btn"><i class="fas fa-file-csv" aria-hidden="true"></i> Export CSV</a>
         <?php endif; ?>
     </div>
 </div>
 
 <?php if ($responseCount > 0): ?>
 <div class="alert alert-info">
-    
+    <i class="fas fa-circle-info" aria-hidden="true"></i>
     <span>This form already has <?= $responseCount ?> response<?= $responseCount === 1 ? '' : 's' ?>. Each response keeps the questions as they were when it was submitted, so editing is safe.</span>
 </div>
 <?php endif; ?>
@@ -288,27 +284,27 @@ $applyUrl = 'apply-form?opportunity_id=' . $opportunityId;
 
         <div class="fb-toolbar">
             <span class="fb-count" id="fbCount"></span>
-            <button type="button" class="btn btn-soft btn-sm" data-fb="collapse-all">Collapse all</button>
-            <button type="button" class="btn btn-soft btn-sm" data-fb="expand-all">Expand all</button>
+            <button type="button" class="btn btn-soft btn-sm" data-fb="collapse-all"><i class="fas fa-compress" aria-hidden="true"></i> Collapse all</button>
+            <button type="button" class="btn btn-soft btn-sm" data-fb="expand-all"><i class="fas fa-expand" aria-hidden="true"></i> Expand all</button>
         </div>
 
         <div id="fbQuestions" class="fb-questions" aria-live="polite"></div>
 
         <div class="fb-empty" id="fbEmpty" hidden>
-            <?= $brandMarkLarge ?>
+            <i class="fas fa-clipboard-list" aria-hidden="true"></i>
             <p>No questions yet. Add one below, or start from a template on the right.</p>
         </div>
 
         <div class="fb-addbar">
-            <button type="button" class="btn btn-primary btn-sm" data-fb="add" data-type="short_text">Question</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-fb="add" data-type="section">Section</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-fb="add" data-type="info">Text block</button>
+            <button type="button" class="btn btn-primary btn-sm" data-fb="add" data-type="short_text"><i class="fas fa-plus" aria-hidden="true"></i> Question</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-fb="add" data-type="section"><i class="fas fa-grip-lines" aria-hidden="true"></i> Section</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-fb="add" data-type="info"><i class="fas fa-align-left" aria-hidden="true"></i> Text block</button>
         </div>
     </div>
 
     <aside class="fb-side">
         <div class="card">
-            <div class="card-header"><h3 class="fb-brand-heading"><?= $brandMark ?> Settings</h3></div>
+            <div class="card-header"><h3><i class="fas fa-sliders" aria-hidden="true"></i> Settings</h3></div>
             <div class="card-body">
                 <label class="form-check fb-switch">
                     <input type="checkbox" name="is_enabled" value="1" <?= $formEnabled ? 'checked' : '' ?>>
@@ -318,13 +314,13 @@ $applyUrl = 'apply-form?opportunity_id=' . $opportunityId;
                     <label class="form-label" for="fbConfirm">Message after submitting</label>
                     <textarea id="fbConfirm" name="confirmation_message" class="form-control" rows="3" placeholder="Thank you. Your application has been received."><?= h($form['confirmation_message'] ?? '') ?></textarea>
                 </div>
-                <button type="submit" class="btn btn-primary fb-save">Save form</button>
-                <div class="fb-dirty" id="fbDirty" hidden>Unsaved changes</div>
+                <button type="submit" class="btn btn-primary fb-save"><i class="fas fa-save" aria-hidden="true"></i> Save form</button>
+                <div class="fb-dirty" id="fbDirty" hidden><i class="fas fa-circle" aria-hidden="true"></i> Unsaved changes</div>
             </div>
         </div>
 
         <div class="card">
-            <div class="card-header"><h3 class="fb-brand-heading"><?= $brandMark ?> Start from</h3></div>
+            <div class="card-header"><h3><i class="fas fa-copy" aria-hidden="true"></i> Start from</h3></div>
             <div class="card-body">
                 <label class="form-label" for="fbSource">Template or another opportunity's form</label>
                 <select id="fbSource" class="form-control">
@@ -343,21 +339,21 @@ $applyUrl = 'apply-form?opportunity_id=' . $opportunityId;
                     <?php endif; ?>
                 </select>
                 <div class="fb-source-actions">
-                    <button type="button" class="btn btn-secondary btn-sm" data-fb="load" data-mode="replace">Replace</button>
-                    <button type="button" class="btn btn-soft btn-sm" data-fb="load" data-mode="append">Add to end</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-fb="load" data-mode="replace"><i class="fas fa-rotate" aria-hidden="true"></i> Replace</button>
+                    <button type="button" class="btn btn-soft btn-sm" data-fb="load" data-mode="append"><i class="fas fa-plus" aria-hidden="true"></i> Add to end</button>
                 </div>
                 <div class="form-hint">Nothing changes until you press <strong>Save form</strong>.</div>
             </div>
         </div>
 
         <div class="card">
-            <div class="card-header"><h3 class="fb-brand-heading"><?= $brandMark ?> Share</h3></div>
+            <div class="card-header"><h3><i class="fas fa-share-nodes" aria-hidden="true"></i> Share</h3></div>
             <div class="card-body">
                 <?php if ($status === 'Published' && $form && $form['is_enabled']): ?>
                     <p class="fb-side-note">Applicants open the form from the opportunity's <strong>Apply</strong> button, or directly:</p>
                     <div class="fb-copy-row">
                         <input type="text" class="form-control" id="fbLink" readonly value="<?= h(rtrim((string)(defined('SITE_URL') ? SITE_URL : ''), '/') . '/' . $applyUrl) ?>">
-                        <button type="button" class="btn btn-soft btn-sm" data-fb="copy-link" aria-label="Copy link">Copy</button>
+                        <button type="button" class="btn btn-soft btn-sm" data-fb="copy-link" aria-label="Copy link"><i class="fas fa-copy" aria-hidden="true"></i></button>
                     </div>
                 <?php else: ?>
                     <p class="fb-side-note">The link works once the opportunity is <strong>Published</strong> and the form is switched on and saved.</p>
@@ -368,7 +364,7 @@ $applyUrl = 'apply-form?opportunity_id=' . $opportunityId;
         <?php if ($form): ?>
         <div class="card">
             <div class="card-body">
-                <button type="submit" form="fbDeleteForm" class="btn btn-danger btn-sm" onclick="return confirm('Remove this custom form? Applicants will get the standard application form again. Existing responses are kept.')">Remove custom form</button>
+                <button type="submit" form="fbDeleteForm" class="btn btn-danger btn-sm" onclick="return confirm('Remove this custom form? Applicants will get the standard application form again. Existing responses are kept.')"><i class="fas fa-trash" aria-hidden="true"></i> Remove custom form</button>
             </div>
         </div>
         <?php endif; ?>

@@ -430,23 +430,23 @@ $canReject    = app_status_can('reject', (string)$status);
 <!-- Hero -->
 <div class="page-hero">
     <div>
-        <h1><?= ims_brand_mark(28) ?> <?= h(($app['startup_name'] ?? '') !== '' ? $app['startup_name'] : 'Unnamed Venture') ?></h1>
+        <h1><i class="fas fa-file-alt" aria-hidden="true"></i> <?= h(($app['startup_name'] ?? '') !== '' ? $app['startup_name'] : 'Unnamed Venture') ?></h1>
 
         <p class="va-hero-meta">
             <span><?= h($app['opportunity_type'] ?? 'Application') ?></span>
 
-            <span><?= h($reference) ?></span>
+            <span><i class="fas fa-hashtag" aria-hidden="true"></i><?= h($reference) ?></span>
 
             <?php if (!empty($app['opportunity_title'])): ?>
-                <span><?= h($app['opportunity_title']) ?></span>
+                <span><i class="fas fa-tag" aria-hidden="true"></i><?= h($app['opportunity_title']) ?></span>
             <?php endif; ?>
 
             <?php if (!empty($app['applicant_name'])): ?>
-                <span><?= h($app['applicant_name']) ?></span>
+                <span><i class="fas fa-user" aria-hidden="true"></i><?= h($app['applicant_name']) ?></span>
             <?php endif; ?>
 
             <span>
-                <?= $status === 'Draft' ? 'Last saved' : 'Submitted' ?>
+                <i class="fas fa-calendar" aria-hidden="true"></i><?= $status === 'Draft' ? 'Last saved' : 'Submitted' ?>
                 <?= h(
                     va_date(
                         $app['submitted_at']
@@ -464,18 +464,18 @@ $canReject    = app_status_can('reject', (string)$status);
             href="manage-applications?opportunity_id=<?= (int)($app['opportunity_id'] ?? 0) ?>"
             class="btn"
         >
-            Back
+            <i class="fas fa-arrow-left" aria-hidden="true"></i> Back
         </a>
 
         <?php $contactEmail = trim((string)($app['email'] ?? $app['account_email'] ?? '')); ?>
         <?php if ($contactEmail !== ''): ?>
             <a href="mailto:<?= h($contactEmail) ?>" class="btn">
-                Email
+                <i class="fas fa-envelope" aria-hidden="true"></i> Email
             </a>
         <?php endif; ?>
 
         <button type="button" onclick="window.print()" class="btn">
-            Print
+            <i class="fas fa-print" aria-hidden="true"></i> Print
         </button>
     </div>
 </div>
@@ -484,13 +484,13 @@ $canReject    = app_status_can('reject', (string)$status);
 <div class="card">
     <div class="card-body va-status-bar">
         <span class="badge va-badge-lg <?= h($badgeClass) ?>">
-            
+            <i class="fas fa-<?= h($statusIcon) ?>" aria-hidden="true"></i>
             <?= h($status) ?>
         </span>
 
         <?php if ($reviewCount > 0): ?>
             <span class="badge badge-success va-badge-lg">
-                
+                <i class="fas fa-chart-line" aria-hidden="true"></i>
                 Avg Score: <?= number_format($avgScore, 1) ?>/100
                 <span class="va-badge-note">
                     (<?= $reviewCount ?> review<?= $reviewCount === 1 ? '' : 's' ?>)
@@ -501,31 +501,31 @@ $canReject    = app_status_can('reject', (string)$status);
         <div class="va-status-actions">
             <?php if ($canReview): ?>
                 <button type="button" onclick="openModal('reviewModal')" class="btn btn-primary btn-sm">
-                    Add Review
+                    <i class="fas fa-star" aria-hidden="true"></i> Add Review
                 </button>
             <?php endif; ?>
 
             <?php if ($canShortlist): ?>
                 <button type="button" onclick="changeStatus('Shortlisted')" class="btn btn-warning btn-sm">
-                    Shortlist
+                    <i class="fas fa-star" aria-hidden="true"></i> Shortlist
                 </button>
             <?php endif; ?>
 
             <?php if ($canWaitlist): ?>
                 <button type="button" onclick="changeStatus('Waitlisted')" class="btn btn-secondary btn-sm">
-                    Waitlist
+                    <i class="fas fa-hourglass-half" aria-hidden="true"></i> Waitlist
                 </button>
             <?php endif; ?>
 
             <?php if ($canSelect): ?>
                 <button type="button" onclick="changeStatus('Accepted')" class="btn btn-success btn-sm">
-                    Accept
+                    <i class="fas fa-check-circle" aria-hidden="true"></i> Accept
                 </button>
             <?php endif; ?>
 
             <?php if ($canReject): ?>
                 <button type="button" onclick="openModal('rejectModal')" class="btn btn-danger btn-sm">
-                    Reject
+                    <i class="fas fa-times-circle" aria-hidden="true"></i> Reject
                 </button>
             <?php endif; ?>
         </div>
@@ -536,29 +536,29 @@ $canReject    = app_status_can('reject', (string)$status);
 <div class="detail-tabs">
 <div class="tab-nav">
     <?php if ($isFormApp): ?>
-    <button type="button" class="tab-btn va-tab-btn active" data-tab="responses">Form Responses <span class="va-tab-count"><?= count($formSnapshot['answers']) ?></span></button>
-    <button type="button" class="tab-btn va-tab-btn" data-tab="venture">Overview</button>
+    <button type="button" class="tab-btn va-tab-btn active" data-tab="responses"><i class="fas fa-list-check" aria-hidden="true"></i> Form Responses <span class="va-tab-count"><?= count($formSnapshot['answers']) ?></span></button>
+    <button type="button" class="tab-btn va-tab-btn" data-tab="venture"><i class="fas fa-address-book" aria-hidden="true"></i> Overview</button>
     <?php else: ?>
-    <button type="button" class="tab-btn va-tab-btn active" data-tab="venture">Venture</button>
-    <button type="button" class="tab-btn va-tab-btn" data-tab="team">Team</button>
-    <button type="button" class="tab-btn va-tab-btn" data-tab="solution">Problem & Solution</button>
-    <button type="button" class="tab-btn va-tab-btn" data-tab="traction">Traction</button>
-    <button type="button" class="tab-btn va-tab-btn" data-tab="business">Business & Funding</button>
-    <button type="button" class="tab-btn va-tab-btn" data-tab="safeguarding">Safeguarding</button>
-    <button type="button" class="tab-btn va-tab-btn" data-tab="mel">MEL</button>
+    <button type="button" class="tab-btn va-tab-btn active" data-tab="venture"><i class="fas fa-rocket" aria-hidden="true"></i> Venture</button>
+    <button type="button" class="tab-btn va-tab-btn" data-tab="team"><i class="fas fa-users" aria-hidden="true"></i> Team</button>
+    <button type="button" class="tab-btn va-tab-btn" data-tab="solution"><i class="fas fa-lightbulb" aria-hidden="true"></i> Problem & Solution</button>
+    <button type="button" class="tab-btn va-tab-btn" data-tab="traction"><i class="fas fa-chart-line" aria-hidden="true"></i> Traction</button>
+    <button type="button" class="tab-btn va-tab-btn" data-tab="business"><i class="fas fa-briefcase" aria-hidden="true"></i> Business & Funding</button>
+    <button type="button" class="tab-btn va-tab-btn" data-tab="safeguarding"><i class="fas fa-shield-alt" aria-hidden="true"></i> Safeguarding</button>
+    <button type="button" class="tab-btn va-tab-btn" data-tab="mel"><i class="fas fa-chart-bar" aria-hidden="true"></i> MEL</button>
     <?php endif; ?>
 
     <?php if ($hasDocuments): ?>
-        <button type="button" class="tab-btn va-tab-btn" data-tab="documents">Documents</button>
+        <button type="button" class="tab-btn va-tab-btn" data-tab="documents"><i class="fas fa-paperclip" aria-hidden="true"></i> Documents</button>
     <?php endif; ?>
 
     <button type="button" class="tab-btn va-tab-btn" data-tab="reviews">
-        Reviews
+        <i class="fas fa-star" aria-hidden="true"></i> Reviews
         <span class="va-tab-count"><?= $reviewCount ?></span>
     </button>
 
     <button type="button" class="tab-btn va-tab-btn" data-tab="history">
-        History
+        <i class="fas fa-history" aria-hidden="true"></i> History
         <span class="va-tab-count"><?= count($status_history) ?></span>
     </button>
 </div>
@@ -569,7 +569,7 @@ $canReject    = app_status_can('reject', (string)$status);
 <div class="tab-panel va-tab-panel active" id="tab-responses">
     <div class="card">
         <div class="card-header">
-            <h3 style="display:flex;align-items:center;gap:10px"><img src="<?= h((string)(ims_brand()['favicon'] ?? '')) ?>" alt="" width="20" height="20" style="object-fit:contain;border-radius:4px"> <?= h($formSnapshot['form_title'] ?? 'Form Responses') ?></h3>
+            <h3><i class="fas fa-list-check" aria-hidden="true"></i> <?= h($formSnapshot['form_title'] ?? 'Form Responses') ?></h3>
         </div>
         <div class="card-body">
             <?php if (!$formSnapshot['answers']): ?>
@@ -594,7 +594,7 @@ $canReject    = app_status_can('reject', (string)$status);
     <div class="va-two-col">
         <div class="card">
             <div class="card-header">
-                <h3><?= ims_brand_mark(20) ?> Venture Information</h3>
+                <h3><i class="fas fa-rocket" aria-hidden="true"></i> Venture Information</h3>
             </div>
 
             <div class="card-body">
@@ -681,7 +681,7 @@ $canReject    = app_status_can('reject', (string)$status);
         <div class="va-side-col">
             <div class="card">
                 <div class="card-header">
-                    <h3><?= ims_brand_mark(20) ?> Applicant Contact</h3>
+                    <h3><i class="fas fa-address-book" aria-hidden="true"></i> Applicant Contact</h3>
                 </div>
 
                 <div class="card-body">
@@ -707,38 +707,38 @@ $canReject    = app_status_can('reject', (string)$status);
             <?php if ($canReview || $canShortlist || $canWaitlist || $canSelect || $canReject): ?>
                 <div class="card">
                     <div class="card-header">
-                        <h3><?= ims_brand_mark(20) ?> Quick Actions</h3>
+                        <h3><i class="fas fa-bolt" aria-hidden="true"></i> Quick Actions</h3>
                     </div>
 
                     <div class="card-body">
                         <div class="va-quick-actions">
                             <?php if ($canReview): ?>
                                 <button type="button" onclick="openModal('reviewModal')" class="btn btn-primary">
-                                    Add Review
+                                    <i class="fas fa-star" aria-hidden="true"></i> Add Review
                                 </button>
                             <?php endif; ?>
 
                             <?php if ($canShortlist): ?>
                                 <button type="button" onclick="changeStatus('Shortlisted')" class="btn btn-warning">
-                                    Shortlist
+                                    <i class="fas fa-star" aria-hidden="true"></i> Shortlist
                                 </button>
                             <?php endif; ?>
 
                             <?php if ($canWaitlist): ?>
                                 <button type="button" onclick="changeStatus('Waitlisted')" class="btn btn-secondary">
-                                    Waitlist
+                                    <i class="fas fa-hourglass-half" aria-hidden="true"></i> Waitlist
                                 </button>
                             <?php endif; ?>
 
                             <?php if ($canSelect): ?>
                                 <button type="button" onclick="changeStatus('Accepted')" class="btn btn-success">
-                                    Accept
+                                    <i class="fas fa-check-circle" aria-hidden="true"></i> Accept
                                 </button>
                             <?php endif; ?>
 
                             <?php if ($canReject): ?>
                                 <button type="button" onclick="openModal('rejectModal')" class="btn btn-danger">
-                                    Reject
+                                    <i class="fas fa-times-circle" aria-hidden="true"></i> Reject
                                 </button>
                             <?php endif; ?>
                         </div>
@@ -749,7 +749,7 @@ $canReject    = app_status_can('reject', (string)$status);
             <!--<?php if ($reviewCount > 0): ?>
                 <div class="opp-panel">
                     <div class="opp-panel-head">
-                        <h3><?= ims_brand_mark(20) ?> Score Summary</h3>
+                        <h3><i class="fas fa-chart-bar" style="color:var(--brand-500);"></i> Score Summary</h3>
                     </div>
 
                     <div class="opp-panel-body" style="text-align:center;">
@@ -773,7 +773,7 @@ $canReject    = app_status_can('reject', (string)$status);
 <div class="tab-panel va-tab-panel" id="tab-team">
     <div class="card">
         <div class="card-header">
-            <h3><?= ims_brand_mark(20) ?> Team Information</h3>
+            <h3><i class="fas fa-users" aria-hidden="true"></i> Team Information</h3>
         </div>
 
         <div class="card-body">
@@ -857,7 +857,7 @@ $canReject    = app_status_can('reject', (string)$status);
 
             <?php if (!$founders && !$other_team_members): ?>
                 <div class="empty-state">
-                    <?= ims_brand_mark(44) ?>
+                    <i class="fas fa-users" aria-hidden="true"></i>
                     <p>No team details were provided.</p>
                 </div>
             <?php endif; ?>
@@ -869,7 +869,7 @@ $canReject    = app_status_can('reject', (string)$status);
 <div class="tab-panel va-tab-panel" id="tab-solution">
     <div class="card">
         <div class="card-header">
-            <h3><?= ims_brand_mark(20) ?> Problem &amp; Solution</h3>
+            <h3><i class="fas fa-lightbulb" aria-hidden="true"></i> Problem &amp; Solution</h3>
             <span class="cell-muted">click to expand</span>
         </div>
 
@@ -918,10 +918,10 @@ $canReject    = app_status_can('reject', (string)$status);
                         <article class="va-list-card">
                             <button type="button" class="va-list-head" aria-expanded="false">
                                 <span class="va-list-title">
-                                    
+                                    <i class="fas <?= h($card['icon']) ?>" aria-hidden="true"></i>
                                     <?= h($card['label']) ?>
                                 </span>
-                                
+                                <i class="fas fa-chevron-down va-list-chevron" aria-hidden="true"></i>
                             </button>
 
                             <div class="va-list-body">
@@ -932,7 +932,7 @@ $canReject    = app_status_can('reject', (string)$status);
                 </div>
             <?php else: ?>
                 <div class="empty-state">
-                    <?= ims_brand_mark(44) ?>
+                    <i class="fas fa-lightbulb" aria-hidden="true"></i>
                     <p>No problem and solution information was provided.</p>
                 </div>
             <?php endif; ?>
@@ -944,7 +944,7 @@ $canReject    = app_status_can('reject', (string)$status);
 <div class="tab-panel va-tab-panel" id="tab-traction">
     <div class="card">
         <div class="card-header">
-            <h3><?= ims_brand_mark(20) ?> Traction</h3>
+            <h3><i class="fas fa-chart-line" aria-hidden="true"></i> Traction</h3>
         </div>
 
         <div class="card-body">
@@ -988,7 +988,7 @@ $canReject    = app_status_can('reject', (string)$status);
 <div class="tab-panel va-tab-panel" id="tab-business">
     <div class="card">
         <div class="card-header">
-            <h3><?= ims_brand_mark(20) ?> Business & Funding</h3>
+            <h3><i class="fas fa-briefcase" aria-hidden="true"></i> Business & Funding</h3>
         </div>
 
         <div class="card-body">
@@ -1053,7 +1053,7 @@ $canReject    = app_status_can('reject', (string)$status);
 <div class="tab-panel va-tab-panel" id="tab-safeguarding">
     <div class="card">
         <div class="card-header">
-            <h3><?= ims_brand_mark(20) ?> Safeguarding & Inclusion</h3>
+            <h3><i class="fas fa-shield-alt" aria-hidden="true"></i> Safeguarding & Inclusion</h3>
         </div>
 
         <div class="card-body">
@@ -1085,7 +1085,7 @@ $canReject    = app_status_can('reject', (string)$status);
 
             <?php if (!$hasSafeguarding): ?>
                 <div class="empty-state">
-                    <?= ims_brand_mark(44) ?>
+                    <i class="fas fa-shield-alt" aria-hidden="true"></i>
                     <p>No safeguarding information was provided.</p>
                 </div>
             <?php endif; ?>
@@ -1097,7 +1097,7 @@ $canReject    = app_status_can('reject', (string)$status);
 <div class="tab-panel va-tab-panel" id="tab-mel">
     <div class="card">
         <div class="card-header">
-            <h3><?= ims_brand_mark(20) ?> Monitoring, Evaluation & Learning</h3>
+            <h3><i class="fas fa-chart-bar" aria-hidden="true"></i> Monitoring, Evaluation & Learning</h3>
         </div>
 
         <div class="card-body">
@@ -1133,7 +1133,7 @@ $canReject    = app_status_can('reject', (string)$status);
 
             <?php if (!$hasMel): ?>
                 <div class="empty-state">
-                    <?= ims_brand_mark(44) ?>
+                    <i class="fas fa-chart-bar" aria-hidden="true"></i>
                     <p>No MEL information was provided.</p>
                 </div>
             <?php endif; ?>
@@ -1146,7 +1146,7 @@ $canReject    = app_status_can('reject', (string)$status);
 <div class="tab-panel va-tab-panel" id="tab-documents">
     <div class="card">
         <div class="card-header">
-            <h3><?= ims_brand_mark(20) ?> Supporting Documents</h3>
+            <h3><i class="fas fa-paperclip" aria-hidden="true"></i> Supporting Documents</h3>
         </div>
 
         <div class="card-body">
@@ -1157,7 +1157,9 @@ $canReject    = app_status_can('reject', (string)$status);
                 ?>
                     <div class="va-doc-item">
                         <div class="va-doc-left">
-                            <div class="va-doc-icon <?= h($type) ?>"><?= ims_brand_mark(24) ?></div>
+                            <div class="va-doc-icon <?= h($type) ?>">
+                                <i class="fas <?= h($icon) ?>" aria-hidden="true"></i>
+                            </div>
 
                             <div>
                                 <div class="va-doc-name">
@@ -1175,7 +1177,7 @@ $canReject    = app_status_can('reject', (string)$status);
                             rel="noopener"
                             class="btn btn-primary btn-sm"
                         >
-                            Open
+                            <i class="fas fa-eye" aria-hidden="true"></i> Open
                         </a>
                     </div>
                 <?php endforeach; ?>
@@ -1189,19 +1191,19 @@ $canReject    = app_status_can('reject', (string)$status);
 <div class="tab-panel va-tab-panel" id="tab-reviews">
     <div class="card">
         <div class="card-header">
-            <h3><?= ims_brand_mark(20) ?> Reviews &amp; Evaluations</h3>
+            <h3><i class="fas fa-star" aria-hidden="true"></i> Reviews &amp; Evaluations</h3>
 
             <div class="va-head-actions">
                 <?php if ($reviewCount > 0): ?>
                     <span class="badge badge-success">
-                        
+                        <i class="fas fa-chart-line" aria-hidden="true"></i>
                         Avg <?= number_format($avgScore, 1) ?>/10
                     </span>
                 <?php endif; ?>
 
                 <?php if ($canReview): ?>
                     <button type="button" onclick="openModal('reviewModal')" class="btn btn-primary btn-sm">
-                        Add Review
+                        <i class="fas fa-plus" aria-hidden="true"></i> Add Review
                     </button>
                 <?php endif; ?>
             </div>
@@ -1210,7 +1212,7 @@ $canReject    = app_status_can('reject', (string)$status);
         <div class="card-body">
             <?php if (!$reviews): ?>
                 <div class="empty-state">
-                    <?= ims_brand_mark(44) ?>
+                    <i class="fas fa-star-half-alt" aria-hidden="true"></i>
                     <p>No reviews have been added yet.</p>
                 </div>
             <?php else: ?>
@@ -1228,7 +1230,7 @@ $canReject    = app_status_can('reject', (string)$status);
                             <button type="button" class="va-list-head" aria-expanded="false">
                                 <span class="va-list-head-main">
                                     <span class="va-reviewer-small">
-                                        
+                                        <i class="fas fa-user-check" aria-hidden="true"></i>
                                         <?= h($review['reviewer_name'] ?? 'Reviewer') ?>
                                     </span>
 
@@ -1249,7 +1251,7 @@ $canReject    = app_status_can('reject', (string)$status);
                                     </span>
                                 </span>
 
-                                
+                                <i class="fas fa-chevron-down va-list-chevron" aria-hidden="true"></i>
                             </button>
 
                             <div class="va-list-body">
@@ -1300,7 +1302,7 @@ $canReject    = app_status_can('reject', (string)$status);
 <div class="tab-panel va-tab-panel" id="tab-history">
     <div class="card">
         <div class="card-header">
-            <h3><?= ims_brand_mark(20) ?> Application History</h3>
+            <h3><i class="fas fa-history" aria-hidden="true"></i> Application History</h3>
         </div>
 
         <div class="card-body">
@@ -1345,7 +1347,7 @@ $canReject    = app_status_can('reject', (string)$status);
                                 <div class="va-tl-badges">
                                     <?php if (!empty($history['old_status'])): ?>
                                         <span class="badge badge-secondary"><?= h($history['old_status']) ?></span>
-                                        
+                                        <i class="fas fa-arrow-right va-tl-arrow" aria-hidden="true"></i>
                                     <?php endif; ?>
 
                                     <span class="badge <?= h(va_status_badge((string)($history['new_status'] ?? ''))) ?>">
@@ -1381,7 +1383,7 @@ $canReject    = app_status_can('reject', (string)$status);
 <div id="reviewModal" class="modal">
     <div class="modal-card va-modal-md">
         <div class="modal-head">
-            <h3><?= ims_brand_mark(20) ?> Add Review</h3>
+            <h3><i class="fas fa-star" aria-hidden="true"></i> Add Review</h3>
             <button type="button" class="modal-close" onclick="closeModal('reviewModal')" aria-label="Close">&times;</button>
         </div>
 
@@ -1442,7 +1444,7 @@ $canReject    = app_status_can('reject', (string)$status);
                 <div class="modal-actions">
                     <button type="button" onclick="closeModal('reviewModal')" class="btn btn-secondary">Cancel</button>
                     <button type="submit" class="btn btn-primary">
-                        Submit Review
+                        <i class="fas fa-save" aria-hidden="true"></i> Submit Review
                     </button>
                 </div>
             </div>
@@ -1454,7 +1456,7 @@ $canReject    = app_status_can('reject', (string)$status);
 <div id="rejectModal" class="modal">
     <div class="modal-card va-modal-sm">
         <div class="modal-head">
-            <h3><?= ims_brand_mark(20) ?> Reject Application</h3>
+            <h3><i class="fas fa-times-circle va-icon-danger" aria-hidden="true"></i> Reject Application</h3>
             <button type="button" class="modal-close" onclick="closeModal('rejectModal')" aria-label="Close">&times;</button>
         </div>
 
@@ -1478,7 +1480,7 @@ $canReject    = app_status_can('reject', (string)$status);
                 <div class="modal-actions">
                     <button type="button" onclick="closeModal('rejectModal')" class="btn btn-secondary">Cancel</button>
                     <button type="submit" class="btn btn-danger">
-                        Reject Application
+                        <i class="fas fa-times-circle" aria-hidden="true"></i> Reject Application
                     </button>
                 </div>
             </div>

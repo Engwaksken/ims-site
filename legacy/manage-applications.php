@@ -419,15 +419,15 @@ $rem_days_text = $rem_settings['days_before']
 <!-- -- Hero -------------------------------------------------- -->
 <div class="page-hero">
     <div>
-        <h1><?= ims_brand_mark(28) ?> Manage Applications</h1>
+        <h1><i class="fas fa-file-alt" aria-hidden="true"></i> Manage Applications</h1>
         <p><?= h($opportunity['opportunity_type'] ?? 'Opportunity') ?>: <?= h($opportunity['opportunity_title']) ?></p>
     </div>
     <div class="hero-actions">
         <a href="application-opportunities" class="btn">
-            Back
+            <i class="fas fa-arrow-left" aria-hidden="true"></i> Back
         </a>
         <a href="view-opportunity?id=<?= $opportunity_id ?>" class="btn btn-primary">
-            View Opportunity
+            <i class="fas fa-eye" aria-hidden="true"></i> View Opportunity
         </a>
     </div>
 </div>
@@ -435,56 +435,60 @@ $rem_days_text = $rem_settings['days_before']
 <!-- -- Stats -------------------------------------------------- -->
 <div class="stats-grid reports-stats">
     <div class="stat-card">
-        <div class="stat-icon bg-primary"><?= ims_brand_mark(24) ?></div>
+        <div class="stat-icon bg-primary"><i class="fas fa-file-alt"></i></div>
         <div class="stat-info">
             <span class="stat-label">Total</span>
             <span class="stat-value"><?= (int)$stats['total'] ?></span>
         </div>
     </div>
     <div class="stat-card">
-        <div class="stat-icon bg-blue"><?= ims_brand_mark(24) ?></div>
+        <div class="stat-icon bg-blue">
+            <i class="fas fa-paper-plane"></i>
+        </div>
         <div class="stat-info">
             <span class="stat-label">Submitted</span>
             <span class="stat-value"><?= (int)$stats['submitted'] ?></span>
         </div>
     </div>
     <div class="stat-card">
-        <div class="stat-icon bg-amber"><?= ims_brand_mark(24) ?></div>
+        <div class="stat-icon bg-amber"><i class="fas fa-eye"></i></div>
         <div class="stat-info">
             <span class="stat-label">Reviewing</span>
             <span class="stat-value"><?= (int)$stats['under_review'] ?></span>
         </div>
     </div>
     <div class="stat-card">
-        <div class="stat-icon bg-purple"><?= ims_brand_mark(24) ?></div>
+        <div class="stat-icon bg-purple"><i class="fas fa-star"></i></div>
         <div class="stat-info">
             <span class="stat-label">Shortlisted</span>
             <span class="stat-value"><?= (int)$stats['shortlisted'] ?></span>
         </div>
     </div>
     <div class="stat-card">
-        <div class="stat-icon bg-slate"><?= ims_brand_mark(24) ?></div>
+        <div class="stat-icon bg-slate"><i class="fas fa-hourglass-half"></i></div>
         <div class="stat-info">
             <span class="stat-label">Waitlisted</span>
             <span class="stat-value"><?= (int)$stats['waitlisted'] ?></span>
         </div>
     </div>
     <div class="stat-card">
-        <div class="stat-icon bg-green"><?= ims_brand_mark(24) ?></div>
+        <div class="stat-icon bg-green"><i class="fas fa-check-circle"></i></div>
         <div class="stat-info">
             <span class="stat-label">Accepted</span>
             <span class="stat-value"><?= (int)$stats['accepted'] ?></span>
         </div>
     </div>
     <div class="stat-card">
-        <div class="stat-icon bg-red"><?= ims_brand_mark(24) ?></div>
+        <div class="stat-icon bg-red"><i class="fas fa-times-circle"></i></div>
         <div class="stat-info">
             <span class="stat-label">Rejected</span>
             <span class="stat-value"><?= (int)$stats['rejected'] ?></span>
         </div>
     </div>
     <div class="stat-card">
-        <div class="stat-icon bg-teal"><?= ims_brand_mark(24) ?></div>
+        <div class="stat-icon bg-teal">
+            <i class="fas fa-chart-line"></i>
+        </div>
         <div class="stat-info">
             <span class="stat-label">Avg Score</span>
             <span class="stat-value"><?= number_format($avg_score, 1) ?></span>
@@ -497,7 +501,7 @@ $rem_days_text = $rem_settings['days_before']
 <div class="card ma-status-emails">
     <div class="card-body">
         <div class="ma-se-head">
-            
+            <i class="fas fa-envelope" aria-hidden="true"></i>
             <div>
                 <h3><?= count($se_pending) ?> applicant<?= count($se_pending) === 1 ? '' : 's' ?> not yet emailed about their status</h3>
                 <p>Status changes do not email applicants. When the review is complete, send each applicant one email with their final status.</p>
@@ -514,7 +518,7 @@ $rem_days_text = $rem_settings['days_before']
                 </label>
             <?php endforeach; ?>
             <button type="submit" class="btn btn-primary btn-sm">
-                Send status emails
+                <i class="fas fa-paper-plane" aria-hidden="true"></i> Send status emails
             </button>
         </form>
         <details class="ma-se-list">
@@ -547,7 +551,7 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
     <button class="tab-btn<?= $ma_tab === $key ? ' active' : '' ?>" type="button" role="tab"
             id="ma-tabbtn-<?= h($key) ?>" aria-controls="ma-tab-<?= h($key) ?>"
             aria-selected="<?= $ma_tab === $key ? 'true' : 'false' ?>" data-ma-tab="<?= h($key) ?>">
-        <?= h($lbl) ?>
+        <i class="fas <?= h($ico) ?>" aria-hidden="true"></i> <?= h($lbl) ?>
         <span class="badge badge-secondary"><?= (int)$cnt ?></span>
     </button>
     <?php endforeach; ?>
@@ -565,7 +569,7 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
 
                 <!-- Search -->
                 <div class="search-input-wrap filters-grow">
-                    
+                    <i class="fas fa-search" aria-hidden="true"></i>
                     <input type="text" name="search" class="form-control"
                            placeholder="Startup, contact, email, phone..."
                            value="<?= h($search) ?>">
@@ -590,11 +594,11 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                 <?php endif; ?>
 
                 <button type="submit" class="btn btn-primary btn-sm">
-                    Filter
+                    <i class="fas fa-filter"></i> Filter
                 </button>
                 <?php if ($filter_status !== '' || $filter_stage !== '' || $search !== ''): ?>
                     <a href="manage-applications?opportunity_id=<?= $opportunity_id ?>" class="btn btn-secondary btn-sm">
-                        Clear
+                        <i class="fas fa-times"></i> Clear
                     </a>
                 <?php endif; ?>
             </div>
@@ -602,13 +606,13 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
             <!-- Utility buttons row -->
             <div class="ma-utility-row">
                 <button type="button" onclick="exportApplications()" class="btn btn-success btn-sm">
-                    Export CSV
+                    <i class="fas fa-download"></i> Export CSV
                 </button>
                 <button type="button" onclick="exportApplications('pdf')" class="btn btn-danger btn-sm">
-                    Export PDF
+                    <i class="fas fa-file-pdf"></i> Export PDF
                 </button>
                 <a href="application-csv-import?opportunity_id=<?= $opportunity_id ?>" class="btn btn-secondary btn-sm">
-                    CSV Import
+                    <i class="fas fa-file-csv"></i> CSV Import
                 </a>
             </div>
         </form>
@@ -642,16 +646,16 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                 <option value="Rejected">Rejected</option>
             </select>
             <button type="submit" class="btn btn-primary btn-sm" onclick="return confirmBulkAction()">
-                Apply
+                <i class="fas fa-check"></i> Apply
             </button>
             <?php if ($rem_ready && $rem_opp_open && $rem_open): ?>
                 <button type="button" class="btn btn-secondary btn-sm" onclick="openRemindModal('selected')">
-                    Remind selected drafts
+                    <i class="fas fa-bell" aria-hidden="true"></i> Remind selected drafts
                 </button>
             <?php endif; ?>
             <?php if (($_SESSION['role'] ?? '') === 'Administrator'): ?>
                 <button type="submit" name="action" value="bulk_delete_applications" formnovalidate class="btn btn-danger btn-sm" onclick="return confirmBulkDelete()">
-                    Delete selected
+                    <i class="fas fa-trash" aria-hidden="true"></i> Delete selected
                 </button>
             <?php endif; ?>
         </div>
@@ -682,7 +686,7 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                         <th class="sortable <?= $isActive ? 'sort-active' : '' ?>"
                             onclick="sortBy('<?= $col ?>')">
                             <?= $label ?>
-                            <?php if ($isActive): ?><span class="sort-icon"><?= $order === 'ASC' ? 'asc' : 'desc' ?></span><?php endif; ?>
+                            <i class="fas <?= $icon ?> sort-icon"></i>
                         </th>
                         <?php endforeach; ?>
 
@@ -717,8 +721,8 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                         <td>
                             <div class="ma-startup-name"><?= h($app['startup_name']) ?></div>
                             <div class="ma-startup-sub">
-                                <span><?= h($app['contact_person']) ?></span>
-                                <span><?= h($app['email']) ?></span>
+                                <span><i class="fas fa-user"></i> <?= h($app['contact_person']) ?></span>
+                                <span><i class="fas fa-envelope"></i> <?= h($app['email']) ?></span>
                             </div>
                         </td>
 
@@ -732,7 +736,7 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                                     <?= number_format($score, 1) ?>
                                 </div>
                             <?php else: ?>
-                                <div class="ma-score none"></div>
+                                <div class="ma-score none"><i class="fas fa-minus"></i></div>
                             <?php endif; ?>
                         </td>
 
@@ -745,7 +749,7 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                             <?php if ($st === 'Draft' && isset($rem_last[(int)$app['application_id']])):
                                 $rl = $rem_last[(int)$app['application_id']]; ?>
                                 <span class="ma-reminded" title="<?= (int)$rl['count'] ?> reminder(s) sent">
-                                    Reminded <?= h(date('d M', strtotime($rl['sent_at']))) ?>
+                                    <i class="fas fa-bell" aria-hidden="true"></i> Reminded <?= h(date('d M', strtotime($rl['sent_at']))) ?>
                                 </span>
                             <?php endif; ?>
                         </td>
@@ -760,39 +764,39 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                             <div class="ma-actions">
                                 <a href="view-application?id=<?= (int)$app['application_id'] ?>"
                                    class="btn btn-secondary btn-sm" title="View">
-                                    
+                                    <i class="fas fa-eye"></i>
                                 </a>
 
                                 <?php if ($st === 'Draft' && isset($rem_open_ids[(int)$app['application_id']])): ?>
                                     <button type="button"
                                             onclick="openRemindModal('one', <?= (int)$app['application_id'] ?>)"
                                             class="btn btn-secondary btn-sm" title="Email a reminder to finish this draft">
-                                        
+                                        <i class="fas fa-bell" aria-hidden="true"></i>
                                     </button>
                                 <?php endif; ?>
                                 <?php $aid = (int)$app['application_id']; ?>
                                 <?php if (app_status_can('shortlist', $st)): ?>
                                     <button type="button" onclick="quickStatus(<?= $aid ?>, 'Shortlisted')"
                                             class="btn btn-warning btn-sm" title="Shortlist" aria-label="Shortlist">
-                                        
+                                        <i class="fas fa-star" aria-hidden="true"></i>
                                     </button>
                                 <?php endif; ?>
                                 <?php if (app_status_can('waitlist', $st)): ?>
                                     <button type="button" onclick="quickStatus(<?= $aid ?>, 'Waitlisted')"
                                             class="btn btn-secondary btn-sm" title="Waitlist" aria-label="Waitlist">
-                                        
+                                        <i class="fas fa-hourglass-half" aria-hidden="true"></i>
                                     </button>
                                 <?php endif; ?>
                                 <?php if (app_status_can('accept', $st)): ?>
                                     <button type="button" onclick="quickStatus(<?= $aid ?>, 'Accepted')"
                                             class="btn btn-success btn-sm" title="Accept" aria-label="Accept">
-                                        
+                                        <i class="fas fa-check" aria-hidden="true"></i>
                                     </button>
                                 <?php endif; ?>
                                 <?php if (app_status_can('reject', $st)): ?>
                                     <a href="view-application?id=<?= $aid ?>#reject"
                                        class="btn btn-danger btn-sm" title="Reject (opens the application to record a reason)" aria-label="Reject">
-                                        
+                                        <i class="fas fa-times" aria-hidden="true"></i>
                                     </a>
                                 <?php endif; ?>
                             </div>
@@ -811,7 +815,7 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
 <div class="card">
     <div class="card-body">
         <div class="empty-state">
-            <?= ims_brand_mark(44) ?>
+            <i class="fas fa-inbox" aria-hidden="true"></i>
             <p>
                 <?php if ($filter_status !== '' || $filter_stage !== '' || $search !== ''): ?>
                     No applications match your current filters. Try adjusting or clearing them.
@@ -821,7 +825,7 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
             </p>
             <?php if ($filter_status !== '' || $filter_stage !== '' || $search !== ''): ?>
                 <a href="manage-applications?opportunity_id=<?= $opportunity_id ?>" class="btn btn-secondary btn-sm">
-                    Clear Filters
+                    <i class="fas fa-times"></i> Clear Filters
                 </a>
             <?php endif; ?>
         </div>
@@ -837,7 +841,7 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
 <!-- -- Draft reminders ---------------------------------------- -->
 <div class="card" id="draft-reminders">
     <div class="card-header">
-        <h3><?= ims_brand_mark(20) ?> Draft reminders</h3>
+        <h3><i class="fas fa-bell" aria-hidden="true"></i> Draft reminders</h3>
     </div>
     <div class="card-body ma-rem-body">
         <p class="ma-rem-summary">
@@ -857,9 +861,9 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                 <h4>Remind now</h4>
                 <p class="form-hint">Email every unsubmitted draft for this opportunity, with an optional personal note. You'll see the full list before anything is sent.</p>
                 <button type="button" class="btn btn-primary btn-sm" onclick="openRemindModal('all')" <?= ($rem_opp_open && $rem_open) ? '' : 'disabled' ?>>
-                    Remind all drafts (<?= count($rem_open) ?>)
+                    <i class="fas fa-paper-plane" aria-hidden="true"></i> Remind all drafts (<?= count($rem_open) ?>)
                 </button>
-                <p class="form-hint">To remind only some, tick them in the table and use <em>Remind selected drafts</em>, or use the button on a row.</p>
+                <p class="form-hint">To remind only some, tick them in the table and use <em>Remind selected drafts</em>, or use the <i class="fas fa-bell" aria-hidden="true"></i> button on a row.</p>
             </div>
 
             <?php if ($rem_is_admin): ?>
@@ -878,7 +882,7 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                            value="<?= h(implode(',', $rem_settings['days_before'])) ?>">
                     <p class="form-hint">Comma-separated, e.g. 7,3,1. Use 0 for the deadline day. Applies to every published opportunity and needs the daily <code>cron/application-draft-reminders.php</code> job.</p>
                 </div>
-                <button type="submit" class="btn btn-secondary btn-sm">Save</button>
+                <button type="submit" class="btn btn-secondary btn-sm"><i class="fas fa-save" aria-hidden="true"></i> Save</button>
             </form>
             <?php endif; ?>
         </div>
@@ -895,7 +899,7 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
 ?>
 <div class="card" id="reminder-stats">
     <div class="card-header">
-        <h3><?= ims_brand_mark(20) ?> Reminder statistics</h3>
+        <h3><i class="fas fa-chart-bar" aria-hidden="true"></i> Reminder statistics</h3>
         <?php if ($rem_is_admin): ?>
             <span class="ma-rs-scope">
                 <?php if ($rem_scope_all): ?>
@@ -914,11 +918,11 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                 ['bg-red',     'fa-circle-xmark',    'Failed',             (string)(int)$rt['failed']],
                 ['bg-teal',    'fa-percent',         'Success Rate',       $rate . '%'],
                 ['bg-purple',  'fa-user-check',      'Applicants Reached', (string)(int)$rt['applicants']],
-                ['bg-blue',    'fa-robot',           'Automatic',          (string)(int)$rt['auto']],
+                ['bg-blue',    'fa-clock',            'Automatic',          (string)(int)$rt['auto']],
                 ['bg-amber',   'fa-hand-pointer',    'Manual',             (string)(int)$rt['manual']],
             ] as [$bg, $ico, $lbl, $val]): ?>
             <div class="stat-card">
-                <div class="stat-icon <?= $bg ?>"><?= ims_brand_mark(24) ?></div>
+                <div class="stat-icon <?= $bg ?>"><i class="fas <?= $ico ?>" aria-hidden="true"></i></div>
                 <div class="stat-info">
                     <span class="stat-label"><?= h($lbl) ?></span>
                     <span class="stat-value"><?= h($val) ?></span>
@@ -968,7 +972,7 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                             <td>
                                 <strong><?= h($ar['startup_name'] ?: ('#' . (int)$ar['application_id'])) ?></strong>
                                 <div class="form-hint"><?= h($ar['contact']) ?><?= !empty($ar['email']) ? ' &middot; ' . h($ar['email']) : '' ?></div>
-                                <?php if (!empty($ar['last_error'])): ?><div class="ma-rs-err"><?= h($ar['last_error']) ?></div><?php endif; ?>
+                                <?php if (!empty($ar['last_error'])): ?><div class="ma-rs-err"><i class="fas fa-exclamation-triangle" aria-hidden="true"></i> <?= h($ar['last_error']) ?></div><?php endif; ?>
                             </td>
                             <td><?= h($ar['status'] ?? '-') ?></td>
                             <td><?= (int)$ar['attempts'] ?></td>
@@ -1025,7 +1029,7 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
 <div id="remindDraftsModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="remindDraftsTitle" aria-hidden="true">
     <div class="modal-content">
         <div class="modal-header">
-            <h3 id="remindDraftsTitle"><?= ims_brand_mark(20) ?> Send draft reminder</h3>
+            <h3 id="remindDraftsTitle"><i class="fas fa-bell" aria-hidden="true"></i> Send draft reminder</h3>
             <button type="button" class="modal-close" onclick="closeModal('remindDraftsModal')" aria-label="Close">&times;</button>
         </div>
 
@@ -1055,8 +1059,8 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
             </div>
 
             <div class="modal-footer">
-                <button type="button" onclick="closeModal('remindDraftsModal')" class="btn btn-secondary">Cancel</button>
-                <button type="submit" class="btn btn-primary" id="remindSubmit"><span>Send reminder</span></button>
+                <button type="button" onclick="closeModal('remindDraftsModal')" class="btn btn-secondary"><i class="fas fa-times" aria-hidden="true"></i> Cancel</button>
+                <button type="submit" class="btn btn-primary" id="remindSubmit"><i class="fas fa-paper-plane" aria-hidden="true"></i> <span>Send reminder</span></button>
             </div>
         </form>
     </div>

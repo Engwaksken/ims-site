@@ -825,7 +825,7 @@ if (!function_exists('apf_types')) {
 
         if ($type === 'file' && is_array($value) && !empty($value['path'])) {
             $url = function_exists('ims_upload_url') ? ims_upload_url((string)$value['path']) : (string)$value['path'];
-            return '<a href="' . $esc($url) . '" target="_blank" rel="noopener">'
+            return '<a href="' . $esc($url) . '" target="_blank" rel="noopener"><i class="fas fa-paperclip" aria-hidden="true"></i> '
                 . $esc((string)($value['name'] ?? 'Open file')) . '</a>';
         }
         if ($type === 'group' && is_array($value)) {

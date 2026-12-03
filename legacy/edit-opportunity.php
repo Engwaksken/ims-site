@@ -152,7 +152,7 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
 
 <div class="page-hero">
     <div>
-        <h1><?= ims_brand_mark(28) ?> Edit Opportunity</h1>
+        <h1><i class="fas fa-edit" aria-hidden="true"></i> Edit Opportunity</h1>
         <p>
             <?= h($opportunity['opportunity_title'] ?? '') ?>
             &middot; <?= h($opportunity['opportunity_type'] ?? 'Opportunity') ?>
@@ -161,15 +161,15 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
     </div>
 
     <div class="hero-actions">
-        <a href="application-opportunities" class="btn">Back</a>
-        <a href="view-opportunity?id=<?= $opportunity_id ?>" class="btn">View</a>
-        <a href="opportunity-form-builder?id=<?= $opportunity_id ?>" class="btn">Application Form</a>
+        <a href="application-opportunities" class="btn"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back</a>
+        <a href="view-opportunity?id=<?= $opportunity_id ?>" class="btn"><i class="fas fa-eye" aria-hidden="true"></i> View</a>
+        <a href="opportunity-form-builder?id=<?= $opportunity_id ?>" class="btn"><i class="fas fa-list-check" aria-hidden="true"></i> Application Form</a>
     </div>
 </div>
 
 <?php if ($has_applications && $status !== 'Draft'): ?>
 <div class="alert alert-warning">
-    
+    <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
     <div>
         <strong>This opportunity has <?= $app_count ?> existing application<?= $app_count === 1 ? '' : 's' ?>.</strong>
         Applicant-facing changes may affect existing applicants.
@@ -183,19 +183,19 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
 
   <div class="tab-shell">
     <div class="tab-header">
-        <button type="button" class="tab-btn eo-tab-btn active" data-tab="basic">Basic <span class="eo-dirty-dot"></span></button>
-        <button type="button" class="tab-btn eo-tab-btn" data-tab="details">Application Details <span class="eo-dirty-dot"></span></button>
-        <button type="button" class="tab-btn eo-tab-btn" data-tab="eligibility">Eligibility <span class="eo-dirty-dot"></span></button>
-        <button type="button" class="tab-btn eo-tab-btn" data-tab="documents">Documents <span class="eo-dirty-dot"></span></button>
-        <button type="button" class="tab-btn eo-tab-btn" data-tab="timeline">Timeline <span class="eo-dirty-dot"></span></button>
-        <button type="button" class="tab-btn eo-tab-btn" data-tab="capacity">Capacity <span class="eo-dirty-dot"></span></button>
-        <button type="button" class="tab-btn eo-tab-btn" data-tab="settings">Settings <span class="eo-dirty-dot"></span></button>
-        <button type="button" class="tab-btn eo-tab-btn" data-tab="info">Record Info</button>
+        <button type="button" class="tab-btn eo-tab-btn active" data-tab="basic"><i class="fas fa-info-circle" aria-hidden="true"></i> Basic <span class="eo-dirty-dot"></span></button>
+        <button type="button" class="tab-btn eo-tab-btn" data-tab="details"><i class="fas fa-layer-group" aria-hidden="true"></i> Application Details <span class="eo-dirty-dot"></span></button>
+        <button type="button" class="tab-btn eo-tab-btn" data-tab="eligibility"><i class="fas fa-list-check" aria-hidden="true"></i> Eligibility <span class="eo-dirty-dot"></span></button>
+        <button type="button" class="tab-btn eo-tab-btn" data-tab="documents"><i class="fas fa-file-alt" aria-hidden="true"></i> Documents <span class="eo-dirty-dot"></span></button>
+        <button type="button" class="tab-btn eo-tab-btn" data-tab="timeline"><i class="fas fa-calendar" aria-hidden="true"></i> Timeline <span class="eo-dirty-dot"></span></button>
+        <button type="button" class="tab-btn eo-tab-btn" data-tab="capacity"><i class="fas fa-users" aria-hidden="true"></i> Capacity <span class="eo-dirty-dot"></span></button>
+        <button type="button" class="tab-btn eo-tab-btn" data-tab="settings"><i class="fas fa-cog" aria-hidden="true"></i> Settings <span class="eo-dirty-dot"></span></button>
+        <button type="button" class="tab-btn eo-tab-btn" data-tab="info"><i class="fas fa-chart-bar" aria-hidden="true"></i> Record Info</button>
     </div>
 
     <div class="tab-panels">
     <section class="tab-panel eo-tab-panel active" id="tab-basic">
-        <div class="eo-section-head"><h3><?= ims_brand_mark(20) ?> Basic Information</h3></div>
+        <div class="eo-section-head"><h3><i class="fas fa-info-circle" aria-hidden="true"></i> Basic Information</h3></div>
         <div class="form-grid">
             <div class="form-group full">
                 <label class="form-label required">Opportunity Title</label>
@@ -247,15 +247,15 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
 
     <section class="tab-panel eo-tab-panel" id="tab-details">
         <div class="eo-section-head">
-            <h3><?= ims_brand_mark(20) ?> Application Detail Sections</h3>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="addContentSection()">Add Section</button>
+            <h3><i class="fas fa-layer-group" aria-hidden="true"></i> Application Detail Sections</h3>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="addContentSection()"><i class="fas fa-plus" aria-hidden="true"></i> Add Section</button>
         </div>
         <div id="contentSections" class="repeat-list">
             <?php foreach ($content_sections as $index => $section): ?>
                 <div class="repeat-card content-section">
                     <div class="repeat-card-head">
                         <strong>Section <?= $index + 1 ?></strong>
-                        <button type="button" class="btn btn-danger btn-sm" aria-label="Remove section" onclick="removeContentSection(this)">Remove section</button>
+                        <button type="button" class="btn btn-danger btn-sm" aria-label="Remove section" onclick="removeContentSection(this)"><i class="fas fa-trash" aria-hidden="true"></i></button>
                     </div>
 
                     <div class="form-group">
@@ -275,11 +275,11 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
                             <?php foreach (($section['bullets'] ?? []) as $bullet): ?>
                                 <div class="repeat-bullet">
                                     <input type="text" class="form-control cs-bullet" value="<?= h($bullet) ?>" data-tab="details">
-                                    <button type="button" class="btn btn-danger btn-sm" aria-label="Remove bullet" onclick="removeBullet(this)">Remove bullet</button>
+                                    <button type="button" class="btn btn-danger btn-sm" aria-label="Remove bullet" onclick="removeBullet(this)"><i class="fas fa-trash" aria-hidden="true"></i></button>
                                 </div>
                             <?php endforeach; ?>
                         </div>
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="addSectionBullet(this)">Add Bullet</button>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="addSectionBullet(this)"><i class="fas fa-plus" aria-hidden="true"></i> Add Bullet</button>
                     </div>
                 </div>
             <?php endforeach; ?>
@@ -287,7 +287,7 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
     </section>
 
     <section class="tab-panel eo-tab-panel" id="tab-eligibility">
-        <div class="eo-section-head"><h3><?= ims_brand_mark(20) ?> Eligibility Criteria</h3></div>
+        <div class="eo-section-head"><h3><i class="fas fa-list-check" aria-hidden="true"></i> Eligibility Criteria</h3></div>
         <div class="form-group">
             <label class="form-label">Heading</label>
             <input type="text" name="eligibility_heading" class="form-control" value="<?= h($opportunity['eligibility_heading'] ?? 'Eligibility Criteria') ?>" data-tab="eligibility">
@@ -309,22 +309,22 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
                 <?php foreach ($eligibility_bullets as $bullet): ?>
                     <div class="repeat-bullet">
                         <input type="text" class="form-control eligibility-bullet" value="<?= h($bullet) ?>" data-tab="eligibility">
-                        <button type="button" class="btn btn-danger btn-sm" aria-label="Remove bullet" onclick="removeBullet(this)">Remove bullet</button>
+                        <button type="button" class="btn btn-danger btn-sm" aria-label="Remove bullet" onclick="removeBullet(this)"><i class="fas fa-trash" aria-hidden="true"></i></button>
                     </div>
                 <?php endforeach; ?>
             </div>
 
-            <button type="button" class="btn btn-secondary btn-sm" onclick="addEligibilityBullet()">Add Bullet</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="addEligibilityBullet()"><i class="fas fa-plus" aria-hidden="true"></i> Add Bullet</button>
             <div class="form-hint">Bullets may include &lt;strong&gt; text.</div>
         </div>
 
         <?php if ($has_applications && $status === 'Published'): ?>
-            <div class="field-error">Changing eligibility may affect existing applicants.</div>
+            <div class="field-error"><i class="fas fa-exclamation-circle" aria-hidden="true"></i> Changing eligibility may affect existing applicants.</div>
         <?php endif; ?>
     </section>
 
     <section class="tab-panel eo-tab-panel" id="tab-documents">
-        <div class="eo-section-head"><h3><?= ims_brand_mark(20) ?> Required Documents</h3></div>
+        <div class="eo-section-head"><h3><i class="fas fa-file-alt" aria-hidden="true"></i> Required Documents</h3></div>
         <div class="form-group">
             <label class="form-label">Heading</label>
             <input type="text" name="documents_heading" class="form-control" value="<?= h($opportunity['documents_heading'] ?? 'Required Documents') ?>" data-tab="documents">
@@ -342,7 +342,7 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
     </section>
 
     <section class="tab-panel eo-tab-panel" id="tab-timeline">
-        <div class="eo-section-head"><h3><?= ims_brand_mark(20) ?> Timeline</h3></div>
+        <div class="eo-section-head"><h3><i class="fas fa-calendar" aria-hidden="true"></i> Timeline</h3></div>
         <div class="form-grid cols-3">
             <div class="form-group">
                 <label class="form-label required">Start Date</label>
@@ -360,7 +360,7 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
     </section>
 
     <section class="tab-panel eo-tab-panel" id="tab-capacity">
-        <div class="eo-section-head"><h3><?= ims_brand_mark(20) ?> Capacity &amp; Team Requirements</h3></div>
+        <div class="eo-section-head"><h3><i class="fas fa-users" aria-hidden="true"></i> Capacity &amp; Team Requirements</h3></div>
         <div class="form-grid">
             <div class="form-group">
                 <label class="form-label">Maximum Applicants</label>
@@ -382,7 +382,7 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
     </section>
 
     <section class="tab-panel eo-tab-panel" id="tab-settings">
-        <div class="eo-section-head"><h3><?= ims_brand_mark(20) ?> Settings</h3></div>
+        <div class="eo-section-head"><h3><i class="fas fa-cog" aria-hidden="true"></i> Settings</h3></div>
         <div class="form-group">
             <label class="form-label">Allowed Sectors</label>
             <input type="text" name="sectors_allowed" class="form-control" value="<?= h($opportunity['sectors_allowed']) ?>" placeholder="EdTech, FinTech, HealthTech" data-tab="settings">
@@ -396,7 +396,7 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
     </section>
 
     <section class="tab-panel eo-tab-panel" id="tab-info">
-        <div class="eo-section-head"><h3><?= ims_brand_mark(20) ?> Record Information</h3></div>
+        <div class="eo-section-head"><h3><i class="fas fa-chart-bar" aria-hidden="true"></i> Record Information</h3></div>
         <div class="eo-meta-grid">
             <div class="eo-meta-item"><span class="eo-meta-label">Cohort</span><span class="eo-meta-value"><?php
                 $cohortName = '-';
@@ -416,9 +416,9 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
         </div>
 
         <div class="eo-info-links">
-            <a class="eo-info-link" href="view-opportunity?id=<?= $opportunity_id ?>">View Opportunity</a>
-            <a class="eo-info-link" href="manage-applications?opportunity_id=<?= $opportunity_id ?>">Manage Applications</a>
-            <a class="eo-info-link" href="application-opportunities">All Opportunities</a>
+            <a class="eo-info-link" href="view-opportunity?id=<?= $opportunity_id ?>"><i class="fas fa-eye" aria-hidden="true"></i> View Opportunity</a>
+            <a class="eo-info-link" href="manage-applications?opportunity_id=<?= $opportunity_id ?>"><i class="fas fa-file-alt" aria-hidden="true"></i> Manage Applications</a>
+            <a class="eo-info-link" href="application-opportunities"><i class="fas fa-list" aria-hidden="true"></i> All Opportunities</a>
         </div>
     </section>
     </div>
@@ -427,8 +427,8 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
     <div class="eo-save-bar">
         <div class="eo-save-status" id="saveStatus">All changes saved</div>
         <div class="eo-save-actions">
-            <a href="view-opportunity?id=<?= $opportunity_id ?>" class="btn btn-secondary btn-sm">Cancel</a>
-            <button type="submit" class="btn btn-primary btn-sm">Save Changes</button>
+            <a href="view-opportunity?id=<?= $opportunity_id ?>" class="btn btn-secondary btn-sm"><i class="fas fa-times" aria-hidden="true"></i> Cancel</a>
+            <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save" aria-hidden="true"></i> Save Changes</button>
         </div>
     </div>
 </form>
@@ -439,7 +439,7 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
     <div class="repeat-card content-section">
         <div class="repeat-card-head">
             <strong>Application Detail Section</strong>
-            <button type="button" class="btn btn-danger btn-sm" aria-label="Remove section" onclick="removeContentSection(this)">Remove section</button>
+            <button type="button" class="btn btn-danger btn-sm" aria-label="Remove section" onclick="removeContentSection(this)"><i class="fas fa-trash" aria-hidden="true"></i></button>
         </div>
         <div class="form-group">
             <label class="form-label">Heading</label>
@@ -452,7 +452,7 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
         <div class="form-group">
             <label class="form-label">Bullets</label>
             <div class="repeat-bullets"></div>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="addSectionBullet(this)">Add Bullet</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="addSectionBullet(this)"><i class="fas fa-plus" aria-hidden="true"></i> Add Bullet</button>
         </div>
     </div>
 </template>
@@ -513,7 +513,7 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
     window.addEligibilityBullet=function(){
         const row=document.createElement('div');
         row.className='repeat-bullet';
-        row.innerHTML='<input type="text" class="form-control eligibility-bullet" data-tab="eligibility" placeholder="<strong>Requirement:</strong> details"><button type="button" class="btn btn-danger btn-sm" aria-label="Remove bullet" onclick="removeBullet(this)">Remove bullet</button>';
+        row.innerHTML='<input type="text" class="form-control eligibility-bullet" data-tab="eligibility" placeholder="<strong>Requirement:</strong> details"><button type="button" class="btn btn-danger btn-sm" aria-label="Remove bullet" onclick="removeBullet(this)"><i class="fas fa-trash" aria-hidden="true"></i></button>';
         document.getElementById('eligibilityBullets').appendChild(row);
         renumberAll();
         markDirty('eligibility');
@@ -522,7 +522,7 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
     window.addSectionBullet=function(btn){
         const row=document.createElement('div');
         row.className='repeat-bullet';
-        row.innerHTML='<input type="text" class="form-control cs-bullet" data-tab="details" placeholder="<strong>Label:</strong> bullet text"><button type="button" class="btn btn-danger btn-sm" aria-label="Remove bullet" onclick="removeBullet(this)">Remove bullet</button>';
+        row.innerHTML='<input type="text" class="form-control cs-bullet" data-tab="details" placeholder="<strong>Label:</strong> bullet text"><button type="button" class="btn btn-danger btn-sm" aria-label="Remove bullet" onclick="removeBullet(this)"><i class="fas fa-trash" aria-hidden="true"></i></button>';
         btn.parentElement.querySelector('.repeat-bullets').appendChild(row);
         renumberAll();
         markDirty('details');

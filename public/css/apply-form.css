@@ -14,6 +14,7 @@ body { margin: 0; font-family: 'DM Sans', system-ui, sans-serif; color: var(--af
 .af-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px; background: #fff; border-bottom: 1px solid var(--af-border); }
 .af-brand img { height: 38px; width: auto; display: block; }
 .af-deadline { font-size: 13px; font-weight: 600; color: var(--af-muted); }
+.af-deadline i { color: var(--af-brand); }
 
 .af-shell { max-width: 780px; margin: 0 auto; padding: 20px 14px 50px; }
 
@@ -93,11 +94,8 @@ textarea.af-input { resize: vertical; min-height: 90px; }
 .af-banner a { color: inherit; font-weight: 700; }
 
 .af-done { text-align: center; padding: 34px 24px; }
-.af-mark { width: 30px; height: 30px; object-fit: contain; vertical-align: middle; border-radius: 6px; flex: 0 0 auto; }
-.af-card--head h1 { display: flex; align-items: center; gap: 12px; }
-.af-card--section h2 { display: flex; align-items: center; gap: 10px; }
-.af-card--section .af-mark { width: 22px; height: 22px; background: #fff; padding: 2px; border-radius: 5px; }
-.af-mark--lg { width: 56px; height: 56px; display: block; margin: 0 auto; }
+.af-done > i { font-size: 46px; color: #15803d; }
+.af-done--closed > i { color: var(--af-muted); }
 .af-done h2 { margin: 10px 0 6px; }
 .af-ref { font-size: 15px; }
 

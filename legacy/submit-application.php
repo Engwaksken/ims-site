@@ -103,7 +103,7 @@ function storedFilePreview(string $path, string $displayName, string $removeName
     } elseif ($kind === 'audio') {
         $media = '<audio src="' . e($url) . '" controls preload="none"></audio>';
     } else {
-        $media = '<div class="fp-icon">' . e(strtoupper(pathinfo($displayName !== '' ? $displayName : $path, PATHINFO_EXTENSION)) ?: 'FILE') . '</div>';
+        $media = '<div class="fp-icon"><i class="fas ' . e(app_upload_icon($displayName ?: $path)) . '"></i></div>';
     }
 
     return '<div class="file-preview file-preview--stored" data-kind="' . e($kind) . '">'
@@ -111,7 +111,7 @@ function storedFilePreview(string $path, string $displayName, string $removeName
         . '<div class="fp-body">'
         . '<div class="fp-name" title="' . e($displayName) . '">' . e($displayName !== '' ? $displayName : basename($path)) . '</div>'
         . '<div class="fp-meta"><span class="fp-badge">Uploaded</span>'
-        . '<a href="' . e($url) . '" target="_blank" rel="noopener">Open</a></div>'
+        . '<a href="' . e($url) . '" target="_blank" rel="noopener"><i class="fas fa-eye"></i> Open</a></div>'
         . '<label class="fp-remove"><input type="checkbox" name="' . e($removeName) . '" value="' . e($removeValue) . '"> Remove this file when I save</label>'
         . '</div></div>';
 }
@@ -374,7 +374,7 @@ function safe_saved_html(?string $html): string
 .fp-media video{object-fit:contain}
 .fp-media audio{width:92%}
 .fp-media iframe{width:100%;height:100%;border:0;background:#fff}
-.fp-icon{font-size:20px;font-weight:800;letter-spacing:.05em;color:var(--brand-dark)}
+.fp-icon{font-size:42px;color:var(--brand-dark)}
 .fp-body{padding:10px 12px;display:flex;flex-direction:column;gap:6px;min-width:0}
 .fp-name{font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
 .fp-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
@@ -429,12 +429,12 @@ body {
     </a>
     <div class="apply-topbar__right">
         <div class="apply-topbar__deadline">
-            
+            <i class="fas fa-clock"></i>
             <span>Deadline: <?= date('d M Y', strtotime((string)$opportunity['deadline'])) ?></span>
         </div>
 
         <div class="apply-language notranslate" translate="no">
-            <label for="applicationLanguage">Language</label>
+            <label for="applicationLanguage"><i class="fas fa-language"></i> Language</label>
             <select id="applicationLanguage" aria-label="Select application language">
                 <option value="en">English</option>
                 <option value="lg">Luganda</option>
@@ -447,14 +447,14 @@ body {
 
 <div class="apply-hero">
     <div class="apply-hero__inner">
-        <div class="apply-hero__tag"><?= e($opportunity['opportunity_type'] ?? 'Fellowship') ?></div>
+        <div class="apply-hero__tag"><i class="fas fa-graduation-cap"></i> <?= e($opportunity['opportunity_type'] ?? 'Fellowship') ?></div>
         <h1><?= e($opportunity['opportunity_title']) ?></h1>
         <div class="apply-hero__meta">
-            <span>Closes <?= date('d M Y', strtotime((string)$opportunity['deadline'])) ?></span>
+            <span><i class="fas fa-calendar-alt"></i> Closes <?= date('d M Y', strtotime((string)$opportunity['deadline'])) ?></span>
             <?php if (!empty($opportunity['available_slots'])): ?>
-                <span><?= (int)$opportunity['available_slots'] ?> slots available</span>
+                <span><i class="fas fa-users"></i> <?= (int)$opportunity['available_slots'] ?> slots available</span>
             <?php endif; ?>
-            <span>Uganda</span>
+            <span><i class="fas fa-location-dot"></i> Uganda</span>
         </div>
     </div>
 </div>
@@ -478,7 +478,7 @@ body {
             foreach ($steps as $index => [$label, $icon]):
             ?>
                 <button type="button" class="step-btn <?= $index === 0 ? 'active' : '' ?>" data-step="<?= $index ?>" onclick="goToStep(<?= $index ?>)">
-                    <span><?= $index + 1 ?></span><?= e($label) ?>
+                    <span><i class="fas <?= e($icon) ?>"></i></span><?= e($label) ?>
                 </button>
             <?php endforeach; ?>
         </div>
@@ -490,25 +490,25 @@ body {
 <div class="apply-shell">
 
 <?php if (!empty($_SESSION['error'])): ?>
-    <div class="apply-notice apply-notice--error"><?= e($_SESSION['error']); unset($_SESSION['error']); ?></div>
+    <div class="apply-notice apply-notice--error"><i class="fas fa-circle-exclamation"></i> <?= e($_SESSION['error']); unset($_SESSION['error']); ?></div>
 <?php endif; ?>
 
 <?php if ($draft): ?>
-    <div class="apply-notice apply-notice--draft">You are continuing a saved draft. Review your answers before submitting.</div>
+    <div class="apply-notice apply-notice--draft"><i class="fas fa-pen-to-square"></i> You are continuing a saved draft. Review your answers before submitting.</div>
 <?php endif; ?>
 
 <?php if ($nspEnabled && !$applicationsFull): ?>
     <?php if ($nspPrefill !== null): ?>
         <?php $nspYearFounded = $nspPrefill['fields']['year_founded'] ?? null; ?>
         <div class="apply-notice apply-notice--nsp" role="status">
-            <strong>Prefilled from your Hive NSP profile &mdash; check and edit before submitting.</strong>
+            <i class="fas fa-circle-check"></i> <strong>Prefilled from your Hive NSP profile &mdash; check and edit before submitting.</strong>
             <?php if (is_scalar($nspYearFounded) && preg_match('/^\d{4}$/', (string)$nspYearFounded)): ?>
                 <div class="help">Your profile says the venture was founded in <?= e((string)$nspYearFounded) ?>. Please choose the founding month in section I.</div>
             <?php endif; ?>
         </div>
     <?php else: ?>
         <div class="apply-notice apply-notice--nsp">
-            <a class="btn btn-secondary" href="/nsp-connect?opportunity_id=<?= (int)$opportunityId ?><?= $draftId > 0 ? '&amp;draft_id=' . (int)$draftId : '' ?>" target="_top">Prefill from my Hive NSP startup profile</a>
+            <a class="btn btn-secondary" href="/nsp-connect?opportunity_id=<?= (int)$opportunityId ?><?= $draftId > 0 ? '&amp;draft_id=' . (int)$draftId : '' ?>" target="_top"><i class="fas fa-file-import"></i> Prefill from my Hive NSP startup profile</a>
             <div class="help">You will be asked to sign in to Hive NSP and agree to share your startup profile. Do this before you start typing: answers that are not saved as a draft are not kept.</div>
         </div>
     <?php endif; ?>
@@ -519,7 +519,7 @@ body {
     <div class="apply-notice apply-notice--error">
         <h2>Applications Closed</h2>
         <p>This opportunity has reached the maximum number of applicants.</p>
-        <a href="apply" class="btn btn-secondary">View Other Opportunities</a>
+        <a href="apply" class="btn btn-secondary"><i class="fas fa-arrow-left"></i> View Other Opportunities</a>
     </div>
 <?php else: ?>
 
@@ -532,7 +532,7 @@ body {
 <!-- APPLICATION DETAILS -->
 <section class="form-section active" id="section-0">
     <div class="section-head">
-        <div class="section-head__icon"><?= ims_brand_mark(24) ?></div>
+        <div class="section-head__icon"><i class="fas fa-circle-info"></i></div>
         <div><h2>Application Details</h2><p>Please read the opportunity information and eligibility requirements before completing your application.</p></div>
     </div>
 
@@ -580,19 +580,19 @@ body {
     </div>
 
     <div class="nav-bar">
-        <a href="apply" class="btn btn-secondary">Back</a>
+        <a href="apply" class="btn btn-secondary"><i class="fas fa-arrow-left"></i> Back</a>
         <?php if (empty($_SESSION['user_id'])): ?>
-            <a href="/login" class="btn btn-secondary">Log in to continue</a>
+            <a href="/login" class="btn btn-secondary"><i class="fas fa-right-to-bracket"></i> Log in to continue</a>
         <?php endif; ?>
         <div class="spacer"></div>
-        <button type="button" class="btn btn-primary" onclick="nextStep(0)">Start Application </button>
+        <button type="button" class="btn btn-primary" onclick="nextStep(0)">Start Application <i class="fas fa-arrow-right"></i></button>
     </div>
 </section>
 
 <!-- I. VENTURE INFORMATION & BACKGROUND -->
 <section class="form-section" id="section-1">
     <div class="section-head">
-        <div class="section-head__icon"><?= ims_brand_mark(24) ?></div>
+        <div class="section-head__icon"><i class="fas fa-building"></i></div>
         <div><h2>I. Venture Information &amp; Background</h2><p>Tell us about your venture, registration, stage, focus areas and previous programme participation.</p></div>
     </div>
 
@@ -709,11 +709,11 @@ body {
                     <input class="form-control" name="incubation_programmes[<?= $i ?>][organisation]" value="<?= e($row['organisation'] ?? '') ?>" placeholder="Organisation">
                     <input class="form-control" type="number" min="1900" max="2100" name="incubation_programmes[<?= $i ?>][year]" value="<?= e($row['year'] ?? '') ?>" placeholder="Year">
                     <input class="form-control" name="incubation_programmes[<?= $i ?>][outcomes]" value="<?= e($row['outcomes'] ?? '') ?>" placeholder="Key outcomes">
-                    <button type="button" class="remove-row" onclick="removeRow(this)" aria-label="Remove row">Remove row</button>
+                    <button type="button" class="remove-row" onclick="removeRow(this)" aria-label="Remove row"><i class="fas fa-trash"></i></button>
                 </div>
                 <?php endforeach; ?>
             </div>
-            <button type="button" class="btn-add" onclick="addProgrammeRow()">Add programme</button>
+            <button type="button" class="btn-add" onclick="addProgrammeRow()"><i class="fas fa-plus"></i> Add programme</button>
         </div>
     </div>
 
@@ -732,16 +732,16 @@ body {
     </div>
 
     <div class="nav-bar">
-        <a href="apply" class="btn btn-secondary">Back</a><div class="spacer"></div>
-        <button type="button" class="btn btn-draft" onclick="saveDraft()">Save Draft</button>
-        <button type="button" class="btn btn-primary" onclick="nextStep(1)">Next </button>
+        <a href="apply" class="btn btn-secondary"><i class="fas fa-arrow-left"></i> Back</a><div class="spacer"></div>
+        <button type="button" class="btn btn-draft" onclick="saveDraft()"><i class="fas fa-floppy-disk"></i> Save Draft</button>
+        <button type="button" class="btn btn-primary" onclick="nextStep(1)">Next <i class="fas fa-arrow-right"></i></button>
     </div>
 </section>
 
 <!-- II. FOUNDING TEAM -->
 <section class="form-section" id="section-2">
     <div class="section-head">
-        <div class="section-head__icon"><?= ims_brand_mark(24) ?></div>
+        <div class="section-head__icon"><i class="fas fa-users"></i></div>
         <div><h2>II. Founding Team</h2><p>Add founders and team members, then identify the primary Fellowship contact.</p></div>
     </div>
 
@@ -757,12 +757,12 @@ body {
                 <input class="form-control" type="number" min="0" max="100" step="0.01" name="founders[<?= $i ?>][shareholding]" value="<?= e($row['shareholding'] ?? '') ?>" placeholder="Shareholding %">
                 <select class="form-control" name="founders[<?= $i ?>][full_time]"><option value="">Full-time?</option><option value="Yes" <?= (($row['full_time']??'')==='Yes')?'selected':'' ?>>Yes</option><option value="No" <?= (($row['full_time']??'')==='No')?'selected':'' ?>>No</option></select>
                 <input class="form-control" name="founders[<?= $i ?>][pwd_status]" value="<?= e($row['pwd_status'] ?? '') ?>" placeholder="PWD Y/N">
-                <button type="button" class="remove-row" onclick="removeRow(this)"></button>
+                <button type="button" class="remove-row" onclick="removeRow(this)"><i class="fas fa-trash"></i></button>
                 <input class="form-control" style="grid-column:1/-2" name="founders[<?= $i ?>][pwd_type]" value="<?= e($row['pwd_type'] ?? '') ?>" placeholder="Type of disability (optional)">
             </div>
             <?php endforeach; ?>
         </div>
-        <button type="button" class="btn-add" onclick="addFounderRow()">Add founder</button>
+        <button type="button" class="btn-add" onclick="addFounderRow()"><i class="fas fa-plus"></i> Add founder</button>
     </div>
 
     <div class="form-group">
@@ -776,11 +776,11 @@ body {
                 <select class="form-control" name="other_team_members[<?= $i ?>][gender]"><option value="">Gender</option><?php foreach(['Female','Male','Prefer not to say','Other'] as $g): ?><option value="<?= e($g) ?>" <?= (($row['gender']??'')===$g)?'selected':'' ?>><?= e($g) ?></option><?php endforeach; ?></select>
                 <input class="form-control" name="other_team_members[<?= $i ?>][pwd_status]" value="<?= e($row['pwd_status'] ?? '') ?>" placeholder="PWD Y/N">
                 <input class="form-control" name="other_team_members[<?= $i ?>][pwd_type]" value="<?= e($row['pwd_type'] ?? '') ?>" placeholder="Type (optional)">
-                <button type="button" class="remove-row" onclick="removeRow(this)"></button>
+                <button type="button" class="remove-row" onclick="removeRow(this)"><i class="fas fa-trash"></i></button>
             </div>
             <?php endforeach; ?>
         </div>
-        <button type="button" class="btn-add" onclick="addTeamRow()">Add team member</button>
+        <button type="button" class="btn-add" onclick="addTeamRow()"><i class="fas fa-plus"></i> Add team member</button>
         <p class="help">Disability-status fields are collected for inclusion reporting only and should be treated as confidential.</p>
     </div>
 
@@ -809,16 +809,16 @@ body {
     </div>
 
     <div class="nav-bar">
-        <button type="button" class="btn btn-secondary" onclick="prevStep(2)">Back</button><div class="spacer"></div>
-        <button type="button" class="btn btn-draft" onclick="saveDraft()">Save Draft</button>
-        <button type="button" class="btn btn-primary" onclick="nextStep(2)">Next </button>
+        <button type="button" class="btn btn-secondary" onclick="prevStep(2)"><i class="fas fa-arrow-left"></i> Back</button><div class="spacer"></div>
+        <button type="button" class="btn btn-draft" onclick="saveDraft()"><i class="fas fa-floppy-disk"></i> Save Draft</button>
+        <button type="button" class="btn btn-primary" onclick="nextStep(2)">Next <i class="fas fa-arrow-right"></i></button>
     </div>
 </section>
 
 <!-- III. THE PROBLEM & YOUR SOLUTION -->
 <section class="form-section" id="section-3">
     <div class="section-head">
-        <div class="section-head__icon"><?= ims_brand_mark(24) ?></div>
+        <div class="section-head__icon"><i class="fas fa-lightbulb"></i></div>
         <div><h2>III. The Problem &amp; Your Solution</h2><p>Describe the education challenge, your users, solution, reach and product access.</p></div>
     </div>
 
@@ -856,16 +856,16 @@ body {
     <div class="form-group"><label>7. Link to your product demo</label><input class="form-control" type="url" name="demo_link" value="<?= dv('demo_link',$draft) ?>"></div>
 
     <div class="nav-bar">
-        <button type="button" class="btn btn-secondary" onclick="prevStep(3)">Back</button><div class="spacer"></div>
-        <button type="button" class="btn btn-draft" onclick="saveDraft()">Save Draft</button>
-        <button type="button" class="btn btn-primary" onclick="nextStep(3)">Next </button>
+        <button type="button" class="btn btn-secondary" onclick="prevStep(3)"><i class="fas fa-arrow-left"></i> Back</button><div class="spacer"></div>
+        <button type="button" class="btn btn-draft" onclick="saveDraft()"><i class="fas fa-floppy-disk"></i> Save Draft</button>
+        <button type="button" class="btn btn-primary" onclick="nextStep(3)">Next <i class="fas fa-arrow-right"></i></button>
     </div>
 </section>
 
 <!-- IV. TRACTION & GROWTH -->
 <section class="form-section" id="section-4">
     <div class="section-head">
-        <div class="section-head__icon"><?= ims_brand_mark(24) ?></div>
+        <div class="section-head__icon"><i class="fas fa-chart-line"></i></div>
         <div><h2>IV. Traction &amp; Growth</h2><p>Provide your latest quantitative performance metrics. Use N/A where a metric is not applicable.</p></div>
     </div>
 
@@ -890,16 +890,16 @@ body {
     </table>
 
     <div class="nav-bar">
-        <button type="button" class="btn btn-secondary" onclick="prevStep(4)">Back</button><div class="spacer"></div>
-        <button type="button" class="btn btn-draft" onclick="saveDraft()">Save Draft</button>
-        <button type="button" class="btn btn-primary" onclick="nextStep(4)">Next </button>
+        <button type="button" class="btn btn-secondary" onclick="prevStep(4)"><i class="fas fa-arrow-left"></i> Back</button><div class="spacer"></div>
+        <button type="button" class="btn btn-draft" onclick="saveDraft()"><i class="fas fa-floppy-disk"></i> Save Draft</button>
+        <button type="button" class="btn btn-primary" onclick="nextStep(4)">Next <i class="fas fa-arrow-right"></i></button>
     </div>
 </section>
 
 <!-- V. BUSINESS MODEL & FUNDING -->
 <section class="form-section" id="section-5">
     <div class="section-head">
-        <div class="section-head__icon"><?= ims_brand_mark(24) ?></div>
+        <div class="section-head__icon"><i class="fas fa-coins"></i></div>
         <div><h2>V. Business Model &amp; Funding</h2><p>Explain who pays, how you earn revenue, previous funding and how the Fellowship would support growth.</p></div>
     </div>
 
@@ -934,11 +934,11 @@ body {
                     <select class="form-control" name="external_funding_details[<?= $i ?>][currency]"><option value="">Currency</option><option value="UGX" <?= (($row['currency']??'')==='UGX')?'selected':'' ?>>UGX</option><option value="USD" <?= (($row['currency']??'')==='USD')?'selected':'' ?>>USD</option></select>
                     <input class="form-control" type="number" min="1900" max="2100" name="external_funding_details[<?= $i ?>][year]" value="<?= e($row['year'] ?? '') ?>" placeholder="Year">
                     <select class="form-control" name="external_funding_details[<?= $i ?>][status]"><option value="">Status</option><option value="Received" <?= (($row['status']??'')==='Received')?'selected':'' ?>>Received</option><option value="Pledged" <?= (($row['status']??'')==='Pledged')?'selected':'' ?>>Pledged</option></select>
-                    <button type="button" class="remove-row" onclick="removeRow(this)"></button>
+                    <button type="button" class="remove-row" onclick="removeRow(this)"><i class="fas fa-trash"></i></button>
                 </div>
                 <?php endforeach; ?>
             </div>
-            <button type="button" class="btn-add" onclick="addFundingRow()">Add funder</button>
+            <button type="button" class="btn-add" onclick="addFundingRow()"><i class="fas fa-plus"></i> Add funder</button>
         </div>
     </div>
 
@@ -946,16 +946,16 @@ body {
     <div class="form-group"><label>4. How will participating in this Fellowship help your venture grow? <span class="req">*</span></label><textarea class="form-control word-limit" data-max-words="250" name="fellowship_growth_value" required><?= dv('fellowship_growth_value',$draft) ?></textarea><div class="word-counter"></div></div>
 
     <div class="nav-bar">
-        <button type="button" class="btn btn-secondary" onclick="prevStep(5)">Back</button><div class="spacer"></div>
-        <button type="button" class="btn btn-draft" onclick="saveDraft()">Save Draft</button>
-        <button type="button" class="btn btn-primary" onclick="nextStep(5)">Next </button>
+        <button type="button" class="btn btn-secondary" onclick="prevStep(5)"><i class="fas fa-arrow-left"></i> Back</button><div class="spacer"></div>
+        <button type="button" class="btn btn-draft" onclick="saveDraft()"><i class="fas fa-floppy-disk"></i> Save Draft</button>
+        <button type="button" class="btn btn-primary" onclick="nextStep(5)">Next <i class="fas fa-arrow-right"></i></button>
     </div>
 </section>
 
 <!-- VI. SAFEGUARDING & INCLUSION -->
 <section class="form-section" id="section-6">
     <div class="section-head">
-        <div class="section-head__icon"><?= ims_brand_mark(24) ?></div>
+        <div class="section-head__icon"><i class="fas fa-shield-heart"></i></div>
         <div><h2>VI. Safeguarding &amp; Inclusion</h2><p>Describe how your organisation protects children, young people, vulnerable adults, staff and communities.</p></div>
     </div>
 
@@ -966,7 +966,7 @@ body {
         </select>
         <div class="conditional" data-show-when="has_safeguarding_policy:Yes">
             <label class="file-zone" for="safeguarding_policy">
-                <p>Upload your policy</p>
+                <i class="fas fa-file-shield"></i><p>Upload your policy</p>
                 <input type="file" id="safeguarding_policy" name="safeguarding_policy" class="js-file-input" accept=".pdf,.doc,.docx,.odt,.rtf,.jpg,.jpeg,.png">
                 <div class="file-note">PDF, Word (DOC/DOCX/ODT/RTF) or a scanned image. Max <?= e($uploadLimitLabel) ?>.<?= !empty($draft['safeguarding_policy_path']) ? ' Choosing a new file replaces the uploaded one.' : '' ?></div>
             </label>
@@ -974,10 +974,10 @@ body {
                 <?php if (!empty($draft['safeguarding_policy_path'])): ?>
                     <?php $policyPath = (string)$draft['safeguarding_policy_path']; ?>
                     <div class="file-preview file-preview--stored" data-kind="<?= e(app_upload_kind($policyPath)) ?>">
-                        <div class="fp-media"><div class="fp-icon"><?= e(strtoupper(pathinfo($policyPath, PATHINFO_EXTENSION)) ?: 'FILE') ?></div></div>
+                        <div class="fp-media"><div class="fp-icon"><i class="fas <?= e(app_upload_icon($policyPath)) ?>"></i></div></div>
                         <div class="fp-body">
                             <div class="fp-name">Safeguarding policy (<?= e(strtoupper(pathinfo($policyPath, PATHINFO_EXTENSION))) ?>)</div>
-                            <div class="fp-meta"><span class="fp-badge">Uploaded</span><a href="<?= e(ims_upload_url($policyPath)) ?>" target="_blank" rel="noopener">Open</a></div>
+                            <div class="fp-meta"><span class="fp-badge">Uploaded</span><a href="<?= e(ims_upload_url($policyPath)) ?>" target="_blank" rel="noopener"><i class="fas fa-eye"></i> Open</a></div>
                         </div>
                     </div>
                 <?php endif; ?>
@@ -1011,16 +1011,16 @@ body {
     <div class="form-group"><label>6. How does your solution ensure accessibility and inclusion for underserved or vulnerable groups? <span class="req">*</span></label><textarea class="form-control word-limit" data-max-words="300" name="accessibility_inclusion" required><?= dv('accessibility_inclusion',$draft) ?></textarea><div class="word-counter"></div></div>
 
     <div class="nav-bar">
-        <button type="button" class="btn btn-secondary" onclick="prevStep(6)">Back</button><div class="spacer"></div>
-        <button type="button" class="btn btn-draft" onclick="saveDraft()">Save Draft</button>
-        <button type="button" class="btn btn-primary" onclick="nextStep(6)">Next </button>
+        <button type="button" class="btn btn-secondary" onclick="prevStep(6)"><i class="fas fa-arrow-left"></i> Back</button><div class="spacer"></div>
+        <button type="button" class="btn btn-draft" onclick="saveDraft()"><i class="fas fa-floppy-disk"></i> Save Draft</button>
+        <button type="button" class="btn btn-primary" onclick="nextStep(6)">Next <i class="fas fa-arrow-right"></i></button>
     </div>
 </section>
 
 <!-- VII. MEL -->
 <section class="form-section" id="section-7">
     <div class="section-head">
-        <div class="section-head__icon"><?= ims_brand_mark(24) ?></div>
+        <div class="section-head__icon"><i class="fas fa-chart-column"></i></div>
         <div><h2>VII. Monitoring, Evaluation &amp; Learning (MEL)</h2><p>Explain how you measure impact, collect data and use evidence to improve your solution.</p></div>
     </div>
 
@@ -1062,16 +1062,16 @@ body {
     </div>
 
     <div class="nav-bar">
-        <button type="button" class="btn btn-secondary" onclick="prevStep(7)">Back</button><div class="spacer"></div>
-        <button type="button" class="btn btn-draft" onclick="saveDraft()">Save Draft</button>
-        <button type="button" class="btn btn-primary" onclick="nextStep(7)">Next </button>
+        <button type="button" class="btn btn-secondary" onclick="prevStep(7)"><i class="fas fa-arrow-left"></i> Back</button><div class="spacer"></div>
+        <button type="button" class="btn btn-draft" onclick="saveDraft()"><i class="fas fa-floppy-disk"></i> Save Draft</button>
+        <button type="button" class="btn btn-primary" onclick="nextStep(7)">Next <i class="fas fa-arrow-right"></i></button>
     </div>
 </section>
 
 <!-- VIII. DECLARATIONS -->
 <section class="form-section" id="section-8">
     <div class="section-head">
-        <div class="section-head__icon"><?= ims_brand_mark(24) ?></div>
+        <div class="section-head__icon"><i class="fas fa-file-signature"></i></div>
         <div><h2>VIII. Declarations</h2><p>Review the declarations, marketing consent and data privacy statement before submitting.</p></div>
     </div>
 
@@ -1127,7 +1127,7 @@ body {
             Combine several documents into one PDF or ZIP.
         </p>
         <label class="file-zone" for="legal_docs">
-            <p>Choose a file or drag it here</p>
+            <i class="fas fa-file-arrow-up"></i><p>Choose a file or drag it here</p>
             <input type="file" id="legal_docs" name="legal_docs" class="js-file-input">
             <div class="file-note">Any document, image, ZIP or video format (PDF, Word, Excel, JPG, PNG, HEIC, MP4, MOV...). Max <?= e($uploadLimitLabel) ?>.<?= !empty($draft['legal_docs_path']) ? ' Choosing a new file replaces the uploaded one.' : '' ?></div>
         </label>
@@ -1143,7 +1143,7 @@ body {
         <label for="pitch_deck">Pitch deck <span class="opt">(optional)</span></label>
         <p class="help">Your investor or programme pitch deck: problem, solution, market, business model, traction, team and funding ask. Using Google Slides or Canva? Download it as PDF or PPTX first.</p>
         <label class="file-zone" for="pitch_deck">
-            <p>Choose your pitch deck or drag it here</p>
+            <i class="fas fa-file-powerpoint"></i><p>Choose your pitch deck or drag it here</p>
             <input type="file" id="pitch_deck" name="pitch_deck" class="js-file-input" accept="<?= e('.' . implode(',.', APP_UPLOAD_PITCH_DECK_EXTENSIONS)) ?>">
             <div class="file-note">PDF, PowerPoint (PPT/PPTX/PPS/PPSX), Keynote or ODP. Max <?= e($uploadLimitLabel) ?>.<?= !empty($draft['pitch_deck_path']) ? ' Choosing a new file replaces the uploaded one.' : '' ?></div>
         </label>
@@ -1161,9 +1161,9 @@ body {
     </div>
 
     <div class="nav-bar">
-        <button type="button" class="btn btn-secondary" onclick="prevStep(8)">Back</button><div class="spacer"></div>
-        <button type="button" class="btn btn-draft" id="saveDraftBtn" onclick="saveDraft()">Save Draft</button>
-        <button type="button" class="btn btn-success" id="submitBtn" onclick="submitApplication()">Submit Application</button>
+        <button type="button" class="btn btn-secondary" onclick="prevStep(8)"><i class="fas fa-arrow-left"></i> Back</button><div class="spacer"></div>
+        <button type="button" class="btn btn-draft" id="saveDraftBtn" onclick="saveDraft()"><i class="fas fa-floppy-disk"></i> Save Draft</button>
+        <button type="button" class="btn btn-success" id="submitBtn" onclick="submitApplication()"><i class="fas fa-paper-plane"></i> Submit Application</button>
     </div>
 </section>
 
@@ -1177,7 +1177,7 @@ body {
     <input class="form-control" data-name="incubation_programmes[__INDEX__][organisation]" placeholder="Organisation">
     <input class="form-control" type="number" min="1900" max="2100" data-name="incubation_programmes[__INDEX__][year]" placeholder="Year">
     <input class="form-control" data-name="incubation_programmes[__INDEX__][outcomes]" placeholder="Key outcomes">
-    <button type="button" class="remove-row" onclick="removeRow(this)"></button>
+    <button type="button" class="remove-row" onclick="removeRow(this)"><i class="fas fa-trash"></i></button>
 </div>
 </template>
 
@@ -1190,7 +1190,7 @@ body {
     <input class="form-control" type="number" min="0" max="100" step="0.01" data-name="founders[__INDEX__][shareholding]" placeholder="Shareholding %">
     <select class="form-control" data-name="founders[__INDEX__][full_time]"><option value="">Full-time?</option><option>Yes</option><option>No</option></select>
     <input class="form-control" data-name="founders[__INDEX__][pwd_status]" placeholder="PWD Y/N">
-    <button type="button" class="remove-row" onclick="removeRow(this)"></button>
+    <button type="button" class="remove-row" onclick="removeRow(this)"><i class="fas fa-trash"></i></button>
     <input class="form-control" style="grid-column:1/-2" data-name="founders[__INDEX__][pwd_type]" placeholder="Type of disability (optional)">
 </div>
 </template>
@@ -1203,7 +1203,7 @@ body {
     <select class="form-control" data-name="other_team_members[__INDEX__][gender]"><option value="">Gender</option><option>Female</option><option>Male</option><option>Prefer not to say</option><option>Other</option></select>
     <input class="form-control" data-name="other_team_members[__INDEX__][pwd_status]" placeholder="PWD Y/N">
     <input class="form-control" data-name="other_team_members[__INDEX__][pwd_type]" placeholder="Type (optional)">
-    <button type="button" class="remove-row" onclick="removeRow(this)"></button>
+    <button type="button" class="remove-row" onclick="removeRow(this)"><i class="fas fa-trash"></i></button>
 </div>
 </template>
 
@@ -1215,7 +1215,7 @@ body {
     <select class="form-control" data-name="external_funding_details[__INDEX__][currency]"><option value="">Currency</option><option>UGX</option><option>USD</option></select>
     <input class="form-control" type="number" min="1900" max="2100" data-name="external_funding_details[__INDEX__][year]" placeholder="Year">
     <select class="form-control" data-name="external_funding_details[__INDEX__][status]"><option value="">Status</option><option>Received</option><option>Pledged</option></select>
-    <button type="button" class="remove-row" onclick="removeRow(this)"></button>
+    <button type="button" class="remove-row" onclick="removeRow(this)"><i class="fas fa-trash"></i></button>
 </div>
 </template>
 
@@ -1439,13 +1439,13 @@ function addFundingRow(){addFromTemplate('fundingRowTemplate','fundingRepeater')
                 node.addEventListener('error', () => {
                     media.textContent = '';
                     const icon = el('div', 'fp-icon');
-                    icon.textContent = (ext(file.name) || 'file').toUpperCase();
+                    icon.appendChild(el('i', 'fas ' + (ICONS[ext(file.name)] || ICONS[kind] || 'fa-file')));
                     media.appendChild(icon);
                 });
                 media.appendChild(node);
             } else {
                 const icon = el('div', 'fp-icon');
-                icon.textContent = (ext(file.name) || 'file').toUpperCase();
+                icon.appendChild(el('i', 'fas ' + (ICONS[ext(file.name)] || ICONS[kind] || 'fa-file')));
                 media.appendChild(icon);
             }
 
@@ -1460,7 +1460,7 @@ function addFundingRow(){addFromTemplate('fundingRowTemplate','fundingRepeater')
 
             const remove = el('button', 'fp-remove-btn');
             remove.type = 'button';
-            remove.innerHTML = 'Remove';
+            remove.innerHTML = '<i class="fas fa-xmark"></i> Remove';
             remove.addEventListener('click', () => {
                 const list = selected.get(input.id) || [];
                 list.splice(index, 1);
@@ -1619,7 +1619,7 @@ function submitApplication() {
 
     const submitBtn = document.getElementById('submitBtn');
     submitBtn.disabled = true;
-    submitBtn.innerHTML = 'Submitting...';
+    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Submitting...';
     form.submit();
 }
 

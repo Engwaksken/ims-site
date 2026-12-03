@@ -4,6 +4,7 @@
     <script src="../js/main.js"></script>
     <script src="../js/hr-ui.js"></script>
     <script src="../js/stat-filters.js"></script>
+    <script src="../js/auto-filter.js"></script>
     <script src="../js/bulk-delete.js"></script>
     <script src="../js/table-pager.js"></script>
 <?php if (empty($load_chartjs)): /* already loaded in <head> by header.php when set */ ?>

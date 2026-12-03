@@ -379,7 +379,7 @@ $types = array_values(
 
         <div class="opp-empty">
             <div class="opp-empty-icon">
-                <?= ims_brand_mark(44) ?>
+                <i class="fas fa-rocket"></i>
             </div>
 
             <h2>No Open Applications Right Now</h2>
@@ -390,7 +390,7 @@ $types = array_values(
             </p>
 
             <a href="/" class="opp-back-btn">
-                
+                <i class="fas fa-arrow-left"></i>
                 Back to Home
             </a>
         </div>
@@ -400,7 +400,7 @@ $types = array_values(
         <div class="opp-filter-bar">
 
             <div class="opp-search-wrap">
-                
+                <i class="fas fa-search opp-search-icon"></i>
 
                 <input
                     type="search"
@@ -506,7 +506,7 @@ $types = array_values(
 
                     <?php if (!empty($opportunity['is_featured'])): ?>
                         <div class="opp-feat-ribbon">
-                            
+                            <i class="fas fa-star"></i>
                             Featured
                         </div>
                     <?php endif; ?>
@@ -534,7 +534,7 @@ $types = array_values(
                     <div class="opp-card-meta">
 
                         <div class="opp-meta-row <?= $isSoon ? 'opp-meta-row--urgent' : '' ?>">
-                            
+                            <i class="fas fa-clock"></i>
 
                             <span>
                                 <?php if ($deadlineTimestamp === null): ?>
@@ -564,7 +564,7 @@ $types = array_values(
 
                         <?php if (!empty($opportunity['start_date'])): ?>
                             <div class="opp-meta-row">
-                                
+                                <i class="fas fa-calendar-check"></i>
 
                                 <span>
                                     Starts
@@ -585,7 +585,7 @@ $types = array_values(
                             && $opportunity['available_slots'] !== ''
                         ): ?>
                             <div class="opp-meta-row">
-                                
+                                <i class="fas fa-users"></i>
 
                                 <span>
                                     <strong>
@@ -621,7 +621,7 @@ $types = array_values(
                     <?php if ($slotsFull): ?>
 
                         <div class="opp-full-notice">
-                            
+                            <i class="fas fa-ban"></i>
                             Applications closed - all slots filled
                         </div>
 
@@ -631,11 +631,11 @@ $types = array_values(
                             href="/submit-application?opportunity_id=<?= (int)($opportunity['opportunity_id'] ?? 0) ?>"
                             class="opp-apply-btn"
                         >
-                            
+                            <i class="fas fa-paper-plane"></i>
 
                             Apply Now
 
-                            
+                            <i class="fas fa-arrow-right opp-apply-arrow"></i>
                         </a>
 
                     <?php endif; ?>
@@ -649,7 +649,7 @@ $types = array_values(
                 id="oppNoResults"
                 style="display:none;"
             >
-                
+                <i class="fas fa-search"></i>
 
                 <p>No programs match your search.</p>
 

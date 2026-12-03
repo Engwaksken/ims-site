@@ -25,7 +25,7 @@
 
     var STOP = ['total', 'totals', 'all', 'number', 'of', 'no', 'count', 'records', 'record', 'this', 'month', 'year', 'week',
         'today', 'the', 'in', 'my', 'your', 'and', 'or', 'a', 'an', 'to', 'for', 'per', 'by', 'with', 'on', 'from', 'yet'];
-    var ROW_SELECTOR = 'table tbody tr, [data-stat-row], .employee-card, .opp-card, .job-card, .app-card, .project-card, .program-card, .member-card, .space-card';
+    var ROW_SELECTOR = 'table tbody tr, [data-stat-row], .employee-card, .opp-card, .ao-item, .job-card, .app-card, .project-card, .program-card, .member-card, .space-card';
     var BADGE_SELECTOR = '.badge, [class*="status"], [class*="pill"], [class*="tag"], [data-status]';
 
     var main = document.querySelector('.main-content') || document.body;
