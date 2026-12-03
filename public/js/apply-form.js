@@ -239,6 +239,13 @@
         } else if (what === 'back') {
             var p = nextUsable(current, -1);
             if (p !== -1) { show(p); save(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+        } else if (what === 'draft') {
+            startDraft();
+        } else if (what === 'draft-confirm') {
+            confirmDraft();
+        } else if (what === 'draft-cancel') {
+            var box = document.getElementById('afDraftBox');
+            if (box) box.hidden = true;
         } else if (what === 'clear') {
             if (!confirm('Clear all your answers on this form?')) return;
             try { localStorage.removeItem(key); } catch (err) {}
@@ -249,9 +256,67 @@
         }
     });
 
+    /* ---------- save draft ---------- */
+
+    var actionInput = document.getElementById('afAction');
+    var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    function sendDraft() {
+        if (submitting) return;
+        if (actionInput) actionInput.value = 'draft';
+        submitting = true;
+        try { localStorage.removeItem(key); } catch (e) {}
+        form.querySelectorAll('[data-nav="draft"], [data-nav="draft-confirm"]').forEach(function (b) {
+            b.disabled = true;
+            b.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Saving...';
+        });
+        // Answers on hidden pages and conditions are kept in a draft.
+        form.querySelectorAll('input:disabled, select:disabled, textarea:disabled').forEach(function (el) { el.disabled = false; });
+        form.submit();
+    }
+
+    function mappedEmail() {
+        var box = form.querySelector('.af-q[data-maps="email"] input[type="email"]');
+        return box ? box.value.trim() : '';
+    }
+
+    function startDraft() {
+        if (form.getAttribute('data-guest') !== '1') { sendDraft(); return; }
+        var email = mappedEmail();
+        var box = document.getElementById('afDraftBox');
+        var input = document.getElementById('afDraftEmail');
+        if (EMAIL_RE.test(email) || !box) {
+            if (input) input.value = email;
+            sendDraft();
+            return;
+        }
+        box.hidden = false;
+        if (input) { if (!input.value) input.value = email; input.focus(); }
+    }
+
+    function confirmDraft() {
+        var input = document.getElementById('afDraftEmail');
+        var err = document.getElementById('afDraftError');
+        if (!input || !EMAIL_RE.test(input.value.trim())) {
+            if (err) err.textContent = 'Enter a valid email address.';
+            if (input) input.focus();
+            return;
+        }
+        if (err) err.textContent = '';
+        sendDraft();
+    }
+
+    var draftEmail = document.getElementById('afDraftEmail');
+    if (draftEmail) {
+        draftEmail.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') { e.preventDefault(); confirmDraft(); }
+        });
+    }
+
     var submitting = false;
     form.addEventListener('submit', function (e) {
         if (submitting) { e.preventDefault(); return; }
+        if (actionInput) actionInput.value = 'submit';
         // Every visible page must pass before sending.
         for (var i = 0; i < pages.length; i++) {
             if (!pageUsable(i)) continue;

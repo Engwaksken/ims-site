@@ -20,6 +20,11 @@
     var dirty = false;
 
     var CHOICE = ['single', 'multi', 'dropdown'];
+    var PLACEHOLDER = ['short_text', 'paragraph', 'email', 'phone', 'number', 'dropdown', 'group'];
+    var PLACEHOLDER_DEFAULT = {
+        short_text: 'Your answer', paragraph: 'Your answer', email: 'name@example.com', phone: 'e.g. 0772 123 456',
+        number: 'e.g. 100', dropdown: 'Choose', group: 'Your answer'
+    };
     var DISPLAY = ['section', 'info'];
     var ICONS = {
         short_text: 'fa-grip-lines', paragraph: 'fa-align-left', single: 'fa-circle-dot', multi: 'fa-square-check',
@@ -70,6 +75,7 @@
         if (q.show_if) n.show_if = q.show_if;
         if (q.maps_to && DISPLAY.indexOf(type) === -1 && type !== 'file') n.maps_to = q.maps_to;
         if (q.max_words) n.max_words = q.max_words;
+        if (q.placeholder && PLACEHOLDER.indexOf(type) !== -1) n.placeholder = q.placeholder;
         return n;
     }
 
@@ -120,6 +126,11 @@
         if (t !== 'info') {
             h += field(t === 'section' ? 'Section description' : 'Description / hint',
                 '<textarea class="form-control" rows="2" data-k="help">' + esc(q.help) + '</textarea>');
+        }
+
+        if (PLACEHOLDER.indexOf(t) !== -1) {
+            h += field('Placeholder <small>(hint shown inside the empty box)</small>',
+                '<input type="text" class="form-control" data-k="placeholder" maxlength="150" value="' + esc(q.placeholder) + '" placeholder="Default: ' + esc(PLACEHOLDER_DEFAULT[t] || '') + '">');
         }
 
         if (t === 'info' || t === 'consent') {
@@ -257,7 +268,7 @@
         var q = questions[Number(card.getAttribute('data-index'))];
         if (!q) return;
 
-        if (k === 'label' || k === 'help' || k === 'body' || k === 'scale_min_label' || k === 'scale_max_label') {
+        if (k === 'label' || k === 'help' || k === 'body' || k === 'placeholder' || k === 'scale_min_label' || k === 'scale_max_label') {
             q[k] = el.value;
             if (k === 'label') {
                 var t = card.querySelector('.fb-card-title');

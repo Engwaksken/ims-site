@@ -33,6 +33,12 @@ if (!$opportunity) {
 // Opportunities with their own form (built on /opportunity-form-builder)
 // are answered on /apply-form instead of this standard form.
 require_once __DIR__ . '/includes/application-forms.php';
+// Drafts started on the custom form reopen there too (links from My
+// Applications and draft reminder emails point here).
+if ($draftId > 0 && apf_is_form_draft($conn, $draftId, $opportunityId)) {
+    header('Location: /apply-form?opportunity_id=' . $opportunityId . '&draft_id=' . $draftId);
+    exit;
+}
 if ($draftId < 1 && apf_active_form($conn, $opportunityId)) {
     header('Location: /apply-form?opportunity_id=' . $opportunityId);
     exit;

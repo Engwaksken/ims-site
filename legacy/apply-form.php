@@ -59,21 +59,70 @@ $isFull = $maxApplicants > 0 && $submittedCount >= $maxApplicants;
 
 /*
 |--------------------------------------------------------------------------
-| POST: validate and store the response
+| Who is applying, and which draft is open
+|--------------------------------------------------------------------------
+| Same rules as the standard form: drafts belong to an Applicant account.
+| Guests give an email; a new Applicant account is made for it (temporary
+| password shown on /draft-saved and emailed). An email that already has an
+| account must log in first. Signed-in staff (e.g. registering people at an
+| outreach event) submit without linking or creating accounts.
+*/
+$sessionUserId = (int)($_SESSION['user_id'] ?? 0);
+$sessionRole = strtolower((string)($_SESSION['role'] ?? ''));
+$isApplicant = $sessionUserId > 0 && $sessionRole === 'applicant';
+$isGuest = $sessionUserId < 1;
+$canDraft = !$preview && ($isGuest || $isApplicant);
+
+$draftId = (int)($_GET['draft_id'] ?? $_POST['draft_id'] ?? 0);
+$draft = null;
+if ($draftId > 0) {
+    $draft = $isApplicant ? apf_load_draft($conn, $draftId, $opportunityId, $sessionUserId) : null;
+    if (!$draft) {
+        $_SESSION['apf_notice'] = $isGuest
+            ? 'Please log in to continue your saved draft.'
+            : 'That draft could not be opened. It may already have been submitted.';
+        header('Location: ' . ($isGuest ? '/login' : '/apply-form?opportunity_id=' . $opportunityId));
+        exit;
+    }
+} elseif ($isApplicant && empty($_GET['done']) && ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' && empty($_GET['new'])) {
+    // Reopen the applicant's own draft instead of starting again.
+    $latest = apf_latest_draft_id($conn, $opportunityId, $sessionUserId);
+    if ($latest > 0) {
+        header('Location: /apply-form?opportunity_id=' . $opportunityId . '&draft_id=' . $latest);
+        exit;
+    }
+}
+$draftFiles = $draft['files'] ?? [];
+
+/*
+|--------------------------------------------------------------------------
+| POST: save a draft or submit
 |--------------------------------------------------------------------------
 */
 $errors = [];
-$posted = [];
-$postedOther = [];
+$posted = $draft['raw'] ?? [];
+$postedOther = $draft['other'] ?? [];
 $done = null;
+$notice = (string)($_SESSION['apf_notice'] ?? '');
+unset($_SESSION['apf_notice']);
 
 if (!empty($_GET['done']) && isset($_SESSION['apf_done'][$opportunityId])) {
     $done = $_SESSION['apf_done'][$opportunityId];
 }
 
+$accountEmail = '';
+if ($isApplicant) {
+    $stmt = $conn->prepare('SELECT email FROM users WHERE user_id = ? LIMIT 1');
+    $stmt->bind_param('i', $sessionUserId);
+    $stmt->execute();
+    $accountEmail = (string)($stmt->get_result()->fetch_assoc()['email'] ?? '');
+    $stmt->close();
+}
+
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
-    $posted = is_array($_POST['f'] ?? null) ? $_POST['f'] : [];
-    $postedOther = is_array($_POST['f_other'] ?? null) ? $_POST['f_other'] : [];
+    $posted = apf_clean_raw(is_array($_POST['f'] ?? null) ? $_POST['f'] : []);
+    $postedOther = apf_clean_raw(is_array($_POST['f_other'] ?? null) ? $_POST['f_other'] : []);
+    $isDraftSave = ($_POST['form_action'] ?? '') === 'draft';
 
     $token = (string)($_POST['csrf_token'] ?? '');
     $nonce = (string)($_POST['apf_nonce'] ?? '');
@@ -82,124 +131,233 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     if ($preview) {
         $errors['_'] = 'This is a preview: responses are not saved.';
     } elseif ($token === '' || !hash_equals(csrf_token(), $token)) {
-        $errors['_'] = 'Your session expired. Please submit again.';
+        $errors['_'] = 'Your session expired. Please try again.';
     } elseif ($expectedNonce === '' || !hash_equals($expectedNonce, $nonce)) {
-        // Second click / resubmitted page after a successful save.
+        // Second click / resubmitted page after a successful submit.
         if (isset($_SESSION['apf_done'][$opportunityId])) {
             header('Location: /apply-form?opportunity_id=' . $opportunityId . '&done=1');
             exit;
         }
         $errors['_'] = 'This form was already submitted or has expired. Please reload the page and try again.';
-    } elseif ($isFull) {
+    } elseif ($isDraftSave && !$canDraft) {
+        $errors['_'] = 'Drafts can be saved by applicants only.';
+    } elseif (!$isDraftSave && $isFull) {
         $errors['_'] = 'This opportunity has reached the maximum number of applicants.';
     } elseif (empty($_POST) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
         $errors['_'] = 'The files you attached are larger than the server accepts in one submission (' . app_upload_format_bytes(app_upload_post_limit_bytes()) . '). Please attach smaller files.';
     } else {
-        $result = apf_collect($questions, $_POST, $_FILES);
-        $errors = $result['errors'];
+        $result = apf_collect($questions, ['f' => $posted, 'f_other' => $postedOther], $_FILES, $draftFiles);
+        // A draft keeps whatever was typed; only a submission must be complete and valid.
+        $errors = $isDraftSave ? [] : $result['errors'];
+        $columns = apf_mapped_columns($questions, $result['answers']);
+
+        // Email that identifies the applicant account.
+        $email = '';
+        if ($isApplicant) {
+            $email = $accountEmail;
+        } elseif ($isGuest) {
+            $email = trim((string)($columns['email'] ?? ''));
+            if ($email === '' && $isDraftSave) {
+                $email = trim((string)($_POST['draft_email'] ?? ''));
+            }
+        }
+        if ($isGuest && $isDraftSave && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $errors['_'] = 'Enter a valid email address to save your draft. We create your applicant account with it so you can come back and finish later.';
+        }
+
+        // Account: create for a new email, never attach to someone else's.
+        $userInfo = ['user_id' => $isApplicant ? $sessionUserId : 0, 'is_new' => false, 'temp_password' => null];
+        if (!$errors && $isGuest && $email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            try {
+                $userInfo = apf_get_or_create_user($conn, $email, (string)($columns['contact_person'] ?? '') ?: 'Applicant');
+                if (!$userInfo['is_new']) {
+                    $errors['_'] = 'An account with this email already exists. Please log in to continue your application.';
+                    $_SESSION['apf_login_hint'] = $opportunityId;
+                }
+            } catch (Throwable $e) {
+                error_log('apply-form account: ' . $e->getMessage());
+                $errors['_'] = 'We could not create your applicant account. Please try again.';
+            }
+        }
 
         if (!$errors) {
             $upload = apf_store_files($questions, $result['visible'], $_FILES, $opportunityId);
             if ($upload['error'] !== null) {
                 $errors['_'] = $upload['error'];
+            }
+        }
+
+        if (!$errors) {
+            // Files: newly uploaded ones replace the draft's; others are kept.
+            $files = [];
+            $replaced = [];
+            foreach ($questions as $q) {
+                $id = $q['id'];
+                if ($q['type'] !== 'file') {
+                    continue;
+                }
+                if (isset($upload['files'][$id])) {
+                    $files[$id] = $upload['files'][$id];
+                    if (!empty($draftFiles[$id]['path'])) {
+                        $replaced[] = $draftFiles[$id]['path'];
+                    }
+                } elseif (!empty($draftFiles[$id]) && (!empty($result['visible'][$id]) || $isDraftSave)) {
+                    $files[$id] = $draftFiles[$id];
+                }
+            }
+
+            $submittedBy = $userInfo['user_id'] > 0 ? (int)$userInfo['user_id'] : null;
+            $now = date('Y-m-d H:i:s');
+
+            if ($isDraftSave) {
+                $payload = [
+                    'draft'    => true,
+                    'form_id'  => (int)$form['form_id'],
+                    'saved_at' => $now,
+                    'raw'      => ['f' => $posted, 'f_other' => $postedOther],
+                    'files'    => $files,
+                ];
+                $status = 'Draft';
             } else {
-                $answers = $result['answers'] + $upload['files'];
-                // Keep form order.
+                $answers = $result['answers'];
+                foreach ($files as $id => $file) {
+                    if (!empty($result['visible'][$id])) {
+                        $answers[$id] = $file;
+                    }
+                }
                 $ordered = [];
                 foreach ($questions as $q) {
                     if (array_key_exists($q['id'], $answers)) {
                         $ordered[$q['id']] = $answers[$q['id']];
                     }
                 }
+                $payload = apf_snapshot($form, $ordered);
+                $status = 'Submitted';
+            }
 
-                $columns = apf_mapped_columns($questions, $ordered);
-                $snapshot = apf_json(apf_snapshot($form, $ordered));
-                $now = date('Y-m-d H:i:s');
-                // Responses link to the account only for a signed-in applicant
-                // (staff registering people at outreach events stay unlinked).
-                $role = strtolower((string)($_SESSION['role'] ?? ''));
-                $submittedBy = !empty($_SESSION['user_id']) && $role === 'applicant' ? (int)$_SESSION['user_id'] : null;
+            $fields = array_merge([
+                'opportunity_id' => $opportunityId,
+                'submitted_by'   => $submittedBy,
+                'form_id'        => (int)$form['form_id'],
+                'form_answers'   => apf_json($payload),
+                'status'         => $status,
+                'last_saved_at'  => $now,
+            ], $columns);
+            if (!$isDraftSave) {
+                $fields['submitted_at'] = $now;
+            }
+            if ($draft) {
+                unset($fields['opportunity_id']);
+            }
 
-                $fields = array_merge([
-                    'opportunity_id' => $opportunityId,
-                    'submitted_by'   => $submittedBy,
-                    'form_id'        => (int)$form['form_id'],
-                    'form_answers'   => $snapshot,
-                    'status'         => 'Submitted',
-                    'submitted_at'   => $now,
-                    'last_saved_at'  => $now,
-                ], $columns);
+            try {
+                $conn->begin_transaction();
 
-                try {
-                    $conn->begin_transaction();
+                $applicationId = apf_write_application($conn, $fields, $draft ? (int)$draft['application_id'] : 0);
 
-                    $cols = array_keys($fields);
-                    $sql = 'INSERT INTO applications (`' . implode('`, `', $cols) . '`) VALUES (' . implode(', ', array_fill(0, count($cols), '?')) . ')';
-                    $stmt = $conn->prepare($sql);
-                    if (!$stmt) {
-                        throw new RuntimeException('prepare: ' . $conn->error);
-                    }
-                    $values = array_values($fields);
-                    $refs = [str_repeat('s', count($values))];
-                    foreach ($values as $i => $v) {
-                        $values[$i] = $v === null ? null : (string)$v;
-                        $refs[] = &$values[$i];
-                    }
-                    call_user_func_array([$stmt, 'bind_param'], $refs);
-                    if (!$stmt->execute()) {
-                        throw new RuntimeException('insert: ' . $stmt->error);
-                    }
-                    $applicationId = (int)$stmt->insert_id;
-                    $stmt->close();
-
+                $reference = '';
+                if (!$isDraftSave) {
                     $reference = 'APP-' . str_pad((string)$applicationId, 6, '0', STR_PAD_LEFT);
                     $stmt = $conn->prepare('UPDATE applications SET reference_number = ? WHERE application_id = ? LIMIT 1');
                     $stmt->bind_param('si', $reference, $applicationId);
                     $stmt->execute();
                     $stmt->close();
-
-                    $stmt = $conn->prepare(
-                        "INSERT INTO application_status_history (application_id, old_status, new_status, changed_by, comments)
-                         VALUES (?, NULL, 'Submitted', ?, 'Submitted through the application form')"
-                    );
-                    if ($stmt) {
-                        $stmt->bind_param('ii', $applicationId, $submittedBy);
-                        $stmt->execute();
-                        $stmt->close();
-                    }
-
-                    $conn->commit();
-                } catch (Throwable $e) {
-                    $conn->rollback();
-                    foreach ($upload['stored'] as $path) {
-                        app_upload_delete_file($path);
-                    }
-                    error_log('apply-form save failed. Opportunity=' . $opportunityId . ' Error=' . $e->getMessage());
-                    $errors['_'] = 'We could not save your application. Please try again.';
                 }
 
-                if (!$errors) {
-                    $email = (string)($columns['email'] ?? '');
-                    if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                        try {
-                            require_once __DIR__ . '/includes/mail-function.php';
-                            if (function_exists('send_application_confirmation')) {
-                                send_application_confirmation($email, (string)($columns['startup_name'] ?? 'Your application'), $applicationId);
+                $oldStatus = $draft ? 'Draft' : null;
+                $comment = $isDraftSave ? 'Draft saved' : 'Submitted through the application form';
+                $stmt = $conn->prepare(
+                    'INSERT INTO application_status_history (application_id, old_status, new_status, changed_by, comments)
+                     VALUES (?, ?, ?, ?, ?)'
+                );
+                if ($stmt) {
+                    $stmt->bind_param('issis', $applicationId, $oldStatus, $status, $submittedBy, $comment);
+                    $stmt->execute();
+                    $stmt->close();
+                }
+
+                $conn->commit();
+
+                foreach ($replaced as $path) {
+                    app_upload_delete_file($path);
+                }
+            } catch (Throwable $e) {
+                $conn->rollback();
+                foreach ($upload['stored'] as $path) {
+                    app_upload_delete_file($path);
+                }
+                error_log('apply-form save failed. Opportunity=' . $opportunityId . ' Error=' . $e->getMessage());
+                $errors['_'] = 'We could not save your application. Please try again.';
+            }
+
+            if (!$errors) {
+                require_once __DIR__ . '/includes/mail-function.php';
+                $name = (string)($columns['contact_person'] ?? '') ?: 'Applicant';
+                $title = (string)($columns['startup_name'] ?? '') ?: (string)$opportunity['opportunity_title'];
+
+                if ($isDraftSave) {
+                    try {
+                        if ($email !== '') {
+                            if ($userInfo['is_new'] && function_exists('send_draft_saved_email')) {
+                                send_draft_saved_email($email, $name, $title, $applicationId, (string)$userInfo['temp_password']);
+                            } elseif (!$draft && function_exists('send_draft_updated_email')) {
+                                send_draft_updated_email($email, $name, $title, $applicationId);
                             }
-                        } catch (Throwable $e) {
-                            error_log('apply-form confirmation email failed: ' . $e->getMessage());
                         }
+                    } catch (Throwable $e) {
+                        error_log('apply-form draft email failed: ' . $e->getMessage());
                     }
 
-                    unset($_SESSION['apf_nonce'][$opportunityId]);
-                    $_SESSION['apf_done'][$opportunityId] = [
-                        'reference' => $reference,
-                        'name' => (string)($columns['contact_person'] ?? ''),
-                        'at' => $now,
-                    ];
-                    header('Location: /apply-form?opportunity_id=' . $opportunityId . '&done=1');
+                    if ($isGuest) {
+                        // Same confirmation page as the standard form (account details).
+                        $_SESSION['draft_saved'] = true;
+                        $_SESSION['draft_id'] = $applicationId;
+                        $_SESSION['draft_startup'] = $title;
+                        $_SESSION['draft_email'] = $email;
+                        $_SESSION['draft_is_new_user'] = $userInfo['is_new'];
+                        $_SESSION['draft_temp_pass'] = $userInfo['temp_password'];
+                        header('Location: /draft-saved');
+                        exit;
+                    }
+
+                    $_SESSION['apf_notice'] = 'Draft saved at ' . date('H:i') . '. You can come back to it any time from My Applications.';
+                    header('Location: /apply-form?opportunity_id=' . $opportunityId . '&draft_id=' . $applicationId);
                     exit;
                 }
+
+                $confirmTo = (string)($columns['email'] ?? '') ?: $email;
+                if ($confirmTo !== '' && filter_var($confirmTo, FILTER_VALIDATE_EMAIL)) {
+                    try {
+                        if (function_exists('send_application_confirmation')) {
+                            send_application_confirmation($confirmTo, $title, $applicationId);
+                        }
+                    } catch (Throwable $e) {
+                        error_log('apply-form confirmation email failed: ' . $e->getMessage());
+                    }
+                }
+
+                // New account made at submission: email a link to choose a password.
+                $setupEmailed = false;
+                if ($userInfo['is_new'] && $email !== '') {
+                    try {
+                        require_once __DIR__ . '/includes/password-reset.php';
+                        pr_request($conn, $email);
+                        $setupEmailed = true;
+                    } catch (Throwable $e) {
+                        error_log('apply-form account setup email failed: ' . $e->getMessage());
+                    }
+                }
+
+                unset($_SESSION['apf_nonce'][$opportunityId]);
+                $_SESSION['apf_done'][$opportunityId] = [
+                    'reference' => $reference,
+                    'name' => (string)($columns['contact_person'] ?? ''),
+                    'at' => $now,
+                    'account_email' => $setupEmailed ? $email : '',
+                    'has_account' => $submittedBy !== null,
+                ];
+                header('Location: /apply-form?opportunity_id=' . $opportunityId . '&done=1');
+                exit;
             }
         }
     }
@@ -209,6 +367,16 @@ if (empty($_SESSION['apf_nonce'][$opportunityId])) {
     $_SESSION['apf_nonce'][$opportunityId] = bin2hex(random_bytes(16));
 }
 $nonce = $_SESSION['apf_nonce'][$opportunityId];
+
+// A signed-in applicant's email fills the mapped email question when empty.
+if ($accountEmail !== '' && !$errors) {
+    foreach ($questions as $q) {
+        if (($q['maps_to'] ?? '') === 'email' && trim((string)($posted[$q['id']] ?? '')) === '') {
+            $posted[$q['id']] = $accountEmail;
+            break;
+        }
+    }
+}
 
 /*
 |--------------------------------------------------------------------------
@@ -228,9 +396,10 @@ function af_value(string $id): mixed
 
 function af_input(array $q): string
 {
-    global $postedOther;
+    global $postedOther, $draftFiles;
 
     $id = $q['id'];
+    $ph = ' placeholder="' . af_e(apf_placeholder($q)) . '"';
     $name = 'f[' . $id . ']';
     $req = !empty($q['required']) ? ' required' : '';
     $val = af_value($id);
@@ -242,28 +411,28 @@ function af_input(array $q): string
         case 'short_text':
             $max = !empty($q['max_length']) ? ' maxlength="' . (int)$q['max_length'] . '"' : '';
             $words = !empty($q['max_words']) ? ' data-max-words="' . (int)$q['max_words'] . '"' : '';
-            return '<input type="text" class="af-input" id="i_' . $id . '" name="' . $name . '" value="' . af_e($scalar) . '"' . $req . $max . $words . $describedBy . '>'
+            return '<input type="text" class="af-input" id="i_' . $id . '" name="' . $name . '" value="' . af_e($scalar) . '"' . $ph . $req . $max . $words . $describedBy . '>'
                 . (!empty($q['max_words']) ? '<div class="af-words" data-for="i_' . $id . '"></div>' : '');
 
         case 'paragraph':
             $words = !empty($q['max_words']) ? ' data-max-words="' . (int)$q['max_words'] . '"' : '';
-            return '<textarea class="af-input" rows="4" id="i_' . $id . '" name="' . $name . '"' . $req . $words . $describedBy . '>' . af_e($scalar) . '</textarea>'
+            return '<textarea class="af-input" rows="4" id="i_' . $id . '" name="' . $name . '"' . $ph . $req . $words . $describedBy . '>' . af_e($scalar) . '</textarea>'
                 . (!empty($q['max_words']) ? '<div class="af-words" data-for="i_' . $id . '"></div>' : '');
 
         case 'email':
-            return '<input type="email" class="af-input" id="i_' . $id . '" name="' . $name . '" value="' . af_e($scalar) . '" autocomplete="email"' . $req . $describedBy . '>';
+            return '<input type="email" class="af-input" id="i_' . $id . '" name="' . $name . '" value="' . af_e($scalar) . '" autocomplete="email"' . $ph . $req . $describedBy . '>';
 
         case 'phone':
-            return '<input type="tel" class="af-input" id="i_' . $id . '" name="' . $name . '" value="' . af_e($scalar) . '" autocomplete="tel" pattern="[0-9+ ().-]{9,20}"' . $req . $describedBy . '>';
+            return '<input type="tel" class="af-input" id="i_' . $id . '" name="' . $name . '" value="' . af_e($scalar) . '" autocomplete="tel" pattern="[0-9+ ().-]{9,20}"' . $ph . $req . $describedBy . '>';
 
         case 'number':
-            return '<input type="text" inputmode="decimal" class="af-input af-input--short" id="i_' . $id . '" name="' . $name . '" value="' . af_e($scalar) . '" pattern="-?[0-9][0-9,]*(\.[0-9]+)?"' . $req . $describedBy . '>';
+            return '<input type="text" inputmode="decimal" class="af-input af-input--short" id="i_' . $id . '" name="' . $name . '" value="' . af_e($scalar) . '" pattern="-?[0-9][0-9,]*(\.[0-9]+)?"' . $ph . $req . $describedBy . '>';
 
         case 'date':
             return '<input type="date" class="af-input af-input--short" id="i_' . $id . '" name="' . $name . '" value="' . af_e($scalar) . '"' . $req . $describedBy . '>';
 
         case 'dropdown':
-            $h = '<select class="af-input" id="i_' . $id . '" name="' . $name . '"' . $req . $describedBy . ' data-has-other="' . (!empty($q['other']) ? '1' : '0') . '"><option value="">Choose</option>';
+            $h = '<select class="af-input" id="i_' . $id . '" name="' . $name . '"' . $req . $describedBy . ' data-has-other="' . (!empty($q['other']) ? '1' : '0') . '"><option value="">' . af_e(apf_placeholder($q)) . '</option>';
             foreach ($q['options'] ?? [] as $opt) {
                 $h .= '<option' . ($scalar === $opt ? ' selected' : '') . '>' . af_e($opt) . '</option>';
             }
@@ -307,12 +476,19 @@ function af_input(array $q): string
             $h = '<div class="af-group">';
             foreach (($q['rows'] ?? []) as $i => $row) {
                 $rowVal = is_array($val) ? (string)($val[$i] ?? '') : '';
-                $h .= '<label class="af-group-row"><span>' . af_e($row) . '</span><input type="text" class="af-input" name="' . $name . '[' . $i . ']" value="' . af_e($rowVal) . '"' . $req . '></label>';
+                $h .= '<label class="af-group-row"><span>' . af_e($row) . '</span><input type="text" class="af-input" name="' . $name . '[' . $i . ']" value="' . af_e($rowVal) . '"' . $ph . $req . '></label>';
             }
             return $h . '</div>';
 
         case 'file':
-            return '<input type="file" class="af-input" id="i_' . $id . '" name="file_' . $id . '"' . $req . $describedBy . '>'
+            $kept = $draftFiles[$id] ?? null;
+            $keptHtml = '';
+            if (is_array($kept) && !empty($kept['path'])) {
+                $keptHtml = '<div class="af-kept"><i class="fas fa-paperclip" aria-hidden="true"></i> Saved: <a href="' . af_e(ims_upload_url((string)$kept['path'])) . '" target="_blank" rel="noopener">'
+                    . af_e((string)($kept['name'] ?? 'file')) . '</a> <span>(choose a new file to replace it)</span></div>';
+                $req = ''; // already provided
+            }
+            return $keptHtml . '<input type="file" class="af-input" id="i_' . $id . '" name="file_' . $id . '"' . $req . $describedBy . '>'
                 . '<div class="af-hint">Max ' . af_e(app_upload_format_bytes(app_upload_limit_bytes())) . '. If the page shows an error, attach the file again.</div>';
 
         case 'consent':
@@ -411,6 +587,11 @@ $cssVersion = @filemtime(dirname(__DIR__) . '/public/css/apply-form.css') ?: 1;
         <h2>Response submitted</h2>
         <p><?= nl2br(af_e($form['confirmation_message'] ?: 'Thank you. Your application has been received.')) ?></p>
         <p class="af-ref">Reference: <strong><?= af_e($done['reference'] ?? '') ?></strong></p>
+        <?php if (!empty($done['account_email'])): ?>
+            <p class="af-account-note"><i class="fas fa-user-check" aria-hidden="true"></i> We created an applicant account for <strong><?= af_e($done['account_email']) ?></strong> and emailed a link to set your password, so you can follow your application in My Applications.</p>
+        <?php elseif (!empty($done['has_account'])): ?>
+            <p><a class="af-btn af-btn--ghost" href="/my-applications"><i class="fas fa-folder-open" aria-hidden="true"></i> My Applications</a></p>
+        <?php endif; ?>
         <a class="af-btn af-btn--ghost" href="/apply-form?opportunity_id=<?= $opportunityId ?>" data-new-response>Submit another response</a>
     </section>
     <script>try { localStorage.removeItem('apf_<?= $opportunityId ?>'); } catch (e) {}</script>
@@ -422,11 +603,25 @@ $cssVersion = @filemtime(dirname(__DIR__) . '/public/css/apply-form.css') ?: 1;
     </section>
 <?php else: ?>
 
+    <?php if ($notice !== ''): ?>
+        <div class="af-banner af-banner--ok" role="status"><i class="fas fa-circle-check" aria-hidden="true"></i> <span><?= af_e($notice) ?></span></div>
+    <?php endif; ?>
+
+    <?php if ($draft): ?>
+        <div class="af-banner af-banner--draft"><i class="fas fa-file-pen" aria-hidden="true"></i>
+            <span>You are continuing your saved draft<?= $draft['saved_at'] !== '' ? ' (last saved ' . af_e(date('d M Y, H:i', strtotime($draft['saved_at']))) . ')' : '' ?>. Save again any time, and submit when you are ready.</span>
+        </div>
+    <?php elseif ($isGuest && $canDraft): ?>
+        <div class="af-banner af-banner--info"><i class="fas fa-circle-info" aria-hidden="true"></i>
+            <span>Need more time? Use <strong>Save draft</strong>: we create an applicant account with your email so you can finish later. Already saved a draft? <a href="/login">Log in</a> and open it from My Applications.</span>
+        </div>
+    <?php endif; ?>
+
     <?php if ($errors): ?>
         <div class="af-banner af-banner--error" role="alert">
             <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
             <div>
-                <?php if (isset($errors['_'])): ?><strong><?= af_e($errors['_']) ?></strong><?php else: ?><strong>Please check the highlighted answers.</strong><?php endif; ?>
+                <?php if (isset($errors['_'])): ?><strong><?= af_e($errors['_']) ?></strong><?php if (str_contains($errors['_'], 'log in')): ?> <a href="/login">Log in</a><?php endif; ?><?php else: ?><strong>Please check the highlighted answers.</strong><?php endif; ?>
                 <?php $listed = array_diff_key($errors, ['_' => 1]); if ($listed): ?>
                     <ul><?php foreach ($listed as $msg): ?><li><?= af_e($msg) ?></li><?php endforeach; ?></ul>
                 <?php endif; ?>
@@ -434,10 +629,12 @@ $cssVersion = @filemtime(dirname(__DIR__) . '/public/css/apply-form.css') ?: 1;
         </div>
     <?php endif; ?>
 
-    <form method="POST" action="/apply-form?opportunity_id=<?= $opportunityId ?><?= $preview ? '&amp;preview=1' : '' ?>" enctype="multipart/form-data" id="afForm" novalidate data-key="apf_<?= $opportunityId ?>" data-start-page="<?= $errorPage ?>" data-restore="<?= $errors ? '0' : '1' ?>">
+    <form method="POST" action="/apply-form?opportunity_id=<?= $opportunityId ?><?= $preview ? '&amp;preview=1' : '' ?>" enctype="multipart/form-data" id="afForm" novalidate data-key="apf_<?= $opportunityId ?>" data-start-page="<?= $errorPage ?>" data-restore="<?= ($errors || $draft) ? '0' : '1' ?>" data-guest="<?= $isGuest ? '1' : '0' ?>">
         <input type="hidden" name="csrf_token" value="<?= af_e(csrf_token()) ?>">
         <input type="hidden" name="apf_nonce" value="<?= af_e($nonce) ?>">
         <input type="hidden" name="opportunity_id" value="<?= $opportunityId ?>">
+        <input type="hidden" name="form_action" value="submit" id="afAction">
+        <?php if ($draft): ?><input type="hidden" name="draft_id" value="<?= (int)$draft['application_id'] ?>"><?php endif; ?>
 
         <?php foreach ($pages as $pi => $page):
             $sec = $page['section'];
@@ -462,7 +659,7 @@ $cssVersion = @filemtime(dirname(__DIR__) . '/public/css/apply-form.css') ?: 1;
                         <div class="af-rich"><?= $q['body'] ?? '' /* cleaned on save */ ?></div>
                     </div>
                 <?php else: $questionNumber++; ?>
-                    <div class="af-card af-q<?= isset($errors[$qid]) ? ' has-error' : '' ?>" data-qid="<?= af_e($qid) ?>" data-type="<?= af_e($q['type']) ?>"<?= $condAttr ?>>
+                    <div class="af-card af-q<?= isset($errors[$qid]) ? ' has-error' : '' ?>" data-qid="<?= af_e($qid) ?>" data-type="<?= af_e($q['type']) ?>" data-maps="<?= af_e($q['maps_to'] ?? '') ?>"<?= $condAttr ?>>
                         <label class="af-label" id="l_<?= af_e($qid) ?>" for="i_<?= af_e($qid) ?>">
                             <?= af_e($q['label']) ?><?php if (!empty($q['required'])): ?> <span class="af-req" aria-label="required">*</span><?php endif; ?>
                         </label>
@@ -477,15 +674,32 @@ $cssVersion = @filemtime(dirname(__DIR__) . '/public/css/apply-form.css') ?: 1;
                 <button type="button" class="af-btn af-btn--ghost" data-nav="back"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back</button>
                 <button type="button" class="af-btn" data-nav="next">Next <i class="fas fa-arrow-right" aria-hidden="true"></i></button>
                 <button type="submit" class="af-btn af-btn--submit" data-nav="submit"><i class="fas fa-paper-plane" aria-hidden="true"></i> Submit</button>
+                <?php if ($canDraft): ?><button type="button" class="af-btn af-btn--ghost" data-nav="draft"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save draft</button><?php endif; ?>
                 <span class="af-progress" aria-live="polite"></span>
                 <button type="button" class="af-link" data-nav="clear">Clear form</button>
             </div>
         </div>
         <?php endforeach; ?>
+
+        <?php if ($canDraft && $isGuest): ?>
+        <div class="af-draft-box" id="afDraftBox" hidden>
+            <div class="af-draft-box__inner" role="dialog" aria-modal="true" aria-labelledby="afDraftTitle">
+                <h3 id="afDraftTitle"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save your draft</h3>
+                <p>Enter your email address. We create your applicant account with it and show your login details on the next page, so you can come back and submit later.</p>
+                <label class="af-label" for="afDraftEmail">Email address <span class="af-req">*</span></label>
+                <input type="email" class="af-input" id="afDraftEmail" name="draft_email" placeholder="name@example.com" autocomplete="email" value="<?= af_e($_POST['draft_email'] ?? '') ?>">
+                <div class="af-error" id="afDraftError" role="alert"></div>
+                <div class="af-nav">
+                    <button type="button" class="af-btn af-btn--ghost" data-nav="draft-cancel">Cancel</button>
+                    <button type="button" class="af-btn" data-nav="draft-confirm"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save draft</button>
+                </div>
+            </div>
+        </div>
+        <?php endif; ?>
     </form>
 <?php endif; ?>
 
-<p class="af-foot">Your answers are kept on this device until you submit. &middot; <?= af_e($brandName) ?></p>
+<p class="af-foot"><?= $canDraft ? 'Use Save draft to keep your answers in your applicant account.' : 'Your answers are kept on this device until you submit.' ?> &middot; <?= af_e($brandName) ?></p>
 </main>
 
 <script src="js/apply-form.js?v=<?= (int)(@filemtime(dirname(__DIR__) . '/public/js/apply-form.js') ?: 1) ?>"></script>

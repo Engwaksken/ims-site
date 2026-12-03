@@ -70,6 +70,32 @@ if (!function_exists('apf_types')) {
         ];
     }
 
+    /** Types whose box can show placeholder text. */
+    function apf_placeholder_types(): array
+    {
+        return ['short_text', 'paragraph', 'email', 'phone', 'number', 'dropdown', 'group'];
+    }
+
+    /** Placeholder shown in a question's box: its own, or a sensible default. */
+    function apf_placeholder(array $q): string
+    {
+        $own = trim((string)($q['placeholder'] ?? ''));
+        if ($own !== '') {
+            return $own;
+        }
+
+        return match ($q['type'] ?? '') {
+            'short_text' => 'Your answer',
+            'paragraph'  => !empty($q['max_words']) ? 'Your answer (max ' . (int)$q['max_words'] . ' words)' : 'Your answer',
+            'email'      => 'name@example.com',
+            'phone'      => 'e.g. 0772 123 456',
+            'number'     => 'e.g. 100',
+            'dropdown'   => 'Choose',
+            'group'      => 'Your answer',
+            default      => '',
+        };
+    }
+
     function apf_choice_types(): array
     {
         return ['single', 'multi', 'dropdown'];
@@ -295,6 +321,9 @@ if (!function_exists('apf_types')) {
             if ($type === 'group') {
                 $item['rows'] = apf_clean_lines($q['rows'] ?? [], 30, 200);
             }
+            if (in_array($type, apf_placeholder_types(), true)) {
+                $item['placeholder'] = apf_text($q['placeholder'] ?? '', 150);
+            }
             if ($type === 'scale') {
                 $item['scale_max'] = max(2, min(10, (int)($q['scale_max'] ?? 5)));
                 $item['scale_min_label'] = apf_text($q['scale_min_label'] ?? '', 60);
@@ -498,7 +527,7 @@ if (!function_exists('apf_types')) {
     | Returns ['answers' => [id => value], 'errors' => [id => message]].
     | File questions are validated here but stored by apf_store_files().
     */
-    function apf_collect(array $questions, array $post, array $files): array
+    function apf_collect(array $questions, array $post, array $files, array $existingFiles = []): array
     {
         $in = is_array($post['f'] ?? null) ? $post['f'] : [];
         $otherIn = is_array($post['f_other'] ?? null) ? $post['f_other'] : [];
@@ -560,7 +589,7 @@ if (!function_exists('apf_types')) {
                 $file = $files['file_' . $id] ?? null;
                 $has = is_array($file) && !is_array($file['name'] ?? null)
                     && (int)($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
-                if (!$has && !empty($q['required'])) {
+                if (!$has && empty($existingFiles[$id]) && !empty($q['required'])) {
                     $errors[$id] = "{$label}: please attach a file.";
                 }
                 continue;
@@ -902,8 +931,8 @@ if (!function_exists('apf_types')) {
         ]);
 
         $q[] = apf_q('section', 'Section 1 - Informed Consent');
-        $q[] = apf_q('short_text', 'Given Name', ['required' => true, 'help' => 'Use same name as on your National ID', 'maps_to' => 'given_name']);
-        $q[] = apf_q('short_text', 'Surname', ['required' => true, 'help' => 'Use same name as on your National ID, if available', 'maps_to' => 'surname']);
+        $q[] = apf_q('short_text', 'Given Name', ['placeholder' => 'e.g. Sarah', 'required' => true, 'help' => 'Use same name as on your National ID', 'maps_to' => 'given_name']);
+        $q[] = apf_q('short_text', 'Surname', ['placeholder' => 'e.g. Nakato', 'required' => true, 'help' => 'Use same name as on your National ID, if available', 'maps_to' => 'surname']);
         $q[] = apf_q('date', 'Date of Birth', ['required' => true]);
         $q[] = apf_q('info', 'Application Consent Statement', ['body' =>
             '<p>By submitting this application, I confirm that the information provided is true and accurate. I grant the Organisation (ITC and Bayimba) permission to review and verify my details solely for the purpose of assessing my eligibility and selecting participants for the Uganda Creatives program.</p>'
@@ -915,11 +944,11 @@ if (!function_exists('apf_types')) {
 
         $q[] = apf_q('section', 'Section 2 - Basic Information');
         $q[] = apf_q('single', 'Gender', ['required' => true, 'options' => ['Female', 'Male'], 'maps_to' => 'gender']);
-        $q[] = apf_q('short_text', 'National ID Number - NIN', ['help' => 'Enter your NIN number (14 digits)', 'max_length' => 14]);
-        $q[] = apf_q('phone', 'Phone Number', ['required' => true, 'maps_to' => 'phone',
+        $q[] = apf_q('short_text', 'National ID Number - NIN', ['placeholder' => 'e.g. CF12345678ABCD', 'help' => 'Enter your NIN number (14 digits)', 'max_length' => 14]);
+        $q[] = apf_q('phone', 'Phone Number', ['placeholder' => '0772 123 456', 'required' => true, 'maps_to' => 'phone',
             'help' => "Please enter a valid Ugandan phone number. If you don't have your own number, use that of your parent or guardian. Format: 000 000 0000."]);
-        $q[] = apf_q('email', 'Email address', ['help' => 'Enter a valid email address if you have one.', 'maps_to' => 'email']);
-        $q[] = apf_q('dropdown', 'In which district do you live?', ['required' => true, 'help' => 'Select your district from the list',
+        $q[] = apf_q('email', 'Email address', ['placeholder' => 'name@example.com', 'help' => 'Enter a valid email address if you have one.', 'maps_to' => 'email']);
+        $q[] = apf_q('dropdown', 'In which district do you live?', ['placeholder' => 'Select your district', 'required' => true, 'help' => 'Select your district from the list',
             'options' => apf_uganda_districts(), 'maps_to' => 'district']);
         $q[] = apf_q('single', 'Where would you prefer to attend the Cohort 1 Bootcamp from?', [
             'options' => ['Central Region', 'Eastern Region', 'Western Region', 'Northern Region']]);
@@ -941,18 +970,18 @@ if (!function_exists('apf_types')) {
         $q[] = apf_q('single', 'Select your Professional Category (What best describes you?)', ['required' => true, 'other' => true, 'options' => [
             'Business Owner', 'Senior Level Employee', 'Mid Level / Junior Employee', 'Self Employed / Freelancer',
             'Farmer', 'Artisan / craftsperson', 'Student / Intern', 'Unemployed']]);
-        $q[] = apf_q('short_text', 'What is your position, title or role?', [
+        $q[] = apf_q('short_text', 'What is your position, title or role?', ['placeholder' => 'e.g. Weaver, Tailor, Creative Lead', 
             'help' => 'We would like to know the kind of work you do (e.g. Director, Producer, Scriptwriter, Editor, Creative Lead, Weaver, Beader, Tailor, Sculptor, Potter, Carver, Recycler, etc.)']);
 
         $q[] = apf_q('section', 'Section 4 - Business Information');
         $q[] = apf_q('single', 'Type of entity', ['required' => true, 'other' => true, 'options' => [
             'Business', 'Government or a government agency', 'Business support organisation', 'International Organisation',
             'Non profit organisation', 'Cooperative', 'Academia and training or research', 'Independent']]);
-        $q[] = apf_q('short_text', 'What is the name of the business, organisation or entity?', ['required' => true, 'maps_to' => 'organisation']);
-        $q[] = apf_q('number', 'In what year was the business, organisation or entity established?', ['required' => true]);
+        $q[] = apf_q('short_text', 'What is the name of the business, organisation or entity?', ['placeholder' => 'e.g. Nakato Crafts Ltd', 'required' => true, 'maps_to' => 'organisation']);
+        $q[] = apf_q('number', 'In what year was the business, organisation or entity established?', ['placeholder' => 'e.g. 2021', 'required' => true]);
         $q[] = apf_q('single', 'Is your business registered with URSB?', ['required' => true, 'options' => ['Yes', 'In progress (Name reserved)', 'No']]);
         $q[] = apf_q('single', 'Business Stage?', ['required' => true, 'options' => ['Early stage (0-2 years)', 'Growth stage (3-5 years)', 'Established (6+ years)']]);
-        $q[] = apf_q('paragraph', 'What is the Business Address (of the business, organisation or entity)?', ['required' => true,
+        $q[] = apf_q('paragraph', 'What is the Business Address (of the business, organisation or entity)?', ['placeholder' => 'Street name & number, postal code, city, country', 'required' => true,
             'help' => 'Please provide your full business address (street name & number, postal code, city, country)']);
         $q[] = apf_q('single', 'Is this a youth-led business, organisation or entity?', ['required' => true, 'options' => ['Yes', 'No', "Don't Know"]]);
         $q[] = apf_q('single', 'What percentage of your business, organisation or entity is owned by one or more women?', ['required' => true,
@@ -961,25 +990,26 @@ if (!function_exists('apf_types')) {
             'options' => ['Woman', 'Man', 'Not Applicable', 'Prefer Not to say']]);
         $q[] = apf_q('single', 'How many employees does the business, organisation or entity have?', ['required' => true,
             'options' => ['Self employed', '1-4', '5-19', '20-99', '100-249', '250 and more']]);
-        $q[] = apf_q('group', 'What was your approximate turnover/income over the last 3 years?', ['required' => true,
+        $q[] = apf_q('group', 'What was your approximate turnover/income over the last 3 years?', ['placeholder' => 'Amount in UGX, e.g. 5,000,000', 'required' => true,
             'help' => 'Amount in UGX for each year.', 'rows' => ['2025', '2024', '2023']]);
         $inv = apf_q('single', 'Have you raised any investment yet?', ['options' => $yesNo]);
         $inv['id'] = 'qysainv001';
         $q[] = $inv;
         $q[] = apf_q('multi', 'If yes, kindly specify the forms', ['required' => true, 'show_if' => ['q' => 'qysainv001', 'value' => 'Yes'],
             'options' => ['Loan or Debt', 'Grants', 'Donations', 'Equity', 'Family & Others']]);
-        $q[] = apf_q('paragraph', 'Business, organisation or entity website(s) and social media handles', [
+        $q[] = apf_q('paragraph', 'Business, organisation or entity website(s) and social media handles', ['placeholder' => "https://example.com
+@yourbusiness", 
             'help' => 'Optional - List URLs and/or relevant handles, one on each line']);
-        $q[] = apf_q('paragraph', 'Provide an overview of the business, organisation or entity', ['required' => true, 'max_words' => 100, 'help' => 'Max 100 words']);
+        $q[] = apf_q('paragraph', 'Provide an overview of the business, organisation or entity', ['placeholder' => 'What you do, who you serve and where (max 100 words)', 'required' => true, 'max_words' => 100, 'help' => 'Max 100 words']);
 
         $q[] = apf_q('section', 'Section 5 - Application');
         $q[] = apf_q('multi', 'In which creative sectors does your business, organisation or entity operate?', ['required' => true, 'other' => true, 'options' => [
             'Film', 'Fashion', 'Poetry', 'Literature', 'Theatre', 'Audio', 'Crafts (textiles, decor, beadwork, glassware, beauty, jewellery)']]);
-        $q[] = apf_q('paragraph', 'What products and/ or services does your business, organisation or entity offer?', ['required' => true]);
-        $q[] = apf_q('paragraph', 'Who are your current clients?', ['required' => true, 'help' => '(we do not need their names, just the sector and type of company)']);
+        $q[] = apf_q('paragraph', 'What products and/ or services does your business, organisation or entity offer?', ['placeholder' => 'e.g. Handwoven baskets, beaded jewellery, tailoring services', 'required' => true]);
+        $q[] = apf_q('paragraph', 'Who are your current clients?', ['placeholder' => 'e.g. Hotels, gift shops, tourists, local retailers', 'required' => true, 'help' => '(we do not need their names, just the sector and type of company)']);
         $q[] = apf_q('single', 'Do you currently export your goods or services?', ['required' => true, 'options' => $yesNo]);
         $q[] = apf_q('multi', 'What skills do you expect to gain?', ['required' => true, 'other' => true, 'options' => ['Creative', 'Business', 'Financial']]);
-        $q[] = apf_q('paragraph', 'Feedback, remarks, comments?', ['help' => 'Use this space for any comments (optional)']);
+        $q[] = apf_q('paragraph', 'Feedback, remarks, comments?', ['placeholder' => 'Any comments (optional)', 'help' => 'Use this space for any comments (optional)']);
 
         return [
             'title' => 'CREATE Craft Sector – Participant Registration Form',
@@ -999,12 +1029,12 @@ if (!function_exists('apf_types')) {
             'confirmation' => 'Thank you. Your application has been received.',
             'questions' => apf_clean_questions([
                 apf_q('section', 'About you'),
-                apf_q('short_text', 'Full name', ['required' => true, 'maps_to' => 'full_name']),
-                apf_q('email', 'Email address', ['required' => true, 'maps_to' => 'email']),
+                apf_q('short_text', 'Full name', ['placeholder' => 'e.g. Sarah Nakato', 'required' => true, 'maps_to' => 'full_name']),
+                apf_q('email', 'Email address', ['placeholder' => 'name@example.com', 'required' => true, 'maps_to' => 'email']),
                 apf_q('phone', 'Phone number', ['required' => true, 'maps_to' => 'phone']),
                 apf_q('single', 'Gender', ['options' => ['Female', 'Male', 'Prefer not to say'], 'maps_to' => 'gender']),
                 apf_q('section', 'Your application'),
-                apf_q('short_text', 'Business / organisation name', ['maps_to' => 'organisation']),
+                apf_q('short_text', 'Business / organisation name', ['placeholder' => 'e.g. Nakato Crafts Ltd', 'maps_to' => 'organisation']),
                 apf_q('paragraph', 'Why are you applying?', ['required' => true, 'max_words' => 250]),
             ]),
         ];
@@ -1026,6 +1056,189 @@ if (!function_exists('apf_types')) {
         }
 
         return ($templates[$key]['build'])();
+    }
+
+    /*
+    |----------------------------------------------------------------------
+    | Drafts and applicant accounts (same flow as the standard form)
+    |----------------------------------------------------------------------
+    */
+
+    /** Posted f[] / f_other[] kept as typed, for a draft to reopen. */
+    function apf_clean_raw(mixed $value, int $depth = 0): mixed
+    {
+        if (is_array($value)) {
+            if ($depth > 2) {
+                return [];
+            }
+            $out = [];
+            foreach (array_slice($value, 0, 400, true) as $k => $v) {
+                if (is_string($k) && !preg_match('/^[a-z0-9_]{1,40}$/i', $k)) {
+                    continue;
+                }
+                $out[$k] = apf_clean_raw($v, $depth + 1);
+            }
+            return $out;
+        }
+
+        return mb_substr(trim((string)$value), 0, 20000);
+    }
+
+    /**
+     * The applicant account for an email (role Applicant), created if needed.
+     * Mirrors get_or_create_user() in submit-application-process.php.
+     *
+     * @return array{user_id:int,is_new:bool,temp_password:?string}
+     */
+    function apf_get_or_create_user(mysqli $conn, string $email, string $fullName): array
+    {
+        $stmt = $conn->prepare('SELECT user_id FROM users WHERE email = ? LIMIT 1');
+        if (!$stmt) {
+            throw new RuntimeException('Unable to check applicant account.');
+        }
+        $stmt->bind_param('s', $email);
+        $stmt->execute();
+        $existing = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if ($existing) {
+            return ['user_id' => (int)$existing['user_id'], 'is_new' => false, 'temp_password' => null];
+        }
+
+        $chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#';
+        $temp = '';
+        for ($i = 0; $i < 12; $i++) {
+            $temp .= $chars[random_int(0, strlen($chars) - 1)];
+        }
+        $hash = password_hash($temp, PASSWORD_DEFAULT);
+
+        $stmt = $conn->prepare("INSERT INTO users (username, email, password_hash, full_name, role, is_active) VALUES (?, ?, ?, ?, 'Applicant', 1)");
+        if (!$stmt) {
+            throw new RuntimeException('Unable to create applicant account.');
+        }
+        $stmt->bind_param('ssss', $email, $email, $hash, $fullName);
+        if (!$stmt->execute()) {
+            $error = $stmt->error;
+            $stmt->close();
+            throw new RuntimeException($error);
+        }
+        $userId = (int)$stmt->insert_id;
+        $stmt->close();
+
+        return ['user_id' => $userId, 'is_new' => true, 'temp_password' => $temp];
+    }
+
+    /** Insert an applications row, or update a draft; returns the id. */
+    function apf_write_application(mysqli $conn, array $fields, int $draftId = 0): int
+    {
+        $values = [];
+        if ($draftId > 0) {
+            $set = [];
+            foreach ($fields as $column => $value) {
+                $set[] = '`' . $column . '` = ?';
+                $values[] = $value;
+            }
+            $values[] = $draftId;
+            $sql = 'UPDATE applications SET ' . implode(', ', $set) . " WHERE application_id = ? AND status = 'Draft' LIMIT 1";
+        } else {
+            $values = array_values($fields);
+            $sql = 'INSERT INTO applications (`' . implode('`, `', array_keys($fields)) . '`) VALUES ('
+                . implode(', ', array_fill(0, count($fields), '?')) . ')';
+        }
+
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) {
+            throw new RuntimeException('prepare: ' . $conn->error);
+        }
+        $refs = [str_repeat('s', count($values))];
+        foreach ($values as $i => $v) {
+            $values[$i] = $v === null ? null : (string)$v;
+            $refs[] = &$values[$i];
+        }
+        call_user_func_array([$stmt, 'bind_param'], $refs);
+        if (!$stmt->execute()) {
+            $error = $stmt->error;
+            $stmt->close();
+            throw new RuntimeException('write: ' . $error);
+        }
+        $id = $draftId > 0 ? $draftId : (int)$stmt->insert_id;
+        $stmt->close();
+
+        return $id;
+    }
+
+    /** A custom-form draft owned by $userId, or null. */
+    function apf_load_draft(mysqli $conn, int $draftId, int $opportunityId, int $userId): ?array
+    {
+        if ($draftId < 1 || $userId < 1) {
+            return null;
+        }
+        $stmt = $conn->prepare(
+            "SELECT application_id, form_answers FROM applications
+              WHERE application_id = ? AND opportunity_id = ? AND submitted_by = ?
+                AND status = 'Draft' AND form_id IS NOT NULL LIMIT 1"
+        );
+        if (!$stmt) {
+            return null;
+        }
+        $stmt->bind_param('iii', $draftId, $opportunityId, $userId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$row) {
+            return null;
+        }
+
+        $data = json_decode((string)$row['form_answers'], true);
+        $data = is_array($data) ? $data : [];
+
+        return [
+            'application_id' => (int)$row['application_id'],
+            'raw'      => is_array($data['raw']['f'] ?? null) ? $data['raw']['f'] : [],
+            'other'    => is_array($data['raw']['f_other'] ?? null) ? $data['raw']['f_other'] : [],
+            'files'    => is_array($data['files'] ?? null) ? $data['files'] : [],
+            'saved_at' => (string)($data['saved_at'] ?? ''),
+        ];
+    }
+
+    /** Latest custom-form draft of a user for an opportunity (id or 0). */
+    function apf_latest_draft_id(mysqli $conn, int $opportunityId, int $userId): int
+    {
+        if ($userId < 1) {
+            return 0;
+        }
+        $stmt = $conn->prepare(
+            "SELECT application_id FROM applications
+              WHERE opportunity_id = ? AND submitted_by = ? AND status = 'Draft' AND form_id IS NOT NULL
+              ORDER BY last_saved_at DESC, application_id DESC LIMIT 1"
+        );
+        if (!$stmt) {
+            return 0;
+        }
+        $stmt->bind_param('ii', $opportunityId, $userId);
+        $stmt->execute();
+        $id = (int)($stmt->get_result()->fetch_assoc()['application_id'] ?? 0);
+        $stmt->close();
+
+        return $id;
+    }
+
+    /** Is this application a draft made with a custom form? */
+    function apf_is_form_draft(mysqli $conn, int $applicationId, int $opportunityId): bool
+    {
+        if ($applicationId < 1 || !apf_ensure_schema($conn)) {
+            return false;
+        }
+        $stmt = $conn->prepare('SELECT form_id FROM applications WHERE application_id = ? AND opportunity_id = ? LIMIT 1');
+        if (!$stmt) {
+            return false;
+        }
+        $stmt->bind_param('ii', $applicationId, $opportunityId);
+        $stmt->execute();
+        $formId = $stmt->get_result()->fetch_assoc()['form_id'] ?? null;
+        $stmt->close();
+
+        return $formId !== null;
     }
 
     /*

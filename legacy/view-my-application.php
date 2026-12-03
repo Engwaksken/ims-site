@@ -201,6 +201,17 @@ if (!$application) {
 
 $status = trim((string)($application['status'] ?? 'Draft'));
 
+// Applications made with an opportunity's own form (apply-form.php).
+require_once __DIR__ . '/includes/application-forms.php';
+$formSnapshot = null;
+$isFormApp = !empty($application['form_id']);
+if (!empty($application['form_answers'])) {
+    $decodedForm = json_decode((string)$application['form_answers'], true);
+    if (is_array($decodedForm) && is_array($decodedForm['answers'] ?? null)) {
+        $formSnapshot = $decodedForm;
+    }
+}
+
 $progress_map = [
     'Draft'        => 10,
     'Pending'      => 25,
@@ -375,6 +386,12 @@ $vmaAlertClass = [
     .vma-detail-grid { grid-template-columns: 1fr; }
     .vma-doc-item { flex-wrap: wrap; }
 }
+/* Own-form answers */
+.vma-form-section { margin: 18px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--brand-600); }
+.vma-form-item { padding: 10px 0; border-bottom: 1px solid var(--ink-100); }
+.vma-form-q { font-weight: 700; margin-bottom: 4px; }
+.apf-chip { display: inline-block; margin: 2px 6px 2px 0; padding: 3px 10px; border-radius: 999px; background: var(--ink-50); border: 1px solid var(--ink-100); font-size: 13px; }
+.apf-answer-table th { text-align: left; padding: 2px 14px 2px 0; font-weight: 600; }
 </style>
 
 <div class="page-stack">
@@ -449,6 +466,9 @@ $vmaAlertClass = [
 
 <div class="detail-tabs">
 <div class="tab-nav">
+    <?php if ($isFormApp): ?>
+    <button type="button" class="tab-btn vma-tab-btn active" data-tab="responses"><i class="fas fa-list-check" aria-hidden="true"></i> My Answers</button>
+    <?php else: ?>
     <button type="button" class="tab-btn vma-tab-btn active" data-tab="overview"><i class="fas fa-rocket" aria-hidden="true"></i> Venture</button>
     <button type="button" class="tab-btn vma-tab-btn" data-tab="team"><i class="fas fa-users" aria-hidden="true"></i> Team</button>
     <button type="button" class="tab-btn vma-tab-btn" data-tab="solution"><i class="fas fa-lightbulb" aria-hidden="true"></i> Problem & Solution</button>
@@ -456,6 +476,7 @@ $vmaAlertClass = [
     <button type="button" class="tab-btn vma-tab-btn" data-tab="business"><i class="fas fa-briefcase" aria-hidden="true"></i> Business & Funding</button>
     <button type="button" class="tab-btn vma-tab-btn" data-tab="safeguarding"><i class="fas fa-shield-alt" aria-hidden="true"></i> Safeguarding</button>
     <button type="button" class="tab-btn vma-tab-btn" data-tab="mel"><i class="fas fa-chart-bar" aria-hidden="true"></i> MEL</button>
+    <?php endif; ?>
     <?php if ($has_docs): ?>
         <button type="button" class="tab-btn vma-tab-btn" data-tab="documents"><i class="fas fa-paperclip" aria-hidden="true"></i> Documents</button>
     <?php endif; ?>
@@ -463,7 +484,29 @@ $vmaAlertClass = [
 </div>
 
 <div class="tab-panels">
-<div class="tab-panel vma-tab-panel active" id="tab-overview">
+<?php if ($isFormApp): ?>
+<div class="tab-panel vma-tab-panel active" id="tab-responses">
+    <div class="card">
+        <div class="card-header"><h3><i class="fas fa-list-check" aria-hidden="true"></i> <?= h($formSnapshot['form_title'] ?? 'My Answers') ?></h3></div>
+        <div class="card-body">
+            <?php if (!$formSnapshot): ?>
+                <p>This application is still a draft.
+                    <a href="apply-form?opportunity_id=<?= (int)($application['opportunity_id'] ?? 0) ?>&amp;draft_id=<?= (int)$application_id ?>">Continue your draft</a> to see and finish your answers.</p>
+            <?php else: $lastSection = null; foreach ($formSnapshot['answers'] as $item): if (!is_array($item)) continue; ?>
+                <?php if (($item['section'] ?? '') !== '' && $item['section'] !== $lastSection): $lastSection = $item['section']; ?>
+                    <h4 class="vma-form-section"><?= h($item['section']) ?></h4>
+                <?php endif; ?>
+                <div class="vma-form-item">
+                    <div class="vma-form-q"><?= h($item['label'] ?? '') ?></div>
+                    <div><?= apf_answer_html($item) ?></div>
+                </div>
+            <?php endforeach; endif; ?>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
+<div class="tab-panel vma-tab-panel<?= $isFormApp ? '' : ' active' ?>" id="tab-overview">
             <h3 class="vma-panel-title"><i class="fas fa-rocket" aria-hidden="true"></i> Venture Information</h3>
 
             <div class="vma-detail-grid">
