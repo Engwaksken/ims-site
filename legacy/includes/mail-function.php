@@ -1030,7 +1030,8 @@ function send_event_registration_confirmation(array $data): void
         </div>
 
         <p><strong>Your QR Check-in Code</strong></p>
-        <p>Please present this QR code at the event entrance for quick check-in.</p>
+        <p>Please present this QR code at the event entrance to record your arrival.
+        At the end of the event, scan the event QR code again to confirm your attendance.</p>
 
         <div style='text-align:center;margin:20px 0;'>
             <img src='{$qrUrl}' alt='QR Check-in Code' style='width:220px;height:220px;border:1px solid #eee;padding:8px;border-radius:10px;'>

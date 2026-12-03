@@ -393,9 +393,9 @@ if (!function_exists('ev_confirm_window')) {
     /** True once the attendance has been recorded (scan, check-in or staff). */
     function ev_attendance_recorded(array $reg): bool
     {
+        // A check-in with the emailed QR code is arrival only, not attendance.
         return !empty($reg['attendance_confirmed_at'])
-            || ($reg['registration_status'] ?? '') === 'Attended'
-            || ($reg['attendance_status'] ?? '') === 'Checked In';
+            || ($reg['registration_status'] ?? '') === 'Attended';
     }
 
     /** Record attendance from the second scan and refresh the event count. */
@@ -404,9 +404,7 @@ if (!function_exists('ev_confirm_window')) {
         $hasCol = ev_has_column($conn, 'event_registrations', 'attendance_confirmed_at');
         $stmt = $conn->prepare("
             UPDATE event_registrations
-            SET registration_status = 'Attended',
-                attendance_status = 'Checked In',
-                check_in_time = COALESCE(check_in_time, NOW())"
+            SET registration_status = 'Attended'"
                 . ($hasCol ? ", attendance_confirmed_at = COALESCE(attendance_confirmed_at, NOW())" : "") . "
             WHERE registration_id = ? AND event_id = ? AND registration_status <> 'Cancelled'
         ");

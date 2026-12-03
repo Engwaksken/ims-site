@@ -104,11 +104,16 @@ $pwdYn = static fn(array $r): string => !empty($r['is_pwd']) ? 'Y' : 'N';
 
 /** How the attendance outcome was recorded. */
 $howRecorded = static function (array $r) use ($fmt): string {
+    $arrived = ($r['attendance_status'] ?? '') === 'Checked In' ? $fmt($r['check_in_time'] ?? '', 'H:i') : '';
     if (!empty($r['attendance_confirmed_at'])) {
-        return 'Scanned to confirm' . (($t = $fmt($r['attendance_confirmed_at'], 'H:i')) !== '' ? ' at ' . $t : '');
+        return 'Scanned to confirm' . (($t = $fmt($r['attendance_confirmed_at'], 'H:i')) !== '' ? ' at ' . $t : '')
+            . ($arrived !== '' ? ' (arrived ' . $arrived . ')' : '');
     }
     if (($r['attendance_status'] ?? '') === 'Checked In') {
-        return 'QR check-in' . (($t = $fmt($r['check_in_time'] ?? '', 'H:i')) !== '' ? ' at ' . $t : '');
+        // Email QR check-in = arrival only (older records also set Attended).
+        return ($r['registration_status'] ?? '') === 'Attended'
+            ? 'QR check-in' . ($arrived !== '' ? ' at ' . $arrived : '')
+            : 'Arrived' . ($arrived !== '' ? ' ' . $arrived : '') . ', not yet confirmed';
     }
     if (!empty($r['confirmation_response'])) {
         return 'Self: ' . ($r['confirmation_response'] === 'Attended' ? 'attending' : 'not attending')
@@ -350,7 +355,7 @@ if ($export === 'csv') {
     $put(['Generated', date('j M Y, H:i')]);
     $put([]);
     $put(['Summary']);
-    $put(['Registered', 'Attended', 'No show', 'Awaiting outcome', 'Cancelled', 'Attendance rate %', 'QR check-ins', 'Said attending', 'Said not attending', 'No answer', 'PWD', 'Photo consent']);
+    $put(['Registered', 'Attended', 'No show', 'Awaiting outcome', 'Cancelled', 'Attendance rate %', 'Arrived (QR check-in)', 'Said attending', 'Said not attending', 'No answer', 'PWD', 'Photo consent']);
     $put([$totals['registered'], $totals['attended'], $totals['no_show'], $totals['pending'], $totals['cancelled'], $totals['rate'], $totals['checked_in'], $totals['said_yes'], $totals['said_no'], $totals['no_answer'], $totals['pwd'], $totals['photo_consent']]);
     $put([]);
     $put(['By day']);
@@ -456,7 +461,7 @@ if ($export === 'pdf') {
             . $stat('Registered', $totals['registered']) . $stat('Attended', $totals['attended']) . $stat('No show', $totals['no_show'])
             . $stat('Awaiting outcome', $totals['pending']) . $stat('Cancelled', $totals['cancelled']) . $stat('Attendance rate', $totals['rate'] . '%')
         . '</tr><tr>'
-            . $stat('QR check-ins', $totals['checked_in']) . $stat('Said attending', $totals['said_yes']) . $stat('Said not attending', $totals['said_no'])
+            . $stat('Arrived (QR check-in)', $totals['checked_in']) . $stat('Said attending', $totals['said_yes']) . $stat('Said not attending', $totals['said_no'])
             . $stat('No answer', $totals['no_answer']) . $stat('PWD', $totals['pwd']) . $stat('Photo consent', $totals['photo_consent'])
         . '</tr></table>
         <h2>By day</h2>
@@ -523,7 +528,7 @@ include 'includes/header.php';
         <div class="stat-card"><div class="stat-icon bg-red"><i class="fas fa-user-xmark" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">No show</span><span class="stat-value"><?= $totals['no_show'] ?></span></div></div>
         <div class="stat-card"><div class="stat-icon bg-amber"><i class="fas fa-hourglass-half" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Awaiting outcome</span><span class="stat-value"><?= $totals['pending'] ?></span></div></div>
         <div class="stat-card"><div class="stat-icon bg-purple"><i class="fas fa-reply" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Answered reminders (yes / no)</span><span class="stat-value"><?= $totals['said_yes'] ?> / <?= $totals['said_no'] ?></span></div></div>
-        <div class="stat-card"><div class="stat-icon bg-slate"><i class="fas fa-qrcode" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">QR check-ins</span><span class="stat-value"><?= $totals['checked_in'] ?></span></div></div>
+        <div class="stat-card"><div class="stat-icon bg-slate"><i class="fas fa-qrcode" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Arrived (QR check-in)</span><span class="stat-value"><?= $totals['checked_in'] ?></span></div></div>
     </div>
 
     <?php if (count($byDay) > 1 || $filters['day'] === ''): ?>

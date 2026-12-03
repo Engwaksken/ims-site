@@ -378,7 +378,7 @@ $stats['pending_payment'] = $conn->query("SELECT COUNT(*) as count FROM event_re
 
                 <?php if ($reg['check_in_time']): ?>
                     <span class="badge badge-success">
-                        <i class="fas fa-check"></i> Checked In
+                        <i class="fas fa-door-open"></i> Arrived
                     </span>
                 <?php endif; ?>
             </div>

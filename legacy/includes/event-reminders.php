@@ -183,8 +183,12 @@ if (!function_exists('evr_record_response')) {
         }
 
         $response = $answer === 'yes' ? 'Attending' : 'Not Attending';
-        // A check-in at the venue is stronger evidence than a "no" click.
-        $status = $answer === 'yes' ? 'Confirmed' : (($row['attendance_status'] ?? '') === 'Checked In' ? 'Attended' : 'No Show');
+        // A check-in at the venue (arrival) is stronger evidence than a "no"
+        // click, so keep the current status; attendance itself is confirmed
+        // by the scan-again step or by staff.
+        $status = $answer === 'yes'
+            ? 'Confirmed'
+            : (($row['attendance_status'] ?? '') === 'Checked In' ? ((string)($row['registration_status'] ?? '') ?: 'Registered') : 'No Show');
         $now = date('Y-m-d H:i:s');
 
         $stmt = $conn->prepare(

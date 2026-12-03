@@ -70,11 +70,13 @@ if (!empty($reg['attendance_date']) && strtotime((string)$reg['attendance_date']
 
 $alreadyCheckedIn = ((string)($reg['attendance_status'] ?? '') === 'Checked In');
 
+// The emailed QR code records ARRIVAL only. Attendance is confirmed when the
+// participant scans the event QR code again at the end of the event
+// (event-register.php), or when staff mark it on the attendance page.
 if (!$alreadyCheckedIn) {
     $update = $conn->prepare("
         UPDATE event_registrations
         SET attendance_status = 'Checked In',
-            registration_status = 'Attended',
             check_in_time = NOW()
         WHERE registration_id = ?
           AND event_id = ?
@@ -82,23 +84,11 @@ if (!$alreadyCheckedIn) {
     $update->bind_param("ii", $registration_id, $event_id);
     $update->execute();
     $update->close();
-
-    $countUpdate = $conn->prepare("
-        UPDATE hub_events
-        SET actual_participants = (
-            SELECT COUNT(*)
-            FROM event_registrations
-            WHERE event_id = ?
-              AND registration_status = 'Attended'
-        )
-        WHERE event_id = ?
-    ");
-    $countUpdate->bind_param("ii", $event_id, $event_id);
-    $countUpdate->execute();
-    $countUpdate->close();
+    $reg['check_in_time'] = date('Y-m-d H:i:s');
 }
 
-$statusText  = $alreadyCheckedIn ? 'Already Checked In' : 'Check-in Successful';
+$attendanceConfirmed = ((string)($reg['registration_status'] ?? '') === 'Attended');
+$statusText  = $alreadyCheckedIn ? 'Already Checked In' : 'Arrival Recorded';
 $statusIcon  = $alreadyCheckedIn ? 'fa-circle-check' : 'fa-check-circle';
 $statusColor = $alreadyCheckedIn ? '#2563eb' : '#16a34a';
 ?>
@@ -159,6 +149,12 @@ h2{
     font-weight:700;
     font-size:13px;
 }
+.badge-next{
+    background:#fff7ed;
+    color:#9a3412;
+    border-radius:12px;
+    line-height:1.5;
+}
 .redirect{
     margin-top:16px;
     font-size:13px;
@@ -189,22 +185,28 @@ h2{
             <p><i class="fas fa-location-dot"></i> <strong>Venue:</strong> <?= e($reg['venue']) ?></p>
         <?php endif; ?>
 
-        <p><i class="fas fa-user-check"></i> <strong>Status:</strong> Checked In</p>
+        <p><i class="fas fa-door-open"></i> <strong>Arrived:</strong> <?= !empty($reg['check_in_time']) ? e(date('h:i A', strtotime((string)$reg['check_in_time']))) : '-' ?></p>
     </div>
 
-    <div class="badge">
-        <i class="fas fa-check"></i> Attendance Recorded
-    </div>
+    <?php if ($attendanceConfirmed): ?>
+        <div class="badge">
+            <i class="fas fa-check"></i> Attendance confirmed
+        </div>
+    <?php else: ?>
+        <div class="badge badge-next">
+            <i class="fas fa-qrcode"></i> At the end of the event, scan the event QR code again to confirm your attendance.
+        </div>
+    <?php endif; ?>
 
     <div class="redirect">
-        <i class="fas fa-clock"></i> Redirecting in 3 seconds...
+        <i class="fas fa-clock"></i> Redirecting in 10 seconds...
     </div>
 </div>
 
 <script>
 setTimeout(function () {
     window.location.href = <?= json_encode(ims_brand()['website'], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES) ?>;
-}, 3000);
+}, 10000);
 </script>
 
 </body>

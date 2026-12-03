@@ -269,7 +269,7 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
                                     <?php if (empty($record['phone']) && empty($record['email'])): ?><span class="cell-muted">-</span><?php endif; ?>
                                 </td>
                                 <td><?= e($record['organization'] ?? '-') ?></td>
-                                <td><span class="badge badge-<?= e($badge) ?>"><?= e($record['registration_status']) ?></span></td>
+                                <td><span class="badge badge-<?= e($badge) ?>"><?= e($record['registration_status']) ?></span><?php if (($record['attendance_status'] ?? '') === 'Checked In' && !empty($record['check_in_time'])): ?><br><span class="badge badge-info ea-tag-sm" title="Checked in with the emailed QR code (arrival only)"><i class="fas fa-door-open" aria-hidden="true"></i> Arrived <?= e(date('H:i', strtotime((string)$record['check_in_time']))) ?></span><?php endif; ?><?php if (!empty($record['attendance_confirmed_at'])): ?><br><span class="badge badge-success ea-tag-sm" title="Confirmed by scanning the event QR code again"><i class="fas fa-qrcode" aria-hidden="true"></i> Confirmed <?= e(date('H:i', strtotime((string)$record['attendance_confirmed_at']))) ?></span><?php endif; ?></td>
                                 <td>
                                     <?php if (!empty($record['feedback_score'])): ?>
                                         <?= (int)$record['feedback_score'] ?>/5<?php if (!empty($record['feedback_comments'])): ?><br><small><i class="fas fa-comment"></i> Has feedback</small><?php endif; ?>
