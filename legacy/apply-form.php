@@ -110,6 +110,7 @@ if (!empty($_GET['done']) && isset($_SESSION['apf_done'][$opportunityId])) {
     $done = $_SESSION['apf_done'][$opportunityId];
 }
 
+$accountExists = '';
 $accountEmail = '';
 if ($isApplicant) {
     $stmt = $conn->prepare('SELECT email FROM users WHERE user_id = ? LIMIT 1');
@@ -165,14 +166,21 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $errors['_'] = 'Enter a valid email address to save your draft. We create your applicant account with it so you can come back and finish later.';
         }
 
-        // Account: create for a new email, never attach to someone else's.
+        // An email that already has an account: the applicant logs in and
+        // applies from their dashboard (checked first, before other errors).
         $userInfo = ['user_id' => $isApplicant ? $sessionUserId : 0, 'is_new' => false, 'temp_password' => null];
+        if ($isGuest && $email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) && apf_account_exists($conn, $email)) {
+            $accountExists = $email;
+            $errors = ['_' => 'An account already exists for ' . $email . '. Please log in and apply through your dashboard.'];
+        }
+
+        // Account: create for a new email, never attach to someone else's.
         if (!$errors && $isGuest && $email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
             try {
                 $userInfo = apf_get_or_create_user($conn, $email, (string)($columns['contact_person'] ?? '') ?: 'Applicant');
                 if (!$userInfo['is_new']) {
-                    $errors['_'] = 'An account with this email already exists. Please log in to continue your application.';
-                    $_SESSION['apf_login_hint'] = $opportunityId;
+                    $accountExists = $email;
+                    $errors['_'] = 'An account already exists for ' . $email . '. Please log in and apply through your dashboard.';
                 }
             } catch (Throwable $e) {
                 error_log('apply-form account: ' . $e->getMessage());
@@ -409,6 +417,10 @@ function af_input(array $q): string
 
     switch ($q['type']) {
         case 'short_text':
+            if (apf_is_nin($q)) {
+                return '<input type="text" class="af-input af-input--short af-input--nin" id="i_' . $id . '" name="' . $name . '" value="' . af_e($scalar) . '"'
+                    . $ph . ' maxlength="17" autocapitalize="characters" autocomplete="off" spellcheck="false" data-check="nin"' . $req . $describedBy . '>';
+            }
             $max = !empty($q['max_length']) ? ' maxlength="' . (int)$q['max_length'] . '"' : '';
             $words = !empty($q['max_words']) ? ' data-max-words="' . (int)$q['max_words'] . '"' : '';
             return '<input type="text" class="af-input" id="i_' . $id . '" name="' . $name . '" value="' . af_e($scalar) . '"' . $ph . $req . $max . $words . $describedBy . '>'
@@ -423,7 +435,7 @@ function af_input(array $q): string
             return '<input type="email" class="af-input" id="i_' . $id . '" name="' . $name . '" value="' . af_e($scalar) . '" autocomplete="email"' . $ph . $req . $describedBy . '>';
 
         case 'phone':
-            return '<input type="tel" class="af-input" id="i_' . $id . '" name="' . $name . '" value="' . af_e($scalar) . '" autocomplete="tel" pattern="[0-9+ ().-]{9,20}"' . $ph . $req . $describedBy . '>';
+            return '<input type="tel" class="af-input" id="i_' . $id . '" name="' . $name . '" value="' . af_e($scalar) . '" autocomplete="tel" inputmode="tel" maxlength="20" data-check="phone"' . $ph . $req . $describedBy . '>';
 
         case 'number':
             return '<input type="text" inputmode="decimal" class="af-input af-input--short" id="i_' . $id . '" name="' . $name . '" value="' . af_e($scalar) . '" pattern="-?[0-9][0-9,]*(\.[0-9]+)?"' . $ph . $req . $describedBy . '>';
@@ -527,6 +539,27 @@ if ($errors) {
     }
 }
 
+// Two per row: consecutive half-width questions are paired (a lone one stays
+// full width). apply-form.js redoes this when conditions hide questions.
+$halfIds = [];
+$pairedIds = [];
+foreach ($pages as $page) {
+    $waiting = null;
+    foreach ($page['items'] as $q) {
+        if ($q['type'] !== 'info' && apf_is_half($q)) {
+            $halfIds[$q['id']] = true;
+            if ($waiting === null) {
+                $waiting = $q['id'];
+            } else {
+                $pairedIds[$waiting] = $pairedIds[$q['id']] = true;
+                $waiting = null;
+            }
+        } else {
+            $waiting = null;
+        }
+    }
+}
+
 $questionNumber = 0;
 $pageTitle = ($form['title'] ?: $opportunity['opportunity_title']) . ' - ' . $brandName;
 $cssVersion = @filemtime(dirname(__DIR__) . '/public/css/apply-form.css') ?: 1;
@@ -613,15 +646,27 @@ $cssVersion = @filemtime(dirname(__DIR__) . '/public/css/apply-form.css') ?: 1;
         </div>
     <?php elseif ($isGuest && $canDraft): ?>
         <div class="af-banner af-banner--info"><i class="fas fa-circle-info" aria-hidden="true"></i>
-            <span>Need more time? Use <strong>Save draft</strong>: we create an applicant account with your email so you can finish later. Already saved a draft? <a href="/login">Log in</a> and open it from My Applications.</span>
+            <span>Need more time? Use <strong>Save draft</strong>: we create an applicant account with your email so you can finish later. Already have an account? <a href="/login">Log in</a> and apply through your dashboard.</span>
         </div>
     <?php endif; ?>
 
-    <?php if ($errors): ?>
+    <?php if ($accountExists !== ''): ?>
+        <div class="af-banner af-banner--account" role="alert">
+            <i class="fas fa-user-lock" aria-hidden="true"></i>
+            <div>
+                <strong>You already have an applicant account</strong>
+                <p>An account already exists for <strong><?= af_e($accountExists) ?></strong>. Please log in and apply through your dashboard: open <em>Available opportunities</em> and choose this opportunity. Any draft you saved is under <em>My Applications</em>.</p>
+                <div class="af-banner-actions">
+                    <a class="af-btn" href="/login"><i class="fas fa-right-to-bracket" aria-hidden="true"></i> Log in to my dashboard</a>
+                    <a class="af-btn af-btn--ghost" href="/forgot-password"><i class="fas fa-key" aria-hidden="true"></i> Forgot password?</a>
+                </div>
+            </div>
+        </div>
+    <?php elseif ($errors): ?>
         <div class="af-banner af-banner--error" role="alert">
             <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
             <div>
-                <?php if (isset($errors['_'])): ?><strong><?= af_e($errors['_']) ?></strong><?php if (str_contains($errors['_'], 'log in')): ?> <a href="/login">Log in</a><?php endif; ?><?php else: ?><strong>Please check the highlighted answers.</strong><?php endif; ?>
+                <?php if (isset($errors['_'])): ?><strong><?= af_e($errors['_']) ?></strong><?php else: ?><strong>Please check the highlighted answers.</strong><?php endif; ?>
                 <?php $listed = array_diff_key($errors, ['_' => 1]); if ($listed): ?>
                     <ul><?php foreach ($listed as $msg): ?><li><?= af_e($msg) ?></li><?php endforeach; ?></ul>
                 <?php endif; ?>
@@ -659,7 +704,7 @@ $cssVersion = @filemtime(dirname(__DIR__) . '/public/css/apply-form.css') ?: 1;
                         <div class="af-rich"><?= $q['body'] ?? '' /* cleaned on save */ ?></div>
                     </div>
                 <?php else: $questionNumber++; ?>
-                    <div class="af-card af-q<?= isset($errors[$qid]) ? ' has-error' : '' ?>" data-qid="<?= af_e($qid) ?>" data-type="<?= af_e($q['type']) ?>" data-maps="<?= af_e($q['maps_to'] ?? '') ?>"<?= $condAttr ?>>
+                    <div class="af-card af-q<?= isset($errors[$qid]) ? ' has-error' : '' ?><?= isset($pairedIds[$qid]) ? ' is-half' : '' ?>"<?= isset($halfIds[$qid]) ? ' data-half="1"' : '' ?> data-qid="<?= af_e($qid) ?>" data-type="<?= af_e($q['type']) ?>" data-maps="<?= af_e($q['maps_to'] ?? '') ?>"<?= $condAttr ?>>
                         <label class="af-label" id="l_<?= af_e($qid) ?>" for="i_<?= af_e($qid) ?>">
                             <?= af_e($q['label']) ?><?php if (!empty($q['required'])): ?> <span class="af-req" aria-label="required">*</span><?php endif; ?>
                         </label>

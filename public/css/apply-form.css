@@ -123,3 +123,24 @@ textarea.af-input { resize: vertical; min-height: 90px; }
 .af-draft-box__inner h3 { margin: 0 0 8px; }
 .af-draft-box__inner p { margin: 0 0 12px; font-size: 14px; color: var(--af-muted); }
 .af-draft-box .af-nav { justify-content: flex-end; margin-bottom: 0; }
+
+/* Existing account: log in and apply from the dashboard */
+.af-banner--account { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; }
+.af-banner--account > i { font-size: 20px; margin-top: 2px; }
+.af-banner--account p { margin: 4px 0 10px; }
+.af-banner-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.af-banner .af-btn { color: #fff; }
+.af-banner .af-btn--ghost { color: var(--af-brand-dark); }
+
+.af-input--nin { text-transform: uppercase; letter-spacing: .06em; }
+
+/* Two per row: paired half-width questions (one per row on phones) */
+.af-page { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; align-items: start; }
+.af-page[hidden] { display: none; }
+.af-page > * { grid-column: 1 / -1; min-width: 0; }
+.af-page > .af-card.is-half { grid-column: auto; align-self: stretch; }
+.af-page > .is-hidden { display: none; }
+.af-q.is-half .af-input--short { max-width: none; }
+@media (max-width: 640px) {
+    .af-page > .af-card.is-half { grid-column: 1 / -1; }
+}

@@ -75,6 +75,8 @@
         if (q.show_if) n.show_if = q.show_if;
         if (q.maps_to && DISPLAY.indexOf(type) === -1 && type !== 'file') n.maps_to = q.maps_to;
         if (q.max_words) n.max_words = q.max_words;
+        if (q.format && type === 'short_text') n.format = q.format;
+        if (q.width && type !== 'section' && type !== 'info') n.width = q.width;
         if (q.placeholder && PLACEHOLDER.indexOf(type) !== -1) n.placeholder = q.placeholder;
         return n;
     }
@@ -165,8 +167,15 @@
         }
         if (t === 'short_text') {
             extras += field('Character limit', '<input type="number" min="0" max="500" class="form-control" data-k="max_length" value="' + (q.max_length || '') + '" placeholder="None">', 'fb-narrow');
+            extras += field('Answer format', '<select class="form-control" data-k="format">'
+                + '<option value=""' + (!q.format ? ' selected' : '') + '>Any text</option>'
+                + '<option value="nin"' + (q.format === 'nin' ? ' selected' : '') + '>Uganda NIN (14 characters)</option></select>', 'fb-narrow');
         }
         if (DISPLAY.indexOf(t) === -1 && t !== 'file') {
+            extras += field('Width', '<select class="form-control" data-k="width">'
+                + '<option value=""' + (!q.width ? ' selected' : '') + '>Auto</option>'
+                + '<option value="half"' + (q.width === 'half' ? ' selected' : '') + '>Half (two per row)</option>'
+                + '<option value="full"' + (q.width === 'full' ? ' selected' : '') + '>Full row</option></select>', 'fb-narrow');
             extras += field('Save answer as', '<select class="form-control" data-k="maps_to">' + Object.keys(MAPS).map(function (k) {
                 return '<option value="' + k + '"' + ((q.maps_to || '') === k ? ' selected' : '') + '>' + esc(MAPS[k]) + '</option>';
             }).join('') + '</select>', 'fb-grow');
@@ -301,6 +310,9 @@
         } else if (k === 'required' || k === 'other') {
             q[k] = el.checked;
             rerenderCard(index);
+        } else if (k === 'format' || k === 'width') {
+            q[k] = el.value;
+            markDirty();
         } else if (k === 'maps_to' || k === 'scale_max') {
             q[k] = k === 'scale_max' ? Number(el.value) : el.value;
             rerenderCard(index);

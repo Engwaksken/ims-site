@@ -70,6 +70,46 @@ if (!function_exists('apf_types')) {
         ];
     }
 
+    /**
+     * Can this question sit half a row wide (two per row)? width "half" /
+     * "full" from the builder; otherwise short answers do automatically.
+     */
+    function apf_is_half(array $q): bool
+    {
+        $width = (string)($q['width'] ?? '');
+        if ($width !== '') {
+            return $width === 'half';
+        }
+        // Long questions read badly in half a row.
+        if (mb_strlen((string)($q['label'] ?? '')) > 70) {
+            return false;
+        }
+
+        switch ($q['type'] ?? '') {
+            case 'email':
+            case 'phone':
+            case 'number':
+            case 'date':
+            case 'dropdown':
+                return true;
+            case 'short_text':
+                return empty($q['max_words']);
+            case 'single':
+                $options = $q['options'] ?? [];
+                if (count($options) > 3 || !empty($q['other'])) {
+                    return false;
+                }
+                foreach ($options as $option) {
+                    if (mb_strlen((string)$option) > 20) {
+                        return false;
+                    }
+                }
+                return $options !== [];
+            default:
+                return false;
+        }
+    }
+
     /** Types whose box can show placeholder text. */
     function apf_placeholder_types(): array
     {
@@ -94,6 +134,73 @@ if (!function_exists('apf_types')) {
             'group'      => 'Your answer',
             default      => '',
         };
+    }
+
+    /*
+    | Answer checks: Uganda National ID Number (NIN) and phone numbers.
+    | public/js/apply-form.js repeats the same rules in the browser.
+    */
+
+    /** Is this short-text question a NIN? Set in the builder, or named so. */
+    function apf_is_nin(array $q): bool
+    {
+        if (($q['type'] ?? '') !== 'short_text') {
+            return false;
+        }
+        if (($q['format'] ?? '') === 'nin') {
+            return true;
+        }
+
+        return (bool)preg_match('/\bNIN\b|national\s+id(entification)?\s+(number|no\b)/i', (string)($q['label'] ?? ''));
+    }
+
+    function apf_nin_normalise(string $value): string
+    {
+        return strtoupper(preg_replace('/[\s-]+/', '', $value) ?? '');
+    }
+
+    /** Problem with a (normalised) NIN, or null when it looks right. */
+    function apf_nin_problem(string $nin): ?string
+    {
+        $length = strlen($nin);
+        if (!preg_match('/^[A-Z0-9]*$/', $nin)) {
+            return 'the NIN has letters and numbers only.';
+        }
+        if ($length !== 14) {
+            return "the NIN must be exactly 14 characters (you entered {$length}).";
+        }
+        if (!preg_match('/^[A-Z]{2}/', $nin)) {
+            return 'the NIN starts with two letters, e.g. CM or CF.';
+        }
+
+        return null;
+    }
+
+    /**
+     * Problem with a phone number, or null. Ugandan numbers: 10 digits from 0
+     * (0772 123 456) or 12 digits with 256 (+256 772 123 456); other countries
+     * with + and 8 to 15 digits.
+     */
+    function apf_phone_problem(string $value): ?string
+    {
+        $value = trim($value);
+        if (!preg_match('/^\+?[0-9\s().-]+$/', $value)) {
+            return 'use numbers only, e.g. 0772 123 456.';
+        }
+        $digits = preg_replace('/\D+/', '', $value) ?? '';
+        $n = strlen($digits);
+
+        if (str_starts_with($digits, '256')) {
+            return $n === 12 ? null : "a number with 256 must have 12 digits (you entered {$n}), e.g. +256 772 123 456.";
+        }
+        if (str_starts_with($value, '+')) {
+            return $n >= 8 && $n <= 15 ? null : "an international number has 8 to 15 digits (you entered {$n}).";
+        }
+        if (str_starts_with($digits, '0')) {
+            return $n === 10 ? null : "the phone number must have 10 digits (you entered {$n}), e.g. 0772 123 456.";
+        }
+
+        return 'start with 0 (e.g. 0772 123 456) or +256.';
     }
 
     function apf_choice_types(): array
@@ -317,9 +424,13 @@ if (!function_exists('apf_types')) {
             }
             if ($type === 'short_text') {
                 $item['max_length'] = max(0, min(500, (int)($q['max_length'] ?? 0)));
+                $item['format'] = in_array($q['format'] ?? '', ['nin'], true) ? (string)$q['format'] : '';
             }
             if ($type === 'group') {
                 $item['rows'] = apf_clean_lines($q['rows'] ?? [], 30, 200);
+            }
+            if (!in_array($type, ['section', 'info'], true)) {
+                $item['width'] = in_array($q['width'] ?? '', ['half', 'full'], true) ? (string)$q['width'] : '';
             }
             if (in_array($type, apf_placeholder_types(), true)) {
                 $item['placeholder'] = apf_text($q['placeholder'] ?? '', 150);
@@ -664,9 +775,9 @@ if (!function_exists('apf_types')) {
                     break;
 
                 case 'phone':
-                    $digits = preg_replace('/\D+/', '', $value) ?? '';
-                    if (strlen($digits) < 9 || strlen($digits) > 15 || !preg_match('/^[0-9+\s().-]+$/', $value)) {
-                        $errors[$id] = "{$label}: please enter a valid phone number.";
+                    $problem = apf_phone_problem($value);
+                    if ($problem !== null) {
+                        $errors[$id] = "{$label}: {$problem}";
                         continue 2;
                     }
                     break;
@@ -695,6 +806,15 @@ if (!function_exists('apf_types')) {
                     break;
 
                 case 'short_text':
+                    if (apf_is_nin($q)) {
+                        $value = apf_nin_normalise($value);
+                        $problem = apf_nin_problem($value);
+                        if ($problem !== null) {
+                            $errors[$id] = "{$label}: {$problem}";
+                            continue 2;
+                        }
+                        break;
+                    }
                     if (!empty($q['max_length']) && mb_strlen($value) > (int)$q['max_length']) {
                         $errors[$id] = "{$label} must be at most {$q['max_length']} characters.";
                         continue 2;
@@ -944,9 +1064,9 @@ if (!function_exists('apf_types')) {
 
         $q[] = apf_q('section', 'Section 2 - Basic Information');
         $q[] = apf_q('single', 'Gender', ['required' => true, 'options' => ['Female', 'Male'], 'maps_to' => 'gender']);
-        $q[] = apf_q('short_text', 'National ID Number - NIN', ['placeholder' => 'e.g. CF12345678ABCD', 'help' => 'Enter your NIN number (14 digits)', 'max_length' => 14]);
+        $q[] = apf_q('short_text', 'National ID Number - NIN', ['placeholder' => 'e.g. CF12345678ABCD', 'help' => 'Enter your NIN: 14 characters, letters and numbers, as on your National ID', 'max_length' => 14, 'format' => 'nin']);
         $q[] = apf_q('phone', 'Phone Number', ['placeholder' => '0772 123 456', 'required' => true, 'maps_to' => 'phone',
-            'help' => "Please enter a valid Ugandan phone number. If you don't have your own number, use that of your parent or guardian. Format: 000 000 0000."]);
+            'help' => "Please enter a valid Ugandan phone number. If you don't have your own number, use that of your parent or guardian. Format: 0772 123 456 (10 digits)."]);
         $q[] = apf_q('email', 'Email address', ['placeholder' => 'name@example.com', 'help' => 'Enter a valid email address if you have one.', 'maps_to' => 'email']);
         $q[] = apf_q('dropdown', 'In which district do you live?', ['placeholder' => 'Select your district', 'required' => true, 'help' => 'Select your district from the list',
             'options' => apf_uganda_districts(), 'maps_to' => 'district']);
@@ -1082,6 +1202,21 @@ if (!function_exists('apf_types')) {
         }
 
         return mb_substr(trim((string)$value), 0, 20000);
+    }
+
+    /** Does any user account already use this email? */
+    function apf_account_exists(mysqli $conn, string $email): bool
+    {
+        $stmt = $conn->prepare('SELECT 1 FROM users WHERE email = ? LIMIT 1');
+        if (!$stmt) {
+            return false;
+        }
+        $stmt->bind_param('s', $email);
+        $stmt->execute();
+        $found = (bool)$stmt->get_result()->fetch_row();
+        $stmt->close();
+
+        return $found;
     }
 
     /**

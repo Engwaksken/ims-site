@@ -64,7 +64,30 @@
             other.classList.toggle('is-off', !on);
             if (sel) other.hidden = !on;
         });
+        pairHalves();
         updateNav();
+    }
+
+    /* Two per row: pair consecutive visible half-width questions on each page. */
+    function pairHalves() {
+        pages.forEach(function (page) {
+            var waiting = null;
+            Array.prototype.forEach.call(page.children, function (el) {
+                if (!el.classList.contains('af-card') || el.classList.contains('is-hidden')) return;
+                el.classList.remove('is-half');
+                if (el.getAttribute('data-half') === '1') {
+                    if (waiting) {
+                        waiting.classList.add('is-half');
+                        el.classList.add('is-half');
+                        waiting = null;
+                    } else {
+                        waiting = el;
+                    }
+                } else {
+                    waiting = null;
+                }
+            });
+        });
     }
 
     function pageUsable(i) {
@@ -113,6 +136,26 @@
         if (e) e.innerHTML = msg ? '<i class="fas fa-circle-exclamation" aria-hidden="true"></i> ' + msg.replace(/</g, '&lt;') : '';
     }
 
+    /* Same rules as apf_nin_problem / apf_phone_problem in application-forms.php. */
+    function ninProblem(v) {
+        var nin = v.replace(/[\s-]+/g, '').toUpperCase();
+        if (!/^[A-Z0-9]*$/.test(nin)) return 'The NIN has letters and numbers only.';
+        if (nin.length !== 14) return 'The NIN must be exactly 14 characters (you entered ' + nin.length + ').';
+        if (!/^[A-Z]{2}/.test(nin)) return 'The NIN starts with two letters, e.g. CM or CF.';
+        return '';
+    }
+
+    function phoneProblem(v) {
+        v = v.trim();
+        if (!/^\+?[0-9\s().-]+$/.test(v)) return 'Use numbers only, e.g. 0772 123 456.';
+        var digits = v.replace(/\D+/g, '');
+        var n = digits.length;
+        if (digits.indexOf('256') === 0) return n === 12 ? '' : 'A number with 256 must have 12 digits (you entered ' + n + '), e.g. +256 772 123 456.';
+        if (v.charAt(0) === '+') return n >= 8 && n <= 15 ? '' : 'An international number has 8 to 15 digits (you entered ' + n + ').';
+        if (digits.charAt(0) === '0') return n === 10 ? '' : 'The phone number must have 10 digits (you entered ' + n + '), e.g. 0772 123 456.';
+        return 'Start with 0 (e.g. 0772 123 456) or +256.';
+    }
+
     function checkQuestion(box) {
         if (box.classList.contains('is-hidden')) { setError(box, ''); return true; }
         var type = box.getAttribute('data-type');
@@ -141,6 +184,8 @@
                         : input.getAttribute('inputmode') === 'decimal' ? 'Enter a number.'
                         : 'Please check this answer.';
                 }
+                if (!msg && v && input.getAttribute('data-check') === 'nin') msg = ninProblem(v);
+                if (!msg && v && input.getAttribute('data-check') === 'phone') msg = phoneProblem(v);
                 var max = Number(input.getAttribute('data-max-words') || 0);
                 if (!msg && max && words(v) > max) msg = 'Use at most ' + max + ' words.';
             }
