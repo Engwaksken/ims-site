@@ -1,0 +1,72 @@
+/* Application form builder (legacy/opportunity-form-builder.php). */
+.fb-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+.fb-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.fb-side { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 16px; }
+.fb-side .card-body { display: flex; flex-direction: column; gap: 12px; }
+
+.fb-head-card { border-top: 6px solid var(--brand-500, #f28c28); }
+.fb-head-card .card-body { display: flex; flex-direction: column; gap: 8px; }
+.fb-title-input { width: 100%; border: 0; border-bottom: 1px solid var(--ink-100, #e5e7eb); font-size: 24px; font-weight: 700; padding: 6px 0 10px; background: transparent; color: var(--ink-900, #111827); }
+.fb-title-input:focus { outline: none; border-bottom-color: var(--brand-500, #f28c28); }
+
+.fb-toolbar { display: flex; align-items: center; gap: 8px; }
+.fb-count { flex: 1; font-size: 13px; color: var(--ink-500, #6b7280); font-weight: 600; }
+
+.fb-questions { display: flex; flex-direction: column; gap: 10px; }
+.fb-card { background: var(--surface-card, #fff); border: 1px solid var(--ink-100, #e5e7eb); border-left: 4px solid transparent; border-radius: var(--radius-md, 10px); transition: box-shadow .15s, border-color .15s; }
+.fb-card.is-open { border-left-color: var(--brand-500, #f28c28); box-shadow: 0 6px 18px rgba(15, 23, 42, .07); }
+.fb-card--section { background: var(--brand-50, #fff8f1); border-color: var(--brand-200, #fed7aa); margin-top: 10px; }
+.fb-card--info { background: var(--surface-hover, #f8fafc); }
+
+.fb-card-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; border: 0; background: transparent; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.fb-type-icon { width: 18px; color: var(--brand-600, #c96709); text-align: center; }
+.fb-num { font-weight: 700; color: var(--ink-500, #6b7280); }
+.fb-card-title { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fb-card--section .fb-card-title { font-size: 15px; font-weight: 700; }
+.fb-card-meta { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; font-size: 12px; color: var(--ink-500, #6b7280); }
+.fb-chevron { color: var(--ink-400, #9ca3af); transition: transform .15s; }
+.fb-card.is-open .fb-chevron { transform: rotate(180deg); }
+.fb-req { color: #b91c1c; font-weight: 700; }
+.fb-tag { background: var(--ink-50, #f3f4f6); border-radius: 999px; padding: 2px 8px; }
+
+.fb-card-body { padding: 4px 16px 14px; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--ink-100, #e5e7eb); padding-top: 14px; }
+.fb-row { display: flex; gap: 12px; flex-wrap: wrap; }
+.fb-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fb-field .form-label { margin: 0; font-size: 12px; }
+.fb-field .form-label small { font-weight: 400; color: var(--ink-500, #6b7280); }
+.fb-grow { flex: 1 1 240px; }
+.fb-type { flex: 0 0 210px; }
+.fb-narrow { flex: 0 0 130px; }
+.fb-inline { font-size: 13px; }
+.fb-options { font-family: inherit; }
+
+.fb-condition { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px; border: 1px dashed var(--ink-200, #d1d5db); border-radius: var(--radius-md, 10px); font-size: 13px; }
+.fb-condition select { width: auto; max-width: 100%; flex: 0 1 280px; }
+.fb-condition-label { font-weight: 600; color: var(--ink-600, #4b5563); }
+
+.fb-card-foot { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; border-top: 1px solid var(--ink-100, #e5e7eb); padding-top: 10px; }
+.fb-spacer { flex: 1; }
+.fb-required { font-weight: 600; }
+
+.fb-addbar { display: flex; gap: 8px; flex-wrap: wrap; position: sticky; bottom: 12px; padding: 10px; background: var(--surface-card, #fff); border: 1px solid var(--ink-100, #e5e7eb); border-radius: var(--radius-md, 10px); box-shadow: 0 6px 18px rgba(15, 23, 42, .08); z-index: 5; }
+.fb-empty { text-align: center; padding: 30px; color: var(--ink-500, #6b7280); border: 1px dashed var(--ink-200, #d1d5db); border-radius: var(--radius-md, 10px); }
+.fb-empty i { font-size: 30px; margin-bottom: 8px; }
+
+.fb-switch { display: flex; gap: 10px; align-items: flex-start; }
+.fb-switch small { color: var(--ink-500, #6b7280); }
+.fb-save { width: 100%; justify-content: center; }
+.fb-dirty { font-size: 12px; color: #b45309; font-weight: 600; }
+.fb-dirty i { font-size: 8px; vertical-align: middle; }
+.fb-source-actions { display: flex; gap: 8px; }
+.fb-side-note { margin: 0; font-size: 13px; color: var(--ink-600, #4b5563); }
+.fb-copy-row { display: flex; gap: 6px; }
+.fb-copy-row input { font-size: 12px; }
+
+@media (max-width: 1100px) {
+    .fb-layout { grid-template-columns: 1fr; }
+    .fb-side { position: static; order: -1; }
+}
+@media (max-width: 640px) {
+    .fb-type, .fb-narrow { flex: 1 1 100%; }
+    .fb-card-meta { display: none; }
+}

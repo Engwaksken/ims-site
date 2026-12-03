@@ -7,6 +7,12 @@ require_once __DIR__ . '/includes/auth.php';
 
 check_role(IMS_ALL_ROLES);
 
+require_once __DIR__ . '/includes/application-forms.php';
+apf_ensure_schema($conn); // adds project_id / program_id used below
+$linkLists = apf_projects_and_programs($conn);
+$formSummary = apf_form_summary($conn);
+$canManage = ims_allowed('opportunities.manage', ['Administrator', 'MEAL Lead', 'Programs Lead', 'Program Manager', 'Program Director'], 'Create, edit, publish, close and delete opportunities');
+
 if (!function_exists('h')) {
     function h(mixed $value): string
     {
@@ -61,6 +67,9 @@ $allowed_types    = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Tra
 $filter_status = trim((string)($_GET['status'] ?? ''));
 $filter_type   = trim((string)($_GET['type'] ?? ''));
 $filter_cohort = (int)($_GET['cohort_id'] ?? 0);
+$filter_link   = trim((string)($_GET['link'] ?? ''));
+[$filter_project, $filter_program] = apf_parse_link($filter_link);
+if ($filter_project === null && $filter_program === null) $filter_link = '';
 
 if ($filter_status !== '' && !valid_filter_value($filter_status, $allowed_statuses)) $filter_status = '';
 if ($filter_type !== '' && !valid_filter_value($filter_type, $allowed_types)) $filter_type = '';
@@ -96,6 +105,16 @@ if ($filter_cohort > 0) {
     $types .= 'i';
     $params[] = $filter_cohort;
 }
+if ($filter_project !== null) {
+    $sql .= " AND o.project_id = ?";
+    $types .= 'i';
+    $params[] = $filter_project;
+}
+if ($filter_program !== null) {
+    $sql .= " AND o.program_id = ?";
+    $types .= 'i';
+    $params[] = $filter_program;
+}
 
 $sql .= " ORDER BY o.is_featured DESC, o.created_at DESC, o.opportunity_id DESC";
 
@@ -118,6 +137,19 @@ $total_opportunities = count($opportunities);
 $published = count(array_filter($opportunities, fn($o) => ($o['status'] ?? '') === 'Published'));
 $draft = count(array_filter($opportunities, fn($o) => ($o['status'] ?? '') === 'Draft'));
 $total_apps = array_sum(array_map(fn($o) => (int)$o['total_applications'], $opportunities));
+$own_forms = count(array_filter($opportunities, fn($o) => !empty($formSummary[(int)$o['opportunity_id']]['enabled'])));
+
+/** "Project: X" / "Programme: Y" label for an opportunity, or ''. */
+function opp_link_label(array $opp, array $lists): string
+{
+    if (!empty($opp['project_id']) && isset($lists['projects'][(int)$opp['project_id']])) {
+        return $lists['projects'][(int)$opp['project_id']];
+    }
+    if (!empty($opp['program_id']) && isset($lists['programs'][(int)$opp['program_id']])) {
+        return $lists['programs'][(int)$opp['program_id']];
+    }
+    return '';
+}
 ?>
 
 <link rel="stylesheet" href="css/opportunities.css">
@@ -136,6 +168,13 @@ $total_apps = array_sum(array_map(fn($o) => (int)$o['total_applications'], $oppo
 .bullet-row { display: flex; gap: 8px; padding: 8px; border: 1px solid var(--ink-100); border-radius: var(--radius-md); background: var(--surface-card); }
 .bullet-row input { flex: 1; }
 .ao-add-btn { margin-top: 10px; }
+.ao-form-choice { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.ao-form-option { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid var(--ink-100); border-radius: var(--radius-md); cursor: pointer; background: var(--surface-card); }
+.ao-form-option:has(input:checked) { border-color: var(--brand-500); background: var(--brand-50, #fff8f1); }
+.ao-form-option input { margin-top: 3px; }
+.ao-form-option small { display: block; color: var(--ink-500); font-weight: 400; margin-top: 2px; }
+.ao-form-badge { font-size: 11px; }
+@media (max-width: 760px) { .ao-form-choice { grid-template-columns: 1fr; } }
 </style>
 
 <div class="page-stack">
@@ -143,19 +182,22 @@ $total_apps = array_sum(array_map(fn($o) => (int)$o['total_applications'], $oppo
 <div class="page-hero">
     <div>
         <h1><i class="fas fa-bullhorn" aria-hidden="true"></i> Application Opportunities</h1>
-        <p>Create programme opportunities, link them to cohorts and publish formatted application information.</p>
+        <p>Create a call for each project or programme, give it its own application form (like a Google Form) and publish it.</p>
     </div>
+    <?php if ($canManage): ?>
     <div class="hero-actions">
         <button type="button" onclick="openModal('createOpportunityModal')" class="btn btn-primary">
             <i class="fas fa-plus" aria-hidden="true"></i> Create Opportunity
         </button>
     </div>
+    <?php endif; ?>
 </div>
 
 <div class="stats-grid reports-stats">
     <div class="stat-card"><div class="stat-icon bg-primary"><i class="fas fa-bullhorn" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Total</span><span class="stat-value"><?= $total_opportunities ?></span></div></div>
     <div class="stat-card"><div class="stat-icon bg-green"><i class="fas fa-check-circle" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Published</span><span class="stat-value"><?= $published ?></span></div></div>
     <div class="stat-card"><div class="stat-icon bg-amber"><i class="fas fa-edit" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Drafts</span><span class="stat-value"><?= $draft ?></span></div></div>
+    <div class="stat-card"><div class="stat-icon bg-blue"><i class="fas fa-list-check" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Own forms</span><span class="stat-value"><?= $own_forms ?></span></div></div>
     <div class="stat-card"><div class="stat-icon bg-purple"><i class="fas fa-file-alt" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Applications</span><span class="stat-value"><?= $total_apps ?></span></div></div>
 </div>
 
@@ -171,10 +213,15 @@ $total_apps = array_sum(array_map(fn($o) => (int)$o['total_applications'], $oppo
                     </option>
                 <?php endforeach; ?>
             </select>
+            <?php if ($linkLists['projects'] || $linkLists['programs']): ?>
+                <select name="link" class="form-control ao-cohort-select" aria-label="Project or programme">
+                    <?= str_replace('>Not linked<', '>All projects &amp; programmes<', apf_link_options($linkLists, $filter_link)) ?>
+                </select>
+            <?php endif; ?>
             <select name="type" class="form-control"><option value="">All Types</option><?php foreach($allowed_types as $type): ?><option value="<?= h($type) ?>" <?= $filter_type===$type?'selected':'' ?>><?= h($type) ?></option><?php endforeach; ?></select>
             <select name="status" class="form-control"><option value="">All Statuses</option><?php foreach($allowed_statuses as $status): ?><option value="<?= h($status) ?>" <?= $filter_status===$status?'selected':'' ?>><?= h($status) ?></option><?php endforeach; ?></select>
             <button class="btn btn-primary btn-sm"><i class="fas fa-filter" aria-hidden="true"></i> Filter</button>
-            <?php if ($filter_status !== '' || $filter_type !== '' || $filter_cohort > 0): ?><a href="application-opportunities" class="btn btn-secondary btn-sm">Clear</a><?php endif; ?>
+            <?php if ($filter_status !== '' || $filter_type !== '' || $filter_cohort > 0 || $filter_link !== ''): ?><a href="application-opportunities" class="btn btn-secondary btn-sm">Clear</a><?php endif; ?>
         </form>
     </div>
 
@@ -190,6 +237,9 @@ $total_apps = array_sum(array_map(fn($o) => (int)$o['total_applications'], $oppo
             <?php foreach($opportunities as $i => $opp):
                 $status = (string)($opp['status'] ?? 'Draft');
                 $badgeMap = ['Published'=>'badge-available','Draft'=>'badge-pending','Closed'=>'badge-returned','Completed'=>'badge-purple'];
+                $oid = (int)$opp['opportunity_id'];
+                $linkLabel = opp_link_label($opp, $linkLists);
+                $formInfo = $formSummary[$oid] ?? null;
             ?>
                 <div class="opp-card" style="animation-delay:<?= $i*50 ?>ms">
                     <div class="opp-card-head">
@@ -197,13 +247,25 @@ $total_apps = array_sum(array_map(fn($o) => (int)$o['total_applications'], $oppo
                         <span class="badge <?= $badgeMap[$status] ?? 'badge-returned' ?>"><?= h($status) ?></span>
                     </div>
                     <div class="opp-meta">
+                        <?php if ($linkLabel !== ''): ?><span class="opp-meta-item"><i class="fas fa-diagram-project" aria-hidden="true"></i> <?= h($linkLabel) ?></span><?php endif; ?>
                         <span class="opp-meta-item"><i class="fas fa-layer-group" aria-hidden="true"></i> <?= h($opp['cohort_name'] ?? 'No cohort') ?></span>
                         <span class="opp-meta-item"><i class="fas fa-tag" aria-hidden="true"></i> <?= h($opp['opportunity_type']) ?></span>
                         <span class="opp-meta-item"><i class="fas fa-calendar" aria-hidden="true"></i> Deadline: <?= !empty($opp['deadline']) ? date('d M Y', strtotime($opp['deadline'])) : 'N/A' ?></span>
                         <span class="opp-meta-item"><i class="fas fa-file-alt" aria-hidden="true"></i> <?= (int)$opp['total_applications'] ?> applications</span>
+                        <span class="opp-meta-item">
+                            <?php if ($formInfo && $formInfo['enabled']): ?>
+                                <span class="badge badge-available ao-form-badge"><i class="fas fa-list-check" aria-hidden="true"></i> Own form &middot; <?= (int)$formInfo['questions'] ?> questions</span>
+                            <?php elseif ($formInfo): ?>
+                                <span class="badge badge-returned ao-form-badge"><i class="fas fa-list-check" aria-hidden="true"></i> Own form off</span>
+                            <?php else: ?>
+                                <span class="badge badge-pending ao-form-badge"><i class="fas fa-file-lines" aria-hidden="true"></i> Standard form</span>
+                            <?php endif; ?>
+                        </span>
                     </div>
                     <div class="opp-actions">
                         <a href="view-opportunity?id=<?= (int)$opp['opportunity_id'] ?>" class="btn btn-secondary btn-sm"><i class="fas fa-eye" aria-hidden="true"></i> View</a>
+                        <?php if ($canManage): ?><a href="opportunity-form-builder?id=<?= $oid ?>" class="btn btn-primary btn-sm"><i class="fas fa-list-check" aria-hidden="true"></i> <?= $formInfo ? 'Edit Form' : 'Create Form' ?></a><?php endif; ?>
+                        <?php if ($formInfo): ?><a href="apply-form?opportunity_id=<?= $oid ?>&amp;preview=1" target="_blank" rel="noopener" class="btn btn-secondary btn-sm"><i class="fas fa-eye" aria-hidden="true"></i> Preview Form</a><?php endif; ?>
                         <a href="manage-applications?opportunity_id=<?= (int)$opp['opportunity_id'] ?>" class="btn btn-info btn-sm"><i class="fas fa-file-alt" aria-hidden="true"></i> Applications</a>
                         <?php if($status==='Draft'): ?><button type="button" onclick="publishOpportunity(<?= (int)$opp['opportunity_id'] ?>)" class="btn btn-primary btn-sm"><i class="fas fa-check" aria-hidden="true"></i> Publish</button><?php endif; ?>
                         <?php if($status==='Published'): ?><button type="button" onclick="closeOpportunity(<?= (int)$opp['opportunity_id'] ?>)" class="btn btn-warning btn-sm"><i class="fas fa-lock" aria-hidden="true"></i> Close</button><?php endif; ?>
@@ -262,6 +324,14 @@ $total_apps = array_sum(array_map(fn($o) => (int)$o['total_applications'], $oppo
                         </select>
                     </div>
 
+                    <div class="form-group full">
+                        <label class="form-label">Project / Programme</label>
+                        <select name="project_link" class="form-control">
+                            <?= apf_link_options($linkLists, '') ?>
+                        </select>
+                        <div class="form-hint">The project or programme this call is for. Each one can have its own application form.</div>
+                    </div>
+
                     <div class="form-group">
                         <label class="form-label required">Type</label>
                         <select name="opportunity_type" class="form-control" required>
@@ -279,6 +349,16 @@ $total_apps = array_sum(array_map(fn($o) => (int)$o['total_applications'], $oppo
                         </div>
                         <textarea id="description" name="description" class="form-control" required placeholder="<p>Short introduction...</p>"></textarea>
                         <div class="form-hint">Allowed HTML: &lt;p&gt;, &lt;br&gt;, &lt;strong&gt;, &lt;b&gt;, &lt;em&gt;, &lt;i&gt;, &lt;ul&gt;, &lt;ol&gt;, &lt;li&gt;, &lt;a&gt;, &lt;h2&gt;, &lt;h3&gt;, &lt;h4&gt;.</div>
+                    </div>
+
+                    <div class="form-section-label">Application Form</div>
+                    <div class="form-group full">
+                        <div class="ao-form-choice" role="radiogroup" aria-label="Application form">
+                            <label class="ao-form-option"><input type="radio" name="form_choice" value="standard" checked><span><strong>Standard form</strong><small>The built-in venture application form.</small></span></label>
+                            <?php foreach (apf_templates() as $tplKey => $tpl): ?>
+                                <label class="ao-form-option"><input type="radio" name="form_choice" value="<?= h($tplKey) ?>"><span><strong>Own form: <?= h($tpl['label']) ?></strong><small>Opens the form builder after saving so you can edit every question.</small></span></label>
+                            <?php endforeach; ?>
+                        </div>
                     </div>
 
                     <div class="form-section-label">Application Details Sections</div>

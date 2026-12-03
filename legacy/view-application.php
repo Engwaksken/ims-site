@@ -287,6 +287,17 @@ foreach (app_attachments_for($conn, (int)$application_id) as $attachmentIndex =>
     ];
 }
 
+// Responses made with an opportunity's own form (apply-form.php).
+require_once __DIR__ . '/includes/application-forms.php';
+$formSnapshot = null;
+if (!empty($app['form_answers'])) {
+    $decodedForm = json_decode((string)$app['form_answers'], true);
+    if (is_array($decodedForm) && is_array($decodedForm['answers'] ?? null)) {
+        $formSnapshot = $decodedForm;
+    }
+}
+$isFormApp = $formSnapshot !== null;
+
 $hasDocuments = false;
 
 foreach ($doc_fields as $field => $meta) {
@@ -327,6 +338,14 @@ $canReject    = app_status_can('reject', (string)$status);
 .va-detail-grid + * { margin-top: var(--space-5); }
 .va-detail-item { background: var(--ink-50); border-radius: var(--radius-md); padding: 12px 14px; border-left: 3px solid var(--brand-400); }
 .va-detail-item.full { grid-column: 1 / -1; }
+.va-form-section { margin: 18px 0 8px; font-size: 13px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--brand-600); }
+.va-form-section:first-child { margin-top: 0; }
+.va-form-item { padding: 12px 0; border-bottom: 1px solid var(--ink-100); }
+.va-form-item:last-child { border-bottom: 0; }
+.va-form-q { font-weight: 700; color: var(--ink-700); margin-bottom: 4px; }
+.va-form-a { color: var(--ink-900); }
+.apf-chip { display: inline-block; margin: 2px 6px 2px 0; padding: 3px 10px; border-radius: 999px; background: var(--ink-50); border: 1px solid var(--ink-100); font-size: 13px; }
+.apf-answer-table th { text-align: left; padding: 2px 14px 2px 0; font-weight: 600; color: var(--ink-500); }
 .va-detail-label { font-size: 10px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-300); margin-bottom: 4px; }
 .va-detail-value { font-size: 13.5px; font-weight: 600; color: var(--ink-700); word-break: break-word; line-height: 1.5; }
 .va-prose-block { margin-bottom: 20px; }
@@ -516,6 +535,10 @@ $canReject    = app_status_can('reject', (string)$status);
 <!-- Tabs -->
 <div class="detail-tabs">
 <div class="tab-nav">
+    <?php if ($isFormApp): ?>
+    <button type="button" class="tab-btn va-tab-btn active" data-tab="responses"><i class="fas fa-list-check" aria-hidden="true"></i> Form Responses <span class="va-tab-count"><?= count($formSnapshot['answers']) ?></span></button>
+    <button type="button" class="tab-btn va-tab-btn" data-tab="venture"><i class="fas fa-address-book" aria-hidden="true"></i> Overview</button>
+    <?php else: ?>
     <button type="button" class="tab-btn va-tab-btn active" data-tab="venture"><i class="fas fa-rocket" aria-hidden="true"></i> Venture</button>
     <button type="button" class="tab-btn va-tab-btn" data-tab="team"><i class="fas fa-users" aria-hidden="true"></i> Team</button>
     <button type="button" class="tab-btn va-tab-btn" data-tab="solution"><i class="fas fa-lightbulb" aria-hidden="true"></i> Problem & Solution</button>
@@ -523,6 +546,7 @@ $canReject    = app_status_can('reject', (string)$status);
     <button type="button" class="tab-btn va-tab-btn" data-tab="business"><i class="fas fa-briefcase" aria-hidden="true"></i> Business & Funding</button>
     <button type="button" class="tab-btn va-tab-btn" data-tab="safeguarding"><i class="fas fa-shield-alt" aria-hidden="true"></i> Safeguarding</button>
     <button type="button" class="tab-btn va-tab-btn" data-tab="mel"><i class="fas fa-chart-bar" aria-hidden="true"></i> MEL</button>
+    <?php endif; ?>
 
     <?php if ($hasDocuments): ?>
         <button type="button" class="tab-btn va-tab-btn" data-tab="documents"><i class="fas fa-paperclip" aria-hidden="true"></i> Documents</button>
@@ -540,8 +564,33 @@ $canReject    = app_status_can('reject', (string)$status);
 </div>
 </div>
 
+<?php if ($isFormApp): ?>
+<!-- Own-form responses -->
+<div class="tab-panel va-tab-panel active" id="tab-responses">
+    <div class="card">
+        <div class="card-header">
+            <h3><i class="fas fa-list-check" aria-hidden="true"></i> <?= h($formSnapshot['form_title'] ?? 'Form Responses') ?></h3>
+        </div>
+        <div class="card-body">
+            <?php if (!$formSnapshot['answers']): ?>
+                <p class="text-muted">No answers were recorded.</p>
+            <?php endif; ?>
+            <?php $lastSection = null; foreach ($formSnapshot['answers'] as $item): if (!is_array($item)) continue; ?>
+                <?php if (($item['section'] ?? '') !== '' && $item['section'] !== $lastSection): $lastSection = $item['section']; ?>
+                    <div class="va-form-section"><?= h($item['section']) ?></div>
+                <?php endif; ?>
+                <div class="va-form-item">
+                    <div class="va-form-q"><?= h($item['label'] ?? '') ?></div>
+                    <div class="va-form-a"><?= apf_answer_html($item) ?></div>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
 <!-- Venture -->
-<div class="tab-panel va-tab-panel active" id="tab-venture">
+<div class="tab-panel va-tab-panel<?= $isFormApp ? '' : ' active' ?>" id="tab-venture">
     <div class="va-two-col">
         <div class="card">
             <div class="card-header">

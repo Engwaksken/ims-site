@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 session_start();
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/application-forms.php';
 
 if (!ims_allowed('opportunities.manage', ['Administrator', 'MEAL Lead', 'Programs Lead', 'Program Manager', 'Program Director'], 'Create, edit, publish, close and delete opportunities')) {
     $_SESSION['error'] = 'Unauthorized access.';
@@ -271,6 +272,10 @@ if (in_array($action, ['create', 'update'], true)) {
     $sectorsAllowed = posted('sectors_allowed');
     $isFeatured = isset($_POST['is_featured']) ? 1 : 0;
 
+    // Project or programme the call is for ("project:ID" / "program:ID").
+    [$linkProjectId, $linkProgramId] = apf_parse_link(posted('project_link'));
+    apf_ensure_schema($conn);
+
     if (
         $title === '' ||
         $type === '' ||
@@ -405,6 +410,28 @@ if (in_array($action, ['create', 'update'], true)) {
         $opportunityId = (int)$stmt->insert_id;
         $stmt->close();
 
+        apf_save_link($conn, $opportunityId, $linkProjectId, $linkProgramId);
+
+        // Own application form: start it from the chosen template and open the builder.
+        $formChoice = posted('form_choice', 'standard');
+        if ($formChoice !== 'standard') {
+            $template = apf_template($formChoice) ?? apf_template('basic');
+            apf_save_form(
+                $conn,
+                $opportunityId,
+                $template['title'] !== 'Application Form' ? $template['title'] : $title,
+                $template['intro'],
+                $template['confirmation'],
+                $template['questions'],
+                true,
+                $user_id
+            );
+
+            log_activity($conn, $user_id, 'Create Opportunity', "Created opportunity: {$title} (ID: {$opportunityId}, Cohort: {$cohortId}, Status: {$status}, own form: {$formChoice})");
+            $_SESSION['notification'] = ['type' => 'success', 'message' => 'Opportunity created. Review and save its application form below.'];
+            redirect_to('../opportunity-form-builder?id=' . $opportunityId);
+        }
+
         log_activity(
             $conn,
             $user_id,
@@ -497,6 +524,10 @@ if (in_array($action, ['create', 'update'], true)) {
     }
 
     $stmt->close();
+
+    if (isset($_POST['project_link'])) {
+        apf_save_link($conn, $opportunityId, $linkProjectId, $linkProgramId);
+    }
 
     log_activity(
         $conn,
@@ -620,6 +651,8 @@ if (in_array($action, ['publish', 'close', 'reopen', 'complete', 'toggle_feature
         $stmt->bind_param('i', $id);
         $stmt->execute();
         $stmt->close();
+
+        apf_delete_form($conn, $id);
 
         log_activity($conn, $user_id, 'Delete Opportunity', "Deleted opportunity ID {$id}");
         flash_redirect('success', 'Opportunity deleted successfully.', '../application-opportunities');

@@ -30,6 +30,14 @@ if (!$opportunity) {
     exit;
 }
 
+// Opportunities with their own form (built on /opportunity-form-builder)
+// are answered on /apply-form instead of this standard form.
+require_once __DIR__ . '/includes/application-forms.php';
+if ($draftId < 1 && apf_active_form($conn, $opportunityId)) {
+    header('Location: /apply-form?opportunity_id=' . $opportunityId);
+    exit;
+}
+
 $brand = ims_brand();
 $brandName = $brand['name'];
 $pageTitle = 'Apply - ' . ($opportunity['opportunity_title'] ?? 'Opportunity') . ' - ' . $brandName;

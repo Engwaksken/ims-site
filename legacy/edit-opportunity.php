@@ -6,6 +6,10 @@ require_once 'includes/header.php';
 
 check_role(['Administrator', 'MEAL Lead', 'Programs Lead', 'Program Manager', 'Program Director']);
 
+require_once __DIR__ . '/includes/application-forms.php';
+apf_ensure_schema($conn);
+$linkLists = apf_projects_and_programs($conn);
+
 if (!function_exists('h')) {
     function h(mixed $value): string
     {
@@ -159,6 +163,7 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
     <div class="hero-actions">
         <a href="application-opportunities" class="btn"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back</a>
         <a href="view-opportunity?id=<?= $opportunity_id ?>" class="btn"><i class="fas fa-eye" aria-hidden="true"></i> View</a>
+        <a href="opportunity-form-builder?id=<?= $opportunity_id ?>" class="btn"><i class="fas fa-list-check" aria-hidden="true"></i> Application Form</a>
     </div>
 </div>
 
@@ -207,6 +212,13 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
                             <?= !empty($cohort['start_date']) ? ' — ' . h(date('M Y', strtotime((string)$cohort['start_date']))) : '' ?>
                         </option>
                     <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Project / Programme</label>
+                <select name="project_link" class="form-control" data-tab="basic">
+                    <?= apf_link_options($linkLists, apf_link_value($opportunity)) ?>
                 </select>
             </div>
 
