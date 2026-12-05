@@ -62,6 +62,13 @@ function dl_locate(string $relative): ?string
         dirname(__DIR__) . '/public/uploads',
     ];
 
+    // Hosting where public/ was copied into the web root (cPanel public_html):
+    // older uploads were saved under <web root>/uploads.
+    $docRoot = rtrim((string)($_SERVER['DOCUMENT_ROOT'] ?? ''), '/' . chr(92));
+    if ($docRoot !== '') {
+        $roots[] = $docRoot . '/uploads';
+    }
+
     foreach ($roots as $root) {
         $base = realpath($root);
 
