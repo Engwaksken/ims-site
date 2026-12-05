@@ -163,9 +163,11 @@ if ($employee):
                        value="<?= $employee['start_date'] ?? '' ?>">
             </div>
             <div class="form-group">
+                <?php $canSetContractEnd = ims_allowed('hr.manage', ['Administrator', 'HR'], 'Manage HR operations: employee directory, reminders, policies'); ?>
                 <label for="contract_end_date">Contract End Date</label>
                 <input type="date" id="contract_end_date" name="contract_end_date" class="form-control"
-                       value="<?= $employee['contract_end_date'] ?? '' ?>">
+                       value="<?= htmlspecialchars((string)($employee['contract_end_date'] ?? ''), ENT_QUOTES) ?>"<?= $canSetContractEnd ? '' : ' readonly aria-describedby="contract_end_hint"' ?>>
+                <?php if (!$canSetContractEnd): ?><span class="form-hint" id="contract_end_hint">Set by HR. Contact HR if this date is wrong.</span><?php endif; ?>
             </div>
         </div>
 

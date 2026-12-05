@@ -37,6 +37,10 @@ $contract_type           = sanitize_input($_POST['contract_type']           ?? '
 $supervisor_id           = !empty($_POST['supervisor_id'])  ? intval($_POST['supervisor_id'])  : null;
 $start_date              = sanitize_input($_POST['start_date']              ?? '');
 $contract_end_date       = !empty($_POST['contract_end_date'])   ? sanitize_input($_POST['contract_end_date'])   : null;
+// Contract end date is set by HR (HR Operations); staff cannot change it here.
+if (!ims_allowed('hr.manage', ['Administrator', 'HR'], 'Manage HR operations: employee directory, reminders, policies')) {
+    $contract_end_date = $existing['contract_end_date'] ?? null;
+}
 $job_title               = sanitize_input($_POST['job_title']               ?? '');
 $gender                  = sanitize_input($_POST['gender']                  ?? '');
 $department_id           = intval($_POST['department_id']                   ?? 0);
