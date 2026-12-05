@@ -130,7 +130,8 @@ if ($view === 'dashboard') {
     $deptFilter = (int)($_GET['department'] ?? 0);
     $q = mb_strtolower(trim((string)($_GET['q'] ?? '')));
     $departments = hr_departments($conn);
-    $annual = $tracked[0] ?? null;
+    $contracts = hr_contracts($conn, HR_CONTRACT_NOTICE_DAYS, true);
+    $contractReminded = hr_contract_reminded($conn);
 }
 if ($view === 'setup') {
     $allTypes = leave_types($conn, false);
@@ -366,6 +367,35 @@ include 'includes/header.php';
                         </tbody>
                     </table>
                 </div>
+            <?php endif; ?>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header"><h3><i class="fas fa-file-contract" aria-hidden="true"></i> Contracts ending in the next <?= HR_CONTRACT_NOTICE_DAYS ?> days</h3></div>
+        <div class="card-body">
+            <?php if (!$contracts): ?>
+                <p class="hr-muted">No contracts end in the next <?= HR_CONTRACT_NOTICE_DAYS ?> days. Contracts only appear here when an end date is recorded on the staff profile.</p>
+            <?php else: ?>
+                <div class="table-responsive">
+                    <table class="table table-stack hr-table">
+                        <thead><tr><th>Staff</th><th>Department</th><th>Contract</th><th>Ends</th><th>Days left</th><th>Supervisor</th><th>HR reminded</th></tr></thead>
+                        <tbody>
+                        <?php foreach ($contracts as $c): $left = (int)$c['contract_days_left']; $rem = $contractReminded[(int)$c['employee_id'] . '|' . $c['contract_end_date']] ?? ''; ?>
+                            <tr>
+                                <td data-label="Staff"><strong><?= $e($c['name']) ?></strong><div class="hr-muted"><?= $e($c['job_title'] ?: $c['role']) ?></div></td>
+                                <td data-label="Department"><?= $e($c['department_name'] ?: '-') ?></td>
+                                <td data-label="Contract"><?= $e($c['contract_type'] ?: '-') ?></td>
+                                <td data-label="Ends"><?= $e(leave_fmt_date((string)$c['contract_end_date'])) ?></td>
+                                <td data-label="Days left" class="lv-num<?= $left <= HR_CONTRACT_FOLLOWUP_DAYS ? ' lv-low' : '' ?>"><?= $left < 0 ? 'Ended ' . abs($left) . ' days ago' : $left ?></td>
+                                <td data-label="Supervisor"><?= $e($c['supervisor_name'] ?: '-') ?></td>
+                                <td data-label="HR reminded"><?= $rem ? $e(date('j M Y', strtotime($rem))) : '<span class="hr-muted">Not yet</span>' ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <p class="form-hint">Contracts that have ended but still show here need a new end date (if renewed) or the staff account closed. <?php if ($isManager): ?><a href="hr-operations?view=employees&amp;compliance=contract_ending">Update contracts in HR Operations</a>.<?php endif; ?></p>
             <?php endif; ?>
         </div>
     </div>

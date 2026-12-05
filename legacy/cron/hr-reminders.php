@@ -6,6 +6,8 @@ declare(strict_types=1);
 |   - shares "new staff" policies with recently created staff accounts
 |   - reminds staff with missing documents / unacknowledged policies, at most
 |     once every N days (HR Operations > Reminders > Settings)
+|   - emails HR 90 and 30 days before each staff contract ends (always on;
+|     HR_CONTRACT_NOTICE_DAYS / HR_CONTRACT_FOLLOWUP_DAYS in includes/hr.php)
 | Safe to run more often than daily. Cron, every morning at 08:00:
 |   0 8 * * * php /path/to/legacy/cron/hr-reminders.php
 */
@@ -27,10 +29,13 @@ if (!$conn instanceof mysqli || !hr_ensure_schema($conn)) {
 
 $shared = hr_autoshare_new_staff($conn);
 $result = hr_auto_reminders($conn);
+$contracts = hr_contract_reminders($conn);
 
 echo sprintf(
-    "[%s] hr: new-staff policy shares=%d, reminders: %s\n",
+    "[%s] hr: new-staff policy shares=%d, reminders: %s, contracts ending: %d (emails sent=%d)\n",
     date('Y-m-d H:i:s'),
     $shared,
-    $result['skipped'] ? 'automatic reminders are switched off' : 'sent=' . $result['sent']
+    $result['skipped'] ? 'automatic reminders are switched off' : 'sent=' . $result['sent'],
+    $contracts['contracts'],
+    $contracts['sent']
 );

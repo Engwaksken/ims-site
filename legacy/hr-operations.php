@@ -127,6 +127,7 @@ $canApprove = ims_allowed('employees.approve', ['Administrator'], 'Approve or re
 $complianceOptions = [
     '' => 'Everyone', 'non_compliant' => 'Anything outstanding', 'no_profile' => 'No profile yet', 'missing_docs' => 'Missing documents',
     'pending_policies' => 'Policies not acknowledged', 'pending_approval' => 'Profile awaiting approval', 'compliant' => 'All complete',
+    'contract_ending' => 'Contract ends within ' . HR_CONTRACT_NOTICE_DAYS . ' days', 'contract_expired' => 'Contract end date passed',
 ];
 
 include 'includes/header.php';
@@ -166,6 +167,7 @@ include 'includes/header.php';
         <div class="stat-card" data-stat-href="hr-operations?view=employees&amp;compliance=pending_policies"><div class="stat-icon bg-red"><i class="fas fa-file-signature" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Policies to acknowledge</span><span class="stat-value"><?= $stats['pending_policies'] ?></span></div></div>
         <div class="stat-card" data-stat-href="hr-operations?view=employees&amp;compliance=no_profile"><div class="stat-icon bg-slate"><i class="fas fa-id-card" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">No profile yet</span><span class="stat-value"><?= $stats['no_profile'] ?></span></div></div>
         <div class="stat-card" data-stat-href="hr-operations?view=employees&amp;compliance=pending_approval"><div class="stat-icon bg-blue"><i class="fas fa-hourglass-half" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Profiles to approve</span><span class="stat-value"><?= $stats['pending_approval'] ?></span></div></div>
+        <div class="stat-card" data-stat-href="hr-operations?view=employees&amp;compliance=contract_ending"><div class="stat-icon bg-red"><i class="fas fa-file-contract" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Contracts ending in <?= HR_CONTRACT_NOTICE_DAYS ?> days<?= $stats['contracts_expired'] ? ' · ended, not updated' : '' ?></span><span class="stat-value"><?= $stats['contracts_ending'] ?><?= $stats['contracts_expired'] ? ' · ' . $stats['contracts_expired'] : '' ?></span></div></div>
         <div class="stat-card" data-stat-href="recruitment"><div class="stat-icon bg-teal"><i class="fas fa-briefcase" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Open jobs · applications this month</span><span class="stat-value"><?= $stats['open_jobs'] ?> · <?= $stats['applications_month'] ?></span></div></div>
         <div class="stat-card" data-stat-href="hr-operations?view=overview&amp;tab=interviews"><div class="stat-icon bg-purple"><i class="fas fa-calendar-check" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Interviews ahead · scorecards due</span><span class="stat-value"><?= $stats['upcoming_interviews'] ?> · <?= $stats['scorecards_due'] ?></span></div></div>
     </div>
@@ -361,7 +363,12 @@ include 'includes/header.php';
                                     <div class="hr-muted"><?= $e($r['job_title'] ?: $r['role']) ?> · <?= $e($r['company_email'] ?: $r['email']) ?></div>
                                     <?php if ($r['supervisor_name']): ?><div class="hr-muted">Reports to <?= $e($r['supervisor_name']) ?></div><?php endif; ?>
                                 </td>
-                                <td data-label="Department"><?= $e($r['department_name'] ?: '-') ?><div class="hr-muted"><?= $e($r['contract_type'] ?: '') ?></div></td>
+                                <td data-label="Department"><?= $e($r['department_name'] ?: '-') ?><div class="hr-muted"><?= $e($r['contract_type'] ?: '') ?></div>
+                                    <?php if ($r['contract_days_left'] !== null):
+                                        $cl = (int)$r['contract_days_left'];
+                                        $cc = $cl < 0 ? 'badge-danger' : ($cl <= HR_CONTRACT_FOLLOWUP_DAYS ? 'badge-danger' : ($cl <= HR_CONTRACT_NOTICE_DAYS ? 'badge-warning' : 'badge-secondary')); ?>
+                                        <span class="badge <?= $cc ?>" title="Contract end date"><?= $cl < 0 ? 'Ended ' : 'Ends ' ?><?= $e(date('j M Y', strtotime((string)$r['contract_end_date']))) ?></span>
+                                    <?php endif; ?></td>
                                 <td data-label="Profile">
                                     <?php if (!$r['has_profile']): ?><span class="badge badge-secondary">Not started</span>
                                     <?php else: ?><span class="badge <?= match ($r['profile_status']) { 'Approved' => 'badge-success', 'Submitted' => 'badge-info', 'Rejected' => 'badge-danger', default => 'badge-secondary' } ?>"><?= $e($r['profile_status']) ?></span><?php endif; ?>
@@ -379,7 +386,7 @@ include 'includes/header.php';
                                             <button type="button" class="btn btn-sm btn-soft" title="Edit employment details" onclick='hrOpenEmp(<?= json_encode([
                                                 'employee_id' => (int)$r['employee_id'], 'name' => $r['name'], 'job_title' => (string)$r['job_title'],
                                                 'department_id' => (int)$r['department_id'], 'supervisor_id' => (int)$r['supervisor_id'],
-                                                'contract_type' => (string)$r['contract_type'], 'start_date' => (string)$r['start_date'],
+                                                'contract_type' => (string)$r['contract_type'], 'start_date' => (string)$r['start_date'], 'contract_end_date' => (string)$r['contract_end_date'],
                                             ], JSON_HEX_APOS | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT) ?>)'><i class="fas fa-pen" aria-hidden="true"></i></button>
                                             <?php if ($canApprove && $r['profile_status'] === 'Submitted'): ?>
                                                 <button type="button" class="btn btn-sm btn-success" title="Approve or reject profile" onclick='hrOpenApprove(<?= (int)$r['employee_id'] ?>, <?= json_encode($r['name'], JSON_HEX_APOS | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT) ?>)'><i class="fas fa-check" aria-hidden="true"></i></button>
@@ -652,6 +659,7 @@ include 'includes/header.php';
                     <div class="form-group"><label for="hrESup">Supervisor</label><select id="hrESup" name="supervisor_id" class="form-control"><option value="0">-</option><?php foreach ($staff as $s): ?><option value="<?= (int)$s['user_id'] ?>"><?= $e($s['full_name']) ?></option><?php endforeach; ?></select></div>
                     <div class="form-group"><label for="hrECon">Contract type</label><select id="hrECon" name="contract_type" class="form-control"><?php foreach (['Staff', 'Consultant', 'Temp', 'Casual'] as $ct): ?><option><?= $ct ?></option><?php endforeach; ?></select></div>
                     <div class="form-group"><label for="hrEStart">Start date</label><input id="hrEStart" type="date" name="start_date" class="form-control"></div>
+                    <div class="form-group"><label for="hrEEnd">Contract end date</label><input id="hrEEnd" type="date" name="contract_end_date" class="form-control"><span class="form-hint">Leave blank for an open-ended contract. HR is emailed <?= HR_CONTRACT_NOTICE_DAYS ?> and <?= HR_CONTRACT_FOLLOWUP_DAYS ?> days before it ends.</span></div>
                 </div>
                 <p class="form-hint">Changes are recorded in the profile history. Personal details, bank and ID information stay with the employee.</p>
             </div>
@@ -800,6 +808,7 @@ include 'includes/header.php';
         f.supervisor_id.value = d.supervisor_id || 0;
         f.contract_type.value = d.contract_type || 'Staff';
         f.start_date.value = d.start_date || '';
+        f.contract_end_date.value = d.contract_end_date || '';
         document.querySelector('#hrEmpTitle span').textContent = 'Employment details: ' + d.name;
         openModal('hrEmpModal');
     };

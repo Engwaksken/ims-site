@@ -60,6 +60,9 @@ const HR_POLICY_CATEGORIES = ['HR & Conduct', 'Safeguarding', 'Finance', 'IT & D
 const HR_INTERVIEW_MODES = ['In person', 'Online', 'Phone'];
 const HR_PANEL_VERDICTS = ['Strongly recommend', 'Recommend', 'Undecided', 'Do not recommend'];
 const HR_AI_FITS = ['Strong fit', 'Good fit', 'Possible fit', 'Not a fit'];
+/** HR is reminded this many days before a contract ends, and again at the follow-up if the end date has not changed. */
+const HR_CONTRACT_NOTICE_DAYS = 90;
+const HR_CONTRACT_FOLLOWUP_DAYS = 30;
 
 /* ======================================================================
  | Basics
@@ -282,6 +285,16 @@ function hr_ensure_schema(mysqli $conn): bool
             sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (log_id),
             KEY idx_hr_rem_user (user_id, sent_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS hr_contract_reminders (
+            reminder_id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            employee_id INT NOT NULL,
+            contract_end_date DATE NOT NULL,
+            stage SMALLINT UNSIGNED NOT NULL,
+            recipients VARCHAR(1000) NULL,
+            sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (reminder_id),
+            UNIQUE KEY uq_hr_contract_rem (employee_id, contract_end_date, stage)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ];
 
@@ -1473,7 +1486,7 @@ function hr_employees(mysqli $conn, array $filters = []): array
         $conn,
         "SELECT u.user_id, u.full_name AS user_name, u.email, u.role, u.created_at AS user_created_at, u.last_login,
                 ed.employee_id, ed.full_name, ed.job_title, ed.contract_type, ed.company_email, ed.phone, ed.status AS profile_status,
-                ed.start_date, ed.department_id, ed.supervisor_id, d.department_name, sup.full_name AS supervisor_name,
+                ed.start_date, ed.contract_end_date, ed.department_id, ed.supervisor_id, d.department_name, sup.full_name AS supervisor_name,
                 {$docCols},
                 COALESCE(ps.shared, 0) AS policies_shared, COALESCE(ps.acked, 0) AS policies_acked,
                 rl.last_reminded
@@ -1507,6 +1520,7 @@ function hr_employees(mysqli $conn, array $filters = []): array
         $r['policies_pending'] = (int)$r['policies_shared'] - (int)$r['policies_acked'];
         $r['has_profile'] = !empty($r['employee_id']);
         $r['compliant'] = $r['has_profile'] && !$missing && $r['policies_pending'] === 0;
+        $r['contract_days_left'] = !empty($r['contract_end_date']) ? hr_days_until((string)$r['contract_end_date']) : null;
         foreach (array_keys(HR_DOCS) as $col) {
             unset($r[$col]);
         }
@@ -1518,6 +1532,8 @@ function hr_employees(mysqli $conn, array $filters = []): array
             'pending_approval' => ($r['profile_status'] ?? '') === 'Submitted',
             'non_compliant' => !$r['compliant'],
             'compliant' => $r['compliant'],
+            'contract_ending' => $r['contract_days_left'] !== null && $r['contract_days_left'] >= 0 && $r['contract_days_left'] <= HR_CONTRACT_NOTICE_DAYS,
+            'contract_expired' => $r['contract_days_left'] !== null && $r['contract_days_left'] < 0,
             default => true,
         };
         if ($keep) {
@@ -1535,7 +1551,7 @@ function hr_departments(mysqli $conn): array
 /** HR edit of the employment fields of a profile (job, department, supervisor, contract, start). */
 function hr_update_employee(mysqli $conn, int $employeeId, array $post, int $uid): array
 {
-    $emp = hr_row($conn, 'SELECT employee_id, full_name, job_title, department_id, supervisor_id, contract_type, start_date FROM employee_directory WHERE employee_id = ?', 'i', [$employeeId]);
+    $emp = hr_row($conn, 'SELECT employee_id, full_name, job_title, department_id, supervisor_id, contract_type, start_date, contract_end_date FROM employee_directory WHERE employee_id = ?', 'i', [$employeeId]);
     if (!$emp) {
         return hr_result(false, 'Employee profile not found.');
     }
@@ -1546,16 +1562,22 @@ function hr_update_employee(mysqli $conn, int $employeeId, array $post, int $uid
         'supervisor_id' => (int)($post['supervisor_id'] ?? 0) ?: null,
         'contract_type' => $contract,
         'start_date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($post['start_date'] ?? '')) ? $post['start_date'] : $emp['start_date'],
+        // Blank clears it (open-ended contract).
+        'contract_end_date' => !array_key_exists('contract_end_date', $post) ? $emp['contract_end_date']
+            : (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$post['contract_end_date']) ? $post['contract_end_date'] : null),
     ];
     if ($new['job_title'] === '') {
         return hr_result(false, 'Job title is required.');
     }
+    if ($new['contract_end_date'] && $new['start_date'] && $new['contract_end_date'] < $new['start_date']) {
+        return hr_result(false, 'The contract end date must be after the start date.');
+    }
 
     $ok = hr_exec(
         $conn,
-        'UPDATE employee_directory SET job_title = ?, department_id = ?, supervisor_id = ?, contract_type = ?, start_date = ? WHERE employee_id = ?',
-        'siissi',
-        [$new['job_title'], $new['department_id'], $new['supervisor_id'], $new['contract_type'], $new['start_date'], $employeeId]
+        'UPDATE employee_directory SET job_title = ?, department_id = ?, supervisor_id = ?, contract_type = ?, start_date = ?, contract_end_date = ? WHERE employee_id = ?',
+        'siisssi',
+        [$new['job_title'], $new['department_id'], $new['supervisor_id'], $new['contract_type'], $new['start_date'], $new['contract_end_date'], $employeeId]
     );
     if ($ok === false) {
         return hr_result(false, 'The profile could not be updated.');
@@ -2000,9 +2022,125 @@ function hr_overview_stats(mysqli $conn): array
         'missing_docs' => count(array_filter($employees, fn($e) => (bool)$e['missing_docs'])),
         'pending_policies' => count(array_filter($employees, fn($e) => $e['policies_pending'] > 0)),
         'compliant' => count(array_filter($employees, fn($e) => $e['compliant'])),
+        'contracts_ending' => count(array_filter($employees, fn($e) => $e['contract_days_left'] !== null && $e['contract_days_left'] >= 0 && $e['contract_days_left'] <= HR_CONTRACT_NOTICE_DAYS)),
+        'contracts_expired' => count(array_filter($employees, fn($e) => $e['contract_days_left'] !== null && $e['contract_days_left'] < 0)),
         'open_jobs' => (int)($jobs['open_jobs'] ?? 0),
         'applications_month' => (int)($apps['n'] ?? 0),
         'upcoming_interviews' => (int)($upcoming['n'] ?? 0),
         'scorecards_due' => (int)($toScore['n'] ?? 0),
     ];
+}
+
+/* ======================================================================
+ | Contract expiry reminders (cron/hr-reminders.php)
+ * ==================================================================== */
+
+/** Whole days from today to $date (negative when past). */
+function hr_days_until(string $date): int
+{
+    $today = new DateTimeImmutable('today');
+    $d = DateTimeImmutable::createFromFormat('!Y-m-d', substr($date, 0, 10));
+    if (!$d) {
+        return 0;
+    }
+    return (int)$today->diff($d)->format('%r%a');
+}
+
+/** Staff whose contract ends within $withinDays (and, optionally, already ended), soonest first. */
+function hr_contracts(mysqli $conn, int $withinDays = HR_CONTRACT_NOTICE_DAYS, bool $includeExpired = true): array
+{
+    $out = [];
+    foreach (hr_employees($conn) as $e) {
+        $left = $e['contract_days_left'];
+        if ($left === null || $left > $withinDays || (!$includeExpired && $left < 0)) {
+            continue;
+        }
+        $out[] = $e;
+    }
+    usort($out, fn($a, $b) => $a['contract_days_left'] <=> $b['contract_days_left']);
+    return $out;
+}
+
+/** Who receives contract reminders: HR, or Administrators when there is no HR user. */
+function hr_contract_recipients(mysqli $conn): array
+{
+    return hr_rows($conn, "SELECT user_id, full_name, email FROM users WHERE is_active = 1 AND role = 'HR'")
+        ?: hr_rows($conn, "SELECT user_id, full_name, email FROM users WHERE is_active = 1 AND role = 'Administrator'");
+}
+
+/**
+ * Email HR once per contract when it is HR_CONTRACT_NOTICE_DAYS from its end,
+ * and again at HR_CONTRACT_FOLLOWUP_DAYS if the end date has not changed
+ * (a renewal moves the end date, which starts a fresh cycle). One digest per run.
+ * A contract first entered with less than the notice period left is reminded at once.
+ */
+function hr_contract_reminders(mysqli $conn): array
+{
+    $due = [];
+    foreach (hr_contracts($conn, HR_CONTRACT_NOTICE_DAYS, false) as $e) {
+        if (empty($e['employee_id'])) {
+            continue;
+        }
+        $stage = $e['contract_days_left'] <= HR_CONTRACT_FOLLOWUP_DAYS ? HR_CONTRACT_FOLLOWUP_DAYS : HR_CONTRACT_NOTICE_DAYS;
+        $sent = hr_row($conn, 'SELECT 1 AS x FROM hr_contract_reminders WHERE employee_id = ? AND contract_end_date = ? AND stage = ?', 'isi', [(int)$e['employee_id'], (string)$e['contract_end_date'], $stage]);
+        if (!$sent) {
+            $due[] = $e + ['stage' => $stage];
+        }
+    }
+    if (!$due) {
+        return ['sent' => 0, 'contracts' => 0];
+    }
+
+    $cell = 'padding:6px 10px;border-bottom:1px solid #eee;text-align:left;vertical-align:top';
+    $rows = '';
+    foreach ($due as $e) {
+        $rows .= '<tr><td style="' . $cell . '"><strong>' . hr_h($e['name']) . '</strong><br><span style="color:#666">' . hr_h($e['job_title'] ?: $e['role']) . ($e['department_name'] ? ' · ' . hr_h($e['department_name']) : '') . '</span></td>'
+            . '<td style="' . $cell . '">' . hr_h($e['contract_type'] ?: '-') . '</td>'
+            . '<td style="' . $cell . '">' . hr_h(date('j M Y', strtotime((string)$e['contract_end_date']))) . '</td>'
+            . '<td style="' . $cell . '">' . (int)$e['contract_days_left'] . ' days</td>'
+            . '<td style="' . $cell . '">' . hr_h($e['supervisor_name'] ?: '-') . '</td></tr>';
+    }
+    $n = count($due);
+    $subject = $n === 1
+        ? 'Contract ending: ' . $due[0]['name'] . ' (' . date('j M Y', strtotime((string)$due[0]['contract_end_date'])) . ')'
+        : $n . ' staff contracts are ending soon';
+    $html = '<p>' . ($n === 1 ? 'This contract ends' : 'These contracts end') . ' within the next ' . HR_CONTRACT_NOTICE_DAYS . ' days. Please review '
+        . ($n === 1 ? 'it' : 'them') . ' with the supervisor and arrange a renewal where appropriate.</p>'
+        . '<table style="border-collapse:collapse;width:100%;font-size:14px"><thead><tr style="background:#f5f5f5">'
+        . '<th style="' . $cell . '">Staff</th><th style="' . $cell . '">Contract</th><th style="' . $cell . '">Ends</th><th style="' . $cell . '">Left</th><th style="' . $cell . '">Supervisor</th></tr></thead><tbody>'
+        . $rows . '</tbody></table>'
+        . '<p>When a contract is renewed, update its end date in <a href="' . hr_h(hr_app_url('hr-operations?view=employees&compliance=contract_ending')) . '">HR Operations</a> so these reminders stop. '
+        . 'If it is not renewed, you will be reminded again ' . HR_CONTRACT_FOLLOWUP_DAYS . ' days before it ends.</p>';
+
+    $recipients = hr_contract_recipients($conn);
+    $sent = 0;
+    $names = [];
+    foreach ($recipients as $p) {
+        notify_user((int)$p['user_id'], $subject, 'Review the contract(s) and arrange renewals in HR Operations > Employees.', 'warning', 0, 'hr_contract');
+        if (hr_email((string)$p['email'], (string)$p['full_name'], $subject, $html)) {
+            $sent++;
+        }
+        $names[] = (string)$p['full_name'];
+    }
+    if ($recipients) {
+        foreach ($due as $e) {
+            hr_exec(
+                $conn,
+                'INSERT IGNORE INTO hr_contract_reminders (employee_id, contract_end_date, stage, recipients) VALUES (?, ?, ?, ?)',
+                'isis',
+                [(int)$e['employee_id'], (string)$e['contract_end_date'], (int)$e['stage'], mb_substr(implode(', ', $names), 0, 1000)]
+            );
+        }
+    }
+    return ['sent' => $sent, 'contracts' => $n];
+}
+
+/** Latest reminder per "employee_id|contract_end_date" (to show "HR reminded" in lists). */
+function hr_contract_reminded(mysqli $conn): array
+{
+    $out = [];
+    foreach (hr_rows($conn, 'SELECT employee_id, contract_end_date, MAX(sent_at) AS sent_at FROM hr_contract_reminders GROUP BY employee_id, contract_end_date') as $r) {
+        $out[(int)$r['employee_id'] . '|' . $r['contract_end_date']] = (string)$r['sent_at'];
+    }
+    return $out;
 }
