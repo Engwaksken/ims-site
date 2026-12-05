@@ -141,6 +141,7 @@ include 'includes/header.php';
             <p>Manage the employee directory, chase outstanding documents and policies, share organisation policies and run recruitment.</p>
         </div>
         <div class="hero-actions">
+            <a href="leave?view=dashboard" class="btn"><i class="fas fa-umbrella-beach" aria-hidden="true"></i> Leave</a>
             <a href="recruitment" class="btn"><i class="fas fa-user-check" aria-hidden="true"></i> Recruitment</a>
             <a href="jobs" class="btn"><i class="fas fa-briefcase" aria-hidden="true"></i> Manage jobs</a>
             <button type="button" class="btn btn-primary" onclick="hrOpenPolicy()"><i class="fas fa-file-circle-plus" aria-hidden="true"></i> Add policy</button>
