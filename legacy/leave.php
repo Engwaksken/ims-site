@@ -131,6 +131,8 @@ if ($view === 'dashboard') {
     $q = mb_strtolower(trim((string)($_GET['q'] ?? '')));
     $departments = hr_departments($conn);
     $contracts = hr_contracts($conn, HR_CONTRACT_NOTICE_DAYS, true);
+    // Same permission as employee-profile-view.php: open each staff member's HR file.
+    $canOpenFiles = ims_allowed('employees.view_all', ['Administrator', 'Programs Lead', 'MEAL Lead', 'Operations/Admin', 'HR', 'Executive Director'], "View any employee's profile (not just their own)");
     $contractReminded = hr_contract_reminded($conn);
 }
 if ($view === 'setup') {
@@ -161,7 +163,7 @@ include 'includes/header.php';
     <div class="page-hero">
         <div>
             <h1><i class="fas fa-umbrella-beach" aria-hidden="true"></i> Leave</h1>
-            <p>Request leave, see your balance, approve your team's requests and see who is away.</p>
+            <p><?= $canViewAll ? 'Who is on leave and when they return, leave balances, contracts ending and each staff member&rsquo;s HR file.' : 'Request leave, see your balance and approve your team&rsquo;s requests.' ?></p>
         </div>
         <div class="hero-actions">
             <button type="button" class="btn btn-primary" onclick="openModal('lvRequestModal')"><i class="fas fa-plus" aria-hidden="true"></i> Request leave</button>
@@ -420,7 +422,7 @@ include 'includes/header.php';
             <?php else: ?>
                 <div class="table-responsive">
                     <table class="table table-stack hr-table">
-                        <thead><tr><th>Staff</th><th>Department</th><th>On leave</th>
+                        <thead><tr><th>Staff</th><th>Department</th><?php if ($canOpenFiles): ?><th>HR file</th><?php endif; ?><th>On leave</th>
                             <?php foreach ($tracked as $t): ?><th class="lv-num"><?= $e($t['name']) ?><div class="hr-muted">taken / left</div></th><?php endforeach; ?>
                         </tr></thead>
                         <tbody>
@@ -433,6 +435,14 @@ include 'includes/header.php';
                             <tr>
                                 <td data-label="Staff"><strong><?= $e($s['name']) ?></strong><div class="hr-muted"><?= $e($s['job_title'] ?: $s['role']) ?></div></td>
                                 <td data-label="Department"><?= $e($s['department_name'] ?: '-') ?></td>
+                                <?php if ($canOpenFiles): ?>
+                                <td data-label="HR file">
+                                    <?php if ($s['has_profile']): ?>
+                                        <a class="btn btn-sm btn-soft" href="employee-profile-view?id=<?= (int)$s['employee_id'] ?>"><i class="fas fa-folder-open" aria-hidden="true"></i> Open</a>
+                                        <div class="hr-muted <?= $s['missing_docs'] ? 'text-warning' : '' ?>" title="<?= $s['missing_docs'] ? 'Missing: ' . $e(implode(', ', $s['missing_docs'])) : 'All required documents uploaded' ?>"><?= (int)$s['docs_done'] ?>/<?= (int)$s['docs_total'] ?> documents</div>
+                                    <?php else: ?><span class="hr-muted">No profile yet</span><?php endif; ?>
+                                </td>
+                                <?php endif; ?>
                                 <td data-label="On leave"><?= isset($onLeaveIds[$sid]) ? '<span class="badge badge-info">Back ' . $e(date('j M', strtotime($onLeaveIds[$sid]))) . '</span>' : '-' ?></td>
                                 <?php foreach ($tracked as $t): $b = $balances[$sid][(int)$t['type_id']] ?? null; ?>
                                     <td data-label="<?= $e($t['name']) ?>" class="lv-num"><?php if ($b): ?><?= leave_fmt_days($b['taken']) ?> / <strong class="<?= $b['remaining'] < 0 ? 'lv-low' : '' ?>"><?= leave_fmt_days($b['remaining']) ?></strong><?php if ($b['pending']): ?><div class="hr-muted"><?= leave_fmt_days($b['pending']) ?> pending</div><?php endif; ?><?php else: ?>-<?php endif; ?></td>

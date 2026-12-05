@@ -59,6 +59,8 @@ final class ModuleRegistry
         'interview-scorecard.php' => 'interview-scorecard.php',
         'leave' => 'leave.php',
         'leave.php' => 'leave.php',
+        'management-report' => 'management-report.php',
+        'management-report.php' => 'management-report.php',
         'portfolio' => 'portfolio.php',
         'portfolio.php' => 'portfolio.php',
         'my-hr' => 'my-hr.php',

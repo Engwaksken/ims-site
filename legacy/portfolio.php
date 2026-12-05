@@ -157,6 +157,7 @@ include 'includes/header.php';
             <p><?= $viewAll ? 'Every project and program in one place: who leads it, how the work is progressing and what needs follow-up.' : 'The projects and programs you lead, and follow-ups assigned to you.' ?></p>
         </div>
         <div class="hero-actions">
+            <?php if ($viewAll): ?><a href="management-report" class="btn"><i class="fas fa-file-lines" aria-hidden="true"></i> Monthly report</a><?php endif; ?>
             <a href="portfolio?<?= $e($returnQs . ($returnQs ? '&' : '') . 'export=csv') ?>" class="btn"><i class="fas fa-file-csv" aria-hidden="true"></i> Export CSV</a>
             <a href="milestones" class="btn"><i class="fas fa-flag-checkered" aria-hidden="true"></i> Milestones</a>
             <a href="workplan" class="btn btn-primary"><i class="fas fa-calendar-days" aria-hidden="true"></i> Workplans</a>
