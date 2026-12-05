@@ -317,11 +317,22 @@ function hr_ensure_schema(mysqli $conn): bool
  | People, notifications, email
  * ==================================================================== */
 
-/** Roles that count as staff, including admin-added roles based on a staff role. */
+/** Roles that can sign in to staff pages but are not employees: never listed in HR. */
+const HR_NON_STAFF_ROLES = ['Reviewer'];
+
+/**
+ * Roles that count as staff for HR (directory, leave, contracts, policies,
+ * reminders, reports), including admin-added roles based on a staff role.
+ * Reviewers (and roles based on Reviewer) are external and left out.
+ */
 function hr_staff_roles(mysqli $conn): array
 {
     static $roles = null;
-    return $roles ??= ims_default_menu_roles($conn);
+    return $roles ??= array_values(array_filter(
+        ims_default_menu_roles($conn),
+        fn(string $r) => !in_array($r, HR_NON_STAFF_ROLES, true)
+            && !(function_exists('ims_effective_role') && in_array(ims_effective_role($conn, $r), HR_NON_STAFF_ROLES, true))
+    ));
 }
 
 /** Active staff users: user_id, full_name, email, role. */
