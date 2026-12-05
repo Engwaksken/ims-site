@@ -70,6 +70,12 @@ if (!function_exists('ims_ensure_default_menu_items')) {
             }
             $stmt->close();
 
+            // Pages replaced by a default entry: hide their old sidebar row once
+            // (employees-list = old Employee Directory, now hr-directory).
+            if (isset($existing['hr-directory'])) {
+                $conn->query("UPDATE menu_items SET is_active = 0 WHERE page IN ('employees-list', 'employees-list.php') AND is_active = 1");
+            }
+
             $grantTo = [];   // menu_id => page
             foreach ($defaults as $page => $item) {
                 if (isset($existing[$page])) {

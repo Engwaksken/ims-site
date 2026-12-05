@@ -108,7 +108,8 @@ include 'includes/header.php';
         </div>
         <div class="hero-actions">
             <a href="hr-directory?<?= $e($qs . ($qs ? '&' : '') . 'export=csv') ?>" class="btn"><i class="fas fa-file-csv" aria-hidden="true"></i> Export CSV</a>
-            <a href="leave?view=dashboard" class="btn"><i class="fas fa-umbrella-beach" aria-hidden="true"></i> Leave</a>
+<?php if ($viewAll): ?><a href="employee-reports" class="btn"><i class="fas fa-chart-pie" aria-hidden="true"></i> Staff reports</a><?php endif; ?>
+                        <a href="leave?view=dashboard" class="btn"><i class="fas fa-umbrella-beach" aria-hidden="true"></i> Leave</a>
             <?php if ($isHr): ?><a href="hr-operations?view=employees" class="btn btn-primary"><i class="fas fa-people-roof" aria-hidden="true"></i> HR Operations</a><?php endif; ?>
         </div>
     </div>
