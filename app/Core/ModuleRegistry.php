@@ -63,6 +63,8 @@ final class ModuleRegistry
         'management-report.php' => 'management-report.php',
         'portfolio' => 'portfolio.php',
         'portfolio.php' => 'portfolio.php',
+        'hr-directory' => 'hr-directory.php',
+        'hr-directory.php' => 'hr-directory.php',
         'my-hr' => 'my-hr.php',
         'my-hr.php' => 'my-hr.php',
         'recruitment' => 'recruitment.php',

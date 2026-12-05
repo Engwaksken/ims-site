@@ -2064,8 +2064,26 @@ function hr_contracts(mysqli $conn, int $withinDays = HR_CONTRACT_NOTICE_DAYS, b
 /** Who receives contract reminders: HR, or Administrators when there is no HR user. */
 function hr_contract_recipients(mysqli $conn): array
 {
-    return hr_rows($conn, "SELECT user_id, full_name, email FROM users WHERE is_active = 1 AND role = 'HR'")
-        ?: hr_rows($conn, "SELECT user_id, full_name, email FROM users WHERE is_active = 1 AND role = 'Administrator'");
+    return hr_users_with_base_role($conn, 'HR') ?: hr_users_with_base_role($conn, 'Administrator');
+}
+
+/** Active users whose role is $base or an admin-added role based on it (e.g. "Super Admin" on Administrator). */
+function hr_users_with_base_role(mysqli $conn, string $base): array
+{
+    $names = [$base];
+    if (function_exists('ims_custom_roles')) {
+        foreach (ims_custom_roles($conn) as $name => $row) {
+            if (($row['base_role'] ?? '') === $base) {
+                $names[] = (string)$name;
+            }
+        }
+    }
+    return hr_rows(
+        $conn,
+        'SELECT user_id, full_name, email FROM users WHERE is_active = 1 AND role IN (' . implode(',', array_fill(0, count($names), '?')) . ')',
+        str_repeat('s', count($names)),
+        $names
+    );
 }
 
 /**

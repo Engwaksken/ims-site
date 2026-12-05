@@ -27,6 +27,7 @@ if (!function_exists('ims_default_menu_items')) {
             'portfolio' => ['icon' => 'fa-diagram-project', 'label' => 'Projects & Programs Dashboard', 'category' => 'Programs', 'sort_order' => 1],
             'management-report' => ['icon' => 'fa-file-lines', 'label' => 'Management Report', 'category' => 'Programs', 'sort_order' => 2, 'roles' => ['Administrator', 'Executive Director', 'Program Director', 'Programs Lead', 'HR', 'MEAL Lead']],
             // 'roles': granted only to these roles instead of every staff role.
+            'hr-directory' => ['icon' => 'fa-address-book', 'label' => 'HR Directory', 'category' => 'People', 'sort_order' => 29, 'roles' => ['Administrator', 'Executive Director', 'HR', 'Programs Lead', 'MEAL Lead', 'Operations/Admin']],
             'hr-operations' => ['icon' => 'fa-people-roof', 'label' => 'HR Operations', 'category' => 'People', 'sort_order' => 30, 'roles' => ['Administrator', 'HR']],
             'recruitment' => ['icon' => 'fa-user-check', 'label' => 'Recruitment', 'category' => 'People', 'sort_order' => 31, 'roles' => ['Administrator', 'HR']],
         ];
@@ -97,7 +98,13 @@ if (!function_exists('ims_ensure_default_menu_items')) {
                 return;
             }
             foreach ($grantTo as $menuId => $page) {
-                foreach ($defaults[$page]['roles'] ?? $roles as $role) {
+                // A restricted entry also goes to admin-added roles based on one of its roles
+                // (e.g. a "Super Admin" role based on Administrator).
+                $pageRoles = isset($defaults[$page]['roles'])
+                    ? array_values(array_filter($roles, fn($r) => in_array($r, $defaults[$page]['roles'], true)
+                        || (function_exists('ims_effective_role') && in_array(ims_effective_role($conn, $r), $defaults[$page]['roles'], true))))
+                    : $roles;
+                foreach ($pageRoles as $role) {
                     $grant->bind_param('is', $menuId, $role);
                     $grant->execute();
                 }

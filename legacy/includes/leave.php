@@ -307,8 +307,7 @@ function leave_reports_of(mysqli $conn, int $uid): array
 /** Users who hold leave.manage by default (to notify when a person has no supervisor). */
 function leave_hr_users(mysqli $conn): array
 {
-    return hr_rows($conn, "SELECT user_id, full_name, email FROM users WHERE is_active = 1 AND role = 'HR'")
-        ?: hr_rows($conn, "SELECT user_id, full_name, email FROM users WHERE is_active = 1 AND role = 'Administrator'");
+    return hr_users_with_base_role($conn, 'HR') ?: hr_users_with_base_role($conn, 'Administrator');
 }
 
 /* ======================================================================
