@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/event-links.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -95,33 +96,22 @@ try {
     }
 
     if ($type === 'Staff') {
-        // Active staff accounts only; name and role are returned, contact
-        // details are filled in server-side by event-register.php.
-        $stmt = $conn->prepare("
-            SELECT user_id AS id, full_name, role
-            FROM users
-            WHERE is_active = 1
-              AND role NOT IN ('Member', 'Applicant', 'Donor/Partner')
-              AND (full_name LIKE ? OR email = ?)
-            ORDER BY full_name ASC
-            LIMIT 10
-        ");
-
-        $stmt->bind_param("ss", $like, $q);
-        $stmt->execute();
-        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmt->close();
-
+        // Active staff (HR profile first, then the account). Name, designation
+        // and gender are returned to fill the form; email and phone go back
+        // masked only and event-register.php fills the real ones server-side.
         $orgName = function_exists('ims_brand_name') ? ims_brand_name() : '';
 
-        foreach ($rows as $row) {
-            $role = trim((string)($row['role'] ?? ''));
+        foreach (ev_staff_profiles($conn, $q) as $p) {
             $results[] = [
-                'id'            => (int)$row['id'],
+                'id'            => $p['user_id'],
                 'record_type'   => 'Staff',
-                'attendee_name' => trim((string)$row['full_name']),
+                'attendee_name' => $p['name'],
                 'organization'  => $orgName,
-                'sub_label'     => 'Staff' . ($role !== '' ? ' | ' . $role : ''),
+                'designation'   => $p['designation'],
+                'gender'        => $p['gender'],
+                'email_hint'    => ev_mask_email($p['email']),
+                'phone_hint'    => ev_mask_phone($p['phone']),
+                'sub_label'     => 'Staff' . ($p['designation'] !== '' ? ' | ' . $p['designation'] : ''),
             ];
         }
 

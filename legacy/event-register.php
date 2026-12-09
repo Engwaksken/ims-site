@@ -243,26 +243,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
     }
     $signature_path = '';
 
-    // Staff picked from the lookup: use the email/phone on their account.
-    if ($staff_user_id > 0 && ($email === '' || $phone === '' || $organization === '')) {
-        $staffStmt = $conn->prepare("
-            SELECT COALESCE(email, '') AS email, COALESCE(phone, '') AS phone
-            FROM users
-            WHERE user_id = ?
-              AND is_active = 1
-              AND role NOT IN ('Member', 'Applicant', 'Donor/Partner')
-            LIMIT 1
-        ");
-        if ($staffStmt) {
-            $staffStmt->bind_param('i', $staff_user_id);
-            $staffStmt->execute();
-            $staffRow = $staffStmt->get_result()->fetch_assoc() ?: [];
-            $staffStmt->close();
-            if ($staffRow) {
-                if ($email === '') $email = trim((string)$staffRow['email']);
-                if ($phone === '') $phone = trim((string)$staffRow['phone']);
-                if ($organization === '') $organization = ims_brand_name();
-            }
+    // Staff picked from the lookup: fill anything left blank from their HR
+    // profile / account (the browser only ever sees masked email and phone).
+    if ($staff_user_id > 0) {
+        $staffProfile = ev_staff_profile($conn, $staff_user_id);
+        if ($staffProfile) {
+            if ($attendee_name === '') $attendee_name = $staffProfile['name'];
+            if ($email === '') $email = $staffProfile['email'];
+            if ($phone === '') $phone = $staffProfile['phone'];
+            if ($designation === '') $designation = mb_substr($staffProfile['designation'], 0, 150);
+            if ($gender === '') $gender = $staffProfile['gender'];
+            if ($organization === '') $organization = ims_brand_name();
+        } else {
+            $staff_user_id = 0;
         }
     }
 
@@ -293,18 +286,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
     if (!in_array($record_type, $allowedRecordTypes, true)) {
         $audienceError = 'Registration for this event is open to ' . $audienceLabel . ' only.';
     } elseif (!$guestsAllowed && $record_type === 'Staff') {
-        $verify = $conn->prepare("
-            SELECT user_id FROM users
-            WHERE is_active = 1
-              AND role NOT IN ('Member', 'Applicant', 'Donor/Partner')
-              AND (user_id = ? OR (? <> '' AND email = ?))
-            ORDER BY (user_id = ?) DESC
-            LIMIT 1
-        ");
-        $verify->bind_param('issi', $staff_user_id, $email, $email, $staff_user_id);
-        $verify->execute();
-        $staffMatch = $verify->get_result()->fetch_row();
-        $verify->close();
+        $staffMatch = $staff_user_id > 0 || ($email !== '' && ev_staff_profiles($conn, $email));
         if (!$staffMatch) {
             $audienceError = 'This event is for ' . $audienceLabel . ' only. Pick your name from the staff search, or use your work email.';
         }
@@ -723,7 +705,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                 <div class="form-section">Find your record</div>
 
                 <div class="form-group lookup-box">
-                    <label class="form-label" for="lookupInput">Search by name, email, or organization</label>
+                    <label class="form-label" for="lookupInput" id="lookupLabel">Search by name, email, or organization</label>
                     <input
                         type="search"
                         id="lookupInput"
@@ -1137,6 +1119,14 @@ function updateTypeUI() {
 
     if (lookupInput) {
         lookupInput.value = '';
+        lookupInput.placeholder = type === 'Staff' ? 'Type your name...' : 'Start typing...';
+    }
+
+    const lookupLabel = document.getElementById('lookupLabel');
+    if (lookupLabel) {
+        lookupLabel.textContent = type === 'Staff'
+            ? 'Search your name and pick it to fill in your details'
+            : 'Search by name, email, or organization';
     }
 
     closeResults();
@@ -1151,6 +1141,11 @@ updateTypeUI();
 if (lookupInput) {
     lookupInput.addEventListener('input', function () {
         clearTimeout(lookupTimer);
+
+        // Typing again un-links the record picked earlier.
+        if ((memberIdInput && memberIdInput.value) || (beneficiaryIdInput && beneficiaryIdInput.value) || (staffIdInput && staffIdInput.value)) {
+            clearLinkedRecord();
+        }
 
         const q = lookupInput.value.trim();
 
@@ -1227,14 +1222,30 @@ function prefillFromRecord(item) {
     if (attendeeInput) attendeeInput.value = item.attendee_name || '';
     if (organizationInput) organizationInput.value = item.organization || '';
 
+    // Staff: designation (HR job title) and gender come from their profile.
+    const designationInput = document.getElementById('designation');
+    const genderInput = document.getElementById('gender');
+    if (type === 'Staff') {
+        if (designationInput) designationInput.value = item.designation || '';
+        if (genderInput && item.gender) genderInput.value = item.gender;
+    }
+
     // Contact details are not sent to the browser; for linked records the
     // server uses the email/phone on file when these are left blank.
     const onFile = type === 'Member' || type === 'Beneficiary' || type === 'Staff';
     if (emailInput) {
         emailInput.required = !onFile;
-        emailInput.placeholder = onFile ? 'Leave blank to use the email on file' : 'you@example.com';
+        emailInput.value = '';
+        emailInput.placeholder = item.email_hint
+            ? 'On file: ' + item.email_hint + ' (leave blank to use it)'
+            : (onFile ? 'Leave blank to use the email on file' : 'you@example.com');
     }
-    if (phoneInput && onFile) phoneInput.placeholder = 'Leave blank to use the phone on file';
+    if (phoneInput && onFile) {
+        phoneInput.value = '';
+        phoneInput.placeholder = item.phone_hint
+            ? 'On file: ' + item.phone_hint + ' (leave blank to use it)'
+            : 'Leave blank to use the phone on file';
+    }
 
     if (memberIdInput) {
         memberIdInput.value = type === 'Member' ? (item.id || '') : '';
@@ -1269,6 +1280,8 @@ function clearLinkedRecord() {
         emailInput.required = true;
         emailInput.placeholder = 'you@example.com';
     }
+    const phoneInput = document.getElementById('phone');
+    if (phoneInput) phoneInput.placeholder = '+256 ...';
 
     if (prefilledNote) {
         prefilledNote.style.display = 'none';

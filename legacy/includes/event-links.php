@@ -744,3 +744,108 @@ if (!function_exists('ev_confirm_window')) {
         return $ok;
     }
 }
+
+if (!function_exists('ev_staff_profile')) {
+    /** Roles that are never staff on the event registration form. */
+    function ev_non_staff_roles(): array
+    {
+        return ['Member', 'Applicant', 'Donor/Partner', 'Reviewer'];
+    }
+
+    /**
+     * An active staff member's details for event registration: name, email,
+     * phone, designation and gender. The HR profile (employee_directory) is
+     * preferred, falling back to the user account. Null when not staff.
+     */
+    function ev_staff_profile(mysqli $conn, int $userId): ?array
+    {
+        $rows = ev_staff_profiles($conn, '', $userId);
+        return $rows[0] ?? null;
+    }
+
+    /**
+     * Active staff matching a name (partial) or email (exact), or one user
+     * when $userId is given. Max 10 rows.
+     */
+    function ev_staff_profiles(mysqli $conn, string $q, int $userId = 0): array
+    {
+        static $hasDirectory = null;
+        if ($hasDirectory === null) {
+            try {
+                $res = $conn->query("SHOW TABLES LIKE 'employee_directory'");
+                $hasDirectory = $res && $res->num_rows > 0;
+            } catch (Throwable $e) {
+                $hasDirectory = false;
+            }
+        }
+
+        $roles = ev_non_staff_roles();
+        $rolePh = implode(',', array_fill(0, count($roles), '?'));
+        $select = $hasDirectory
+            ? "u.user_id, u.full_name, u.role, COALESCE(u.email, '') AS user_email, COALESCE(u.phone, '') AS user_phone,
+               COALESCE(ed.company_email, '') AS work_email, COALESCE(ed.phone, '') AS work_phone,
+               COALESCE(ed.job_title, '') AS job_title, COALESCE(ed.gender, '') AS gender"
+            : "u.user_id, u.full_name, u.role, COALESCE(u.email, '') AS user_email, COALESCE(u.phone, '') AS user_phone,
+               '' AS work_email, '' AS work_phone, '' AS job_title, '' AS gender";
+        $join = $hasDirectory
+            ? 'LEFT JOIN employee_directory ed ON ed.employee_id = (SELECT MAX(e2.employee_id) FROM employee_directory e2 WHERE e2.user_id = u.user_id)'
+            : '';
+
+        $where = "u.is_active = 1 AND u.role NOT IN ({$rolePh})";
+        $types = str_repeat('s', count($roles));
+        $params = $roles;
+        if ($userId > 0) {
+            $where .= ' AND u.user_id = ?';
+            $types .= 'i';
+            $params[] = $userId;
+        } else {
+            $like = '%' . addcslashes($q, '%_') . '%';
+            $where .= $hasDirectory
+                ? ' AND (u.full_name LIKE ? OR ed.full_name LIKE ? OR u.email = ? OR ed.company_email = ?)'
+                : ' AND (u.full_name LIKE ? OR u.full_name LIKE ? OR u.email = ? OR u.email = ?)';
+            $types .= 'ssss';
+            array_push($params, $like, $like, $q, $q);
+        }
+
+        $stmt = $conn->prepare("SELECT {$select} FROM users u {$join} WHERE {$where} ORDER BY u.full_name ASC LIMIT 10");
+        if (!$stmt) {
+            return [];
+        }
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        $out = [];
+        foreach ($rows as $r) {
+            $gender = ucfirst(strtolower(trim((string)$r['gender'])));
+            $out[] = [
+                'user_id'     => (int)$r['user_id'],
+                'name'        => trim((string)$r['full_name']),
+                'role'        => trim((string)$r['role']),
+                'email'       => trim((string)($r['work_email'] !== '' ? $r['work_email'] : $r['user_email'])),
+                'phone'       => trim((string)($r['work_phone'] !== '' ? $r['work_phone'] : $r['user_phone'])),
+                'designation' => trim((string)($r['job_title'] !== '' ? $r['job_title'] : $r['role'])),
+                'gender'      => in_array($gender, ev_genders(), true) ? $gender : '',
+            ];
+        }
+        return $out;
+    }
+
+    /** "jo***@witu.org": enough to recognise, not enough to harvest. */
+    function ev_mask_email(string $email): string
+    {
+        $at = strrpos($email, '@');
+        if ($at === false || $at < 1) {
+            return '';
+        }
+        return mb_substr($email, 0, min(2, $at)) . '***' . substr($email, $at);
+    }
+
+    /** "*** *** 790": last three digits only. */
+    function ev_mask_phone(string $phone): string
+    {
+        $digits = preg_replace('/\D+/', '', $phone);
+        return strlen((string)$digits) >= 3 ? '*** *** ' . substr((string)$digits, -3) : '';
+    }
+}
