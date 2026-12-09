@@ -153,11 +153,188 @@ if (!function_exists('ev_is_meeting_type')) {
             : null;
     }
 
-    /** QR code image for a URL (same service the check-in emails use). */
+    /**
+     * QR code image for a URL, for emails: the branded image from event-qr
+     * (favicon in the centre), or the plain QR service when the server
+     * cannot draw images (no GD).
+     */
     function ev_qr_image_url(string $url, int $size = 220): string
     {
-        return 'https://api.qrserver.com/v1/create-qr-code/?size=' . $size . 'x' . $size
-            . '&margin=8&data=' . rawurlencode($url);
+        if (!function_exists('imagecreatefromstring') || !defined('APP_URL')) {
+            return 'https://api.qrserver.com/v1/create-qr-code/?size=' . $size . 'x' . $size
+                . '&ecc=H&qzone=4&margin=0&data=' . rawurlencode($url);
+        }
+        $d = rtrim(strtr(base64_encode($url), '+/', '-_'), '=');
+        return rtrim((string)APP_URL, '/') . '/event-qr?d=' . $d . '&s=' . ev_qr_signature($url);
+    }
+
+    /** Signature so event-qr only draws text this site asked for. */
+    function ev_qr_signature(string $text): string
+    {
+        $key = function_exists('ims_encryption_key') ? (string)ims_encryption_key() : '';
+        if ($key === '') {
+            $key = (string)(getenv('APP_KEY') ?: 'ims-qr');
+        }
+        return substr(hash_hmac('sha256', 'qr|' . $text, $key), 0, 32);
+    }
+
+    /** The signed text from an event-qr link, or null. */
+    function ev_qr_decode(string $d, string $s): ?string
+    {
+        if ($d === '' || strlen($d) > 2000 || !preg_match('/^[a-f0-9]{32}$/', $s)) {
+            return null;
+        }
+        $text = base64_decode(strtr($d, '-_', '+/'), true);
+        if ($text === false || $text === '' || !hash_equals(ev_qr_signature($text), $s)) {
+            return null;
+        }
+        return $text;
+    }
+
+    /** Local file of the site favicon (Settings > General), or null. */
+    function ev_qr_favicon_path(): ?string
+    {
+        $favicon = function_exists('ims_brand') ? (string)(ims_brand()['favicon'] ?? '') : '';
+        $root = dirname(__DIR__, 2);
+        $candidates = [];
+        if (preg_match('#[?&]file=([a-f0-9]{32}\.(?:png|ico|jpe?g|webp))#i', $favicon, $m)) {
+            $candidates[] = $root . '/public/uploads/site-branding/' . $m[1];
+        } elseif (preg_match('#^/?((?:images|uploads)/[A-Za-z0-9_./-]+\.(?:png|ico|jpe?g|webp))$#i', $favicon, $m)
+            && strpos($m[1], '..') === false) {
+            $candidates[] = $root . '/public/' . $m[1];
+            $candidates[] = dirname(__DIR__) . '/' . $m[1];
+        }
+        $candidates[] = $root . '/public/images/favicon.png';
+        foreach ($candidates as $path) {
+            if (is_file($path) && is_readable($path)) {
+                return $path;
+            }
+        }
+        return null;
+    }
+
+    /** GD image of a favicon file; reads PNG images stored inside .ico files. */
+    function ev_qr_load_icon(string $path)
+    {
+        $bytes = @file_get_contents($path);
+        if ($bytes === false || $bytes === '') {
+            return null;
+        }
+        if (strtolower(pathinfo($path, PATHINFO_EXTENSION)) === 'ico') {
+            // ICONDIR: reserved(2) type(2) count(2), then 16-byte entries.
+            $count = strlen($bytes) >= 6 ? unpack('v', substr($bytes, 4, 2))[1] : 0;
+            $best = null;
+            for ($i = 0; $i < min($count, 32); $i++) {
+                $entry = substr($bytes, 6 + 16 * $i, 16);
+                if (strlen($entry) < 16) {
+                    break;
+                }
+                $e = unpack('Cw/Ch/x6/Vsize/Voffset', $entry);
+                $width = $e['w'] ?: 256;
+                $chunk = substr($bytes, $e['offset'], $e['size']);
+                if (strncmp($chunk, "\x89PNG", 4) === 0 && ($best === null || $width > $best[0])) {
+                    $best = [$width, $chunk];
+                }
+            }
+            if ($best === null) {
+                return null; // older BMP-only .ico: draw the code without a logo
+            }
+            $bytes = $best[1];
+        }
+        $img = @imagecreatefromstring($bytes);
+        return $img ?: null;
+    }
+
+    /**
+     * PNG of the QR code for $text with the favicon in the centre, cached on
+     * disk; null when the QR service or image drawing is unavailable.
+     */
+    function ev_qr_branded_png(string $text, string $plainUrl): ?string
+    {
+        if (!function_exists('imagecreatefromstring')) {
+            return null;
+        }
+        $iconPath = ev_qr_favicon_path();
+        $color = function_exists('ims_brand') ? (string)(ims_brand()['theme']['theme_primary_color'] ?? '') : '';
+        $cacheDir = rtrim(sys_get_temp_dir(), '/\\') . '/ims-qr-cache';
+        $cacheKey = sha1($text . '|' . $iconPath . '|' . ($iconPath ? (string)@filemtime($iconPath) : '') . '|' . $color . '|v1');
+        $cacheFile = $cacheDir . '/' . $cacheKey . '.png';
+        if (is_file($cacheFile) && ($cached = @file_get_contents($cacheFile)) !== false && $cached !== '') {
+            return $cached;
+        }
+
+        $raw = false;
+        if (function_exists('curl_init')) {
+            $ch = curl_init($plainUrl);
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_FOLLOWLOCATION => false]);
+            $raw = curl_exec($ch);
+            $ok = curl_getinfo($ch, CURLINFO_HTTP_CODE) === 200;
+            curl_close($ch);
+            $raw = $ok ? $raw : false;
+        } else {
+            $raw = @file_get_contents($plainUrl, false, stream_context_create(['http' => ['timeout' => 8]]));
+        }
+        if (!is_string($raw) || strncmp($raw, "\x89PNG", 4) !== 0) {
+            return null;
+        }
+        $qr = @imagecreatefromstring($raw);
+        if (!$qr) {
+            return null;
+        }
+        imagepalettetotruecolor($qr);
+        imagealphablending($qr, true);
+
+        $icon = $iconPath ? ev_qr_load_icon($iconPath) : null;
+        if ($icon) {
+            $size = imagesx($qr);
+            // Error correction H recovers 30%; the tile covers about 5%.
+            $tile = (int)round($size * 0.19);
+            $x = (int)round(($size - $tile) / 2);
+            $r = (int)round($tile * 0.2);
+            $white = imagecolorallocate($qr, 255, 255, 255);
+            [$br, $bg, $bb] = preg_match('/^#?([0-9a-f]{6})$/i', $color, $hm)
+                ? array_map('hexdec', str_split($hm[1], 2))
+                : [31, 41, 55];
+            $border = imagecolorallocate($qr, $br, $bg, $bb);
+            $line = max(3, (int)round($size / 150));
+
+            // Rounded tile: border colour first, then white inset.
+            ev_qr_rounded_rect($qr, $x, $x, $tile, $tile, $r, $border);
+            ev_qr_rounded_rect($qr, $x + $line, $x + $line, $tile - 2 * $line, $tile - 2 * $line, max(0, $r - $line), $white);
+
+            $pad = (int)round($tile * 0.14);
+            $inner = $tile - 2 * $pad;
+            $iw = imagesx($icon);
+            $ih = imagesy($icon);
+            $ratio = min($inner / max(1, $iw), $inner / max(1, $ih));
+            $w = max(1, (int)round($iw * $ratio));
+            $h = max(1, (int)round($ih * $ratio));
+            imagecopyresampled($qr, $icon, $x + (int)round(($tile - $w) / 2), $x + (int)round(($tile - $h) / 2), 0, 0, $w, $h, $iw, $ih);
+            imagedestroy($icon);
+        }
+
+        ob_start();
+        imagepng($qr, null, 6);
+        $png = (string)ob_get_clean();
+        imagedestroy($qr);
+
+        if ($png !== '' && (is_dir($cacheDir) || @mkdir($cacheDir, 0755, true))) {
+            @file_put_contents($cacheFile, $png);
+        }
+        return $png !== '' ? $png : null;
+    }
+
+    /** Filled rectangle with rounded corners. */
+    function ev_qr_rounded_rect($img, int $x, int $y, int $w, int $h, int $r, int $color): void
+    {
+        $r = min($r, (int)floor(min($w, $h) / 2));
+        imagefilledrectangle($img, $x + $r, $y, $x + $w - 1 - $r, $y + $h - 1, $color);
+        imagefilledrectangle($img, $x, $y + $r, $x + $w - 1, $y + $h - 1 - $r, $color);
+        if ($r > 0) {
+            foreach ([[$x + $r, $y + $r], [$x + $w - 1 - $r, $y + $r], [$x + $r, $y + $h - 1 - $r], [$x + $w - 1 - $r, $y + $h - 1 - $r]] as [$cx, $cy]) {
+                imagefilledellipse($img, $cx, $cy, 2 * $r, 2 * $r, $color);
+            }
+        }
     }
 
     /** Plain-text lines for calendar descriptions and notifications. */

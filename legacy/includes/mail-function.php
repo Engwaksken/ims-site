@@ -1059,7 +1059,9 @@ function send_event_registration_confirmation(array $data): void
     $checkinToken = base64_encode($checkinPayload);
     $checkinUrl   = email_app_url() . 'event-checkin?token=' . urlencode($checkinToken);
 
-    $qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=' . urlencode($checkinUrl);
+    // Branded QR image (site favicon in the centre), see event-qr.php.
+    require_once __DIR__ . '/event-links.php';
+    $qrUrl = htmlspecialchars(ev_qr_image_url($checkinUrl, 220), ENT_QUOTES, 'UTF-8');
 
     // Attendance is confirmed on entry (default) or by a second scan at the end.
     if (!empty($data['attended'])) {

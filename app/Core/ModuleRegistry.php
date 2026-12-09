@@ -153,6 +153,8 @@ final class ModuleRegistry
         'employees-list.php' => 'employees-list.php',
         'event-attendance' => 'event-attendance.php',
         'event-attendance.php' => 'event-attendance.php',
+        'event-qr' => 'event-qr.php',
+        'event-qr.php' => 'event-qr.php',
         'event-checkin' => 'event-checkin.php',
         'event-checkin.php' => 'event-checkin.php',
         'event-confirm' => 'event-confirm.php',
