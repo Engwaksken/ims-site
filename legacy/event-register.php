@@ -59,6 +59,17 @@ if (strcasecmp($eventStatus, 'Cancelled') === 0) {
 }
 
 /* =========================
+   Registration settings (set on the event form)
+========================= */
+$audienceKeys = ev_event_audience($event);
+$audienceLabel = ev_audience_label($event);
+$audienceRestricted = $audienceLabel !== 'Everyone';
+$recordTypeByAudience = ev_audience_record_types();
+$allowedRecordTypes = array_values(array_map(static fn($k) => $recordTypeByAudience[$k], $audienceKeys));
+$registrationMode = ev_registration_mode($event);    // 'register' | 'attend'
+$confirmWhen = ev_attendance_confirm($event);        // 'entry' | 'exit'
+
+/* =========================
    Get Multiple Event Days
 ========================= */
 $eventDays = [];
@@ -120,6 +131,23 @@ $error   = '';
 [$confirmOpensAt, $confirmClosesAt] = ev_confirm_window($event, $selectedEventDate);
 $now = time();
 $confirmOpen = $selectedEventDate === $today && $now >= $confirmOpensAt && $now <= $confirmClosesAt;
+$confirmAtEntry = $confirmWhen === 'entry';
+// Registering on the day in "attend" mode records attendance at once (from
+// the entry window, whatever the confirmation setting).
+[$signInOpensAt, $signInClosesAt] = ev_confirm_window(['attendance_confirm' => 'entry'] + $event, $selectedEventDate);
+$registerMarksAttended = $registrationMode === 'attend'
+    && $selectedEventDate === $today && $now >= $signInOpensAt && $now <= $signInClosesAt;
+
+/** When and how to confirm attendance, for the messages below. */
+$confirmHowText = static function () use ($confirmAtEntry, $confirmOpensAt, $startTime, $endTime): string {
+    if ($confirmAtEntry) {
+        return 'When you arrive on the event day, scan this event QR code again at the entrance'
+            . ' (or show the QR code from your confirmation email) to confirm your attendance'
+            . ($startTime !== '' ? ' (from ' . date('h:i A', $confirmOpensAt) . ')' : '') . '.';
+    }
+    return 'At the end of the event, scan the same QR code again to confirm that you attended'
+        . ($endTime !== '' ? ' (from ' . date('h:i A', $confirmOpensAt) . ')' : '') . '.';
+};
 $confirmReg = null;          // registration shown on the confirmation card
 $confirmDone = false;        // attendance recorded by this request
 $confirmNotice = '';
@@ -139,7 +167,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_attendance'])
         ev_set_confirm_cookie((int)$found['registration_id'], $event_id);
 
         if (!ev_attendance_recorded($found) && $confirmOpen) {
-            if (ev_confirm_attendance($conn, (int)$found['registration_id'], $event_id)) {
+            if (ev_confirm_attendance($conn, (int)$found['registration_id'], $event_id, $confirmAtEntry)) {
                 $confirmDone = true;
                 $confirmReg = ev_find_day_registration($conn, $event_id, $selectedEventDate, (int)$found['registration_id']) ?: $found;
             } else {
@@ -255,6 +283,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
         }
     }
 
+    /*
+      Who may register (event setting). When guests are not allowed, staff
+      and members must match an IMS record: the one picked from the search,
+      or the email they entered.
+    */
+    $audienceError = '';
+    $guestsAllowed = in_array('Guest', $allowedRecordTypes, true);
+    if (!in_array($record_type, $allowedRecordTypes, true)) {
+        $audienceError = 'Registration for this event is open to ' . $audienceLabel . ' only.';
+    } elseif (!$guestsAllowed && $record_type === 'Staff') {
+        $verify = $conn->prepare("
+            SELECT user_id FROM users
+            WHERE is_active = 1
+              AND role NOT IN ('Member', 'Applicant', 'Donor/Partner')
+              AND (user_id = ? OR (? <> '' AND email = ?))
+            ORDER BY (user_id = ?) DESC
+            LIMIT 1
+        ");
+        $verify->bind_param('issi', $staff_user_id, $email, $email, $staff_user_id);
+        $verify->execute();
+        $staffMatch = $verify->get_result()->fetch_row();
+        $verify->close();
+        if (!$staffMatch) {
+            $audienceError = 'This event is for ' . $audienceLabel . ' only. Pick your name from the staff search, or use your work email.';
+        }
+    } elseif (!$guestsAllowed && $record_type === 'Member') {
+        $memberLookupId = (int)($member_id ?? 0);
+        $verify = $conn->prepare("SELECT member_id FROM members WHERE member_id = ? OR (? <> '' AND email = ?) ORDER BY (member_id = ?) DESC LIMIT 1");
+        $verify->bind_param('issi', $memberLookupId, $email, $email, $memberLookupId);
+        $verify->execute();
+        $memberMatch = $verify->get_result()->fetch_row();
+        $verify->close();
+        if (!$memberMatch) {
+            $audienceError = 'This event is for ' . $audienceLabel . ' only. Search for your membership record, or use the email on your membership.';
+        } else {
+            $member_id = (int)$memberMatch[0];
+        }
+    }
+
     $registration_status = 'Registered';
     $attendance_status = 'Pending';
     $payment_status = 'Pending';
@@ -262,6 +329,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
 
     if ($attendanceDate === '' || !in_array($attendanceDate, $eventDays, true)) {
         $error = 'Invalid event day.';
+    } elseif ($audienceError !== '') {
+        $error = $audienceError;
     } elseif ($attendee_name === '') {
         $error = 'Full name is required.';
     } elseif ($email === '') {
@@ -373,7 +442,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
             if ($ins->execute()) {
                 $registration_id = (int)$ins->insert_id;
 
+                // Sign-in on the day: registering is the attendance.
+                $registeredAttended = $registerMarksAttended
+                    && ev_confirm_attendance($conn, $registration_id, $event_id, true);
+
                 send_event_registration_confirmation([
+                    'attended'        => $registeredAttended,
+                    'attendance_confirm' => $confirmWhen,
                     'registration_id' => $registration_id,
                     'event_id'        => $event_id,
                     'event_title'     => $eventTitle,
@@ -438,14 +513,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
             <?= e(date('l, d F Y', strtotime($selectedEventDate))) ?>
         </p>
 
+        <?php if (!empty($registeredAttended)): ?>
+        <div class="scan-again is-done">
+            <i class="fas fa-circle-check" aria-hidden="true"></i>
+            <div>
+                <strong>You are signed in.</strong>
+                Your attendance has been recorded at <?= e(date('h:i A')) ?>.
+            </div>
+        </div>
+        <?php else: ?>
         <div class="scan-again">
             <i class="fas fa-qrcode" aria-hidden="true"></i>
             <div>
                 <strong>Registration is not attendance yet.</strong>
-                At the end of the event, scan the same QR code again to confirm that you attended<?php
-                    if ($endTime !== ''): ?> (from <?= e(date('h:i A', $confirmOpensAt)) ?>)<?php endif; ?>.
+                <?= e($confirmHowText()) ?>
             </div>
         </div>
+        <?php endif; ?>
 
         <a href="<?= e(ims_brand()['website']) ?>" class="btn btn-primary" style="margin-top:15px;display:inline-block;">
             Done
@@ -519,8 +603,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                 <?php elseif ($confirmOpen): ?>
                     <div class="confirm-state">
                         <i class="fas fa-qrcode"></i>
-                        <h2>Confirm your attendance</h2>
-                        <p>You registered for this event. Tap below to confirm that you attended.</p>
+                        <h2><?= $confirmAtEntry ? 'Welcome! Confirm you are here' : 'Confirm your attendance' ?></h2>
+                        <p><?= $confirmAtEntry
+                            ? 'You registered for this event. Tap below to record your attendance.'
+                            : 'You registered for this event. Tap below to confirm that you attended.' ?></p>
                     </div>
                     <form method="POST">
                         <input type="hidden" name="confirm_attendance" value="1">
@@ -533,10 +619,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                         <p>
                             <?php if ($isToday && $now < $confirmOpensAt): ?>
                                 Attendance confirmation opens at <strong><?= e(date('h:i A', $confirmOpensAt)) ?></strong>.
-                                Scan this QR code again at the end of the event to confirm that you attended.
+                                <?= $confirmAtEntry
+                                    ? 'Scan this QR code again when you arrive at the entrance.'
+                                    : 'Scan this QR code again at the end of the event to confirm that you attended.' ?>
                             <?php else: ?>
-                                At the end of the event on <strong><?= e(date('l, d F Y', strtotime($selectedEventDate))) ?></strong>,
-                                scan this QR code again to confirm that you attended.
+                                <?= $confirmAtEntry ? 'When you arrive on' : 'At the end of the event on' ?>
+                                <strong><?= e(date('l, d F Y', strtotime($selectedEventDate))) ?></strong>,
+                                scan this QR code again <?= $confirmAtEntry ? 'at the entrance' : '' ?> to confirm your attendance.
                             <?php endif; ?>
                         </p>
                     </div>
@@ -561,7 +650,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                     <button type="submit" class="sig-btn already-btn">Continue</button>
                 </div>
                 <small class="field-hint">
-                    <?= $endTime !== '' ? 'Confirmation opens at ' . e(date('h:i A', $confirmOpensAt)) . ' on the event day.' : 'Confirm at the end of the event.' ?>
+                    <?php if ($confirmAtEntry): ?>
+                        <?= $startTime !== '' ? 'Confirmation opens at ' . e(date('h:i A', $confirmOpensAt)) . ' on the event day.' : 'Confirm when you arrive on the event day.' ?>
+                    <?php else: ?>
+                        <?= $endTime !== '' ? 'Confirmation opens at ' . e(date('h:i A', $confirmOpensAt)) . ' on the event day.' : 'Confirm at the end of the event.' ?>
+                    <?php endif; ?>
                 </small>
             </form>
         </details>
@@ -590,40 +683,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                 </div>
             </div>
 
+            <?php if ($registerMarksAttended): ?>
+                <div class="info-box"><i class="fas fa-user-check"></i> Registering today signs you in: your attendance is recorded as soon as you submit.</div>
+            <?php endif; ?>
+
             <div class="form-section">Who are you?</div>
 
+            <?php if ($audienceRestricted): ?>
+                <p class="field-hint audience-note"><i class="fas fa-users"></i> This event is open to <strong><?= e($audienceLabel) ?></strong> only.</p>
+            <?php endif; ?>
+
+            <?php
+            $typeChoices = [
+                'Member'      => ['type_member', 'fa-id-card', 'Member'],
+                'Beneficiary' => ['type_participant', 'fa-people-group', 'Participant'],
+                'Startup'     => ['type_startup', 'fa-building-user', 'Startup'],
+                'Staff'       => ['type_staff', 'fa-user-tie', 'Staff'],
+                'Guest'       => ['type_guest', 'fa-user', 'Guest'],
+            ];
+            $postedType = (string)($_POST['record_type'] ?? '');
+            $checkedType = in_array($postedType, $allowedRecordTypes, true)
+                ? $postedType
+                : (in_array('Guest', $allowedRecordTypes, true) ? 'Guest' : ($allowedRecordTypes[0] ?? 'Guest'));
+            ?>
             <div class="type-toggle" role="group" aria-label="Registration type">
+                <?php foreach ($typeChoices as $typeValue => [$typeId, $typeIcon, $typeText]):
+                    if (!in_array($typeValue, $allowedRecordTypes, true)) continue; ?>
                 <span>
-                    <input type="radio" name="record_type" id="type_member" value="Member" class="type-opt"
-                        <?= ($_POST['record_type'] ?? '') === 'Member' ? 'checked' : '' ?>>
-                    <label for="type_member" class="type-label">
-                        <i class="fas fa-id-card"></i> Member
+                    <input type="radio" name="record_type" id="<?= e($typeId) ?>" value="<?= e($typeValue) ?>" class="type-opt"
+                        <?= $checkedType === $typeValue ? 'checked' : '' ?>>
+                    <label for="<?= e($typeId) ?>" class="type-label">
+                        <i class="fas <?= e($typeIcon) ?>"></i> <?= e($typeText) ?>
                     </label>
                 </span>
-
-                <span>
-                    <input type="radio" name="record_type" id="type_startup" value="Startup" class="type-opt"
-                        <?= ($_POST['record_type'] ?? '') === 'Startup' ? 'checked' : '' ?>>
-                    <label for="type_startup" class="type-label">
-                        <i class="fas fa-building-user"></i> Startup
-                    </label>
-                </span>
-
-                <span>
-                    <input type="radio" name="record_type" id="type_staff" value="Staff" class="type-opt"
-                        <?= ($_POST['record_type'] ?? '') === 'Staff' ? 'checked' : '' ?>>
-                    <label for="type_staff" class="type-label">
-                        <i class="fas fa-user-tie"></i> Staff
-                    </label>
-                </span>
-
-                <span>
-                    <input type="radio" name="record_type" id="type_guest" value="Guest" class="type-opt"
-                        <?= ($_POST['record_type'] ?? 'Guest') === 'Guest' ? 'checked' : '' ?>>
-                    <label for="type_guest" class="type-label">
-                        <i class="fas fa-user"></i> Guest
-                    </label>
-                </span>
+                <?php endforeach; ?>
             </div>
 
             <div id="lookupSection" style="display:none;margin-top:16px;">
@@ -822,7 +915,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
             <?php endif; ?>
 
             <button type="submit" class="submit-btn">
-                <i class="fas fa-paper-plane"></i> Complete Registration
+                <?php if ($registerMarksAttended): ?>
+                    <i class="fas fa-user-check"></i> Register and Sign In
+                <?php else: ?>
+                    <i class="fas fa-paper-plane"></i> Complete Registration
+                <?php endif; ?>
             </button>
         </form>
         <?php endif; ?>

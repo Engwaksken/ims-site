@@ -1061,6 +1061,16 @@ function send_event_registration_confirmation(array $data): void
 
     $qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=' . urlencode($checkinUrl);
 
+    // Attendance is confirmed on entry (default) or by a second scan at the end.
+    if (!empty($data['attended'])) {
+        $qrInstructions = 'You signed in when you registered, so your attendance is already recorded. There is no need to scan this code.';
+    } elseif (($data['attendance_confirm'] ?? 'entry') === 'exit') {
+        $qrInstructions = 'Please present this QR code at the event entrance to record your arrival. '
+            . 'At the end of the event, scan the event QR code again to confirm your attendance.';
+    } else {
+        $qrInstructions = 'Please present this QR code at the event entrance. Scanning it on the event day confirms your attendance.';
+    }
+
     $subject = 'Event Registration Confirmed - ' . ($data['event_title'] ?? email_brand()['name'] . ' Event');
 
     $eventDate = !empty($data['event_date'])
@@ -1091,8 +1101,7 @@ function send_event_registration_confirmation(array $data): void
         </div>
 
         <p><strong>Your QR Check-in Code</strong></p>
-        <p>Please present this QR code at the event entrance to record your arrival.
-        At the end of the event, scan the event QR code again to confirm your attendance.</p>
+        <p>{$qrInstructions}</p>
 
         <div style='text-align:center;margin:20px 0;'>
             <img src='{$qrUrl}' alt='QR Check-in Code' style='width:220px;height:220px;border:1px solid #eee;padding:8px;border-radius:10px;'>

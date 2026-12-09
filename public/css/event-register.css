@@ -137,7 +137,7 @@ body {
 /* -- Attendee type toggle tiles --------------------------------- */
 .type-toggle {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
     gap: 8px;
     margin-bottom: 4px;
 }
@@ -489,6 +489,11 @@ a:visited {
 .scan-again { display: flex; gap: 12px; align-items: flex-start; text-align: left; margin: 18px auto 0; max-width: 420px; padding: 14px 16px; border-radius: 12px; background: #fff7ed; border: 1px solid #fed7aa; color: #7c2d12; font-size: 13px; line-height: 1.5; }
 .scan-again > i { font-size: 22px; margin-top: 2px; color: var(--brand-600, #ea580c); }
 .scan-again strong { display: block; color: #431407; }
+.scan-again.is-done { background: #f0fdf4; border-color: #bbf7d0; color: #14532d; }
+.scan-again.is-done > i { color: #16a34a; }
+.scan-again.is-done strong { color: #14532d; }
+.audience-note { margin: -4px 0 10px; color: #374151; }
+.audience-note i { margin-right: 4px; color: var(--brand-600, #ea580c); }
 .confirm-card { text-align: center; }
 .info-box { text-align: left; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; border-radius: 10px; padding: 10px 14px; font-size: 13px; margin-bottom: 16px; }
 .confirm-person { display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px 14px; border: 1px solid #f3f4f6; border-radius: 12px; background: #fafafa; }

@@ -1424,6 +1424,9 @@ foreach ($imsEvents as $event) {
         'is_meeting' => ev_is_meeting_type((string)($event['event_type'] ?? '')),
         'meeting_link' => (string)($event['meeting_link'] ?? ''),
         'registration_url' => ev_registration_url((int)$event['event_id']),
+        'registration_audience' => ev_event_audience($event),
+        'registration_mode' => ev_registration_mode($event),
+        'attendance_confirm' => ev_attendance_confirm($event),
     ];
 }
 
@@ -1467,6 +1470,47 @@ function ev_render_type_panels(string $prefix): void
             <i class="fas fa-qrcode" aria-hidden="true"></i>
             <span>Participants register through a public registration link and QR code, ready to share once the event is saved. The form asks about disability (PWD) needs and photo consent.</span>
         </div>
+
+        <fieldset class="ev-reg-settings">
+            <legend><i class="fas fa-user-check" aria-hidden="true"></i> Registration and attendance</legend>
+
+            <div class="ev-reg-row">
+                <span class="form-label" id="<?= $p ?>AudienceLabel">Who can register</span>
+                <div class="ev-audience" role="group" aria-labelledby="<?= $p ?>AudienceLabel" id="<?= $p ?>Audience">
+                    <label class="ev-audience-all">
+                        <input type="checkbox" id="<?= $p ?>AudienceAll" checked onchange="toggleAudienceAll('<?= $p ?>')">
+                        <span>Everyone</span>
+                    </label>
+                    <?php foreach (ev_audience_options() as $key => $label): ?>
+                        <label>
+                            <input type="checkbox" name="registration_audience[]" value="<?= ev_h($key) ?>" checked onchange="syncAudienceAll('<?= $p ?>')">
+                            <span><?= ev_h($label) ?></span>
+                        </label>
+                    <?php endforeach; ?>
+                </div>
+                <small class="ev-type-hint">Untick to restrict, e.g. tick only Staff for a staff-only event. When Guests are not ticked, staff and members must match their IMS record to register.</small>
+            </div>
+
+            <div class="ev-reg-row">
+                <label class="form-label" for="<?= $p ?>RegistrationMode">When someone registers</label>
+                <select name="registration_mode" id="<?= $p ?>RegistrationMode" class="form-control" onchange="toggleRegistrationMode('<?= $p ?>')">
+                    <?php foreach (ev_registration_modes() as $value => $label): ?>
+                        <option value="<?= ev_h($value) ?>"><?= ev_h($label) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <small class="ev-type-hint" id="<?= $p ?>RegistrationModeHint"></small>
+            </div>
+
+            <div class="ev-reg-row">
+                <label class="form-label" for="<?= $p ?>AttendanceConfirm">Attendance is confirmed</label>
+                <select name="attendance_confirm" id="<?= $p ?>AttendanceConfirm" class="form-control">
+                    <?php foreach (ev_attendance_confirm_options() as $value => $label): ?>
+                        <option value="<?= ev_h($value) ?>"><?= ev_h($label) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <small class="ev-type-hint">At the entrance, participants scan the event QR code again or show the QR code from their confirmation email. Staff can still mark attendance on the attendance page.</small>
+            </div>
+        </fieldset>
     </div>
     <?php
 }
@@ -1632,6 +1676,14 @@ body.ev-modal-open { overflow: hidden; }
 .ev-type-hint { display: block; margin-top: 6px; font-size: var(--fs-xs); color: var(--ink-300); }
 .ev-type-note { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--brand-200); border-radius: var(--radius-sm); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-sm); }
 .ev-type-note i { margin-top: 3px; }
+.ev-reg-settings { margin: var(--space-3) 0 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); display: grid; gap: 14px; }
+.ev-reg-settings legend { padding: 0 6px; font-size: var(--fs-sm); font-weight: 700; color: var(--ink-900); }
+.ev-reg-settings legend i { color: var(--brand-600); margin-right: 4px; }
+.ev-audience { display: flex; flex-wrap: wrap; gap: 8px; }
+.ev-audience label { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius-pill); font-size: var(--fs-sm); cursor: pointer; }
+.ev-audience label:has(input:checked) { border-color: var(--brand-200); background: var(--brand-50); color: var(--brand-700); font-weight: 600; }
+.ev-audience input { width: 16px; height: 16px; accent-color: var(--brand-600); }
+.ev-audience-all { border-style: dashed !important; }
 .ev-share-intro { margin: 0 0 var(--space-3); color: var(--ink-400); font-size: var(--fs-sm); }
 .ev-share-qr { display: flex; justify-content: center; margin: 0 auto var(--space-3); padding: 12px; width: max-content; max-width: 100%; background: #fff; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .ev-share-qr img, .ev-share-qr canvas { display: block; max-width: 100%; }
@@ -3385,6 +3437,52 @@ function toggleEventTypeFields(prefix) {
     const registerPanel = document.getElementById(prefix + 'RegisterPanel');
     if (meetingPanel) meetingPanel.hidden = !meeting;
     if (registerPanel) registerPanel.hidden = meeting || type === '';
+    syncAudienceAll(prefix);
+}
+
+/* Registration settings: who can register, what registering does, when
+   attendance is confirmed. */
+function audienceBoxes(prefix) {
+    return Array.from(document.querySelectorAll('#' + prefix + 'Audience input[name="registration_audience[]"]'));
+}
+
+function toggleAudienceAll(prefix) {
+    const all = document.getElementById(prefix + 'AudienceAll');
+    audienceBoxes(prefix).forEach(function (box) { box.checked = !!(all && all.checked); });
+    syncAudienceAll(prefix);
+}
+
+function syncAudienceAll(prefix) {
+    const boxes = audienceBoxes(prefix);
+    const all = document.getElementById(prefix + 'AudienceAll');
+    const ticked = boxes.filter(function (box) { return box.checked; }).length;
+    if (all) all.checked = ticked === boxes.length;
+    const panel = document.getElementById(prefix + 'RegisterPanel');
+    if (boxes[0]) {
+        // Native validation blocks saving with nobody allowed to register.
+        boxes[0].setCustomValidity(ticked === 0 && panel && !panel.hidden
+            ? 'Choose at least one group who can register.' : '');
+    }
+}
+
+function toggleRegistrationMode(prefix) {
+    const mode = document.getElementById(prefix + 'RegistrationMode');
+    const hint = document.getElementById(prefix + 'RegistrationModeHint');
+    if (!mode || !hint) return;
+    hint.textContent = mode.value === 'attend'
+        ? 'Use this for a sign-in sheet at the door: people who register on the event day are marked Attended straight away. People who register earlier still confirm with a QR scan.'
+        : 'Registering books a place. Attendance is recorded only when the person scans a QR code at the event, or staff mark it.';
+}
+
+function setRegistrationSettings(prefix, event) {
+    const audience = (event && Array.isArray(event.registration_audience)) ? event.registration_audience : null;
+    audienceBoxes(prefix).forEach(function (box) {
+        box.checked = !audience || audience.indexOf(box.value) !== -1;
+    });
+    syncAudienceAll(prefix);
+    setField(prefix + 'RegistrationMode', (event && event.registration_mode) || 'register');
+    setField(prefix + 'AttendanceConfirm', (event && event.attendance_confirm) || 'entry');
+    toggleRegistrationMode(prefix);
 }
 
 let shareEventSlug = 'event';
@@ -3472,6 +3570,8 @@ function openAddEventModal() {
     toggleEventTypeFields('add');
     toggleEventLinkFields('add');
     updateStaffPicker('add');
+    toggleRegistrationMode('add');
+    syncAudienceAll('add');
     openCrudModal('addEventModal');
 }
 
@@ -3500,6 +3600,7 @@ function openEditEventModal(id) {
     populateEventDates('editEventDates', event.event_days || []);
     toggleEventTypeFields('edit');
     toggleEventLinkFields('edit');
+    setRegistrationSettings('edit', event);
     setStaffSelection('edit', event.staff_ids || []);
     openCrudModal('editEventModal');
 }

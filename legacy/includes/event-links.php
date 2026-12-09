@@ -83,6 +83,10 @@ if (!function_exists('ev_is_meeting_type')) {
             ['event_registrations', 'gender', 'VARCHAR(20) NULL'],
             // Second scan of the event QR code at the end of the event.
             ['event_registrations', 'attendance_confirmed_at', 'DATETIME NULL'],
+            // Registration settings per event (see ev_event_audience() below).
+            ['hub_events', 'registration_audience', 'VARCHAR(100) NULL'],
+            ['hub_events', 'registration_mode', 'VARCHAR(20) NULL'],
+            ['hub_events', 'attendance_confirm', 'VARCHAR(10) NULL'],
         ];
 
         $done = true;
@@ -199,6 +203,121 @@ if (!function_exists('ev_is_meeting_type')) {
             . '</div>';
     }
 
+    /*
+    |----------------------------------------------------------------------
+    | Registration settings per event
+    |----------------------------------------------------------------------
+    | registration_audience  who may register: a comma list of
+    |                        ev_audience_options() keys; empty = everyone.
+    | registration_mode      'register' = registering books a place and
+    |                        attendance is confirmed by a QR scan;
+    |                        'attend'   = registering on the event day marks
+    |                        the person Attended at once (sign-in sheet).
+    | attendance_confirm     'entry' = the QR scan at the entrance confirms
+    |                        attendance; 'exit' = scan again at the end.
+    */
+
+    /** Who an event can be opened to, keyed as stored. */
+    function ev_audience_options(): array
+    {
+        return [
+            'staff'       => 'Staff',
+            'member'      => 'Members',
+            'participant' => 'Participants',
+            'startup'     => 'Startups',
+            'guest'       => 'Guests (public)',
+        ];
+    }
+
+    /** Registration form "Who are you?" value for each audience key. */
+    function ev_audience_record_types(): array
+    {
+        return [
+            'staff'       => 'Staff',
+            'member'      => 'Member',
+            'participant' => 'Beneficiary',
+            'startup'     => 'Startup',
+            'guest'       => 'Guest',
+        ];
+    }
+
+    /** Clean a posted or stored audience list; empty or everything = ''. */
+    function ev_clean_audience($value): string
+    {
+        $items = is_array($value) ? $value : explode(',', (string)$value);
+        $valid = array_keys(ev_audience_options());
+        $keys = array_values(array_intersect($valid, array_map(static fn($v) => strtolower(trim((string)$v)), $items)));
+        return ($keys === [] || count($keys) === count($valid)) ? '' : implode(',', $keys);
+    }
+
+    /** Audience keys allowed to register for the event (all when unset). */
+    function ev_event_audience(array $event): array
+    {
+        $clean = ev_clean_audience((string)($event['registration_audience'] ?? ''));
+        return $clean === '' ? array_keys(ev_audience_options()) : explode(',', $clean);
+    }
+
+    /** "Everyone" or e.g. "Staff and Members". */
+    function ev_audience_label(array $event): string
+    {
+        $keys = ev_event_audience($event);
+        if (count($keys) === count(ev_audience_options())) {
+            return 'Everyone';
+        }
+        $names = array_map(static fn($k) => ev_audience_options()[$k], $keys);
+        $last = array_pop($names);
+        return $names ? implode(', ', $names) . ' and ' . $last : (string)$last;
+    }
+
+    function ev_registration_modes(): array
+    {
+        return [
+            'register' => 'Register first, confirm attendance with a QR scan',
+            'attend'   => 'Registering on the event day marks the person Attended',
+        ];
+    }
+
+    function ev_registration_mode(array $event): string
+    {
+        $mode = (string)($event['registration_mode'] ?? '');
+        return array_key_exists($mode, ev_registration_modes()) ? $mode : 'register';
+    }
+
+    function ev_attendance_confirm_options(): array
+    {
+        return [
+            'entry' => 'On entry: the QR scan at the entrance confirms attendance',
+            'exit'  => 'At the end: scan the event QR code again before leaving',
+        ];
+    }
+
+    function ev_attendance_confirm(array $event): string
+    {
+        $when = (string)($event['attendance_confirm'] ?? '');
+        return array_key_exists($when, ev_attendance_confirm_options()) ? $when : 'entry';
+    }
+
+    /** Save the registration settings posted with the event form. */
+    function ev_save_registration_settings(mysqli $conn, int $eventId, array $post): void
+    {
+        if (!ev_has_column($conn, 'hub_events', 'registration_audience')
+            || !ev_has_column($conn, 'hub_events', 'registration_mode')
+            || !ev_has_column($conn, 'hub_events', 'attendance_confirm')) {
+            return;
+        }
+        $audience = ev_clean_audience($post['registration_audience'] ?? []);
+        $audience = $audience === '' ? null : $audience;
+        $mode = ev_registration_mode(['registration_mode' => (string)($post['registration_mode'] ?? '')]);
+        $confirm = ev_attendance_confirm(['attendance_confirm' => (string)($post['attendance_confirm'] ?? '')]);
+
+        $stmt = $conn->prepare("UPDATE hub_events SET registration_audience = ?, registration_mode = ?, attendance_confirm = ? WHERE event_id = ?");
+        if ($stmt) {
+            $stmt->bind_param('sssi', $audience, $mode, $confirm, $eventId);
+            $stmt->execute();
+            $stmt->close();
+        }
+    }
+
     function ev_set_meeting_link(mysqli $conn, int $eventId, ?string $link): void
     {
         if (!ev_has_column($conn, 'hub_events', 'meeting_link')) {
@@ -313,10 +432,17 @@ if (!function_exists('ev_confirm_window')) {
         define('EV_CONFIRM_OPENS_BEFORE_END', 30);
     }
 
+    /** Minutes before the start time at which entry confirmation opens. */
+    if (!defined('EV_CONFIRM_OPENS_BEFORE_START')) {
+        define('EV_CONFIRM_OPENS_BEFORE_START', 60);
+    }
+
     /**
-     * [opensAt, closesAt] timestamps for confirming attendance on $day:
-     * from 30 minutes before the end time (or from the start time when no
-     * end time is set, or from midnight when neither is) until the day ends.
+     * [opensAt, closesAt] timestamps for confirming attendance on $day.
+     * On entry (the default): from 60 minutes before the start time (from
+     * midnight when no start time is set) until the day ends.
+     * At the end: from 30 minutes before the end time (or from the start time
+     * when no end time is set, or from midnight when neither is).
      */
     function ev_confirm_window(array $event, string $day): array
     {
@@ -324,6 +450,13 @@ if (!function_exists('ev_confirm_window')) {
         $start = trim((string)($event['start_time'] ?? ''));
         $dayStart = (int)strtotime($day . ' 00:00:00');
         $opensAt = $dayStart;
+
+        if (ev_attendance_confirm($event) === 'entry') {
+            if ($start !== '' && ($s = strtotime($day . ' ' . $start)) !== false) {
+                $opensAt = max($dayStart, $s - EV_CONFIRM_OPENS_BEFORE_START * 60);
+            }
+            return [$opensAt, $dayStart + 86399];
+        }
 
         if ($end !== '' && ($t = strtotime($day . ' ' . $end)) !== false) {
             $opensAt = $t - EV_CONFIRM_OPENS_BEFORE_END * 60;
@@ -398,14 +531,19 @@ if (!function_exists('ev_confirm_window')) {
             || ($reg['registration_status'] ?? '') === 'Attended';
     }
 
-    /** Record attendance from the second scan and refresh the event count. */
-    function ev_confirm_attendance(mysqli $conn, int $registrationId, int $eventId): bool
+    /**
+     * Record attendance (QR scan, or registering in "attend" mode) and
+     * refresh the event count. $arrived also records the arrival time, for
+     * confirmations made at the entrance.
+     */
+    function ev_confirm_attendance(mysqli $conn, int $registrationId, int $eventId, bool $arrived = false): bool
     {
         $hasCol = ev_has_column($conn, 'event_registrations', 'attendance_confirmed_at');
         $stmt = $conn->prepare("
             UPDATE event_registrations
             SET registration_status = 'Attended'"
-                . ($hasCol ? ", attendance_confirmed_at = COALESCE(attendance_confirmed_at, NOW())" : "") . "
+                . ($hasCol ? ", attendance_confirmed_at = COALESCE(attendance_confirmed_at, NOW())" : "")
+                . ($arrived ? ", attendance_status = 'Checked In', check_in_time = COALESCE(check_in_time, NOW())" : "") . "
             WHERE registration_id = ? AND event_id = ? AND registration_status <> 'Cancelled'
         ");
         if (!$stmt) {

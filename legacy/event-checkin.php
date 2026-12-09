@@ -4,6 +4,9 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/config.php';
 
 require_once __DIR__ . '/includes/mail-function.php';
+require_once __DIR__ . '/includes/event-links.php';
+
+ev_links_ensure_schema($conn);
 
 if (!function_exists('e')) {
     function e($v): string {
@@ -37,14 +40,16 @@ if ($registration_id <= 0 || $event_id <= 0) {
 }
 
 $stmt = $conn->prepare("
-    SELECT 
+    SELECT
         r.*,
         e.event_title,
         e.event_date,
         e.event_days,
         e.start_time,
         e.end_time,
-        e.venue
+        e.venue,
+        e.event_status
+        " . (ev_has_column($conn, 'hub_events', 'attendance_confirm') ? ", e.attendance_confirm" : "") . "
     FROM event_registrations r
     INNER JOIN hub_events e ON e.event_id = r.event_id
     WHERE r.registration_id = ?
@@ -69,11 +74,40 @@ if (!empty($reg['attendance_date']) && strtotime((string)$reg['attendance_date']
 }
 
 $alreadyCheckedIn = ((string)($reg['attendance_status'] ?? '') === 'Checked In');
+$alreadyAttended = ((string)($reg['registration_status'] ?? '') === 'Attended');
+$cancelled = ((string)($reg['registration_status'] ?? '') === 'Cancelled')
+    || strcasecmp((string)($reg['event_status'] ?? ''), 'Cancelled') === 0;
 
-// The emailed QR code records ARRIVAL only. Attendance is confirmed when the
-// participant scans the event QR code again at the end of the event
-// (event-register.php), or when staff mark it on the attendance page.
-if (!$alreadyCheckedIn) {
+// Events that confirm attendance ON ENTRY (the default): scanning this QR
+// code at the entrance on the event day records the attendance. Events that
+// confirm at the END keep the old rule: this code records arrival only and
+// the participant scans the event QR code again before leaving.
+$confirmAtEntry = ev_attendance_confirm($reg) === 'entry';
+$scanState = 'arrived';     // arrived | attended | early | wrong_day | cancelled
+
+if ($cancelled) {
+    $scanState = 'cancelled';
+} elseif ($confirmAtEntry) {
+    [$opensAt, $closesAt] = $attendanceDate !== '' ? ev_confirm_window($reg, $attendanceDate) : [0, 0];
+    $now = time();
+    if ($attendanceDate !== date('Y-m-d') || $now > $closesAt) {
+        $scanState = 'wrong_day';
+    } elseif ($now < $opensAt) {
+        $scanState = 'early';
+    } else {
+        if (!$alreadyAttended) {
+            ev_confirm_attendance($conn, $registration_id, $event_id, true);
+            $reg['registration_status'] = 'Attended';
+            $reg['check_in_time'] = $reg['check_in_time'] ?: date('Y-m-d H:i:s');
+        }
+        $scanState = 'attended';
+    }
+}
+
+// End-of-event confirmation: the emailed QR code records ARRIVAL only.
+// Attendance is confirmed when the participant scans the event QR code again
+// at the end of the event (event-register.php), or when staff mark it.
+if (!$confirmAtEntry && !$cancelled && !$alreadyCheckedIn) {
     $update = $conn->prepare("
         UPDATE event_registrations
         SET attendance_status = 'Checked In',
@@ -88,9 +122,33 @@ if (!$alreadyCheckedIn) {
 }
 
 $attendanceConfirmed = ((string)($reg['registration_status'] ?? '') === 'Attended');
-$statusText  = $alreadyCheckedIn ? 'Already Checked In' : 'Arrival Recorded';
-$statusIcon  = $alreadyCheckedIn ? 'fa-circle-check' : 'fa-check-circle';
-$statusColor = $alreadyCheckedIn ? '#2563eb' : '#16a34a';
+
+switch ($scanState) {
+    case 'attended':
+        $statusText  = $alreadyAttended ? 'Attendance Already Recorded' : 'Welcome! Attendance Recorded';
+        $statusIcon  = 'fa-circle-check';
+        $statusColor = $alreadyAttended ? '#2563eb' : '#16a34a';
+        break;
+    case 'early':
+        $statusText  = 'Check-in Not Open Yet';
+        $statusIcon  = 'fa-hourglass-half';
+        $statusColor = '#d97706';
+        break;
+    case 'wrong_day':
+        $statusText  = 'Not Valid Today';
+        $statusIcon  = 'fa-calendar-xmark';
+        $statusColor = '#d97706';
+        break;
+    case 'cancelled':
+        $statusText  = 'Registration Cancelled';
+        $statusIcon  = 'fa-ban';
+        $statusColor = '#dc2626';
+        break;
+    default:
+        $statusText  = $alreadyCheckedIn ? 'Already Checked In' : 'Arrival Recorded';
+        $statusIcon  = $alreadyCheckedIn ? 'fa-circle-check' : 'fa-check-circle';
+        $statusColor = $alreadyCheckedIn ? '#2563eb' : '#16a34a';
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -188,7 +246,19 @@ h2{
         <p><i class="fas fa-door-open"></i> <strong>Arrived:</strong> <?= !empty($reg['check_in_time']) ? e(date('h:i A', strtotime((string)$reg['check_in_time']))) : '-' ?></p>
     </div>
 
-    <?php if ($attendanceConfirmed): ?>
+    <?php if ($scanState === 'early'): ?>
+        <div class="badge badge-next">
+            <i class="fas fa-clock"></i> Check-in opens at <?= e(date('h:i A', $opensAt)) ?>. Please scan again then.
+        </div>
+    <?php elseif ($scanState === 'wrong_day'): ?>
+        <div class="badge badge-next">
+            <i class="fas fa-calendar-day"></i> This QR code is for <?= $attendanceDate !== '' ? e(date('l, d F Y', strtotime($attendanceDate))) : 'another day' ?>. Nothing was recorded.
+        </div>
+    <?php elseif ($scanState === 'cancelled'): ?>
+        <div class="badge badge-next">
+            <i class="fas fa-circle-info"></i> Please speak to the organisers at the entrance.
+        </div>
+    <?php elseif ($attendanceConfirmed): ?>
         <div class="badge">
             <i class="fas fa-check"></i> Attendance confirmed
         </div>

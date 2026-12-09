@@ -319,6 +319,7 @@ if (isset($_POST['add_event'])) {
         );
 
         apply_meeting_link($conn, $new_event_id, $event_type, $event_title);
+        ev_save_registration_settings($conn, $new_event_id, $_POST);
         $staff_changes = ev_staff_save($conn, $new_event_id, ev_staff_posted_ids(), (int)($_SESSION['user_id'] ?? 0));
         $summary = sync_event_and_invite($conn, $new_event_id, $staff_changes);
         ensure_meeting_link($conn, $new_event_id, $event_type, $event_title);
@@ -431,6 +432,7 @@ if (isset($_POST['edit_event'])) {
         );
 
         apply_meeting_link($conn, $event_id, $event_type, $event_title);
+        ev_save_registration_settings($conn, $event_id, $_POST);
         $staff_changes = ev_staff_save($conn, $event_id, ev_staff_posted_ids(), (int)($_SESSION['user_id'] ?? 0));
         $summary = sync_event_and_invite($conn, $event_id, $staff_changes, $old_event);
         ensure_meeting_link($conn, $event_id, $event_type, $event_title);
