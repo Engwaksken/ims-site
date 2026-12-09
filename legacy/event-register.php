@@ -277,18 +277,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
         }
     }
 
-    // The public lookup no longer sends contact details to the browser, so
-    // fill blank email/phone from the selected record here.
-    if (($email === '' || $phone === '') && $beneficiary_id) {
-        $src = $conn->prepare("SELECT COALESCE(email, '') AS email, COALESCE(phone, '') AS phone FROM beneficiaries WHERE beneficiary_id = ? LIMIT 1");
-        if ($src) {
-            $srcId = (int)$beneficiary_id;
-            $src->bind_param('i', $srcId);
-            $src->execute();
-            $srcRow = $src->get_result()->fetch_assoc() ?: [];
-            $src->close();
-            if ($email === '') $email = trim((string)($srcRow['email'] ?? ''));
-            if ($phone === '') $phone = trim((string)($srcRow['phone'] ?? ''));
+    // Participant picked from the lookup: fill anything left blank from
+    // their record (the browser only sees masked email and phone).
+    if ($beneficiary_id) {
+        $participant = ev_participant_people($conn, '', (int)$beneficiary_id)[0] ?? null;
+        if ($participant) {
+            if ($attendee_name === '') $attendee_name = $participant['name'];
+            if ($email === '') $email = $participant['email'];
+            if ($phone === '') $phone = $participant['phone'];
+            if ($designation === '') $designation = mb_substr($participant['designation'], 0, 150);
+            if ($gender === '') $gender = $participant['gender'];
+        } else {
+            $beneficiary_id = null;
         }
     }
 
@@ -1142,7 +1142,7 @@ function updateTypeUI() {
 
     if (lookupInput) {
         lookupInput.value = '';
-        lookupInput.placeholder = (type === 'Staff' || type === 'Member') ? 'Type your name...' : 'Start typing...';
+        lookupInput.placeholder = (type === 'Staff' || type === 'Member' || type === 'Beneficiary') ? 'Type your name...' : 'Start typing...';
     }
 
     const lookupLabel = document.getElementById('lookupLabel');
@@ -1151,7 +1151,9 @@ function updateTypeUI() {
             ? 'Search your name and pick it to fill in your details'
             : (type === 'Member'
                 ? 'Search your name or company and pick it to fill in your details'
-                : 'Search by name, email, or organization');
+                : (type === 'Beneficiary'
+                    ? 'Search your name and pick it to fill in your details'
+                    : 'Search by name, email, or organization'));
     }
 
     closeResults();
@@ -1250,7 +1252,7 @@ function prefillFromRecord(item) {
     // Staff and members: designation (job title) and gender from their record.
     const designationInput = document.getElementById('designation');
     const genderInput = document.getElementById('gender');
-    if (type === 'Staff' || type === 'Member') {
+    if (type === 'Staff' || type === 'Member' || type === 'Beneficiary') {
         if (designationInput) designationInput.value = item.designation || '';
         if (genderInput && item.gender) genderInput.value = item.gender;
     }

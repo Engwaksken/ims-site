@@ -119,35 +119,19 @@ try {
     }
 
     if ($type === 'Beneficiary') {
-        $stmt = $conn->prepare("
-            SELECT
-                b.beneficiary_id AS id,
-                CONCAT_WS(' ', b.first_name, b.last_name) AS attendee_name,
-                '' AS organization,
-                CONCAT(
-                    'Participant',
-                    CASE WHEN COALESCE(b.district, '') <> '' THEN CONCAT(' | ', b.district) ELSE '' END
-                ) AS sub_label
-            FROM beneficiaries b
-            WHERE CONCAT_WS(' ', b.first_name, b.last_name) LIKE ?
-               OR b.email = ?
-               OR b.phone = ?
-            ORDER BY b.first_name ASC, b.last_name ASC
-            LIMIT 10
-        ");
-
-        $stmt->bind_param("sss", $like, $q, $q);
-        $stmt->execute();
-        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmt->close();
-
-        foreach ($rows as $row) {
+        // Name, occupation and gender fill the form; email and phone are
+        // masked and event-register.php fills the real ones server-side.
+        foreach (ev_participant_people($conn, $q) as $p) {
             $results[] = [
-                'id'            => (int)$row['id'],
+                'id'            => $p['beneficiary_id'],
                 'record_type'   => 'Beneficiary',
-                'attendee_name' => trim((string)$row['attendee_name']),
+                'attendee_name' => $p['name'],
                 'organization'  => '',
-                'sub_label'     => (string)$row['sub_label'],
+                'designation'   => $p['designation'],
+                'gender'        => $p['gender'],
+                'email_hint'    => ev_mask_email($p['email']),
+                'phone_hint'    => ev_mask_phone($p['phone']),
+                'sub_label'     => 'Participant' . ($p['district'] !== '' ? ' | ' . $p['district'] : ''),
             ];
         }
 

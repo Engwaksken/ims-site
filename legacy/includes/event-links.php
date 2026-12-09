@@ -952,3 +952,53 @@ if (!function_exists('ev_member_people')) {
         return $out;
     }
 }
+
+if (!function_exists('ev_participant_people')) {
+    /**
+     * Participants (beneficiaries) matching a name (partial) or email / phone
+     * (exact), or one by $beneficiaryId. Rows: beneficiary_id, name, email,
+     * phone, designation (occupation), gender, district. Max 10.
+     */
+    function ev_participant_people(mysqli $conn, string $q, int $beneficiaryId = 0): array
+    {
+        $one = $beneficiaryId > 0;
+        $like = '%' . addcslashes($q, '%_') . '%';
+        $stmt = $conn->prepare(
+            "SELECT beneficiary_id, CONCAT_WS(' ', first_name, last_name) AS full_name,
+                    COALESCE(email, '') AS email, COALESCE(phone, '') AS phone,
+                    COALESCE(occupation, '') AS occupation, COALESCE(gender, '') AS gender,
+                    COALESCE(district, '') AS district
+               FROM beneficiaries
+              WHERE " . ($one
+                ? 'beneficiary_id = ?'
+                : "(CONCAT_WS(' ', first_name, last_name) LIKE ? OR CONCAT_WS(' ', last_name, first_name) LIKE ? OR email = ? OR phone = ?)")
+            . ' ORDER BY first_name ASC, last_name ASC LIMIT 10'
+        );
+        if (!$stmt) {
+            return [];
+        }
+        if ($one) {
+            $stmt->bind_param('i', $beneficiaryId);
+        } else {
+            $stmt->bind_param('ssss', $like, $like, $q, $q);
+        }
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        $out = [];
+        foreach ($rows as $r) {
+            $gender = trim((string)$r['gender']);
+            $out[] = [
+                'beneficiary_id' => (int)$r['beneficiary_id'],
+                'name'           => trim((string)$r['full_name']),
+                'email'          => trim((string)$r['email']),
+                'phone'          => trim((string)$r['phone']),
+                'designation'    => trim((string)$r['occupation']),
+                'gender'         => in_array($gender, ev_genders(), true) ? $gender : '',
+                'district'       => trim((string)$r['district']),
+            ];
+        }
+        return $out;
+    }
+}
