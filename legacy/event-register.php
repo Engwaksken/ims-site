@@ -192,9 +192,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
     $member_id = null;
     $beneficiary_id = null;
 
+    $member_team_id = 0;
     if ($record_type === 'Member') {
         $tmp = (int)($_POST['member_id'] ?? 0);
         $member_id = $tmp > 0 ? $tmp : null;
+        $member_team_id = $member_id ? max(0, (int)($_POST['member_team_id'] ?? 0)) : 0;
     }
 
     if ($record_type === 'Beneficiary') {
@@ -259,14 +261,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
         }
     }
 
+    // Member (account holder or team member) picked from the lookup: fill
+    // anything left blank from their record (the browser only sees masked
+    // email and phone).
+    if ($member_id) {
+        $memberPerson = ev_member_people($conn, '', (int)$member_id, $member_team_id)[0] ?? null;
+        if ($memberPerson) {
+            if ($attendee_name === '') $attendee_name = $memberPerson['name'];
+            if ($email === '') $email = $memberPerson['email'];
+            if ($phone === '') $phone = $memberPerson['phone'];
+            if ($designation === '') $designation = mb_substr($memberPerson['designation'], 0, 150);
+            if ($organization === '') $organization = $memberPerson['organization'];
+        } else {
+            $member_id = null;
+        }
+    }
+
     // The public lookup no longer sends contact details to the browser, so
     // fill blank email/phone from the selected record here.
-    if (($email === '' || $phone === '') && ($member_id || $beneficiary_id)) {
-        $src = $member_id
-            ? $conn->prepare("SELECT COALESCE(email, '') AS email, COALESCE(emergency_phone, '') AS phone FROM members WHERE member_id = ? LIMIT 1")
-            : $conn->prepare("SELECT COALESCE(email, '') AS email, COALESCE(phone, '') AS phone FROM beneficiaries WHERE beneficiary_id = ? LIMIT 1");
+    if (($email === '' || $phone === '') && $beneficiary_id) {
+        $src = $conn->prepare("SELECT COALESCE(email, '') AS email, COALESCE(phone, '') AS phone FROM beneficiaries WHERE beneficiary_id = ? LIMIT 1");
         if ($src) {
-            $srcId = (int)($member_id ?: $beneficiary_id);
+            $srcId = (int)$beneficiary_id;
             $src->bind_param('i', $srcId);
             $src->execute();
             $srcRow = $src->get_result()->fetch_assoc() ?: [];
@@ -291,14 +307,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
             $audienceError = 'This event is for ' . $audienceLabel . ' only. Pick your name from the staff search, or use your work email.';
         }
     } elseif (!$guestsAllowed && $record_type === 'Member') {
-        $memberLookupId = (int)($member_id ?? 0);
-        $verify = $conn->prepare("SELECT member_id FROM members WHERE member_id = ? OR (? <> '' AND email = ?) ORDER BY (member_id = ?) DESC LIMIT 1");
-        $verify->bind_param('issi', $memberLookupId, $email, $email, $memberLookupId);
-        $verify->execute();
-        $memberMatch = $verify->get_result()->fetch_row();
-        $verify->close();
+        // The person picked from the search, or an exact email match (a
+        // name/company match on the typed email does not count).
+        $memberMatch = $member_id ? [(int)$member_id] : [];
+        if (!$memberMatch && $email !== '') {
+            foreach (ev_member_people($conn, $email) as $candidate) {
+                if (strcasecmp($candidate['email'], $email) === 0) {
+                    $memberMatch = [$candidate['member_id']];
+                    break;
+                }
+            }
+        }
         if (!$memberMatch) {
-            $audienceError = 'This event is for ' . $audienceLabel . ' only. Search for your membership record, or use the email on your membership.';
+            $audienceError = 'This event is for ' . $audienceLabel . ' only. Search your name and pick it, or use the email on your membership.';
         } else {
             $member_id = (int)$memberMatch[0];
         }
@@ -651,6 +672,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
         <form method="POST" id="regForm" novalidate>
             <input type="hidden" name="register" value="1">
             <input type="hidden" name="member_id" id="member_id" value="">
+            <input type="hidden" name="member_team_id" id="member_team_id" value="">
             <input type="hidden" name="beneficiary_id" id="beneficiary_id" value="">
             <input type="hidden" name="staff_user_id" id="staff_user_id" value="">
             <input type="hidden" name="attendance_date" value="<?= e($selectedEventDate) ?>">
@@ -1096,6 +1118,7 @@ const lookupSection = document.getElementById('lookupSection');
 const lookupInput = document.getElementById('lookupInput');
 const lookupResults = document.getElementById('lookupResults');
 const memberIdInput = document.getElementById('member_id');
+const memberTeamInput = document.getElementById('member_team_id');
 const beneficiaryIdInput = document.getElementById('beneficiary_id');
 const staffIdInput = document.getElementById('staff_user_id');
 const prefilledNote = document.getElementById('prefilledNote');
@@ -1119,14 +1142,16 @@ function updateTypeUI() {
 
     if (lookupInput) {
         lookupInput.value = '';
-        lookupInput.placeholder = type === 'Staff' ? 'Type your name...' : 'Start typing...';
+        lookupInput.placeholder = (type === 'Staff' || type === 'Member') ? 'Type your name...' : 'Start typing...';
     }
 
     const lookupLabel = document.getElementById('lookupLabel');
     if (lookupLabel) {
         lookupLabel.textContent = type === 'Staff'
             ? 'Search your name and pick it to fill in your details'
-            : 'Search by name, email, or organization';
+            : (type === 'Member'
+                ? 'Search your name or company and pick it to fill in your details'
+                : 'Search by name, email, or organization');
     }
 
     closeResults();
@@ -1222,10 +1247,10 @@ function prefillFromRecord(item) {
     if (attendeeInput) attendeeInput.value = item.attendee_name || '';
     if (organizationInput) organizationInput.value = item.organization || '';
 
-    // Staff: designation (HR job title) and gender come from their profile.
+    // Staff and members: designation (job title) and gender from their record.
     const designationInput = document.getElementById('designation');
     const genderInput = document.getElementById('gender');
-    if (type === 'Staff') {
+    if (type === 'Staff' || type === 'Member') {
         if (designationInput) designationInput.value = item.designation || '';
         if (genderInput && item.gender) genderInput.value = item.gender;
     }
@@ -1250,6 +1275,9 @@ function prefillFromRecord(item) {
     if (memberIdInput) {
         memberIdInput.value = type === 'Member' ? (item.id || '') : '';
     }
+    if (memberTeamInput) {
+        memberTeamInput.value = type === 'Member' ? (item.team_id || '') : '';
+    }
 
     if (beneficiaryIdInput) {
         beneficiaryIdInput.value = type === 'Beneficiary' ? (item.id || '') : '';
@@ -1272,6 +1300,7 @@ function prefillFromRecord(item) {
 
 function clearLinkedRecord() {
     if (memberIdInput) memberIdInput.value = '';
+    if (memberTeamInput) memberTeamInput.value = '';
     if (beneficiaryIdInput) beneficiaryIdInput.value = '';
     if (staffIdInput) staffIdInput.value = '';
 

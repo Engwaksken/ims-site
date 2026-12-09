@@ -849,3 +849,106 @@ if (!function_exists('ev_staff_profile')) {
         return strlen((string)$digits) >= 3 ? '*** *** ' . substr((string)$digits, -3) : '';
     }
 }
+
+if (!function_exists('ev_member_people')) {
+    /**
+     * People who can register as Members: each member's own account holder
+     * (team_id 0) and, when the hub team table exists, that member company's
+     * active team members. Matches a person or company name (partial) or a
+     * membership number / email (exact). Or one person when $memberId (and
+     * $teamId) are given. Rows: member_id, team_id, name, organization,
+     * email, phone, designation, member_type, membership_number. Max 10.
+     */
+    function ev_member_people(mysqli $conn, string $q, int $memberId = 0, int $teamId = 0): array
+    {
+        static $hasTeams = null;
+        if ($hasTeams === null) {
+            try {
+                $res = $conn->query("SHOW TABLES LIKE 'hub_team_members'");
+                $hasTeams = $res && $res->num_rows > 0;
+            } catch (Throwable $e) {
+                $hasTeams = false;
+            }
+        }
+
+        $one = $memberId > 0;
+        $like = '%' . addcslashes($q, '%_') . '%';
+        $out = [];
+
+        // Account holders (the member themselves).
+        if (!$one || $teamId <= 0) {
+            $sql = "SELECT m.member_id, COALESCE(u.full_name, '') AS full_name, COALESCE(m.company_name, '') AS company_name,
+                           COALESCE(u.email, '') AS email, COALESCE(NULLIF(u.phone, ''), m.emergency_contact, '') AS phone,
+                           COALESCE(m.member_type, '') AS member_type, COALESCE(m.membership_number, '') AS membership_number
+                      FROM members m
+                      LEFT JOIN users u ON u.user_id = m.user_id
+                     WHERE " . ($one
+                        ? 'm.member_id = ?'
+                        : '(u.full_name LIKE ? OR m.company_name LIKE ? OR m.membership_number = ? OR u.email = ?)')
+                . ' ORDER BY u.full_name ASC, m.company_name ASC LIMIT 10';
+            $stmt = $conn->prepare($sql);
+            if ($stmt) {
+                if ($one) {
+                    $stmt->bind_param('i', $memberId);
+                } else {
+                    $stmt->bind_param('ssss', $like, $like, $q, $q);
+                }
+                $stmt->execute();
+                foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $r) {
+                    $name = trim((string)$r['full_name']);
+                    $company = trim((string)$r['company_name']);
+                    $out[] = [
+                        'member_id'         => (int)$r['member_id'],
+                        'team_id'           => 0,
+                        'name'              => $name !== '' ? $name : $company,
+                        'organization'      => $company,
+                        'email'             => trim((string)$r['email']),
+                        'phone'             => trim((string)$r['phone']),
+                        'designation'       => '',
+                        'member_type'       => trim((string)$r['member_type']),
+                        'membership_number' => trim((string)$r['membership_number']),
+                    ];
+                }
+                $stmt->close();
+            }
+        }
+
+        // Team members of member companies.
+        if ($hasTeams && (!$one || $teamId > 0) && count($out) < 10) {
+            $sql = "SELECT t.team_member_id, m.member_id, t.full_name, COALESCE(m.company_name, '') AS company_name,
+                           COALESCE(t.email, '') AS email, COALESCE(t.phone, '') AS phone, COALESCE(t.job_title, '') AS job_title,
+                           COALESCE(m.member_type, '') AS member_type, COALESCE(m.membership_number, '') AS membership_number
+                      FROM hub_team_members t
+                      JOIN members m ON m.member_id = t.member_id
+                     WHERE t.status = 'Active' AND " . ($one
+                        ? 't.team_member_id = ? AND t.member_id = ?'
+                        : '(t.full_name LIKE ? OR m.company_name LIKE ? OR m.membership_number = ? OR t.email = ?)')
+                . ' ORDER BY t.full_name ASC LIMIT ' . (10 - count($out));
+            $stmt = $conn->prepare($sql);
+            if ($stmt) {
+                if ($one) {
+                    $stmt->bind_param('ii', $teamId, $memberId);
+                } else {
+                    $stmt->bind_param('ssss', $like, $like, $q, $q);
+                }
+                $stmt->execute();
+                foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $r) {
+                    $out[] = [
+                        'member_id'         => (int)$r['member_id'],
+                        'team_id'           => (int)$r['team_member_id'],
+                        'name'              => trim((string)$r['full_name']),
+                        'organization'      => trim((string)$r['company_name']),
+                        'email'             => trim((string)$r['email']),
+                        'phone'             => trim((string)$r['phone']),
+                        'designation'       => trim((string)$r['job_title']),
+                        'member_type'       => trim((string)$r['member_type']),
+                        'membership_number' => trim((string)$r['membership_number']),
+                    ];
+                }
+                $stmt->close();
+            }
+        }
+
+        return $out;
+    }
+}

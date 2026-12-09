@@ -154,37 +154,27 @@ try {
         jsonOut($results);
     }
 
-    $stmt = $conn->prepare("
-        SELECT
-            m.member_id AS id,
-            COALESCE(NULLIF(m.company_name, ''), NULLIF(m.membership_number, ''), 'Member') AS attendee_name,
-            COALESCE(m.company_name, '') AS organization,
-            CONCAT(
-                'Member',
-                CASE WHEN COALESCE(m.member_type, '') <> '' THEN CONCAT(' | ', m.member_type) ELSE '' END,
-                CASE WHEN COALESCE(m.membership_number, '') <> '' THEN CONCAT(' | ', m.membership_number) ELSE '' END,
-                CASE WHEN COALESCE(m.membership_status, '') <> '' THEN CONCAT(' | ', m.membership_status) ELSE '' END
-            ) AS sub_label
-        FROM members m
-        WHERE m.company_name LIKE ?
-           OR m.membership_number = ?
-           OR m.email = ?
-        ORDER BY m.company_name ASC, m.membership_number ASC
-        LIMIT 10
-    ");
+    // Members: the account holder or a team member of a member company.
+    // Name, organisation and job title fill the form; email and phone are
+    // masked and event-register.php fills the real ones server-side.
+    foreach (ev_member_people($conn, $q) as $p) {
+        $sub = ['Member'];
+        if ($p['organization'] !== '' && $p['organization'] !== $p['name']) $sub[] = $p['organization'];
+        if ($p['team_id'] > 0) $sub[] = $p['designation'] !== '' ? $p['designation'] : 'Team member';
+        elseif ($p['member_type'] !== '') $sub[] = $p['member_type'];
+        if ($p['membership_number'] !== '') $sub[] = $p['membership_number'];
 
-    $stmt->bind_param("sss", $like, $q, $q);
-    $stmt->execute();
-    $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-    $stmt->close();
-
-    foreach ($rows as $row) {
         $results[] = [
-            'id'            => (int)$row['id'],
+            'id'            => $p['member_id'],
+            'team_id'       => $p['team_id'],
             'record_type'   => 'Member',
-            'attendee_name' => (string)$row['attendee_name'],
-            'organization'  => (string)$row['organization'],
-            'sub_label'     => (string)$row['sub_label'],
+            'attendee_name' => $p['name'],
+            'organization'  => $p['organization'],
+            'designation'   => $p['designation'],
+            'gender'        => '',
+            'email_hint'    => ev_mask_email($p['email']),
+            'phone_hint'    => ev_mask_phone($p['phone']),
+            'sub_label'     => implode(' | ', $sub),
         ];
     }
 
