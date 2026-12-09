@@ -3248,8 +3248,10 @@ body.ev-modal-open { overflow: hidden; }
 </div>
 
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha384-3zSEDfvllQohrq0PHL1fOXJuC/jSOO34H46t6UQfobFOmxE5BpjjaIJY5F2/bMnU" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" integrity="sha384-mZT2gIty7ZDdOGkxfP6joZcYdMW1Jvj9dRlfpTmaJAKKXTqzygtB22k7FLe+KZC1" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script>
+// Site favicon placed in the centre of the registration QR code.
+const EV_QR_LOGO = <?= json_encode((string)(ims_brand()['favicon'] ?? ''), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES) ?>;
 
 const IMS_EVENT_ACTIONS =
     <?= json_encode(
@@ -3513,23 +3515,99 @@ function openShareEventModal(id) {
     openCrudModal('shareEventModal');
 }
 
-function renderShareQr(url) {
+/*
+ * Registration QR code, drawn on a canvas:
+ * - qrcode-generator (the old qrcodejs 1.0.0 picks too small a QR version
+ *   for some lengths, which gives codes phones cannot read);
+ * - a 4-module white quiet zone, which scanners need, kept in the download;
+ * - whole-pixel modules at high resolution, so print copies stay sharp;
+ * - highest error correction (H, 30%), so the favicon in the centre
+ *   (under 6% of the area) does not stop it scanning.
+ */
+let shareQrRun = 0;
+
+function renderShareQr(url, withLogo) {
     const box = document.getElementById('shareQr');
     if (!box) return;
     box.innerHTML = '';
     if (!url) return;
-    if (typeof QRCode === 'undefined') {
+    if (typeof qrcode === 'undefined') {
         box.textContent = 'The QR code could not load. Share the link below instead.';
         return;
     }
-    new QRCode(box, {
-        text: url,
-        width: 220,
-        height: 220,
-        colorDark: '#000000',
-        colorLight: '#ffffff',
-        correctLevel: QRCode.CorrectLevel.H
-    });
+
+    const qr = qrcode(0, 'H');
+    qr.addData(url, 'Byte');
+    qr.make();
+
+    const modules = qr.getModuleCount();
+    const quiet = 4;
+    const scale = Math.max(4, Math.ceil(960 / (modules + quiet * 2)));
+    const size = (modules + quiet * 2) * scale;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    canvas.style.width = '240px';
+    canvas.style.height = '240px';
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = '#000000';
+    for (let row = 0; row < modules; row++) {
+        for (let col = 0; col < modules; col++) {
+            if (qr.isDark(row, col)) {
+                ctx.fillRect((col + quiet) * scale, (row + quiet) * scale, scale, scale);
+            }
+        }
+    }
+    box.appendChild(canvas);
+
+    const run = ++shareQrRun;
+    if (withLogo === false || !EV_QR_LOGO) return;
+
+    const logo = new Image();
+    logo.crossOrigin = 'anonymous';
+    logo.onload = function () {
+        if (run !== shareQrRun) return; // another event was opened meanwhile
+        drawQrLogo(ctx, logo, size, modules * scale, scale);
+        try {
+            canvas.toDataURL('image/png'); // a logo from another site without CORS blocks downloads
+        } catch (err) {
+            renderShareQr(url, false);
+        }
+    };
+    logo.src = EV_QR_LOGO;
+}
+
+function drawQrLogo(ctx, logo, size, codeSize, scale) {
+    const tile = Math.round(codeSize * 0.22);
+    const x = Math.round((size - tile) / 2);
+    const pad = Math.round(tile * 0.12);
+    const radius = Math.round(tile * 0.2);
+    const brand = getComputedStyle(document.documentElement).getPropertyValue('--brand-600').trim() || '#1f2937';
+
+    ctx.save();
+    ctx.beginPath();
+    if (ctx.roundRect) {
+        ctx.roundRect(x, x, tile, tile, radius);
+    } else {
+        ctx.rect(x, x, tile, tile);
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = Math.max(2, Math.round(scale / 2));
+    ctx.strokeStyle = brand;
+    ctx.stroke();
+
+    // Fit the favicon inside the tile, keeping its shape.
+    const inner = tile - pad * 2;
+    const ratio = Math.min(inner / (logo.naturalWidth || inner), inner / (logo.naturalHeight || inner));
+    const w = Math.round((logo.naturalWidth || inner) * ratio);
+    const h = Math.round((logo.naturalHeight || inner) * ratio);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(logo, x + Math.round((tile - w) / 2), x + Math.round((tile - h) / 2), w, h);
+    ctx.restore();
 }
 
 function downloadShareQr() {
