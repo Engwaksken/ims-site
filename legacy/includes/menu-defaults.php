@@ -367,15 +367,16 @@ if (!function_exists('ims_apply_menu_hr_group')) {
 |--------------------------------------------------------------------------
 | Sidebar label renames
 |--------------------------------------------------------------------------
-| key => [page, new label]. Each runs once (recorded in
-| menu_relocations_applied), so a label changed later in Menu Permissions
-| sticks. Use a new key to rename the same page again.
+| key => [page, new label or null, new icon or null]. Each runs once (recorded in
+| menu_relocations_applied), so a label or icon changed later in Menu
+| Permissions sticks. Use a new key to change the same page again.
 */
 if (!function_exists('ims_menu_label_renames')) {
     function ims_menu_label_renames(): array
     {
         return [
             'label:activity-event-requests@2026-12-11' => ['activity-event-requests', 'Concept Notes'],
+            'icon:notifications@2026-12-11' => ['notifications', null, 'fa-bell'],
         ];
     }
 }
@@ -413,14 +414,16 @@ if (!function_exists('ims_apply_menu_label_renames')) {
             if (!$pending) {
                 return;
             }
-            $rename = $conn->prepare('UPDATE menu_items SET label = ? WHERE page IN (?, ?)');
+            $rename = $conn->prepare('UPDATE menu_items SET label = COALESCE(?, label), icon = COALESCE(?, icon) WHERE page IN (?, ?)');
             $mark = $conn->prepare('INSERT IGNORE INTO menu_relocations_applied (relocation_key) VALUES (?)');
             if (!$rename || !$mark) {
                 return;
             }
-            foreach ($pending as $key => [$page, $label]) {
+            foreach ($pending as $key => $change) {
+                [$page, $label] = $change;
+                $icon = $change[2] ?? null;
                 $withExtension = $page . '.php';
-                $rename->bind_param('sss', $label, $page, $withExtension);
+                $rename->bind_param('ssss', $label, $icon, $page, $withExtension);
                 $rename->execute();
                 $mark->bind_param('s', $key);
                 $mark->execute();
