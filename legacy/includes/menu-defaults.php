@@ -22,15 +22,21 @@ if (!function_exists('ims_default_menu_items')) {
             'appointments' => ['icon' => 'fa-handshake', 'label' => 'Appointments', 'category' => 'Operations', 'sort_order' => 16],
             'it-support' => ['icon' => 'fa-screwdriver-wrench', 'label' => 'IT Support', 'category' => 'Operations', 'sort_order' => 17],
             'esign' => ['icon' => 'fa-file-signature', 'label' => 'E-Signatures', 'category' => 'Operations', 'sort_order' => 18],
-            'my-hr' => ['icon' => 'fa-id-card-clip', 'label' => 'My HR', 'category' => 'People', 'sort_order' => 32],
-            'leave' => ['icon' => 'fa-umbrella-beach', 'label' => 'Leave', 'category' => 'People', 'sort_order' => 33],
             'portfolio' => ['icon' => 'fa-diagram-project', 'label' => 'Projects & Programs Dashboard', 'category' => 'Programs', 'sort_order' => 1],
-            'management-report' => ['icon' => 'fa-file-lines', 'label' => 'Management Report', 'category' => 'Programs', 'sort_order' => 2, 'roles' => ['Administrator', 'Executive Director', 'Program Director', 'Programs Lead', 'HR', 'MEAL Lead']],
             // 'roles': granted only to these roles instead of every staff role.
-            'hr-directory' => ['icon' => 'fa-address-book', 'label' => 'HR Directory', 'category' => 'People', 'sort_order' => 29, 'roles' => ['Administrator', 'Executive Director', 'HR', 'Programs Lead', 'MEAL Lead', 'Operations/Admin']],
-            'hr-operations' => ['icon' => 'fa-people-roof', 'label' => 'HR Operations', 'category' => 'People', 'sort_order' => 30, 'roles' => ['Administrator', 'HR']],
-            'departments' => ['icon' => 'fa-sitemap', 'label' => 'Departments', 'category' => 'People', 'sort_order' => 31, 'roles' => ['Administrator', 'HR']],
-            'recruitment' => ['icon' => 'fa-user-check', 'label' => 'Recruitment', 'category' => 'People', 'sort_order' => 31, 'roles' => ['Administrator', 'HR']],
+            'management-report' => ['icon' => 'fa-file-lines', 'label' => 'Management Report', 'category' => 'Programs', 'sort_order' => 2, 'roles' => ['Administrator', 'Executive Director', 'Program Director', 'Programs Lead', 'HR', 'MEAL Lead']],
+            // HR section (see ims_menu_hr_group(), which also moves older entries here).
+            'hr-directory' => ['icon' => 'fa-address-book', 'label' => 'HR Directory', 'category' => 'HR', 'sort_order' => 1],
+            'my-profile' => ['icon' => 'fa-id-badge', 'label' => 'My Employee Profile', 'category' => 'HR', 'sort_order' => 2],
+            'my-hr' => ['icon' => 'fa-id-card-clip', 'label' => 'My HR', 'category' => 'HR', 'sort_order' => 3],
+            'leave' => ['icon' => 'fa-umbrella-beach', 'label' => 'Leave', 'category' => 'HR', 'sort_order' => 4],
+            'my-kpis' => ['icon' => 'fa-bullseye', 'label' => 'My KPIs', 'category' => 'HR', 'sort_order' => 5],
+            'my-appraisals' => ['icon' => 'fa-clipboard-check', 'label' => 'My Appraisals', 'category' => 'HR', 'sort_order' => 6],
+            'kpi-management' => ['icon' => 'fa-list-check', 'label' => 'KPI Management', 'category' => 'HR', 'sort_order' => 20, 'roles' => ['Administrator', 'Programs Lead', 'MEAL Lead', 'Operations/Admin', 'HR']],
+            'hr-operations' => ['icon' => 'fa-people-roof', 'label' => 'HR Operations', 'category' => 'HR', 'sort_order' => 21, 'roles' => ['Administrator', 'HR']],
+            'recruitment' => ['icon' => 'fa-user-check', 'label' => 'Recruitment', 'category' => 'HR', 'sort_order' => 22, 'roles' => ['Administrator', 'HR']],
+            'departments' => ['icon' => 'fa-sitemap', 'label' => 'Departments', 'category' => 'HR', 'sort_order' => 24, 'roles' => ['Administrator', 'HR']],
+            'employee-reports' => ['icon' => 'fa-chart-column', 'label' => 'Employee Reports', 'category' => 'HR', 'sort_order' => 25, 'roles' => ['Administrator', 'Programs Lead', 'HR']],
         ];
     }
 }
@@ -233,5 +239,126 @@ if (!function_exists('ims_default_menu_roles')) {
         }
 
         return $roles;
+    }
+}
+
+/*
+|--------------------------------------------------------------------------
+| HR section
+|--------------------------------------------------------------------------
+| Every HR page in one sidebar section, "HR". page => [sort_order, roles]
+| where roles = null means every staff role (the page itself limits what
+| each person sees, e.g. HR Directory shows staff their own team).
+|
+| Applied once (key HR_MENU_GROUP_KEY in menu_relocations_applied): each
+| existing entry is moved to HR and re-sorted, and the roles listed are
+| granted it if they were missing (grants are only added, never removed).
+| Pages without a sidebar entry are created by ims_ensure_default_menu_items().
+| Menu Permissions stays in control afterwards. Bump the key to apply again.
+*/
+if (!defined('HR_MENU_GROUP_KEY')) {
+    define('HR_MENU_GROUP_KEY', 'hr-group@2026-12-11');
+}
+
+if (!function_exists('ims_menu_hr_group')) {
+    function ims_menu_hr_group(): array
+    {
+        $kpiRoles = ['Administrator', 'Programs Lead', 'MEAL Lead', 'Operations/Admin', 'HR'];
+        return [
+            // For everyone
+            'hr-directory'            => [1, null],
+            'my-profile'              => [2, null],
+            'my-hr'                   => [3, null],
+            'leave'                   => [4, null],
+            'my-kpis'                 => [5, null],
+            'my-appraisals'           => [6, null],
+            'performance-appraisal'   => [7, null],
+            'employee-competency'     => [8, null],
+            'kpi-reports'             => [9, null],
+            // For HR and managers
+            'kpi-management'          => [20, $kpiRoles],
+            'hr-operations'           => [21, ['Administrator', 'HR']],
+            'recruitment'             => [22, ['Administrator', 'HR']],
+            'jobs'                    => [23, ['Administrator', 'HR', 'Operations/Admin', 'Executive Director', 'Programs Lead']],
+            'departments'             => [24, ['Administrator', 'HR']],
+            'employee-reports'        => [25, ['Administrator', 'Programs Lead', 'HR']],
+            'behavioral-competencies' => [26, ['Administrator', 'HR']],
+        ];
+    }
+}
+
+if (!function_exists('ims_apply_menu_hr_group')) {
+    function ims_apply_menu_hr_group(mysqli $conn): void
+    {
+        static $done = false;
+        if ($done) {
+            return;
+        }
+        $done = true;
+
+        try {
+            $conn->query(
+                'CREATE TABLE IF NOT EXISTS menu_relocations_applied (
+                    relocation_key VARCHAR(191) NOT NULL PRIMARY KEY,
+                    applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
+            );
+            $key = HR_MENU_GROUP_KEY;
+            $check = $conn->prepare('SELECT 1 FROM menu_relocations_applied WHERE relocation_key = ?');
+            if (!$check) {
+                return;
+            }
+            $check->bind_param('s', $key);
+            $check->execute();
+            $applied = (bool)$check->get_result()->fetch_row();
+            $check->close();
+            if ($applied) {
+                return;   // the usual case
+            }
+
+            $allRoles = ims_default_menu_roles($conn);
+            $find  = $conn->prepare('SELECT menu_id FROM menu_items WHERE page IN (?, ?)');
+            $move  = $conn->prepare("UPDATE menu_items SET category = 'HR', sort_order = ? WHERE menu_id = ?");
+            $grant = $conn->prepare('INSERT IGNORE INTO menu_role_permissions (menu_id, role) VALUES (?, ?)');
+            if (!$find || !$move || !$grant) {
+                return;
+            }
+
+            foreach (ims_menu_hr_group() as $page => [$sort, $roles]) {
+                $withExtension = $page . '.php';
+                $find->bind_param('ss', $page, $withExtension);
+                $find->execute();
+                $ids = array_map(static fn(array $r): int => (int)$r[0], $find->get_result()->fetch_all(MYSQLI_NUM));
+                if (!$ids) {
+                    continue;
+                }
+                // Listed roles, plus admin-added roles based on one of them.
+                $pageRoles = $roles === null ? $allRoles : array_values(array_filter(
+                    $allRoles,
+                    static fn(string $r): bool => in_array($r, $roles, true)
+                        || (function_exists('ims_effective_role') && in_array(ims_effective_role($conn, $r), $roles, true))
+                ));
+                foreach ($ids as $menuId) {
+                    $move->bind_param('ii', $sort, $menuId);
+                    $move->execute();
+                    foreach ($pageRoles as $role) {
+                        $grant->bind_param('is', $menuId, $role);
+                        $grant->execute();
+                    }
+                }
+            }
+            $find->close();
+            $move->close();
+            $grant->close();
+
+            $mark = $conn->prepare('INSERT IGNORE INTO menu_relocations_applied (relocation_key) VALUES (?)');
+            if ($mark) {
+                $mark->bind_param('s', $key);
+                $mark->execute();
+                $mark->close();
+            }
+        } catch (Throwable $e) {
+            error_log('ims_apply_menu_hr_group: ' . $e->getMessage());
+        }
     }
 }

@@ -957,6 +957,42 @@ table tbody tr:hover {
     border-top: 1px solid rgba(255, 255, 255, 0.1);
 }
 
+/* Menu search (sidebar.php) */
+.sidebar-search {
+    position: relative;
+    margin: 10px 10px 6px;
+}
+.sidebar-search i {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.55);
+    pointer-events: none;
+}
+.sidebar-search input {
+    width: 100%;
+    padding: 9px 12px 9px 34px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    font-size: 13px;
+}
+.sidebar-search input::placeholder { color: rgba(255, 255, 255, 0.55); }
+.sidebar-search input:focus {
+    outline: 2px solid #fff;
+    outline-offset: 1px;
+    background: rgba(255, 255, 255, 0.12);
+}
+.sidebar-search-empty {
+    margin: 4px 16px 8px;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.7);
+}
+.sidebar-menu li[hidden] { display: none; }
+
 /* Collapsible sidebar sections (grouped by menu_items.category).
    <details name="sidebar-group"> keeps one section open at a time. */
 .sidebar-menu li.sidebar-group {

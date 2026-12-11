@@ -31,6 +31,7 @@ if (isset($conn) && $conn instanceof mysqli) {
     require_once __DIR__ . '/menu-defaults.php';
     ims_ensure_default_menu_items($conn);
     ims_apply_menu_relocations($conn);
+    ims_apply_menu_hr_group($conn);
 
     // Event attendance reminders when cron is not scheduled (throttled, runs after the page is sent).
     require_once __DIR__ . '/event-reminders.php';
@@ -115,6 +116,15 @@ if ($sidebar_uid > 0 && isset($conn) && $conn instanceof mysqli && isset($sideba
     $sidebar_badges['activity-event-requests'] = aer_waiting_count($conn, $sidebar_uid);
 }
 
+// Section names that mean the same thing (lower-case => shown as).
+$sidebar_category_alias = [
+    'administration'  => 'Admin',
+    'reports'         => 'Reporting',
+    'human resources' => 'HR',
+    'hr management'   => 'HR',
+    'hr directory'    => 'HR',
+];
+
 $sidebar_pinned = [];   // dashboards: always visible at the top
 $sidebar_groups = [];   // category => list of entries, in first-seen order
 
@@ -148,12 +158,14 @@ foreach ($menu_items as $item) {
     }
 
     $category = trim((string)($item['category'] ?? '')) ?: 'General';
+    // Older seeds used different names for the same section: show them as one.
+    $category = $sidebar_category_alias[strtolower($category)] ?? $category;
     $sidebar_groups[$category][] = $entry;
 }
 
 // Preferred section order; categories not listed follow alphabetically.
 $sidebar_group_order = [
-    'General', 'Programs', 'Applications', 'People', 'Operations', 'Finance',
+    'General', 'HR', 'Programs', 'Applications', 'People', 'Operations', 'Finance',
     'General Management', 'Reporting', 'Admin', 'Member', 'Applicant',
 ];
 uksort($sidebar_groups, static function (string $a, string $b) use ($sidebar_group_order): int {
@@ -166,6 +178,7 @@ uksort($sidebar_groups, static function (string $a, string $b) use ($sidebar_gro
 
 $sidebar_group_icons = [
     'General'            => 'fa-th-large',
+    'HR'                 => 'fa-user-tie',
     'Programs'           => 'fa-project-diagram',
     'Applications'       => 'fa-file-signature',
     'People'             => 'fa-users',
@@ -217,6 +230,13 @@ $sidebar_link = static function (array $e): string {
     </div>
 
     <nav class="sidebar-nav" aria-label="Main menu">
+        <?php if ($sidebar_use_groups): ?>
+        <div class="sidebar-search" role="search">
+            <i class="fas fa-search" aria-hidden="true"></i>
+            <input type="search" id="sidebarSearch" placeholder="Find a page..." aria-label="Find a page in the menu" autocomplete="off">
+        </div>
+        <p class="sidebar-search-empty" id="sidebarSearchEmpty" hidden>No page matches. Ask your administrator if you need access.</p>
+        <?php endif; ?>
         <ul class="sidebar-menu">
             <?php if (empty($sidebar_pinned) && empty($sidebar_groups)): ?>
                 <li class="sidebar-empty">
@@ -277,10 +297,54 @@ $sidebar_link = static function (array $e): string {
     // Fallback for browsers without native exclusive <details name>: keep one open.
     groups.forEach(function (d) {
         d.addEventListener('toggle', function () {
-            if (!d.open) { return; }
+            if (!d.open || (search && search.value.trim() !== '')) { return; } // searching: several open
             groups.forEach(function (other) { if (other !== d && other.open) { other.open = false; } });
         });
     });
+    // Menu search: shows every matching link, opening the sections they are in.
+    var search = document.getElementById('sidebarSearch');
+    var empty = document.getElementById('sidebarSearchEmpty');
+    if (search) {
+        var links = Array.prototype.slice.call(document.querySelectorAll('#appSidebar .sidebar-menu li:not(.sidebar-group)'));
+        var wasOpen = null;
+        var norm = function (s) { return (s || '').toLowerCase().replace(/\s+/g, ' ').trim(); };
+        var run = function () {
+            var q = norm(search.value);
+            if (q && wasOpen === null) {
+                wasOpen = Array.prototype.map.call(groups, function (d) { return d.open; });
+            }
+            var shown = 0;
+            links.forEach(function (li) {
+                var hit = !q || norm(li.textContent).indexOf(q) !== -1;
+                li.hidden = !hit;
+                if (hit) { shown++; }
+            });
+            groups.forEach(function (d, i) {
+                var li = d.closest('li.sidebar-group');
+                if (q) {
+                    var any = d.querySelector('.sidebar-submenu li:not([hidden])');
+                    li.hidden = !any;
+                    d.removeAttribute('name'); // let every matching section stay open
+                    d.open = !!any;
+                } else {
+                    li.hidden = false;
+                    d.setAttribute('name', 'sidebar-group');
+                    if (wasOpen) { d.open = wasOpen[i]; }
+                }
+            });
+            if (!q) { wasOpen = null; }
+            if (empty) { empty.hidden = !q || shown > 0; }
+        };
+        search.addEventListener('input', run);
+        search.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') { search.value = ''; run(); }
+            if (e.key === 'Enter') {
+                var first = document.querySelector('#appSidebar .sidebar-menu li:not(.sidebar-group):not([hidden]) > a');
+                if (first && search.value.trim() !== '') { e.preventDefault(); window.location.href = first.href; }
+            }
+        });
+    }
+
     var current = document.querySelector('#appSidebar li.active > a');
     if (current && current.scrollIntoView) {
         current.scrollIntoView({ block: 'nearest' });
