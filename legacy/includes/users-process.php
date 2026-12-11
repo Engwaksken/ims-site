@@ -226,6 +226,7 @@ if (isset($_POST['add_user'])) {
 
     $new_user_id = (int)$stmt->insert_id;
     $stmt->close();
+    ims_save_user_gender($conn, $new_user_id, (string)($_POST['gender'] ?? ''));
 
     if (function_exists('log_action') && !empty($_SESSION['user_id'])) {
         log_action(
@@ -368,6 +369,7 @@ if (isset($_POST['edit_user'])) {
         $stmt->close();
         redirect_users('Error updating user: ' . $error, 'danger', "../users?edit={$user_id}");
     }
+    ims_save_user_gender($conn, $user_id, (string)($_POST['gender'] ?? ''));
 
     $stmt->close();
 

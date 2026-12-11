@@ -395,12 +395,14 @@ function leave_people_info(mysqli $conn): array
         return $info;
     }
     $info = [];
+    // Gender: the employee profile first, else the one set on the Users page.
+    $userGender = function_exists('ims_users_ensure_gender') && ims_users_ensure_gender($conn) ? "NULLIF(u.gender, '')" : 'NULL';
     foreach (hr_rows(
         $conn,
-        'SELECT u.user_id, u.role, ed.contract_type, ed.gender
+        "SELECT u.user_id, u.role, ed.contract_type, COALESCE(NULLIF(ed.gender, ''), $userGender) AS gender
            FROM users u
            LEFT JOIN employee_directory ed ON ed.employee_id = (SELECT MAX(e2.employee_id) FROM employee_directory e2 WHERE e2.user_id = u.user_id)
-          WHERE u.is_active = 1'
+          WHERE u.is_active = 1"
     ) as $r) {
         $info[(int)$r['user_id']] = ['role' => (string)$r['role'], 'contract_type' => (string)($r['contract_type'] ?? ''), 'gender' => (string)($r['gender'] ?? '')];
     }

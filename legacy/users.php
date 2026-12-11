@@ -17,6 +17,7 @@ if (!function_exists('e')) {
 // Built-in roles plus roles added on the User Permissions page.
 require_once __DIR__ . '/includes/roles.php';
 $roles = ims_all_roles($conn);
+$hasGender = ims_users_ensure_gender($conn);
 
 // -- Get user for editing --------------------------------------
 $edit_user = null;
@@ -97,7 +98,7 @@ $users    = [];
 $pTypes   = $types . 'ii';
 $pParams  = array_merge($params, [$perPage, $offset]);
 $ds = $conn->prepare("
-    SELECT user_id, username, email, full_name, role, phone, is_active, created_at, last_login
+    SELECT user_id, username, email, full_name, role, phone, " . ($hasGender ? 'gender' : 'NULL AS gender') . ", is_active, created_at, last_login
     FROM users $whereSql
     ORDER BY created_at DESC
     LIMIT ? OFFSET ?
@@ -273,6 +274,7 @@ function pageRange(int $cur, int $total): array {
                     <th>Email</th>
                     <th>Role</th>
                     <th>Phone</th>
+                    <th>Gender</th>
                     <th>Status</th>
                     <th>Created</th>
                     <th>Last Login</th>
@@ -282,7 +284,7 @@ function pageRange(int $cur, int $total): array {
                 <tbody>
                 <?php if (empty($users)): ?>
                     <tr class="empty-row">
-                        <td colspan="9">
+                        <td colspan="10">
                             <i class="fas fa-user-slash"></i>
                             No users match your search.
                             <?php if ($search !== '' || $filterRole !== '' || $filterStatus !== ''): ?>
@@ -316,6 +318,8 @@ function pageRange(int $cur, int $total): array {
                         </td>
 
                         <td class="note"><?= e($u['phone'] ?? '-') ?></td>
+
+                        <td class="note"><?= e(($u['gender'] ?? '') !== '' ? $u['gender'] : '-') ?></td>
 
                         <td>
                             <?php if ($u['is_active']): ?>
@@ -427,6 +431,13 @@ function pageRange(int $cur, int $total): array {
                         <label class="form-label">Phone</label>
                         <input type="tel" name="phone" class="form-control" placeholder="+256...">
                     </div>
+                    <div class="form-group">
+                        <label class="form-label" for="addGender">Gender</label>
+                        <select id="addGender" name="gender" class="form-control">
+                            <option value="">Not set</option>
+                            <?php foreach (IMS_USER_GENDERS as $g): ?><option value="<?= e($g) ?>"><?= e($g) ?></option><?php endforeach; ?>
+                        </select>
+                    </div>
                     <div class="form-group full">
                         <label class="form-label">Role <sup style="color:var(--red-fg)">*</sup></label>
                         <select name="role" class="form-control" required>
@@ -491,6 +502,13 @@ function pageRange(int $cur, int $total): array {
                         <label class="form-label">Phone</label>
                         <input type="tel" name="phone" class="form-control"
                                value="<?= e($edit_user['phone'] ?? '') ?>">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="editGender">Gender</label>
+                        <select id="editGender" name="gender" class="form-control">
+                            <option value="">Not set</option>
+                            <?php foreach (IMS_USER_GENDERS as $g): ?><option value="<?= e($g) ?>"<?= ($edit_user['gender'] ?? '') === $g ? ' selected' : '' ?>><?= e($g) ?></option><?php endforeach; ?>
+                        </select>
                     </div>
                     <div class="form-group full">
                         <label class="form-label">Role <sup style="color:var(--red-fg)">*</sup></label>

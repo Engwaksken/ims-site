@@ -349,3 +349,52 @@ if (!function_exists('ims_menu_role')) {
         return $sessionRole;
     }
 }
+
+/*
+|--------------------------------------------------------------------------
+| User gender (users.gender, set on the Users page)
+|--------------------------------------------------------------------------
+| Leave uses it for gender-limited leave types (Maternity / Paternity) when
+| the employee profile has no gender. Column added on first use and by
+| database/migrations/2026_12_11_users_gender.sql.
+*/
+if (!defined('IMS_USER_GENDERS')) {
+    define('IMS_USER_GENDERS', ['Female', 'Male']);
+}
+
+if (!function_exists('ims_users_ensure_gender')) {
+    function ims_users_ensure_gender(mysqli $conn): bool
+    {
+        static $ready = null;
+        if ($ready !== null) {
+            return $ready;
+        }
+        try {
+            $col = $conn->query("SHOW COLUMNS FROM users LIKE 'gender'");
+            if ($col && $col->num_rows > 0) {
+                return $ready = true;
+            }
+            return $ready = (bool)$conn->query('ALTER TABLE users ADD COLUMN gender VARCHAR(20) NULL DEFAULT NULL');
+        } catch (Throwable $e) {
+            error_log('ims_users_ensure_gender: ' . $e->getMessage());
+            return $ready = false;
+        }
+    }
+}
+
+if (!function_exists('ims_save_user_gender')) {
+    /** Save the posted gender ('' clears it). */
+    function ims_save_user_gender(mysqli $conn, int $userId, string $gender): void
+    {
+        if ($userId <= 0 || !ims_users_ensure_gender($conn)) {
+            return;
+        }
+        $value = in_array($gender, IMS_USER_GENDERS, true) ? $gender : null;
+        $stmt = $conn->prepare('UPDATE users SET gender = ? WHERE user_id = ?');
+        if ($stmt) {
+            $stmt->bind_param('si', $value, $userId);
+            $stmt->execute();
+            $stmt->close();
+        }
+    }
+}
