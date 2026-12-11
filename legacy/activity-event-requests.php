@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /*
 |--------------------------------------------------------------------------
-| Activity/Event Requests
+| Concept Notes
 |--------------------------------------------------------------------------
 | Staff submit an activity/event concept with its budget, choose a Reviewer,
 | an Authoriser and an Approver, and sign. Each signs in turn; on approval
@@ -19,7 +19,7 @@ declare(strict_types=1);
 |   activity-event-requests?budget_template=1  budget lines CSV template (Finance)
 */
 
-$page_title = 'Activity/Event Requests';
+$page_title = 'Concept Notes';
 require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/activity-requests.php';
@@ -45,7 +45,7 @@ if (($_GET['budget_template'] ?? '') === '1') {
 
 if (!aer_ensure_schema($conn)) {
     include 'includes/header.php'; ?>
-    <div class="card"><div class="card-body"><div class="alert alert-warning">Activity/event requests are unavailable: the request tables or signature columns are missing. Ask an Administrator to run the activity request migrations (database/migrations/2026_10_24_activity_*.sql and 2026_12_02_activity_request_signers.sql).</div></div></div>
+    <div class="card"><div class="card-body"><div class="alert alert-warning">Concept notes are unavailable: the request tables or signature columns are missing. Ask an Administrator to run the activity request migrations (database/migrations/2026_10_24_activity_*.sql and 2026_12_02_activity_request_signers.sql).</div></div></div>
     <?php include 'includes/footer.php';
     exit;
 }
@@ -260,7 +260,7 @@ include 'includes/header.php';
 <div class="page-stack">
     <div class="page-hero">
         <div>
-            <h1><i class="fas fa-calendar-check" aria-hidden="true"></i> Activity/Event Requests</h1>
+            <h1><i class="fas fa-calendar-check" aria-hidden="true"></i> Concept Notes</h1>
             <p>Submit an activity or event concept with its budget. Choose who reviews, authorises and approves it; each signs in turn.</p>
         </div>
         <div class="hero-actions">
@@ -501,7 +501,7 @@ include 'includes/header.php';
                     <p><?= $q !== '' || $statusFilter !== '' ? 'No requests match these filters.' : match ($view) {
                         'action' => 'Nothing is waiting for your signature.',
                         'involved' => 'No requests are assigned to you or signed by you yet.',
-                        'all' => 'No activity/event requests yet.',
+                        'all' => 'No concept notes yet.',
                         default => 'You have not submitted any requests yet. Use “New request” to submit a concept.',
                     } ?></p>
                 </div>
@@ -605,7 +605,7 @@ if (!$r || $canResubmit):
 <div id="aerFormModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="aerFormTitle" aria-hidden="true">
     <div class="modal-content">
         <div class="modal-header">
-            <h3 id="aerFormTitle"><i class="fas fa-calendar-plus" aria-hidden="true"></i> <?= $editing ? 'Edit &amp; resubmit ' . $e($r['reference_code']) : 'New activity/event request' ?></h3>
+            <h3 id="aerFormTitle"><i class="fas fa-calendar-plus" aria-hidden="true"></i> <?= $editing ? 'Edit &amp; resubmit ' . $e($r['reference_code']) : 'New concept note' ?></h3>
             <button type="button" class="close" aria-label="Close">&times;</button>
         </div>
         <form method="POST" action="activity-event-requests" enctype="multipart/form-data" id="aerForm">

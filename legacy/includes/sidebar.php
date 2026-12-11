@@ -32,6 +32,7 @@ if (isset($conn) && $conn instanceof mysqli) {
     ims_ensure_default_menu_items($conn);
     ims_apply_menu_relocations($conn);
     ims_apply_menu_hr_group($conn);
+    ims_apply_menu_label_renames($conn);
 
     // Event attendance reminders when cron is not scheduled (throttled, runs after the page is sent).
     require_once __DIR__ . '/event-reminders.php';
@@ -111,7 +112,7 @@ if ($sidebar_uid > 0 && isset($conn) && $conn instanceof mysqli && isset($sideba
 }
 
 if ($sidebar_uid > 0 && isset($conn) && $conn instanceof mysqli && isset($sidebar_menu_pages['activity-event-requests'])) {
-    // Activity/event requests waiting for this user's signature (0 until the signer columns exist).
+    // Concept notes waiting for this user's signature (0 until the signer columns exist).
     require_once __DIR__ . '/activity-requests.php';
     $sidebar_badges['activity-event-requests'] = aer_waiting_count($conn, $sidebar_uid);
 }

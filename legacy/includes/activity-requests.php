@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /*
 |--------------------------------------------------------------------------
-| Activity/event requests: workflow
+| Concept notes: workflow
 |--------------------------------------------------------------------------
 | Page: legacy/activity-event-requests.php. PDF: includes/activity-request-pdf.php.
 |
@@ -109,7 +109,7 @@ function aer_can_see_all(): bool
 function aer_can_act_any(): bool
 {
     return function_exists('ims_allowed')
-        && ims_allowed('activity_requests.act_any', ['Administrator'], 'Sign activity/event requests assigned to someone else');
+        && ims_allowed('activity_requests.act_any', ['Administrator'], 'Sign concept notes assigned to someone else');
 }
 
 /** The stage this user may sign now, or null. */
@@ -647,11 +647,11 @@ function aer_decide(mysqli $conn, int $uid, int $id, string $decision, string $c
     $note = $comments !== '' ? "\n\nComments: " . $comments : '';
 
     if ($newStatus === 'Approved') {
-        aer_notify($conn, (int)$r['created_by'], 'Activity/event request approved: ' . $ref,
+        aer_notify($conn, (int)$r['created_by'], 'Concept note approved: ' . $ref,
             $actor . ' approved ' . $ref . ' (' . $r['title'] . '). Download the approved concept note (PDF) from the request.' . $note, 'success', $id);
         foreach (['reviewer_id', 'authoriser_id'] as $col) {
             if ((int)$r[$col] > 0 && (int)$r[$col] !== $uid) {
-                aer_notify($conn, (int)$r[$col], 'Activity/event request approved: ' . $ref, $ref . ' (' . $r['title'] . ') that you signed has been approved by ' . $actor . '.', 'success', $id);
+                aer_notify($conn, (int)$r[$col], 'Concept note approved: ' . $ref, $ref . ' (' . $r['title'] . ') that you signed has been approved by ' . $actor . '.', 'success', $id);
             }
         }
         $message = $ref . ' approved. ' . ($r['requester'] ?? 'The requester') . ' has been notified.';
@@ -666,7 +666,7 @@ function aer_decide(mysqli $conn, int $uid, int $id, string $decision, string $c
     }
     if ($decision === 'Approved') {
         aer_notify_stage($conn, $after, $uid);
-        aer_notify($conn, (int)$r['created_by'], 'Activity/event request ' . strtolower($stage['done']) . ': ' . $ref,
+        aer_notify($conn, (int)$r['created_by'], 'Concept note ' . strtolower($stage['done']) . ': ' . $ref,
             $actor . ' ' . strtolower($stage['done']) . ' ' . $ref . '. It is now waiting for ' . strtolower(AER_STAGES[$newStatus]['label']) . '.' . $note, 'info', $id, false);
         $next = AER_STAGES[$newStatus];
         $nextName = (string)($after[strtolower($next['role']) . '_name'] ?? '') ?: 'the ' . strtolower($next['role']);
@@ -674,13 +674,13 @@ function aer_decide(mysqli $conn, int $uid, int $id, string $decision, string $c
     }
 
     $verb = $decision === 'Returned' ? 'returned' : 'rejected';
-    aer_notify($conn, (int)$r['created_by'], 'Activity/event request ' . $verb . ': ' . $ref,
+    aer_notify($conn, (int)$r['created_by'], 'Concept note ' . $verb . ': ' . $ref,
         $actor . ' ' . $verb . ' ' . $ref . ' (' . $r['title'] . ').' . "\n\nReason: " . $comments . ($decision === 'Returned' ? "\n\nEdit it and resubmit." : ''),
         $decision === 'Returned' ? 'warning' : 'danger', $id);
     foreach (['reviewer_id', 'authoriser_id'] as $col) {
         $person = (int)$r[$col];
         if ($person > 0 && $person !== $uid && aer_signed_by($conn, $id, $person)) {
-            aer_notify($conn, $person, 'Activity/event request ' . $verb . ': ' . $ref, $ref . ' that you signed was ' . $verb . ' by ' . $actor . ".\n\nReason: " . $comments, 'info', $id, false);
+            aer_notify($conn, $person, 'Concept note ' . $verb . ': ' . $ref, $ref . ' that you signed was ' . $verb . ' by ' . $actor . ".\n\nReason: " . $comments, 'info', $id, false);
         }
     }
     return ['ok' => true, 'message' => $ref . ' ' . $verb . '. ' . ($r['requester'] ?? 'The requester') . ' has been notified.', 'id' => $id];
@@ -804,7 +804,7 @@ function aer_notify_stage(mysqli $conn, array $r, int $actorUid, bool $reminder 
         return;
     }
     $id = (int)$r['request_id'];
-    $title = ($reminder ? 'Reminder: ' : '') . 'Activity/event request to ' . strtolower($stage['verb']) . ': ' . $r['reference_code'];
+    $title = ($reminder ? 'Reminder: ' : '') . 'Concept note to ' . strtolower($stage['verb']) . ': ' . $r['reference_code'];
     $message = ($r['requester'] ?? 'A colleague') . "'s request \"" . $r['title'] . '" (' . $r['currency'] . ' '
         . number_format((float)$r['requested_amount'], 2) . ') is waiting for your ' . strtolower($stage['label']) . ' and signature.';
     $assigned = (int)($r[$stage['col']] ?? 0);

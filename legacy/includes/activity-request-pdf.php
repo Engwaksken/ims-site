@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /*
 |--------------------------------------------------------------------------
-| Activity/event request: approved concept note as PDF
+| Concept note: approved concept note as PDF
 |--------------------------------------------------------------------------
 | activity-event-requests?concept_pdf=ID
 | Available once the request is Approved, to its requester and to the
@@ -209,7 +209,7 @@ function aer_concept_note_build(mysqli $conn, int $requestId): array
         . ($usd !== null ? '<tr><td colspan="4" class="muted">USD equivalent (1 USD = ' . number_format($rate, 2) . ' UGX)</td><td class="num muted">USD ' . number_format((float)ims_convert_amount($sum, 'UGX', 'USD', $rate), 2) . '</td></tr>' : '')
         . '</tbody></table>'
         . '<div class="keep"><h2>6. Approvals and signatures</h2><table class="grid"><thead><tr><th>Role</th><th>Name</th><th>Date</th><th class="sigcell">Signature</th></tr></thead><tbody>' . $sigRows . '</tbody></table></div>'
-        . '<div class="foot">Generated ' . date('j M Y, H:i') . ' from the activity/event request ' . aer_pdf_h($r['reference_code']) . '. This document reflects the approved request.</div>'
+        . '<div class="foot">Generated ' . date('j M Y, H:i') . ' from the concept note ' . aer_pdf_h($r['reference_code']) . '. This document reflects the approved request.</div>'
         . '</body></html>';
 
     $autoload = dirname(__DIR__, 2) . '/vendor/autoload.php';
@@ -256,9 +256,9 @@ function aer_notify_procurement(mysqli $conn, int $requestId, int $actorId): int
         return 0;
     }
 
-    $title = 'Approved activity/event request: ' . $r['reference_code'];
+    $title = 'Approved concept note: ' . $r['reference_code'];
     $message = $r['reference_code'] . ' (' . $r['title'] . ') has been signed and approved by the Director. '
-        . 'Download the approved concept note (PDF) from Activity/Event Requests to start procurement.';
+        . 'Download the approved concept note (PDF) from Concept Notes to start procurement.';
 
     // PHPMailer attaches files by path: write the PDF to a temp file for this send.
     $attachment = null;

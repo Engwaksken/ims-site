@@ -362,3 +362,73 @@ if (!function_exists('ims_apply_menu_hr_group')) {
         }
     }
 }
+
+/*
+|--------------------------------------------------------------------------
+| Sidebar label renames
+|--------------------------------------------------------------------------
+| key => [page, new label]. Each runs once (recorded in
+| menu_relocations_applied), so a label changed later in Menu Permissions
+| sticks. Use a new key to rename the same page again.
+*/
+if (!function_exists('ims_menu_label_renames')) {
+    function ims_menu_label_renames(): array
+    {
+        return [
+            'label:activity-event-requests@2026-12-11' => ['activity-event-requests', 'Concept Notes'],
+        ];
+    }
+}
+
+if (!function_exists('ims_apply_menu_label_renames')) {
+    function ims_apply_menu_label_renames(mysqli $conn): void
+    {
+        static $done = false;
+        if ($done) {
+            return;
+        }
+        $done = true;
+
+        $renames = ims_menu_label_renames();
+        if (!$renames) {
+            return;
+        }
+        try {
+            // Table created by ims_apply_menu_hr_group(), which runs first.
+            $keys = array_keys($renames);
+            $marks = implode(',', array_fill(0, count($keys), '?'));
+            $stmt = $conn->prepare("SELECT relocation_key FROM menu_relocations_applied WHERE relocation_key IN ($marks)");
+            if (!$stmt) {
+                return;
+            }
+            $stmt->bind_param(str_repeat('s', count($keys)), ...$keys);
+            $stmt->execute();
+            $applied = [];
+            foreach ($stmt->get_result()->fetch_all(MYSQLI_NUM) as [$key]) {
+                $applied[(string)$key] = true;
+            }
+            $stmt->close();
+
+            $pending = array_diff_key($renames, $applied);
+            if (!$pending) {
+                return;
+            }
+            $rename = $conn->prepare('UPDATE menu_items SET label = ? WHERE page IN (?, ?)');
+            $mark = $conn->prepare('INSERT IGNORE INTO menu_relocations_applied (relocation_key) VALUES (?)');
+            if (!$rename || !$mark) {
+                return;
+            }
+            foreach ($pending as $key => [$page, $label]) {
+                $withExtension = $page . '.php';
+                $rename->bind_param('sss', $label, $page, $withExtension);
+                $rename->execute();
+                $mark->bind_param('s', $key);
+                $mark->execute();
+            }
+            $rename->close();
+            $mark->close();
+        } catch (Throwable $e) {
+            error_log('ims_apply_menu_label_renames: ' . $e->getMessage());
+        }
+    }
+}

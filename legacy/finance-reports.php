@@ -9,7 +9,7 @@ declare(strict_types=1);
 |   Code (project / program)
 |     Milestone (title)
 |       Activity = the budget line's code description (sub-items)
-| Actual = approved activity/event requests; Concept amount = requests in
+| Actual = approved concept notes; Concept amount = requests in
 | review or returned. Requests are converted into the budget line's
 | currency (UGX <-> USD at the System Settings rate, includes/currency.php).
 | Burn rate = (Actual + Concept amount) / Original budget x 100.
