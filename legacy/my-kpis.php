@@ -19,11 +19,9 @@ if ($stmt) {
     $stmt->close();
 }
 
-if (!$user_dept || !$user_dept['department_id']) {
-    echo '<div class="alert alert-warning">Please complete your employee profile first to set up KPIs.</div>';
-    include 'includes/footer.php';
-    exit();
-}
+// No department on the profile yet: still show the page (Create KPI lets
+// them pick one) instead of a dead end.
+$no_department = !$user_dept || empty($user_dept['department_id']);
 
 // Get filter parameters (whitelisted)
 $allowed_kpi_statuses = ['Draft', 'Submitted', 'Under Review', 'Approved', 'Rejected', 'Completed'];
@@ -87,6 +85,17 @@ $rejected = count(array_filter($kpis, fn($k) => $k['status'] == 'Rejected'));
 $completed_kpis = array_filter($kpis, fn($k) => $k['overall_achievement'] !== null);
 $avg_achievement = !empty($completed_kpis) ? 
     round(array_sum(array_column($completed_kpis, 'overall_achievement')) / count($completed_kpis), 1) : 0;
+
+// Weight used this year (rejected KPIs do not count until resubmitted).
+$weight_used = 0.0;
+$ws = $conn->prepare("SELECT COALESCE(SUM(weight_percentage), 0) AS w FROM kpis WHERE user_id = ? AND fiscal_year = ? AND status <> 'Rejected'");
+if ($ws) {
+    $ws->bind_param('ii', $current_user_id, $filter_year);
+    $ws->execute();
+    $weight_used = (float) ($ws->get_result()->fetch_assoc()['w'] ?? 0);
+    $ws->close();
+}
+$weight_left = round(100 - $weight_used, 2);
 ?>
 
 <style>
@@ -257,6 +266,16 @@ $avg_achievement = !empty($completed_kpis) ?
     </div>
 </div>
 
+<?php if ($no_department): ?>
+<div class="alert alert-info"><i class="fas fa-circle-info" aria-hidden="true"></i> Your employee profile does not have a department yet. You can still create KPIs: you will be asked to choose your department on the form. <a href="my-profile">Update my profile</a></div>
+<?php endif; ?>
+<?php if ($weight_used > 0 && abs($weight_left) > 0.01): ?>
+<div class="alert <?php echo $weight_left < 0 ? 'alert-danger' : 'alert-warning'; ?>"><i class="fas fa-scale-balanced" aria-hidden="true"></i>
+    Your <?php echo $filter_year; ?> KPI weights add up to <strong><?php echo rtrim(rtrim(number_format($weight_used, 2), '0'), '.'); ?>%</strong>.
+    <?php echo $weight_left < 0 ? 'Reduce some weights so the total is 100%.' : 'You have ' . rtrim(rtrim(number_format($weight_left, 2), '0'), '.') . '% left to give to more KPIs (the total should be 100%).'; ?>
+</div>
+<?php endif; ?>
+
 <!-- Statistics -->
 <div class="stats-grid reports-stats">
     <div class="stat-card">
@@ -344,7 +363,7 @@ $avg_achievement = !empty($completed_kpis) ?
             <div class="empty-state">
                 <i class="fas fa-bullseye" aria-hidden="true"></i>
                 <h4>No KPIs Found</h4>
-                <p>Create your first KPI to get started with performance tracking.</p>
+                <p>Most roles need 3 to 6 KPIs whose weights add up to 100%. The form walks you through each one and suggests examples.</p>
                 <a href="create-kpi" class="btn btn-primary">
                     <i class="fas fa-plus" aria-hidden="true"></i> Create Your First KPI
                 </a>

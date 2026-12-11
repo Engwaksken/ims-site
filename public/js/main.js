@@ -110,6 +110,8 @@ function initTabbedLongForms() {
         // panel. Reveal its tab first, then invoke the usual field message.
         form.noValidate = true;
         form.addEventListener('submit', event => {
+            // "Save draft" style buttons opt out of validation (formnovalidate).
+            if (event.submitter && event.submitter.formNoValidate) return;
             const invalid = Array.from(form.elements).find(field => field.willValidate && !field.checkValidity());
             if (!invalid) return;
             event.preventDefault();

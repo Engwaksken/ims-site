@@ -295,6 +295,9 @@ foreach ($departments as $dept) {
         <p>Review, approve and track staff KPIs across departments for <?php echo $filter_year; ?>.</p>
     </div>
     <div class="hero-actions">
+        <?php if (ims_allowed('kpis.categories', ['Administrator', 'HR', 'MEAL Lead'], 'Add, rename and delete KPI categories')): ?>
+        <a href="departments?view=categories" class="btn"><i class="fas fa-tags" aria-hidden="true"></i> KPI categories</a>
+        <?php endif; ?>
         <button type="button" onclick="window.location.href='kpi-reports'" class="btn">
             <i class="fas fa-chart-bar" aria-hidden="true"></i> Analytics
         </button>

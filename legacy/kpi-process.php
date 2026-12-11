@@ -109,6 +109,23 @@ function calculate_overall_achievement(mysqli $conn, int $kpi_id): void
     }
 }
 
+/** Tell the person's supervisor that a KPI is waiting for review. */
+function kpi_notify_supervisor(mysqli $conn, int $user_id, int $kpi_id, string $title): void
+{
+    $stmt = $conn->prepare("SELECT ed.supervisor_id, u.full_name FROM employee_directory ed JOIN users u ON u.user_id = ed.user_id WHERE ed.user_id = ? ORDER BY ed.employee_id DESC LIMIT 1");
+    if (!$stmt) {
+        return;
+    }
+    $stmt->bind_param('i', $user_id);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    $supervisor = (int) ($row['supervisor_id'] ?? 0);
+    if ($supervisor > 0 && $supervisor !== $user_id && function_exists('notify_user')) {
+        notify_user($supervisor, 'KPI to review', ($row['full_name'] ?? 'A team member') . " submitted the KPI '$title' for review.", 'info', $kpi_id, 'kpi');
+    }
+}
+
 // Get user's department (authoritative - never trust department_id from the form)
 $user_dept = null;
 $stmt = $conn->prepare("SELECT department_id FROM employee_directory WHERE user_id = ? LIMIT 1");
@@ -120,161 +137,186 @@ if ($stmt) {
 }
 
 // ======================
-// CREATE KPI
+// CREATE / UPDATE KPI
 // ======================
-if ($action === 'create') {
-    if (!$user_dept || !$user_dept['department_id']) {
-        kpi_redirect('my-profile', 'Please complete your employee profile first', 'danger');
+// Shared by both actions. "Save draft" only needs a title and category, so staff can stop
+// part-way; "Submit" is checked in full. A failed save sends the person back
+// to the form with everything they typed (session kpi_form_old).
+if ($action === 'create' || $action === 'update') {
+    $is_update = $action === 'update';
+    $kpi_id = $is_update ? (int) ($_POST['kpi_id'] ?? 0) : 0;
+    $kpi_data = null;
+    if ($is_update) {
+        $kpi_data = kpi_owned_or_redirect($conn, $kpi_id, $current_user_id, 'edit');
+        if (!in_array($kpi_data['status'], ['Draft', 'Rejected'], true)) {
+            kpi_redirect("view-kpi?id=$kpi_id", 'Only draft or rejected KPIs can be edited', 'danger');
+        }
     }
+    $form_url = $is_update ? "edit-kpi?id=$kpi_id" : 'create-kpi';
+    $submitting = isset($_POST['submit_kpi']);
 
-    $user_id = $current_user_id;
-    $department_id = (int) $user_dept['department_id'];
+    $num = static function (string $key): float {
+        $v = str_replace([',', ' '], '', (string) ($_POST[$key] ?? ''));
+        return is_numeric($v) ? (float) $v : 0.0;
+    };
     $fiscal_year = (int) ($_POST['fiscal_year'] ?? date('Y'));
     $category_id = (int) ($_POST['category_id'] ?? 0);
-
     $kpi_title = sanitize_input($_POST['kpi_title'] ?? '');
     $kpi_description = sanitize_input($_POST['kpi_description'] ?? '');
     $measurement_criteria = sanitize_input($_POST['measurement_criteria'] ?? '');
-    $target_value = (float) ($_POST['target_value'] ?? 0);
-    $unit_of_measure = sanitize_input($_POST['unit_of_measure'] ?? '');
-    $weight_percentage = (float) ($_POST['weight_percentage'] ?? 0);
+    $target_value = $num('target_value');
+    $unit_of_measure = mb_substr(sanitize_input($_POST['unit_of_measure'] ?? ''), 0, 50);
+    $weight_percentage = $num('weight_percentage');
+    $quarter_mode = in_array($_POST['quarter_mode'] ?? '', ['even', 'same', 'custom'], true) ? $_POST['quarter_mode'] : 'custom';
+    $q = [$num('q1_target'), $num('q2_target'), $num('q3_target'), $num('q4_target')];
 
-    $q1_target = (float) ($_POST['q1_target'] ?? 0);
-    $q2_target = (float) ($_POST['q2_target'] ?? 0);
-    $q3_target = (float) ($_POST['q3_target'] ?? 0);
-    $q4_target = (float) ($_POST['q4_target'] ?? 0);
+    // Quarters left empty: fill them from the yearly target (the old form
+    // made people type all four by hand).
+    if ($target_value > 0 && array_sum($q) <= 0) {
+        if ($quarter_mode === 'same') {
+            $q = array_fill(0, 4, $target_value);
+        } else {
+            $each = floor($target_value / 4 * 100) / 100;
+            $q = [$each, $each, $each, round($target_value - $each * 3, 2)];
+        }
+    }
+    [$q1_target, $q2_target, $q3_target, $q4_target] = $q;
 
-    if ($kpi_title === '' || $measurement_criteria === '' || $target_value <= 0 || $category_id <= 0) {
-        kpi_redirect('create-kpi', 'Please fill in all required fields', 'danger');
+    // Department: the profile's, else the one chosen on the form.
+    $department_id = (int) ($user_dept['department_id'] ?? 0);
+    if ($department_id <= 0) {
+        $picked = (int) ($_POST['department_id'] ?? 0);
+        if ($picked > 0) {
+            $d = $conn->prepare('SELECT department_id FROM departments WHERE department_id = ?');
+            $d->bind_param('i', $picked);
+            $d->execute();
+            $department_id = $d->get_result()->fetch_assoc() ? $picked : 0;
+            $d->close();
+        }
+        if ($department_id <= 0 && $is_update) {
+            $department_id = (int) ($kpi_data['department_id'] ?? 0);
+        }
+    }
+
+    $errors = [];
+    if ($kpi_title === '') {
+        $errors[] = 'give the KPI a name';
     }
     if ($fiscal_year < 2000 || $fiscal_year > (int) date('Y') + 5) {
-        kpi_redirect('create-kpi', 'Invalid fiscal year', 'danger');
+        $errors[] = 'choose a valid year';
     }
     if ($weight_percentage < 0 || $weight_percentage > 100) {
-        kpi_redirect('create-kpi', 'Weight percentage must be between 0 and 100', 'danger');
+        $errors[] = 'the weight must be between 0 and 100';
     }
-    if ($q1_target < 0 || $q2_target < 0 || $q3_target < 0 || $q4_target < 0) {
-        kpi_redirect('create-kpi', 'Quarterly targets cannot be negative', 'danger');
+    if ($target_value < 0 || min($q) < 0) {
+        $errors[] = 'targets cannot be negative';
     }
-
-    $status = isset($_POST['submit_kpi']) ? 'Submitted' : 'Draft';
-    $submitted_at = isset($_POST['submit_kpi']) ? date('Y-m-d H:i:s') : null;
-
-    $stmt = $conn->prepare("INSERT INTO kpis (
-        user_id, department_id, fiscal_year, category_id,
-        kpi_title, kpi_description, measurement_criteria,
-        target_value, unit_of_measure, weight_percentage,
-        q1_target, q2_target, q3_target, q4_target,
-        status, submitted_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-
-    $stmt->bind_param("iiiisssdsdddddss",
-        $user_id, $department_id, $fiscal_year, $category_id,
-        $kpi_title, $kpi_description, $measurement_criteria,
-        $target_value, $unit_of_measure, $weight_percentage,
-        $q1_target, $q2_target, $q3_target, $q4_target,
-        $status, $submitted_at
-    );
-
-    if ($stmt->execute()) {
-        $kpi_id = (int) $conn->insert_id;
-        $stmt->close();
-
-        $action_desc = $status === 'Submitted'
-            ? "Created and submitted KPI: $kpi_title for $fiscal_year"
-            : "Created draft KPI: $kpi_title for $fiscal_year";
-        log_action($current_user_id, 'Create KPI', 'kpis', $kpi_id, $action_desc);
-
-        if ($status === 'Submitted') {
-            kpi_add_history($conn, $kpi_id, $current_user_id, 'Submitted', 'KPI submitted for review');
+    if ($category_id > 0) {
+        $c = $conn->prepare('SELECT category_id FROM kpi_categories WHERE category_id = ?');
+        $c->bind_param('i', $category_id);
+        $c->execute();
+        $category_id = $c->get_result()->fetch_assoc() ? $category_id : 0;
+        $c->close();
+    }
+    if ($category_id <= 0) {
+        $errors[] = 'choose a category';
+    }
+    if ($submitting) {
+        if ($measurement_criteria === '') {
+            $errors[] = 'say how it will be measured';
         }
-
-        kpi_redirect(
-            "view-kpi?id=$kpi_id",
-            $status === 'Submitted' ? 'KPI created and submitted for review successfully' : 'KPI saved as draft successfully',
-            'success'
-        );
-    }
-
-    error_log('Create KPI failed: ' . $stmt->error);
-    kpi_redirect('create-kpi', 'Error creating KPI. Please try again.', 'danger');
-}
-
-// ======================
-// UPDATE KPI (action=update or action=edit)
-// ======================
-if ($action === 'update') {
-    $kpi_id = (int) ($_POST['kpi_id'] ?? 0);
-    $kpi_data = kpi_owned_or_redirect($conn, $kpi_id, $current_user_id, 'edit');
-
-    if (!in_array($kpi_data['status'], ['Draft', 'Rejected'], true)) {
-        kpi_redirect("view-kpi?id=$kpi_id", 'Only draft or rejected KPIs can be edited', 'danger');
-    }
-
-    $category_id = (int) ($_POST['category_id'] ?? $kpi_data['category_id']);
-    $fiscal_year = (int) ($_POST['fiscal_year'] ?? $kpi_data['fiscal_year']);
-    $kpi_title = sanitize_input($_POST['kpi_title'] ?? '');
-    $kpi_description = sanitize_input($_POST['kpi_description'] ?? '');
-    $measurement_criteria = sanitize_input($_POST['measurement_criteria'] ?? '');
-    $target_value = (float) ($_POST['target_value'] ?? 0);
-    $unit_of_measure = sanitize_input($_POST['unit_of_measure'] ?? '');
-    $weight_percentage = (float) ($_POST['weight_percentage'] ?? 0);
-
-    $q1_target = (float) ($_POST['q1_target'] ?? 0);
-    $q2_target = (float) ($_POST['q2_target'] ?? 0);
-    $q3_target = (float) ($_POST['q3_target'] ?? 0);
-    $q4_target = (float) ($_POST['q4_target'] ?? 0);
-
-    if ($kpi_title === '' || $measurement_criteria === '' || $target_value <= 0 || $category_id <= 0) {
-        kpi_redirect("edit-kpi?id=$kpi_id", 'Please fill in all required fields', 'danger');
-    }
-    if ($weight_percentage < 0 || $weight_percentage > 100) {
-        kpi_redirect("edit-kpi?id=$kpi_id", 'Weight percentage must be between 0 and 100', 'danger');
-    }
-    if ($q1_target < 0 || $q2_target < 0 || $q3_target < 0 || $q4_target < 0) {
-        kpi_redirect("edit-kpi?id=$kpi_id", 'Quarterly targets cannot be negative', 'danger');
-    }
-    if ($fiscal_year < 2000 || $fiscal_year > (int) date('Y') + 5) {
-        $fiscal_year = (int) $kpi_data['fiscal_year'];
-    }
-
-    $status = isset($_POST['submit_kpi']) ? 'Submitted' : 'Draft';
-    $submitted_sql = $status === 'Submitted' ? ", submitted_at = NOW(), rejection_reason = NULL" : "";
-
-    // Bug fix: the type string previously declared 14 types for 13 variables,
-    // so bind_param threw and every KPI edit failed.
-    $stmt = $conn->prepare("UPDATE kpis SET
-        category_id = ?, fiscal_year = ?, kpi_title = ?, kpi_description = ?, measurement_criteria = ?,
-        target_value = ?, unit_of_measure = ?, weight_percentage = ?,
-        q1_target = ?, q2_target = ?, q3_target = ?, q4_target = ?,
-        status = ?, updated_at = NOW()
-        $submitted_sql
-        WHERE kpi_id = ? AND user_id = ?");
-
-    $stmt->bind_param("iisssdsdddddsii",
-        $category_id, $fiscal_year, $kpi_title, $kpi_description, $measurement_criteria,
-        $target_value, $unit_of_measure, $weight_percentage,
-        $q1_target, $q2_target, $q3_target, $q4_target,
-        $status, $kpi_id, $current_user_id
-    );
-
-    if ($stmt->execute()) {
-        log_action($current_user_id, 'Update KPI', 'kpis', $kpi_id, "Updated KPI: $kpi_title");
-
-        if ($status === 'Submitted') {
-            kpi_add_history($conn, $kpi_id, $current_user_id, 'Submitted', 'KPI resubmitted for review');
+        if ($target_value <= 0) {
+            $errors[] = 'enter a target for the year above 0';
         }
-
-        send_notification($current_user_id, $status === 'Submitted'
-            ? 'KPI updated and submitted for review successfully'
-            : 'KPI updated successfully', 'success');
-    } else {
-        error_log('Update KPI failed: ' . $stmt->error);
-        send_notification($current_user_id, 'Error updating KPI. Please try again.', 'danger');
+        if ($unit_of_measure === '') {
+            $errors[] = 'say what the target is measured in';
+        }
+        if ($weight_percentage <= 0) {
+            $errors[] = 'give the KPI a weight';
+        }
+        if ($department_id <= 0) {
+            $errors[] = 'choose your department (or ask HR to add departments)';
+        }
+        // All of the person's KPIs for the year may not weigh more than 100%.
+        $w = $conn->prepare("SELECT COALESCE(SUM(weight_percentage), 0) AS w FROM kpis WHERE user_id = ? AND fiscal_year = ? AND kpi_id <> ? AND status <> 'Rejected'");
+        $w->bind_param('iii', $current_user_id, $fiscal_year, $kpi_id);
+        $w->execute();
+        $other_weight = (float) ($w->get_result()->fetch_assoc()['w'] ?? 0);
+        $w->close();
+        if ($other_weight + $weight_percentage > 100.01) {
+            $errors[] = sprintf('your %d KPI weights would total %s%% - you have %s%% left', $fiscal_year, rtrim(rtrim(number_format($other_weight + $weight_percentage, 2), '0'), '.'), rtrim(rtrim(number_format(max(0, 100 - $other_weight), 2), '0'), '.'));
+        }
     }
-    $stmt->close();
+    if ($errors) {
+        $_SESSION['kpi_form_old'] = array_intersect_key($_POST, array_flip([
+            'fiscal_year', 'category_id', 'department_id', 'kpi_title', 'kpi_description', 'measurement_criteria', 'target_value',
+            'unit_of_measure', 'weight_percentage', 'quarter_mode', 'q1_target', 'q2_target', 'q3_target', 'q4_target',
+        ])) + ['kpi_id' => $kpi_id];
+        kpi_redirect($form_url, 'Not saved yet - please ' . implode('; ', $errors) . '.', 'danger');
+    }
 
-    kpi_redirect("view-kpi?id=$kpi_id");
+    $status = $submitting ? 'Submitted' : 'Draft';
+    $category_param = $category_id > 0 ? $category_id : null;
+    $department_param = $department_id > 0 ? $department_id : null;
+
+    try {
+        if ($is_update) {
+            $submitted_sql = $submitting ? ", submitted_at = NOW(), rejection_reason = NULL" : "";
+            $dept_sql = $department_param !== null ? ', department_id = ' . (int) $department_param : '';
+            $stmt = $conn->prepare("UPDATE kpis SET
+                category_id = ?, fiscal_year = ?, kpi_title = ?, kpi_description = ?, measurement_criteria = ?,
+                target_value = ?, unit_of_measure = ?, weight_percentage = ?,
+                q1_target = ?, q2_target = ?, q3_target = ?, q4_target = ?,
+                status = ?, updated_at = NOW()
+                $submitted_sql $dept_sql
+                WHERE kpi_id = ? AND user_id = ?");
+            $stmt->bind_param("iisssdsdddddsii",
+                $category_param, $fiscal_year, $kpi_title, $kpi_description, $measurement_criteria,
+                $target_value, $unit_of_measure, $weight_percentage,
+                $q1_target, $q2_target, $q3_target, $q4_target,
+                $status, $kpi_id, $current_user_id
+            );
+            $stmt->execute();
+            $stmt->close();
+            log_action($current_user_id, 'Update KPI', 'kpis', $kpi_id, "Updated KPI: $kpi_title");
+        } else {
+            $submitted_at = $submitting ? date('Y-m-d H:i:s') : null;
+            $stmt = $conn->prepare("INSERT INTO kpis (
+                user_id, department_id, fiscal_year, category_id,
+                kpi_title, kpi_description, measurement_criteria,
+                target_value, unit_of_measure, weight_percentage,
+                q1_target, q2_target, q3_target, q4_target,
+                status, submitted_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->bind_param("iiiisssdsdddddss",
+                $current_user_id, $department_param, $fiscal_year, $category_param,
+                $kpi_title, $kpi_description, $measurement_criteria,
+                $target_value, $unit_of_measure, $weight_percentage,
+                $q1_target, $q2_target, $q3_target, $q4_target,
+                $status, $submitted_at
+            );
+            $stmt->execute();
+            $kpi_id = (int) $conn->insert_id;
+            $stmt->close();
+            log_action($current_user_id, 'Create KPI', 'kpis', $kpi_id, ($submitting ? 'Created and submitted KPI: ' : 'Created draft KPI: ') . "$kpi_title for $fiscal_year");
+        }
+    } catch (Throwable $e) {
+        error_log(($is_update ? 'Update' : 'Create') . ' KPI failed: ' . $e->getMessage());
+        $_SESSION['kpi_form_old'] = $_POST + ['kpi_id' => $is_update ? $kpi_id : 0];
+        kpi_redirect($form_url, 'The KPI could not be saved because of a system error. Your entries are still in the form; please try again.', 'danger');
+    }
+
+    if ($submitting) {
+        kpi_add_history($conn, $kpi_id, $current_user_id, 'Submitted', $is_update ? 'KPI resubmitted for review' : 'KPI submitted for review');
+        kpi_notify_supervisor($conn, $current_user_id, $kpi_id, $kpi_title);
+    }
+
+    if (isset($_POST['save_and_new'])) {
+        kpi_redirect('create-kpi', 'Draft saved: "' . $kpi_title . '". Now add your next KPI.', 'success');
+    }
+    kpi_redirect("view-kpi?id=$kpi_id", $submitting
+        ? 'KPI submitted for review.'
+        : 'Draft saved. Submit it for review when it is ready.', 'success');
 }
 
 // ======================
@@ -349,12 +391,23 @@ if ($action === 'submit') {
     if (!in_array($kpi_data['status'], ['Draft', 'Rejected'], true)) {
         kpi_redirect('my-kpis', 'This KPI has already been submitted', 'warning');
     }
+    // A draft can be saved half-finished; open it to complete before submitting.
+    $missing = [];
+    if ((int) $kpi_data['category_id'] <= 0) $missing[] = 'category';
+    if (trim((string) $kpi_data['measurement_criteria']) === '') $missing[] = 'how it is measured';
+    if ((float) $kpi_data['target_value'] <= 0) $missing[] = 'target';
+    if (trim((string) $kpi_data['unit_of_measure']) === '') $missing[] = 'unit';
+    if ((float) $kpi_data['weight_percentage'] <= 0) $missing[] = 'weight';
+    if ($missing) {
+        kpi_redirect("edit-kpi?id=$kpi_id", 'Finish this KPI before submitting it - still needed: ' . implode(', ', $missing) . '.', 'warning');
+    }
 
     $stmt = $conn->prepare("UPDATE kpis SET status = 'Submitted', submitted_at = NOW(), rejection_reason = NULL WHERE kpi_id = ? AND user_id = ?");
     $stmt->bind_param("ii", $kpi_id, $current_user_id);
 
     if ($stmt->execute()) {
         kpi_add_history($conn, $kpi_id, $current_user_id, 'Submitted', 'KPI submitted for review');
+        kpi_notify_supervisor($conn, $current_user_id, $kpi_id, (string) $kpi_data['kpi_title']);
         log_action($current_user_id, 'Submit KPI', 'kpis', $kpi_id, "Submitted KPI: {$kpi_data['kpi_title']}");
         send_notification($current_user_id, 'KPI submitted for review successfully', 'success');
     } else {

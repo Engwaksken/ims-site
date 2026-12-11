@@ -142,6 +142,7 @@ include 'includes/header.php';
             <p>Manage the employee directory, chase outstanding documents and policies, share organisation policies and run recruitment.</p>
         </div>
         <div class="hero-actions">
+            <a href="departments" class="btn"><i class="fas fa-sitemap" aria-hidden="true"></i> Departments</a>
             <a href="leave?view=dashboard" class="btn"><i class="fas fa-umbrella-beach" aria-hidden="true"></i> Leave</a>
             <a href="recruitment" class="btn"><i class="fas fa-user-check" aria-hidden="true"></i> Recruitment</a>
             <a href="jobs" class="btn"><i class="fas fa-briefcase" aria-hidden="true"></i> Manage jobs</a>
@@ -655,7 +656,7 @@ include 'includes/header.php';
                 <input type="hidden" name="employee_id" value="">
                 <div class="hr-form-grid">
                     <div class="form-group is-wide"><label for="hrEJob" class="required">Job title</label><input id="hrEJob" name="job_title" class="form-control" maxlength="150" required></div>
-                    <div class="form-group"><label for="hrEDept">Department</label><select id="hrEDept" name="department_id" class="form-control"><option value="0">-</option><?php foreach ($departments as $d): ?><option value="<?= (int)$d['department_id'] ?>"><?= $e($d['department_name']) ?></option><?php endforeach; ?></select></div>
+                    <div class="form-group"><label for="hrEDept">Department</label><select id="hrEDept" name="department_id" class="form-control"><option value="0">-</option><?php foreach ($departments as $d): ?><option value="<?= (int)$d['department_id'] ?>"><?= $e($d['department_name']) ?></option><?php endforeach; ?></select><?php if (!$departments): ?><span class="form-hint">No departments yet. <a href="departments">Add departments</a> first.</span><?php endif; ?></div>
                     <div class="form-group"><label for="hrESup">Supervisor</label><select id="hrESup" name="supervisor_id" class="form-control"><option value="0">-</option><?php foreach ($staff as $s): ?><option value="<?= (int)$s['user_id'] ?>"><?= $e($s['full_name']) ?></option><?php endforeach; ?></select></div>
                     <div class="form-group"><label for="hrECon">Contract type</label><select id="hrECon" name="contract_type" class="form-control"><?php foreach (['Staff', 'Consultant', 'Temp', 'Casual'] as $ct): ?><option><?= $ct ?></option><?php endforeach; ?></select></div>
                     <div class="form-group"><label for="hrEStart">Start date</label><input id="hrEStart" type="date" name="start_date" class="form-control"></div>

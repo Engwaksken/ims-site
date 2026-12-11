@@ -19,13 +19,19 @@ $employee = $result->fetch_assoc();
 
 // Fetch supervisors
 $supervisors = [];
-$result = $conn->query("SELECT user_id, full_name, role FROM users WHERE user_id != $user_id ORDER BY full_name");
-while ($row = $result->fetch_assoc()) $supervisors[] = $row;
+// Active users only: the save handler rejects inactive supervisors.
+$result = $conn->query("SELECT user_id, full_name, role FROM users WHERE user_id != $user_id AND is_active = 1 ORDER BY full_name");
+while ($result && ($row = $result->fetch_assoc())) $supervisors[] = $row;
 
 // Fetch departments
 $departments = [];
 $result = $conn->query("SELECT * FROM departments ORDER BY department_name");
-while ($row = $result->fetch_assoc()) $departments[] = $row;
+while ($result && ($row = $result->fetch_assoc())) $departments[] = $row;
+
+// Upload limits, so the browser can warn before a save the server would drop.
+$upload_file_limit = ims_ini_bytes((string)ini_get('upload_max_filesize'));
+$upload_post_limit = ims_ini_bytes((string)ini_get('post_max_size'));
+$has_signature     = !empty($employee['signature_path']);
 
 $is_new   = !$employee;
 $can_edit = true; // Always allow editing regardless of status
@@ -189,8 +195,8 @@ if ($employee):
 
         <div class="form-row">
             <div class="form-group">
-                <label for="department_id" class="required">Department</label>
-                <select id="department_id" name="department_id" class="form-control" required>
+                <label for="department_id"<?= $departments ? ' class="required"' : '' ?>>Department</label>
+                <select id="department_id" name="department_id" class="form-control"<?= $departments ? ' required' : ' disabled' ?>>
                     <option value="">Select Department</option>
                     <?php foreach ($departments as $dept): ?>
                     <option value="<?= $dept['department_id'] ?>"
@@ -199,6 +205,9 @@ if ($employee):
                     </option>
                     <?php endforeach; ?>
                 </select>
+                <?php if (!$departments): ?>
+                <div class="hint-text">HR has not set up departments yet. You can still submit; HR will add your department.</div>
+                <?php endif; ?>
             </div>
             <div class="form-group">
                 <label for="date_of_birth">Date of Birth</label>
@@ -356,7 +365,7 @@ if ($employee):
             <label for="<?= $doc['field'] ?>" <?= $doc['required'] ? 'class="required"' : '' ?>>
                 <?= $doc['label'] ?>
             </label>
-            <input type="file" id="<?= $doc['field'] ?>" name="<?= $doc['field'] ?>"
+            <input type="file" id="<?= $doc['field'] ?>" name="<?= $doc['field'] ?>" data-profile-doc="<?= htmlspecialchars($doc['label']) ?>"
                    class="form-control" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
                    <?= $is_required ? 'required' : '' ?>>
             <?php if ($doc['hint']): ?>
@@ -391,14 +400,14 @@ if ($employee):
 
         <div class="form-group">
             <label for="signaturePad" class="required">Your Signature</label>
-            <canvas id="signaturePad" class="signature-pad" width="600" height="150"></canvas>
+            <canvas id="signaturePad" class="signature-pad" width="600" height="150" style="width:100%;max-width:600px;height:150px"></canvas>
             <input type="hidden" name="signature_data" id="signature_data">
             <div style="margin-top:10px;">
                 <button type="button" onclick="clearSignature()" class="btn btn-secondary btn-sm">
                     <i class="fas fa-eraser"></i> Clear Signature
                 </button>
             </div>
-            <div class="hint-text">Please sign here to attest that the information you have provided is accurate.</div>
+            <div class="hint-text"><?= $has_signature ? 'Your saved signature is shown. Clear it and sign again only if you want to replace it.' : 'Please sign here to attest that the information you have provided is accurate.' ?></div>
         </div>
 
         <div class="form-group">
@@ -412,11 +421,12 @@ if ($employee):
     <!-- -- Action Buttons ----------------------- -->
     <div class="card">
         <div class="card-body">
+        <div id="profileFormError" class="alert alert-danger" role="alert" hidden></div>
         <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;">
-            <button type="submit" name="save_draft" class="btn btn-secondary">
+            <button type="submit" name="save_draft" value="1" class="btn btn-secondary" formnovalidate>
                 <i class="fas fa-save"></i> Save Draft
             </button>
-            <button type="submit" name="submit_profile" class="btn btn-success">
+            <button type="submit" name="submit_profile" value="1" class="btn btn-success">
                 <i class="fas fa-paper-plane"></i>
                 <?= ($employee && $employee['status'] === 'Approved') ? 'Update &amp; Re-submit' : 'Submit for Approval' ?>
             </button>
@@ -444,34 +454,91 @@ function toggleDependants() {
 }
 
 /* -- Signature pad --------------------------------- */
-const canvas       = document.getElementById('signaturePad');
-const signaturePad = new SignaturePad(canvas, { backgroundColor: 'rgb(255,255,255)' });
+const canvas        = document.getElementById('signaturePad');
+const profileForm   = document.getElementById('employeeForm');
+const formError     = document.getElementById('profileFormError');
+const FILE_LIMIT    = <?= (int)$upload_file_limit ?>;
+const POST_LIMIT    = <?= (int)$upload_post_limit ?>;
+let   savedSignature = <?= $has_signature ? 'true' : 'false' ?>;
+const signaturePad  = new SignaturePad(canvas, { backgroundColor: 'rgb(255,255,255)' });
+
+// Drawing over the saved signature starts a new one.
+signaturePad.addEventListener('beginStroke', function () {
+    if (savedSignature) { savedSignature = false; signaturePad.clear(); }
+});
+
+// Draw at the displayed size (and screen density) so the pen follows the finger.
+function sizeCanvas() {
+    const ratio = Math.max(window.devicePixelRatio || 1, 1);
+    const data  = !savedSignature && !signaturePad.isEmpty() ? signaturePad.toData() : null;
+    canvas.width  = canvas.offsetWidth * ratio;
+    canvas.height = canvas.offsetHeight * ratio;
+    canvas.getContext('2d').scale(ratio, ratio);
+    signaturePad.clear();
+    if (data) { signaturePad.fromData(data); } else if (savedSignature) { drawSaved(); }
+}
+
+function drawSaved() {
+<?php if ($has_signature): ?>
+    const img = new Image();
+    img.onload = function () {
+        if (!savedSignature) { return; }
+        const scale = Math.min(canvas.offsetWidth / img.width, canvas.offsetHeight / img.height, 1);
+        canvas.getContext('2d').drawImage(img, 0, 0, img.width * scale, img.height * scale);
+    };
+    img.src = <?= json_encode(ims_upload_url($employee['signature_path']), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+<?php endif; ?>
+}
 
 function clearSignature() {
+    savedSignature = false;
     signaturePad.clear();
     document.getElementById('signature_data').value = '';
 }
 
-/* Capture signature on submit */
-document.getElementById('employeeForm').addEventListener('submit', function(e) {
-    if (!signaturePad.isEmpty()) {
-        document.getElementById('signature_data').value = signaturePad.toDataURL();
-    } else if (e.submitter && e.submitter.name === 'submit_profile') {
-        alert('Please provide your signature before submitting.');
+function showFormError(msg) {
+    formError.textContent = msg;
+    formError.hidden = false;
+    formError.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+/* Check signature and upload sizes before anything is sent */
+profileForm.addEventListener('submit', function (e) {
+    formError.hidden = true;
+    const submitting = e.submitter && e.submitter.name === 'submit_profile';
+
+    let total = 0;
+    const tooBig = [];
+    profileForm.querySelectorAll('input[type=file][data-profile-doc]').forEach(function (input) {
+        Array.from(input.files || []).forEach(function (f) {
+            total += f.size;
+            if (FILE_LIMIT && f.size > FILE_LIMIT) { tooBig.push(input.dataset.profileDoc + ' (' + (f.size / 1048576).toFixed(1) + ' MB)'); }
+        });
+    });
+    if (tooBig.length) {
         e.preventDefault();
+        showFormError('These files are larger than the ' + (FILE_LIMIT / 1048576).toFixed(0) + ' MB the server accepts: ' + tooBig.join(', ') + '. Compress them and try again.');
+        return;
+    }
+    if (POST_LIMIT && total > POST_LIMIT * 0.95) {
+        e.preventDefault();
+        showFormError('The files you attached add up to ' + (total / 1048576).toFixed(1) + ' MB, but one save can carry at most ' + (POST_LIMIT / 1048576).toFixed(0) + ' MB. Attach some of the files, click Save Draft, then attach the rest.');
+        return;
+    }
+
+    if (!savedSignature && !signaturePad.isEmpty()) {
+        document.getElementById('signature_data').value = signaturePad.toDataURL();
+    } else if (submitting && !savedSignature) {
+        e.preventDefault();
+        showFormError('Please sign in the Certification box before submitting.');
     }
 });
 
-/* Pre-load existing signature */
-<?php if (!empty($employee['signature_path'])): ?>
-(function() {
-    const img = new Image();
-    img.onload = function() {
-        canvas.getContext('2d').drawImage(img, 0, 0);
-    };
-    img.src = <?= json_encode(ims_upload_url($employee['signature_path']), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
-})();
-<?php endif; ?>
+window.addEventListener('resize', function () {
+    clearTimeout(window.__sigResize);
+    window.__sigResize = setTimeout(sizeCanvas, 150);
+});
+sizeCanvas();
 </script>
 
 <?php include 'includes/footer.php'; ?>

@@ -29,6 +29,7 @@ if (!function_exists('ims_default_menu_items')) {
             // 'roles': granted only to these roles instead of every staff role.
             'hr-directory' => ['icon' => 'fa-address-book', 'label' => 'HR Directory', 'category' => 'People', 'sort_order' => 29, 'roles' => ['Administrator', 'Executive Director', 'HR', 'Programs Lead', 'MEAL Lead', 'Operations/Admin']],
             'hr-operations' => ['icon' => 'fa-people-roof', 'label' => 'HR Operations', 'category' => 'People', 'sort_order' => 30, 'roles' => ['Administrator', 'HR']],
+            'departments' => ['icon' => 'fa-sitemap', 'label' => 'Departments', 'category' => 'People', 'sort_order' => 31, 'roles' => ['Administrator', 'HR']],
             'recruitment' => ['icon' => 'fa-user-check', 'label' => 'Recruitment', 'category' => 'People', 'sort_order' => 31, 'roles' => ['Administrator', 'HR']],
         ];
     }
@@ -74,6 +75,11 @@ if (!function_exists('ims_ensure_default_menu_items')) {
             // (employees-list = old Employee Directory, now hr-directory).
             if (isset($existing['hr-directory'])) {
                 $conn->query("UPDATE menu_items SET is_active = 0 WHERE page IN ('employees-list', 'employees-list.php') AND is_active = 1");
+            }
+            // Older "Department Management" rows pointed at pages that never
+            // existed; their paths now open Departments, so keep one entry.
+            if (isset($existing['departments'])) {
+                $conn->query("UPDATE menu_items SET is_active = 0 WHERE page IN ('manage-departments', 'manage-departments.php', 'department-management', 'department-management.php', 'manage_departments', 'manage_departments.php') AND is_active = 1");
             }
 
             $grantTo = [];   // menu_id => page

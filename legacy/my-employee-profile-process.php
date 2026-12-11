@@ -35,7 +35,7 @@ $existing = $check ? $check->fetch_assoc() : null;
 $full_name               = sanitize_input($_POST['full_name']               ?? '');
 $contract_type           = sanitize_input($_POST['contract_type']           ?? '');
 $supervisor_id           = !empty($_POST['supervisor_id'])  ? intval($_POST['supervisor_id'])  : null;
-$start_date              = sanitize_input($_POST['start_date']              ?? '');
+$start_date              = !empty($_POST['start_date']) ? sanitize_input($_POST['start_date']) : null;
 $contract_end_date       = !empty($_POST['contract_end_date'])   ? sanitize_input($_POST['contract_end_date'])   : null;
 // Contract end date is set by HR (HR Operations); staff cannot change it here.
 if (!ims_allowed('hr.manage', ['Administrator', 'HR'], 'Manage HR operations: employee directory, reminders, policies')) {
@@ -44,6 +44,18 @@ if (!ims_allowed('hr.manage', ['Administrator', 'HR'], 'Manage HR operations: em
 $job_title               = sanitize_input($_POST['job_title']               ?? '');
 $gender                  = sanitize_input($_POST['gender']                  ?? '');
 $department_id           = intval($_POST['department_id']                   ?? 0);
+$dept_count              = (int)(($r = $conn->query('SELECT COUNT(*) AS n FROM departments')) ? ($r->fetch_assoc()['n'] ?? 0) : 0);
+if ($department_id > 0) {
+    $dq = $conn->prepare('SELECT department_id FROM departments WHERE department_id = ?');
+    $dq->bind_param('i', $department_id);
+    $dq->execute();
+    $department_id = $dq->get_result()->fetch_assoc() ? $department_id : 0;
+    $dq->close();
+}
+if ($department_id <= 0) {
+    // Keep the department already on file (e.g. set by HR) rather than wiping it.
+    $department_id = !empty($existing['department_id']) ? (int)$existing['department_id'] : null;
+}
 $date_of_birth           = !empty($_POST['date_of_birth'])       ? sanitize_input($_POST['date_of_birth'])       : null;
 $nationality             = sanitize_input($_POST['nationality']             ?? '');
 
@@ -62,18 +74,20 @@ $ura_tin_number          = sanitize_input($_POST['ura_tin_number']          ?? '
 $nssf_number             = sanitize_input($_POST['nssf_number']             ?? '');
 $bank_details            = sanitize_input($_POST['bank_details']            ?? '');
 $nin                     = sanitize_input($_POST['nin']                     ?? '');
-$form_completion_date    = sanitize_input($_POST['form_completion_date']    ?? date('Y-m-d'));
+$form_completion_date    = !empty($_POST['form_completion_date']) ? sanitize_input($_POST['form_completion_date']) : date('Y-m-d');
+// Empty dates go in as NULL: '' is rejected by a DATE column in strict SQL mode.
+foreach (['start_date', 'contract_end_date', 'date_of_birth', 'form_completion_date'] as $date_field) {
+    if ($$date_field !== null && !preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$$date_field)) {
+        $$date_field = null;
+    }
+}
+$form_completion_date = $form_completion_date ?? date('Y-m-d');
 
 /* ---------------------------------------------------------------
    Validate supervisor: never yourself, and must be an existing active user
    (the supervisor approves this employee's appraisals).
 --------------------------------------------------------------- */
 if ($supervisor_id !== null) {
-    if ($supervisor_id <= 0 || $supervisor_id === $user_id) {
-        send_notification($user_id, 'You cannot select yourself as your own supervisor.', 'danger');
-        header("Location: my-profile");
-        exit();
-    }
     $supOk = false;
     $supStmt = $conn->prepare("SELECT user_id FROM users WHERE user_id = ? AND is_active = 1 LIMIT 1");
     if ($supStmt) {
@@ -84,48 +98,11 @@ if ($supervisor_id !== null) {
         }
         $supStmt->close();
     }
-    if (!$supOk) {
-        send_notification($user_id, 'The selected supervisor is not a valid active user.', 'danger');
-        header("Location: my-profile");
-        exit();
-    }
-}
-
-/* ---------------------------------------------------------------
-   Determine new status
-   � Approved profiles that are re-submitted go back to Submitted
-   � Save Draft always forces Draft
---------------------------------------------------------------- */
-if ($is_submit) {
-    $status = 'Submitted';
-} else {
-    /* Keep current status for drafts that were previously approved,
-       so a plain "Save Draft" on an approved profile doesn't
-       accidentally reset it � use 'Draft' only when it was already
-       Draft / Rejected / new. */
-    $prev_status = $existing['status'] ?? '';
-    $status = in_array($prev_status, ['Approved', 'Submitted']) ? $prev_status : 'Draft';
-}
-
-/* ---------------------------------------------------------------
-   Validate required fields when submitting
---------------------------------------------------------------- */
-if ($is_submit) {
-    $errors = [];
-    if (empty($full_name))     $errors[] = 'Full name is required';
-    if (empty($contract_type)) $errors[] = 'Contract type is required';
-    if (empty($supervisor_id)) $errors[] = 'Supervisor is required';
-    if (empty($start_date))    $errors[] = 'Start date is required';
-    if (empty($job_title))     $errors[] = 'Job title is required';
-    if (empty($gender))        $errors[] = 'Gender is required';
-    if (empty($department_id)) $errors[] = 'Department is required';
-    if (empty($company_email)) $errors[] = 'Company email is required';
-    if (empty($phone))         $errors[] = 'Phone is required';
-
-    if (!empty($errors)) {
-        send_notification($user_id, implode(', ', $errors), 'danger');
-        header("Location: my-profile");
-        exit();
+    if ($supervisor_id <= 0 || $supervisor_id === $user_id || !$supOk) {
+        send_notification($user_id, $supervisor_id === $user_id
+            ? 'You cannot be your own supervisor. Please choose your supervisor again.'
+            : 'The selected supervisor is no longer an active user. Please choose your supervisor again.', 'warning');
+        $supervisor_id = !empty($existing['supervisor_id']) && (int)$existing['supervisor_id'] !== $user_id ? (int)$existing['supervisor_id'] : null;
     }
 }
 
@@ -156,7 +133,8 @@ $file_fields = [
 $allowed_ext = ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png'];
 $max_size    = 10 * 1024 * 1024; // 10 MB
 
-$uploaded_files = [];
+$uploaded_files  = [];
+$upload_failures = [];
 
 foreach ($file_fields as $field => $db_field) {
     if (isset($_FILES[$field]) && $_FILES[$field]['error'] === UPLOAD_ERR_OK) {
@@ -165,6 +143,10 @@ foreach ($file_fields as $field => $db_field) {
 
         if (!$check['ok']) {
             send_notification($user_id, "\"$field\": " . $check['error'] . " Allowed: PDF, DOC, DOCX, JPG, PNG (max 10 MB).", 'danger');
+            $upload_failures[] = $field;
+            if ($existing && !empty($existing[$db_field])) {
+                $uploaded_files[$db_field] = $existing[$db_field];
+            }
             continue;
         }
 
@@ -181,6 +163,15 @@ foreach ($file_fields as $field => $db_field) {
             send_notification($user_id, "Failed to save file for \"$field\".", 'danger');
         }
 
+    } elseif (isset($_FILES[$field]) && $_FILES[$field]['error'] !== UPLOAD_ERR_NO_FILE) {
+        $upload_failures[] = $field;
+        $why = in_array($_FILES[$field]['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)
+            ? 'is larger than the server accepts (' . ini_get('upload_max_filesize') . ')'
+            : 'could not be uploaded (error ' . (int)$_FILES[$field]['error'] . ')';
+        send_notification($user_id, "\"$field\" $why. Your other changes were kept.", 'danger');
+        if ($existing && !empty($existing[$db_field])) {
+            $uploaded_files[$db_field] = $existing[$db_field];
+        }
     } elseif ($existing && !empty($existing[$db_field])) {
         /* Keep the existing path */
         $uploaded_files[$db_field] = $existing[$db_field];
@@ -211,6 +202,47 @@ if (!empty($_POST['signature_data'])) {
     }
 } elseif ($existing && !empty($existing['signature_path'])) {
     $uploaded_files['signature_path'] = $existing['signature_path'];
+}
+
+/* ---------------------------------------------------------------
+   Validate required fields when submitting.
+   An incomplete submit is still saved, as a draft, so nothing the
+   person typed or uploaded is lost; the message lists what is missing.
+--------------------------------------------------------------- */
+$submit_errors = [];
+if ($is_submit) {
+    if (empty($full_name))     $submit_errors[] = 'full name';
+    if (empty($contract_type)) $submit_errors[] = 'contract type';
+    if (empty($supervisor_id)) $submit_errors[] = 'supervisor';
+    if (empty($start_date))    $submit_errors[] = 'start date';
+    if (empty($job_title))     $submit_errors[] = 'job title';
+    if (empty($gender))        $submit_errors[] = 'gender';
+    if (empty($department_id) && $dept_count > 0) $submit_errors[] = 'department';
+    if (empty($company_email)) $submit_errors[] = 'company email';
+    if (empty($phone))         $submit_errors[] = 'phone';
+    if (empty($uploaded_files['signature_path'])) $submit_errors[] = 'signature';
+    foreach ($upload_failures as $label) {
+        $submit_errors[] = $label . ' (upload failed)';
+    }
+    if ($submit_errors) {
+        $is_submit = false;
+    }
+}
+
+/* ---------------------------------------------------------------
+   Determine new status
+   � Approved profiles that are re-submitted go back to Submitted
+   � Save Draft always forces Draft
+--------------------------------------------------------------- */
+if ($is_submit) {
+    $status = 'Submitted';
+} else {
+    /* Keep current status for drafts that were previously approved,
+       so a plain "Save Draft" on an approved profile doesn't
+       accidentally reset it � use 'Draft' only when it was already
+       Draft / Rejected / new. */
+    $prev_status = $existing['status'] ?? '';
+    $status = in_array($prev_status, ['Approved', 'Submitted']) ? $prev_status : 'Draft';
 }
 
 /* ---------------------------------------------------------------
@@ -277,6 +309,7 @@ $mark_submitted = $status === 'Submitted' && ($is_submit || $needs_reapproval);
 /* ---------------------------------------------------------------
    Build and execute SQL
 --------------------------------------------------------------- */
+try {
 if ($existing) {
 
     /* -- UPDATE ----------------------------------------------- */
@@ -378,6 +411,7 @@ if ($existing) {
         $ura_tin_number, $nssf_number, $bank_details, $nin,
         $form_completion_date, $status,
     ];
+    if ($is_submit) $base_vals[] = date('Y-m-d H:i:s'); // submitted_at (was missing: first submit crashed)
 
     /* Build type string dynamically */
     $type_map = [
@@ -398,6 +432,12 @@ if ($existing) {
     $ins->execute();
     $record_id = $conn->insert_id;
     $ins->close();
+}
+} catch (Throwable $exception) {
+    error_log('Employee profile save failed for user ' . $user_id . ': ' . $exception->getMessage());
+    send_notification($user_id, 'Your profile could not be saved because of a system error. Nothing was changed. Please try again, and contact HR or IT if it keeps happening.', 'danger');
+    header("Location: my-profile");
+    exit();
 }
 
 /* ---------------------------------------------------------------
@@ -474,6 +514,10 @@ if ($mark_submitted) {
     }
 }
 
-send_notification($user_id, "Profile $status_msg successfully.", 'success');
+if ($submit_errors) {
+    send_notification($user_id, 'Your changes were saved as a draft but NOT submitted yet. Still needed: ' . implode(', ', $submit_errors) . '. Complete these and click Submit for Approval again.', 'warning');
+} else {
+    send_notification($user_id, "Profile $status_msg successfully.", 'success');
+}
 header("Location: my-profile");
 exit();

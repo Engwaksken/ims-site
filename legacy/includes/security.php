@@ -344,6 +344,21 @@ if (!function_exists('ims_csrf_valid')) {
     }
 }
 
+if (!function_exists('ims_ini_bytes')) {
+    /** "8M" / "2G" / "512K" (php.ini shorthand) to bytes. */
+    function ims_ini_bytes(string $value): int
+    {
+        $value = trim($value);
+        if ($value === '') {
+            return 0;
+        }
+        $number = (float) $value;
+        $unit = strtolower(substr($value, -1));
+        $factor = ['k' => 1024, 'm' => 1048576, 'g' => 1073741824][$unit] ?? 1;
+        return (int) ($number * $factor);
+    }
+}
+
 if (!function_exists('ims_csrf_fail')) {
     function ims_csrf_fail(): never
     {
@@ -356,6 +371,18 @@ if (!function_exists('ims_csrf_fail')) {
         ));
 
         $message = 'Your session token has expired or is invalid. Please reload the page and try again.';
+
+        // A POST bigger than post_max_size arrives with $_POST and $_FILES
+        // emptied, so the token is "missing". Say what really happened.
+        $sent = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
+        $limit = function_exists('ims_ini_bytes') ? ims_ini_bytes((string) ini_get('post_max_size')) : 0;
+        if ($sent > 0 && $limit > 0 && $sent > $limit && empty($_POST) && empty($_FILES)) {
+            $message = sprintf(
+                'Nothing was saved: the files you attached add up to %.1f MB, but the server accepts at most %.1f MB in one save. Attach fewer or smaller files (for example, compress scanned PDFs) and try again.',
+                $sent / 1048576,
+                $limit / 1048576
+            );
+        }
 
         while (ob_get_level() > 0) {
             @ob_end_clean();
