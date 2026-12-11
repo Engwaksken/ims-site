@@ -435,7 +435,9 @@ if ($existing) {
 }
 } catch (Throwable $exception) {
     error_log('Employee profile save failed for user ' . $user_id . ': ' . $exception->getMessage());
-    send_notification($user_id, 'Your profile could not be saved because of a system error. Nothing was changed. Please try again, and contact HR or IT if it keeps happening.', 'danger');
+    // Keep what they typed: my-profile shows it again instead of the stored profile.
+    $_SESSION['profile_form_old'] = array_intersect_key($_POST, array_flip(['full_name', 'contract_type', 'supervisor_id', 'start_date', 'contract_end_date', 'job_title', 'gender', 'department_id', 'date_of_birth', 'nationality', 'personal_email', 'company_email', 'phone', 'location', 'residence_address', 'next_of_kin_name', 'next_of_kin_relationship', 'has_dependants', 'number_of_dependants', 'ura_tin_number', 'nssf_number', 'bank_details', 'nin']));
+    send_notification($user_id, 'Your profile could not be saved because of a system error. What you typed is still in the form (attach any files again), so try saving once more. Contact HR or IT if it keeps happening.', 'danger');
     header("Location: my-profile");
     exit();
 }
@@ -514,6 +516,7 @@ if ($mark_submitted) {
     }
 }
 
+$_SESSION['profile_saved_at'] = time(); // lets the form drop its browser backup
 if ($submit_errors) {
     send_notification($user_id, 'Your changes were saved as a draft but NOT submitted yet. Still needed: ' . implode(', ', $submit_errors) . '. Complete these and click Submit for Approval again.', 'warning');
 } else {

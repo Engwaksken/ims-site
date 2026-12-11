@@ -17,6 +17,18 @@ $query = "SELECT ed.*, d.department_name,
 $result   = $conn->query($query);
 $employee = $result->fetch_assoc();
 
+// After a failed save, show what the person typed rather than the stored profile.
+$restored_input = false;
+if (!empty($_SESSION['profile_form_old']) && is_array($_SESSION['profile_form_old'])) {
+    $employee = array_merge($employee ?: ['status' => null], $_SESSION['profile_form_old']);
+    $restored_input = true;
+}
+unset($_SESSION['profile_form_old']);
+// A save just went through: the browser copy of the form can be dropped.
+$saved_now = !empty($_SESSION['profile_saved_at']);
+unset($_SESSION['profile_saved_at']);
+$server_updated = !empty($employee['updated_at']) ? strtotime((string)$employee['updated_at']) * 1000 : 0;
+
 // Fetch supervisors
 $supervisors = [];
 // Active users only: the save handler rejects inactive supervisors.
@@ -33,7 +45,7 @@ $upload_file_limit = ims_ini_bytes((string)ini_get('upload_max_filesize'));
 $upload_post_limit = ims_ini_bytes((string)ini_get('post_max_size'));
 $has_signature     = !empty($employee['signature_path']);
 
-$is_new   = !$employee;
+$is_new   = empty($employee['employee_id']);
 $can_edit = true; // Always allow editing regardless of status
 ?>
 
@@ -80,7 +92,7 @@ $can_edit = true; // Always allow editing regardless of status
 
 <?php
 /* -- Status banner --------------------------------- */
-if ($employee):
+if (!empty($employee['status'])):
     $st     = $employee['status'];
     $cls    = strtolower($st);
     $icons  = ['Approved'=>'fa-check-circle','Submitted'=>'fa-clock','Rejected'=>'fa-times-circle','Draft'=>'fa-edit'];
@@ -118,8 +130,15 @@ if ($employee):
 <?php endif; ?>
 
 
+<div id="profileRestored" class="alert alert-info" role="status"<?= $restored_input ? '' : ' hidden' ?>>
+    <i class="fas fa-rotate-left" aria-hidden="true"></i>
+    <span><?= $restored_input ? 'Your last save did not go through, so what you typed has been put back below.' : 'What you typed earlier was not saved, so it has been put back below.' ?>
+    Files and the signature cannot be kept: attach them again, then click <strong>Save Draft</strong> or <strong>Submit for Approval</strong>.</span>
+    <button type="button" class="btn btn-sm btn-secondary" id="profileDiscard" style="margin-left:8px">Discard and show my saved profile</button>
+</div>
+
 <form method="POST" action="my-employee-profile-process" enctype="multipart/form-data" id="employeeForm" class="page-stack">
-    <?php if ($employee): ?>
+    <?php if (!empty($employee['employee_id'])): ?>
         <input type="hidden" name="employee_id" value="<?= $employee['employee_id'] ?>">
     <?php endif; ?>
 
@@ -539,6 +558,57 @@ window.addEventListener('resize', function () {
     window.__sigResize = setTimeout(sizeCanvas, 150);
 });
 sizeCanvas();
+
+/* -- Browser backup of typed details ----------------------------------
+   Kept until a save succeeds, so nothing typed is lost when a save
+   never reaches the server (files too large, session expired, network). */
+(function () {
+    const KEY = 'ims-profile-form-<?= (int)$user_id ?>';
+    const SAVED_NOW = <?= $saved_now ? 'true' : 'false' ?>;
+    const SERVER_UPDATED = <?= (int)$server_updated ?>;
+    const RESTORED_BY_SERVER = <?= $restored_input ? 'true' : 'false' ?>;
+    const banner = document.getElementById('profileRestored');
+    const fields = Array.from(profileForm.elements).filter(function (el) {
+        return el.name && !el.disabled && el.type !== 'file' && el.type !== 'hidden' && el.type !== 'submit' && el.type !== 'button';
+    });
+    const read = function () { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } };
+    const write = function () {
+        const data = {};
+        fields.forEach(function (el) { data[el.name] = el.value; });
+        try { localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), data: data })); } catch (e) {}
+    };
+
+    if (SAVED_NOW) {
+        try { localStorage.removeItem(KEY); } catch (e) {}
+    } else if (!RESTORED_BY_SERVER) {
+        const saved = read();
+        // Only put back a copy that is newer than the profile on the server.
+        if (saved && saved.data && saved.at > SERVER_UPDATED) {
+            let changed = false;
+            fields.forEach(function (el) {
+                if (Object.prototype.hasOwnProperty.call(saved.data, el.name) && el.value !== saved.data[el.name] && !el.readOnly) {
+                    el.value = saved.data[el.name];
+                    changed = true;
+                }
+            });
+            if (changed) {
+                banner.hidden = false;
+                if (typeof toggleDependants === 'function') { toggleDependants(); }
+            } else {
+                try { localStorage.removeItem(KEY); } catch (e) {}
+            }
+        }
+    }
+
+    document.getElementById('profileDiscard').addEventListener('click', function () {
+        try { localStorage.removeItem(KEY); } catch (e) {}
+        window.location.href = 'my-profile';
+    });
+    profileForm.addEventListener('input', write);
+    profileForm.addEventListener('change', write);
+    profileForm.addEventListener('submit', write);
+    if (RESTORED_BY_SERVER) { write(); }
+})();
 </script>
 
 <?php include 'includes/footer.php'; ?>
