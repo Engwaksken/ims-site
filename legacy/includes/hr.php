@@ -30,6 +30,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/auth.php';      // IMS_STAFF_ROLES (also needed by the cron job)
 require_once __DIR__ . '/roles.php';     // ims_effective_role(): admin-added staff roles
 require_once __DIR__ . '/menu-defaults.php';
+require_once __DIR__ . '/employee-profile.php'; // EMPLOYEE_CONTRACT_TYPES, districts
 
 const HR_STAGES = [
     'New'         => 'badge-secondary',
@@ -147,6 +148,7 @@ function hr_ensure_schema(mysqli $conn): bool
     if ($ready !== null) {
         return $ready;
     }
+    employee_ensure_contract_types($conn);
 
     $tables = [
         "CREATE TABLE IF NOT EXISTS hr_job_criteria (
@@ -1566,7 +1568,7 @@ function hr_update_employee(mysqli $conn, int $employeeId, array $post, int $uid
     if (!$emp) {
         return hr_result(false, 'Employee profile not found.');
     }
-    $contract = in_array($post['contract_type'] ?? '', ['Staff', 'Consultant', 'Temp', 'Casual'], true) ? $post['contract_type'] : $emp['contract_type'];
+    $contract = employee_contract_type($post['contract_type'] ?? '') ?: $emp['contract_type'];
     $new = [
         'job_title' => mb_substr(trim((string)($post['job_title'] ?? $emp['job_title'])), 0, 150),
         'department_id' => (int)($post['department_id'] ?? 0) ?: null,

@@ -19,6 +19,7 @@ require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/leave.php';
 check_role(IMS_STAFF_ROLES);
+employee_ensure_contract_types($conn); // Staff -> Full time, Temp -> Temporary
 
 $uid = (int)$_SESSION['user_id'];
 $e = 'hr_h';
@@ -43,7 +44,7 @@ if (!$viewAll && !$team) {
 $filters = [
     'q' => mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100),
     'department' => (int)($_GET['department'] ?? 0),
-    'contract' => in_array($_GET['contract'] ?? '', ['Staff', 'Consultant', 'Temp', 'Casual'], true) ? (string)$_GET['contract'] : '',
+    'contract' => employee_contract_type($_GET['contract'] ?? ''),
     'show' => in_array($_GET['show'] ?? '', ['on_leave', 'contract_ending', 'incomplete'], true) ? (string)$_GET['show'] : '',
 ];
 
@@ -59,7 +60,7 @@ foreach (leave_on_leave($conn, $today) as $r) {
 }
 
 $staff = array_values(array_filter($staff, function ($s) use ($filters, $onLeave) {
-    if ($filters['contract'] !== '' && ($s['contract_type'] ?? '') !== $filters['contract']) return false;
+    if ($filters['contract'] !== '' && employee_contract_type($s['contract_type'] ?? '') !== $filters['contract']) return false;
     return match ($filters['show']) {
         'on_leave' => isset($onLeave[(int)$s['user_id']]),
         'contract_ending' => $s['contract_days_left'] !== null && $s['contract_days_left'] <= HR_CONTRACT_NOTICE_DAYS,
@@ -129,7 +130,7 @@ include 'includes/header.php';
                     <label class="sr-only" for="hdDept">Department</label>
                     <select id="hdDept" name="department" class="form-control"><option value="0">All departments</option><?php foreach ($departments as $d): ?><option value="<?= (int)$d['department_id'] ?>"<?= $filters['department'] === (int)$d['department_id'] ? ' selected' : '' ?>><?= $e($d['department_name']) ?></option><?php endforeach; ?></select>
                     <label class="sr-only" for="hdCon">Contract</label>
-                    <select id="hdCon" name="contract" class="form-control"><option value="">Any contract</option><?php foreach (['Staff', 'Consultant', 'Temp', 'Casual'] as $c): ?><option<?= $filters['contract'] === $c ? ' selected' : '' ?>><?= $c ?></option><?php endforeach; ?></select>
+                    <select id="hdCon" name="contract" class="form-control"><option value="">Any contract</option><?php foreach (EMPLOYEE_CONTRACT_TYPES as $c): ?><option<?= $filters['contract'] === $c ? ' selected' : '' ?>><?= $c ?></option><?php endforeach; ?></select>
                     <label class="sr-only" for="hdShow">Show</label>
                     <select id="hdShow" name="show" class="form-control"><option value="">Everyone</option><option value="on_leave"<?= $filters['show'] === 'on_leave' ? ' selected' : '' ?>>On leave today</option><option value="contract_ending"<?= $filters['show'] === 'contract_ending' ? ' selected' : '' ?>>Contract ending soon / ended</option><option value="incomplete"<?= $filters['show'] === 'incomplete' ? ' selected' : '' ?>>HR file incomplete</option></select>
                     <button class="btn btn-secondary">Filter</button>

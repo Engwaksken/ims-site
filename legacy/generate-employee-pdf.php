@@ -280,7 +280,7 @@ $html .= '
 if ($employee['location']) {
     $html .= '
             <div class="info-row">
-                <div class="info-label">Location</div>
+                <div class="info-label">District</div>
                 <div class="info-value">' . htmlspecialchars($employee['location']) . '</div>
             </div>';
 }

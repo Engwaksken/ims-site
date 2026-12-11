@@ -1,6 +1,8 @@
 <?php
 $page_title = 'My Employee Profile';
 include 'includes/header.php';
+require_once __DIR__ . '/includes/employee-profile.php';
+employee_ensure_contract_types($conn);
 
 // Any logged-in user can access
 $user_id = (int)$_SESSION['user_id'];
@@ -44,6 +46,12 @@ while ($result && ($row = $result->fetch_assoc())) $departments[] = $row;
 $upload_file_limit = ims_ini_bytes((string)ini_get('upload_max_filesize'));
 $upload_post_limit = ims_ini_bytes((string)ini_get('post_max_size'));
 $has_signature     = !empty($employee['signature_path']);
+
+// HR and Administrators assign supervisors; staff only see theirs.
+$is_hr_manager = ims_allowed('hr.manage', ['Administrator', 'HR'], 'Manage HR operations: employee directory, reminders, policies');
+$current_contract = employee_contract_type($employee['contract_type'] ?? '');
+$districts = employee_districts();
+$current_district = trim((string)($employee['location'] ?? ''));
 
 $is_new   = empty($employee['employee_id']);
 $can_edit = true; // Always allow editing regardless of status
@@ -159,8 +167,8 @@ if (!empty($employee['status'])):
                 <label for="contract_type" class="required">Contract Type</label>
                 <select id="contract_type" name="contract_type" class="form-control" required>
                     <option value="">Select Contract Type</option>
-                    <?php foreach (['Consultant','Staff','Temp','Casual'] as $ct): ?>
-                    <option value="<?= $ct ?>" <?= ($employee['contract_type'] ?? '') === $ct ? 'selected' : '' ?>>
+                    <?php foreach (EMPLOYEE_CONTRACT_TYPES as $ct): ?>
+                    <option value="<?= $ct ?>" <?= $current_contract === $ct ? 'selected' : '' ?>>
                         <?= $ct ?>
                     </option>
                     <?php endforeach; ?>
@@ -168,6 +176,7 @@ if (!empty($employee['status'])):
             </div>
 
             <div class="form-group">
+                <?php if ($is_hr_manager): ?>
                 <label for="supervisor_id" class="required">Manager / Supervisor</label>
                 <select id="supervisor_id" name="supervisor_id" class="form-control" required>
                     <option value="">Select Supervisor</option>
@@ -178,6 +187,13 @@ if (!empty($employee['status'])):
                     </option>
                     <?php endforeach; ?>
                 </select>
+                <div class="hint-text">Supervisors are assigned by HR and Administrators. Assign other staff members' supervisors in HR Operations.</div>
+                <?php else: ?>
+                <label for="supervisor_display">Manager / Supervisor</label>
+                <input type="text" id="supervisor_display" class="form-control" readonly aria-describedby="supervisor_hint"
+                       value="<?= htmlspecialchars(trim((string)($employee['supervisor_name'] ?? '')) !== '' ? (string)$employee['supervisor_name'] : 'Not assigned yet') ?>">
+                <span class="form-hint" id="supervisor_hint">Assigned by HR. Contact HR if your supervisor is missing or wrong.</span>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -188,11 +204,10 @@ if (!empty($employee['status'])):
                        value="<?= $employee['start_date'] ?? '' ?>">
             </div>
             <div class="form-group">
-                <?php $canSetContractEnd = ims_allowed('hr.manage', ['Administrator', 'HR'], 'Manage HR operations: employee directory, reminders, policies'); ?>
                 <label for="contract_end_date">Contract End Date</label>
-                <input type="date" id="contract_end_date" name="contract_end_date" class="form-control"
-                       value="<?= htmlspecialchars((string)($employee['contract_end_date'] ?? ''), ENT_QUOTES) ?>"<?= $canSetContractEnd ? '' : ' readonly aria-describedby="contract_end_hint"' ?>>
-                <?php if (!$canSetContractEnd): ?><span class="form-hint" id="contract_end_hint">Set by HR. Contact HR if this date is wrong.</span><?php endif; ?>
+                <input type="date" id="contract_end_date" name="contract_end_date" class="form-control" aria-describedby="contract_end_hint"
+                       value="<?= htmlspecialchars((string)($employee['contract_end_date'] ?? ''), ENT_QUOTES) ?>">
+                <span class="form-hint" id="contract_end_hint">As written on your contract. Leave blank if it has no end date. HR checks it when approving your profile.</span>
             </div>
         </div>
 
@@ -268,9 +283,17 @@ if (!empty($employee['status'])):
                        value="<?= htmlspecialchars($employee['phone'] ?? '') ?>">
             </div>
             <div class="form-group">
-                <label for="location">Location</label>
-                <input type="text" id="location" name="location" class="form-control"
-                       value="<?= htmlspecialchars($employee['location'] ?? '') ?>">
+                <label for="location">District</label>
+                <select id="location" name="location" class="form-control">
+                    <option value="">Select District</option>
+                    <?php if ($current_district !== '' && !in_array($current_district, $districts, true)): ?>
+                    <option value="<?= htmlspecialchars($current_district) ?>" selected><?= htmlspecialchars($current_district) ?> (saved earlier)</option>
+                    <?php endif; ?>
+                    <?php foreach ($districts as $district): ?>
+                    <option value="<?= htmlspecialchars($district) ?>"<?= $current_district === $district ? ' selected' : '' ?>><?= htmlspecialchars($district) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <div class="hint-text">The district where you are based.</div>
             </div>
         </div>
 
@@ -421,12 +444,18 @@ if (!empty($employee['status'])):
             <label for="signaturePad" class="required">Your Signature</label>
             <canvas id="signaturePad" class="signature-pad" width="600" height="150" style="width:100%;max-width:600px;height:150px"></canvas>
             <input type="hidden" name="signature_data" id="signature_data">
-            <div style="margin-top:10px;">
+            <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                 <button type="button" onclick="clearSignature()" class="btn btn-secondary btn-sm">
                     <i class="fas fa-eraser"></i> Clear Signature
                 </button>
+                <label for="signature_upload" class="btn btn-secondary btn-sm" style="margin:0;cursor:pointer;">
+                    <i class="fas fa-upload"></i> Upload signature image
+                </label>
+                <input type="file" id="signature_upload" name="signature_upload" accept=".png,.jpg,.jpeg,image/png,image/jpeg"
+                       data-profile-doc="Signature image" style="position:absolute;width:1px;height:1px;opacity:0;">
+                <span id="signatureUploadName" class="cell-muted" style="font-size:12px;"></span>
             </div>
-            <div class="hint-text"><?= $has_signature ? 'Your saved signature is shown. Clear it and sign again only if you want to replace it.' : 'Please sign here to attest that the information you have provided is accurate.' ?></div>
+            <div class="hint-text"><?= $has_signature ? 'Your saved signature is shown. To replace it, clear it and sign again, or upload an image.' : 'Sign in the box with your finger, pen or mouse, or upload a photo or scan of your signature (PNG or JPG, max 2 MB).' ?></div>
         </div>
 
         <div class="form-group">
@@ -480,10 +509,55 @@ const FILE_LIMIT    = <?= (int)$upload_file_limit ?>;
 const POST_LIMIT    = <?= (int)$upload_post_limit ?>;
 let   savedSignature = <?= $has_signature ? 'true' : 'false' ?>;
 const signaturePad  = new SignaturePad(canvas, { backgroundColor: 'rgb(255,255,255)' });
+const sigUpload     = document.getElementById('signature_upload');
+const sigUploadName = document.getElementById('signatureUploadName');
+let   uploadedSigImg = null; // preview of a chosen signature image
 
-// Drawing over the saved signature starts a new one.
+// Drawing over the saved or uploaded signature starts a new one.
 signaturePad.addEventListener('beginStroke', function () {
-    if (savedSignature) { savedSignature = false; signaturePad.clear(); }
+    if (savedSignature || uploadedSigImg) {
+        savedSignature = false;
+        clearSignatureUpload();
+        signaturePad.clear();
+    }
+});
+
+function clearSignatureUpload() {
+    uploadedSigImg = null;
+    sigUpload.value = '';
+    sigUploadName.textContent = '';
+}
+
+function drawImageFit(img) {
+    const scale = Math.min(canvas.offsetWidth / img.width, canvas.offsetHeight / img.height, 1);
+    const w = img.width * scale, h = img.height * scale;
+    canvas.getContext('2d').drawImage(img, (canvas.offsetWidth - w) / 2, (canvas.offsetHeight - h) / 2, w, h);
+}
+
+sigUpload.addEventListener('change', function () {
+    const file = sigUpload.files && sigUpload.files[0];
+    formError.hidden = true;
+    if (!file) { clearSignatureUpload(); return; }
+    if (!/^image\/(png|jpeg)$/.test(file.type)) {
+        clearSignatureUpload();
+        showFormError('The signature must be a PNG or JPG image.');
+        return;
+    }
+    if (file.size > 2 * 1048576) {
+        clearSignatureUpload();
+        showFormError('The signature image is larger than 2 MB. Crop or compress it and try again.');
+        return;
+    }
+    const img = new Image();
+    img.onload = function () {
+        savedSignature = false;
+        signaturePad.clear();
+        uploadedSigImg = img;
+        drawImageFit(img);
+        sigUploadName.textContent = file.name;
+    };
+    img.onerror = function () { clearSignatureUpload(); showFormError('That signature image could not be read. Try another file.'); };
+    img.src = URL.createObjectURL(file);
 });
 
 // Draw at the displayed size (and screen density) so the pen follows the finger.
@@ -494,7 +568,7 @@ function sizeCanvas() {
     canvas.height = canvas.offsetHeight * ratio;
     canvas.getContext('2d').scale(ratio, ratio);
     signaturePad.clear();
-    if (data) { signaturePad.fromData(data); } else if (savedSignature) { drawSaved(); }
+    if (data) { signaturePad.fromData(data); } else if (uploadedSigImg) { drawImageFit(uploadedSigImg); } else if (savedSignature) { drawSaved(); }
 }
 
 function drawSaved() {
@@ -502,8 +576,7 @@ function drawSaved() {
     const img = new Image();
     img.onload = function () {
         if (!savedSignature) { return; }
-        const scale = Math.min(canvas.offsetWidth / img.width, canvas.offsetHeight / img.height, 1);
-        canvas.getContext('2d').drawImage(img, 0, 0, img.width * scale, img.height * scale);
+        drawImageFit(img);
     };
     img.src = <?= json_encode(ims_upload_url($employee['signature_path']), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
 <?php endif; ?>
@@ -511,6 +584,7 @@ function drawSaved() {
 
 function clearSignature() {
     savedSignature = false;
+    clearSignatureUpload();
     signaturePad.clear();
     document.getElementById('signature_data').value = '';
 }
@@ -545,11 +619,13 @@ profileForm.addEventListener('submit', function (e) {
         return;
     }
 
-    if (!savedSignature && !signaturePad.isEmpty()) {
+    if (uploadedSigImg) {
+        document.getElementById('signature_data').value = ''; // the uploaded image is used
+    } else if (!savedSignature && !signaturePad.isEmpty()) {
         document.getElementById('signature_data').value = signaturePad.toDataURL();
     } else if (submitting && !savedSignature) {
         e.preventDefault();
-        showFormError('Please sign in the Certification box before submitting.');
+        showFormError('Please sign in the Certification box, or upload an image of your signature, before submitting.');
     }
 });
 

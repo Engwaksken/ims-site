@@ -290,7 +290,7 @@ if ($employee['date_of_birth']) {
             </div>
             <?php if ($employee['location']): ?>
             <div class="pv-item">
-                <div class="pv-label">Location</div>
+                <div class="pv-label">District</div>
                 <div class="pv-value"><?php echo htmlspecialchars($employee['location']); ?></div>
             </div>
             <?php endif; ?>
@@ -363,7 +363,7 @@ if ($employee['date_of_birth']) {
             </div>
             <?php if ($employee['location']): ?>
             <div class="pv-item">
-                <div class="pv-label">Location</div>
+                <div class="pv-label">District</div>
                 <div class="pv-value"><?php echo htmlspecialchars($employee['location']); ?></div>
             </div>
             <?php endif; ?>

@@ -44,10 +44,12 @@ $draft = count(array_filter($employees, fn($e) => $e['status'] == 'Draft'));
 $rejected = count(array_filter($employees, fn($e) => $e['status'] == 'Rejected'));
 
 // Contract type breakdown
-$staff = count(array_filter($employees, fn($e) => $e['contract_type'] == 'Staff'));
-$consultants = count(array_filter($employees, fn($e) => $e['contract_type'] == 'Consultant'));
-$temp = count(array_filter($employees, fn($e) => $e['contract_type'] == 'Temp'));
-$casual = count(array_filter($employees, fn($e) => $e['contract_type'] == 'Casual'));
+// Contract types: Full time, Consultant, Temporary, and every other type as "Other".
+require_once __DIR__ . '/includes/employee-profile.php';
+$staff       = count(array_filter($employees, fn($e) => employee_contract_type($e['contract_type'] ?? '') === 'Full time'));
+$consultants = count(array_filter($employees, fn($e) => employee_contract_type($e['contract_type'] ?? '') === 'Consultant'));
+$temp        = count(array_filter($employees, fn($e) => employee_contract_type($e['contract_type'] ?? '') === 'Temporary'));
+$casual      = count(array_filter($employees, fn($e) => !in_array(employee_contract_type($e['contract_type'] ?? ''), ['', 'Full time', 'Consultant', 'Temporary'], true)));
 
 // Gender breakdown
 $male = count(array_filter($employees, fn($e) => $e['gender'] == 'Male'));
@@ -337,7 +339,7 @@ $html = '
             </div>
             <div class="stat-card">
                 <div class="stat-number">' . $staff . '</div>
-                <div class="stat-label">Staff Members</div>
+                <div class="stat-label">Full-time Staff</div>
             </div>
             <div class="stat-card">
                 <div class="stat-number">' . $consultants . '</div>
@@ -361,7 +363,7 @@ $html = '
                 <div class="section-title">Contract Type Distribution</div>
                 <table style="width: 100%; font-size: 10px;">
                     <tr>
-                        <td><span class="color-box" style="background: #3498DB;"></span>Staff</td>
+                        <td><span class="color-box" style="background: #3498DB;"></span>Full time</td>
                         <td style="text-align: right;"><strong>' . $staff . '</strong> (' . round(($staff/$total_employees)*100,1) . '%)</td>
                     </tr>
                     <tr>
@@ -369,11 +371,11 @@ $html = '
                         <td style="text-align: right;"><strong>' . $consultants . '</strong> (' . round(($consultants/$total_employees)*100,1) . '%)</td>
                     </tr>
                     <tr>
-                        <td><span class="color-box" style="background: #9B59B6;"></span>Temp</td>
+                        <td><span class="color-box" style="background: #9B59B6;"></span>Temporary</td>
                         <td style="text-align: right;"><strong>' . $temp . '</strong> (' . round(($temp/$total_employees)*100,1) . '%)</td>
                     </tr>
                     <tr>
-                        <td><span class="color-box" style="background: #95A5A6;"></span>Casual</td>
+                        <td><span class="color-box" style="background: #95A5A6;"></span>Other</td>
                         <td style="text-align: right;"><strong>' . $casual . '</strong> (' . round(($casual/$total_employees)*100,1) . '%)</td>
                     </tr>
                 </table>
@@ -528,7 +530,7 @@ $html .= '
         <div class="section-title">Summary & Key Insights</div>
         <ul style="font-size: 10px; line-height: 1.8;">
             <li><strong>Workforce Size:</strong> ' . $total_employees . ' employees across ' . count($dept_stats) . ' departments</li>
-            <li><strong>Contract Composition:</strong> ' . round(($staff/$total_employees)*100,1) . '% Staff, ' . round(($consultants/$total_employees)*100,1) . '% Consultants</li>
+            <li><strong>Contract Composition:</strong> ' . round(($staff/$total_employees)*100,1) . '% Full time, ' . round(($consultants/$total_employees)*100,1) . '% Consultants</li>
             <li><strong>Gender Diversity:</strong> ' . round(($female/$total_employees)*100,1) . '% Female, ' . round(($male/$total_employees)*100,1) . '% Male (Ratio ' . round($female/$male, 2) . ':1)</li>
             <li><strong>Profile Completion:</strong> ' . round(($approved/$total_employees)*100,1) . '% approved, ' . round(($submitted/$total_employees)*100,1) . '% pending review</li>
             <li><strong>Workforce Stability:</strong> ' . $tenure_ranges['veteran'] . ' veteran employees (5+ years), ' . $tenure_ranges['new'] . ' new hires (< 6 months)</li>

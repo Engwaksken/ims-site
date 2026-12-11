@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/config.php';
+require_once __DIR__ . '/includes/employee-profile.php';
 
 if (empty($_SESSION['user_id'])) {
     header("Location: login");
@@ -22,6 +23,9 @@ if (!isset($_POST['save_draft']) && !isset($_POST['submit_profile'])) {
 }
 
 $is_submit = isset($_POST['submit_profile']);
+employee_ensure_contract_types($conn);
+// Supervisors are assigned by HR and Administrators only.
+$is_hr_manager = ims_allowed('hr.manage', ['Administrator', 'HR'], 'Manage HR operations: employee directory, reminders, policies');
 
 /* ---------------------------------------------------------------
    Fetch existing record (if any) � no edit restriction on status
@@ -33,14 +37,18 @@ $existing = $check ? $check->fetch_assoc() : null;
    Sanitise all form inputs
 --------------------------------------------------------------- */
 $full_name               = sanitize_input($_POST['full_name']               ?? '');
-$contract_type           = sanitize_input($_POST['contract_type']           ?? '');
-$supervisor_id           = !empty($_POST['supervisor_id'])  ? intval($_POST['supervisor_id'])  : null;
+$contract_type           = employee_contract_type($_POST['contract_type'] ?? '');
+if ($contract_type === '' && !empty($existing['contract_type'])) {
+    $contract_type = employee_contract_type($existing['contract_type']) ?: (string)$existing['contract_type'];
+}
+if ($is_hr_manager) {
+    $supervisor_id       = !empty($_POST['supervisor_id'])  ? intval($_POST['supervisor_id'])  : null;
+} else {
+    // Staff cannot pick their supervisor: keep the one HR assigned.
+    $supervisor_id       = !empty($existing['supervisor_id']) ? (int)$existing['supervisor_id'] : null;
+}
 $start_date              = !empty($_POST['start_date']) ? sanitize_input($_POST['start_date']) : null;
 $contract_end_date       = !empty($_POST['contract_end_date'])   ? sanitize_input($_POST['contract_end_date'])   : null;
-// Contract end date is set by HR (HR Operations); staff cannot change it here.
-if (!ims_allowed('hr.manage', ['Administrator', 'HR'], 'Manage HR operations: employee directory, reminders, policies')) {
-    $contract_end_date = $existing['contract_end_date'] ?? null;
-}
 $job_title               = sanitize_input($_POST['job_title']               ?? '');
 $gender                  = sanitize_input($_POST['gender']                  ?? '');
 $department_id           = intval($_POST['department_id']                   ?? 0);
@@ -62,7 +70,12 @@ $nationality             = sanitize_input($_POST['nationality']             ?? '
 $personal_email          = sanitize_input($_POST['personal_email']          ?? '');
 $company_email           = sanitize_input($_POST['company_email']           ?? '');
 $phone                   = sanitize_input($_POST['phone']                   ?? '');
-$location                = sanitize_input($_POST['location']                ?? '');
+$location                = trim((string)($_POST['location'] ?? ''));
+// District: one from the list, or the value already saved (older free-text locations).
+if ($location !== '' && !in_array($location, employee_districts(), true) && $location !== trim((string)($existing['location'] ?? ''))) {
+    $location = trim((string)($existing['location'] ?? ''));
+}
+$location                = sanitize_input($location);
 $residence_address       = sanitize_input($_POST['residence_address']       ?? '');
 
 $next_of_kin_name         = sanitize_input($_POST['next_of_kin_name']        ?? '');
@@ -82,12 +95,16 @@ foreach (['start_date', 'contract_end_date', 'date_of_birth', 'form_completion_d
     }
 }
 $form_completion_date = $form_completion_date ?? date('Y-m-d');
+if ($contract_end_date !== null && $start_date !== null && $contract_end_date < $start_date) {
+    send_notification($user_id, 'The contract end date was before your start date, so it was not saved. Check both dates.', 'warning');
+    $contract_end_date = $existing['contract_end_date'] ?? null;
+}
 
 /* ---------------------------------------------------------------
    Validate supervisor: never yourself, and must be an existing active user
    (the supervisor approves this employee's appraisals).
 --------------------------------------------------------------- */
-if ($supervisor_id !== null) {
+if ($is_hr_manager && $supervisor_id !== null) {
     $supOk = false;
     $supStmt = $conn->prepare("SELECT user_id FROM users WHERE user_id = ? AND is_active = 1 LIMIT 1");
     if ($supStmt) {
@@ -179,9 +196,39 @@ foreach ($file_fields as $field => $db_field) {
 }
 
 /* ---------------------------------------------------------------
-   Handle signature (base-64 PNG from canvas)
+   Handle signature: an uploaded image (PNG/JPG), else the
+   base-64 PNG drawn on the canvas, else the saved one.
 --------------------------------------------------------------- */
-if (!empty($_POST['signature_data'])) {
+$sig_upload = $_FILES['signature_upload'] ?? null;
+$sig_upload_error = is_array($sig_upload) ? (int)($sig_upload['error'] ?? UPLOAD_ERR_NO_FILE) : UPLOAD_ERR_NO_FILE;
+if ($sig_upload_error === UPLOAD_ERR_OK) {
+    $sig_check = ims_validate_upload($sig_upload, ['png', 'jpg', 'jpeg'], 2 * 1024 * 1024);
+    $sig_info  = $sig_check['ok'] ? @getimagesize($sig_upload['tmp_name']) : false;
+    if ($sig_check['ok'] && $sig_info !== false && in_array($sig_info[2] ?? 0, [IMAGETYPE_PNG, IMAGETYPE_JPEG], true)) {
+        $sig_file = $upload_dir . 'signature_' . $user_id . '_' . time() . ($sig_info[2] === IMAGETYPE_PNG ? '.png' : '.jpg');
+        if (move_uploaded_file($sig_upload['tmp_name'], $sig_file)) {
+            if ($existing && !empty($existing['signature_path']) && file_exists($existing['signature_path'])) {
+                @unlink($existing['signature_path']);
+            }
+            $uploaded_files['signature_path'] = $sig_file;
+        } else {
+            send_notification($user_id, 'Your signature image could not be saved. Please try again.', 'danger');
+            $upload_failures[] = 'signature image';
+        }
+    } else {
+        send_notification($user_id, 'The signature image was not accepted: ' . ($sig_check['ok'] ? 'it is not a valid PNG or JPG image.' : $sig_check['error']) . ' Use a PNG or JPG of at most 2 MB.', 'danger');
+        $upload_failures[] = 'signature image';
+    }
+    if (empty($uploaded_files['signature_path']) && $existing && !empty($existing['signature_path'])) {
+        $uploaded_files['signature_path'] = $existing['signature_path'];
+    }
+} elseif ($sig_upload_error !== UPLOAD_ERR_NO_FILE) {
+    send_notification($user_id, 'Your signature image could not be uploaded' . (in_array($sig_upload_error, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) ? ' (it is too large)' : '') . '. Use a PNG or JPG of at most 2 MB.', 'danger');
+    $upload_failures[] = 'signature image';
+    if ($existing && !empty($existing['signature_path'])) {
+        $uploaded_files['signature_path'] = $existing['signature_path'];
+    }
+} elseif (!empty($_POST['signature_data'])) {
     $raw      = str_replace(['data:image/png;base64,', ' '], ['', '+'], (string)$_POST['signature_data']);
     $decoded  = base64_decode($raw, true);
 
@@ -213,7 +260,8 @@ $submit_errors = [];
 if ($is_submit) {
     if (empty($full_name))     $submit_errors[] = 'full name';
     if (empty($contract_type)) $submit_errors[] = 'contract type';
-    if (empty($supervisor_id)) $submit_errors[] = 'supervisor';
+    // Staff cannot set a supervisor (HR assigns it), so only HR's own profile requires one.
+    if (empty($supervisor_id) && $is_hr_manager) $submit_errors[] = 'supervisor';
     if (empty($start_date))    $submit_errors[] = 'start date';
     if (empty($job_title))     $submit_errors[] = 'job title';
     if (empty($gender))        $submit_errors[] = 'gender';

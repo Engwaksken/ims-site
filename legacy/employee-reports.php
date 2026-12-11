@@ -45,10 +45,12 @@ $submitted = count(array_filter($employees, fn($e) => $e['status'] === 'Submitte
 $draft     = count(array_filter($employees, fn($e) => $e['status'] === 'Draft'));
 $rejected  = count(array_filter($employees, fn($e) => $e['status'] === 'Rejected'));
 
-$staff       = count(array_filter($employees, fn($e) => $e['contract_type'] === 'Staff'));
-$consultants = count(array_filter($employees, fn($e) => $e['contract_type'] === 'Consultant'));
-$temp        = count(array_filter($employees, fn($e) => $e['contract_type'] === 'Temp'));
-$casual      = count(array_filter($employees, fn($e) => $e['contract_type'] === 'Casual'));
+// Contract types: Full time, Consultant, Temporary, and every other type as "Other".
+require_once __DIR__ . '/includes/employee-profile.php';
+$staff       = count(array_filter($employees, fn($e) => employee_contract_type($e['contract_type'] ?? '') === 'Full time'));
+$consultants = count(array_filter($employees, fn($e) => employee_contract_type($e['contract_type'] ?? '') === 'Consultant'));
+$temp        = count(array_filter($employees, fn($e) => employee_contract_type($e['contract_type'] ?? '') === 'Temporary'));
+$casual      = count(array_filter($employees, fn($e) => !in_array(employee_contract_type($e['contract_type'] ?? ''), ['', 'Full time', 'Consultant', 'Temporary'], true)));
 
 $male   = count(array_filter($employees, fn($e) => $e['gender'] === 'Male'));
 $female = count(array_filter($employees, fn($e) => $e['gender'] === 'Female'));
@@ -321,7 +323,7 @@ function h($v): string {
         <div class="stat-card">
             <div class="stat-icon bg-amber"><i class="fas fa-user-tie" aria-hidden="true"></i></div>
             <div class="stat-info">
-                <span class="stat-label">Staff</span>
+                <span class="stat-label">Full time</span>
                 <span class="stat-value"><?= $staff ?></span>
             </div>
         </div>
@@ -366,7 +368,7 @@ function h($v): string {
                 <div class="er-legend">
                     <div class="er-legend-item">
                         <div class="er-legend-dot er-dot-blue"></div>
-                        Staff: <?= $staff ?> (<?= pct($staff, $safe_total) ?>%)
+                        Full time: <?= $staff ?> (<?= pct($staff, $safe_total) ?>%)
                     </div>
                     <div class="er-legend-item">
                         <div class="er-legend-dot er-dot-brand"></div>
@@ -374,11 +376,11 @@ function h($v): string {
                     </div>
                     <div class="er-legend-item">
                         <div class="er-legend-dot er-dot-purple"></div>
-                        Temp: <?= $temp ?> (<?= pct($temp, $safe_total) ?>%)
+                        Temporary: <?= $temp ?> (<?= pct($temp, $safe_total) ?>%)
                     </div>
                     <div class="er-legend-item">
                         <div class="er-legend-dot er-dot-slate"></div>
-                        Casual: <?= $casual ?> (<?= pct($casual, $safe_total) ?>%)
+                        Other: <?= $casual ?> (<?= pct($casual, $safe_total) ?>%)
                     </div>
                 </div>
             </div>
@@ -580,7 +582,7 @@ function h($v): string {
     new Chart(document.getElementById('contractTypeChart'), {
         type: 'doughnut',
         data: {
-            labels: ['Staff', 'Consultant', 'Temp', 'Casual'],
+            labels: ['Full time', 'Consultant', 'Temporary', 'Other'],
             datasets: [{
                 data: [<?= $staff ?>, <?= $consultants ?>, <?= $temp ?>, <?= $casual ?>],
                 backgroundColor: [tok('--blue-fg'), tok('--brand-500'), tok('--purple-fg'), tok('--slate-fg')],

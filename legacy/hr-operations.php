@@ -658,7 +658,7 @@ include 'includes/header.php';
                     <div class="form-group is-wide"><label for="hrEJob" class="required">Job title</label><input id="hrEJob" name="job_title" class="form-control" maxlength="150" required></div>
                     <div class="form-group"><label for="hrEDept">Department</label><select id="hrEDept" name="department_id" class="form-control"><option value="0">-</option><?php foreach ($departments as $d): ?><option value="<?= (int)$d['department_id'] ?>"><?= $e($d['department_name']) ?></option><?php endforeach; ?></select><?php if (!$departments): ?><span class="form-hint">No departments yet. <a href="departments">Add departments</a> first.</span><?php endif; ?></div>
                     <div class="form-group"><label for="hrESup">Supervisor</label><select id="hrESup" name="supervisor_id" class="form-control"><option value="0">-</option><?php foreach ($staff as $s): ?><option value="<?= (int)$s['user_id'] ?>"><?= $e($s['full_name']) ?></option><?php endforeach; ?></select></div>
-                    <div class="form-group"><label for="hrECon">Contract type</label><select id="hrECon" name="contract_type" class="form-control"><?php foreach (['Staff', 'Consultant', 'Temp', 'Casual'] as $ct): ?><option><?= $ct ?></option><?php endforeach; ?></select></div>
+                    <div class="form-group"><label for="hrECon">Contract type</label><select id="hrECon" name="contract_type" class="form-control"><?php foreach (EMPLOYEE_CONTRACT_TYPES as $ct): ?><option><?= $ct ?></option><?php endforeach; ?></select></div>
                     <div class="form-group"><label for="hrEStart">Start date</label><input id="hrEStart" type="date" name="start_date" class="form-control"></div>
                     <div class="form-group"><label for="hrEEnd">Contract end date</label><input id="hrEEnd" type="date" name="contract_end_date" class="form-control"><span class="form-hint">Leave blank for an open-ended contract. HR is emailed <?= HR_CONTRACT_NOTICE_DAYS ?> and <?= HR_CONTRACT_FOLLOWUP_DAYS ?> days before it ends.</span></div>
                 </div>
@@ -807,7 +807,7 @@ include 'includes/header.php';
         f.job_title.value = d.job_title || '';
         f.department_id.value = d.department_id || 0;
         f.supervisor_id.value = d.supervisor_id || 0;
-        f.contract_type.value = d.contract_type || 'Staff';
+        f.contract_type.value = ({ Staff: 'Full time', Temp: 'Temporary' })[d.contract_type] || d.contract_type || 'Full time';
         f.start_date.value = d.start_date || '';
         f.contract_end_date.value = d.contract_end_date || '';
         document.querySelector('#hrEmpTitle span').textContent = 'Employment details: ' + d.name;
