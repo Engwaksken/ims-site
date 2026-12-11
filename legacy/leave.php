@@ -164,7 +164,13 @@ if ($view === 'setup') {
     $adjustments = leave_adjustments($conn, $year);
 }
 
-$staffOptions = hr_staff_users($conn);
+$staffOptions = hr_staff_users($conn);   // anyone can cover
+// People who get leave (no consultants, interns, reviewers) for "Record leave".
+$leaveStaffOptions = array_values(array_filter($staffOptions, fn($s) => leave_no_leave_reason($conn, (int)$s['user_id']) === null));
+$myNoLeave = leave_no_leave_reason($conn, $uid);
+$myGender = leave_gender($conn, $uid);
+$myTypes = leave_types_for($conn, $types, $uid);
+$hiddenGenderTypes = count($types) - count($myTypes);
 $badge = fn(string $s) => '<span class="badge ' . (LEAVE_STATUSES[$s] ?? 'badge-secondary') . '">' . hr_h($s) . '</span>';
 
 include 'includes/header.php';
@@ -185,6 +191,14 @@ include 'includes/header.php';
 .lv-calc .v { font-weight: 700; color: var(--ink-900); font-variant-numeric: tabular-nums; }
 .lv-calc .v.lv-low { color: var(--red-fg); }
 @media (max-width: 560px) { .lv-calc { grid-template-columns: 1fr; } }
+.lv-cover { border: 1px solid var(--border); border-radius: var(--radius-md, 10px); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.lv-cover-picked { display: flex; flex-wrap: wrap; gap: 6px; min-height: 26px; align-items: center; }
+.lv-cover-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--brand-50, #eef4ff); color: var(--ink-900); border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 13px; font-weight: 600; }
+.lv-cover-chip button { border: 0; background: transparent; cursor: pointer; color: var(--ink-600, #667); padding: 0 6px; font-size: 15px; line-height: 1; }
+.lv-cover-list { max-height: 180px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 12px; }
+.lv-cover-item { display: flex; align-items: center; gap: 6px; padding: 4px 2px; margin: 0; font-weight: 400; cursor: pointer; }
+.lv-cover-item small { margin-left: auto; }
+.lv-cover-item[hidden] { display: none !important; }
 </style>
 
 <div class="page-stack">
@@ -215,7 +229,9 @@ include 'includes/header.php';
     <div class="card">
         <div class="card-header"><h3><i class="fas fa-scale-balanced" aria-hidden="true"></i> My balance for <?= date('Y') ?></h3></div>
         <div class="card-body">
-            <?php if (!$tracked): ?>
+            <?php if ($myNoLeave): ?>
+                <p class="hr-muted"><?= $e($myNoLeave) ?> Consultants, interns and reviewers do not take leave in the IMS.</p>
+            <?php elseif (!$tracked): ?>
                 <p class="hr-muted">HR has not set up leave entitlements yet.</p>
             <?php else: ?>
                 <div class="lv-bal">
@@ -523,12 +539,13 @@ include 'includes/header.php';
                 <?= csrf_field() ?><input type="hidden" name="action" value="save_types"><input type="hidden" name="return_view" value="setup">
                 <div class="table-responsive">
                     <table class="table hr-table">
-                        <thead><tr><th>Name</th><th>Days per year</th><th>Track balance</th><th>Paid</th><th>Active</th><th>Order</th></tr></thead>
+                        <thead><tr><th>Name</th><th>Days per year</th><th>Who can take it</th><th>Track balance</th><th>Paid</th><th>Active</th><th>Order</th></tr></thead>
                         <tbody>
                         <?php foreach (array_merge($allTypes, [['type_id' => 'new', 'name' => '', 'days_per_year' => 0, 'tracks_balance' => 1, 'is_paid' => 1, 'is_active' => 1, 'sort_order' => 99]]) as $t): $k = $e($t['type_id']); ?>
                             <tr>
                                 <td><input name="types[<?= $k ?>][name]" class="form-control" maxlength="80" value="<?= $e($t['name']) ?>" placeholder="<?= $t['type_id'] === 'new' ? 'Add a new leave type' : '' ?>" aria-label="Leave type name"></td>
                                 <td><input type="number" step="0.5" min="0" max="366" name="types[<?= $k ?>][days_per_year]" class="form-control" value="<?= leave_fmt_days($t['days_per_year']) ?>" style="max-width:100px" aria-label="Days per year"></td>
+                                <td><select name="types[<?= $k ?>][gender_only]" class="form-control" aria-label="Who can take it"><?php foreach (['' => 'Everyone', 'Female' => 'Female staff only', 'Male' => 'Male staff only'] as $gv => $gl): ?><option value="<?= $gv ?>"<?= (string)($t['gender_only'] ?? '') === $gv ? ' selected' : '' ?>><?= $gl ?></option><?php endforeach; ?></select></td>
                                 <td><input type="checkbox" name="types[<?= $k ?>][tracks_balance]" value="1"<?= (int)$t['tracks_balance'] ? ' checked' : '' ?> aria-label="Track balance"></td>
                                 <td><input type="checkbox" name="types[<?= $k ?>][is_paid]" value="1"<?= (int)$t['is_paid'] ? ' checked' : '' ?> aria-label="Paid"></td>
                                 <td><input type="checkbox" name="types[<?= $k ?>][is_active]" value="1"<?= (int)$t['is_active'] ? ' checked' : '' ?> aria-label="Active"></td>
@@ -538,7 +555,7 @@ include 'includes/header.php';
                         </tbody>
                     </table>
                 </div>
-                <p class="form-hint">Untick <em>Track balance</em> for leave given as needed (sick, compassionate, unpaid): it is still requested, approved and shown on the dashboard, but has no yearly limit.</p>
+                <p class="form-hint">Use <em>Who can take it</em> for leave limited by gender (Maternity: female staff, Paternity: male staff); it uses the gender on each employee profile. Consultants, interns and reviewers get no leave. Untick <em>Track balance</em> for leave given as needed (sick, compassionate, unpaid): it is still requested, approved and shown on the dashboard, but has no yearly limit.</p>
                 <button class="btn btn-primary">Save leave types</button>
             </form>
         </div>
@@ -615,10 +632,16 @@ include 'includes/header.php';
         <form method="POST" action="leave">
             <div class="modal-body">
                 <?= csrf_field() ?><input type="hidden" name="action" value="request"><input type="hidden" name="return_view" value="mine">
+                <?php if ($myNoLeave): ?>
+                <div class="alert alert-info"><i class="fas fa-circle-info" aria-hidden="true"></i> <?= $e($myNoLeave) ?> Consultants, interns and reviewers do not take leave in the IMS. Speak to HR if this is wrong.</div>
+                <?php else: ?>
+                <?php if ($hiddenGenderTypes > 0 && $myGender === ''): ?>
+                <div class="alert alert-warning">Maternity and paternity leave show once your gender is set on <a href="my-profile">My Employee Profile</a>.</div>
+                <?php endif; ?>
                 <div class="hr-form-grid">
                     <div class="form-group is-wide"><label for="lvType" class="required">Leave type</label>
                         <select id="lvType" name="type_id" class="form-control" required>
-                            <?php foreach ($types as $t): $b = $myBalances[(int)$t['type_id']] ?? null; ?>
+                            <?php foreach ($myTypes as $t): $b = $myBalances[(int)$t['type_id']] ?? null; ?>
                                 <option value="<?= (int)$t['type_id'] ?>"<?= $b ? ' data-available="' . $e(leave_fmt_days($b['remaining'] - $b['pending'])) . '"' : '' ?>><?= $e($t['name']) ?><?= $b ? ' (' . leave_fmt_days($b['remaining'] - $b['pending']) . ' days available)' : '' ?></option>
                             <?php endforeach; ?>
                         </select>
@@ -633,12 +656,25 @@ include 'includes/header.php';
                         </div>
                         <input type="hidden" name="end_date" id="lvEnd">
                     </div>
-                    <div class="form-group is-wide"><label for="lvCover">Who covers your work while you are away?</label><select id="lvCover" name="cover_user_id" class="form-control"><option value="0">- Nobody named -</option><?php foreach ($staffOptions as $s): if ((int)$s['user_id'] === $uid) continue; ?><option value="<?= (int)$s['user_id'] ?>"><?= $e($s['full_name']) ?></option><?php endforeach; ?></select><small class="form-hint">They get a notification and an email with your leave form, and again when it is approved.</small></div>
+                    <div class="form-group is-wide">
+                        <span class="form-label" id="lvCoverLabel">Who covers your work while you are away? <small class="hr-muted">(choose one or more)</small></span>
+                        <div class="lv-cover" role="group" aria-labelledby="lvCoverLabel">
+                            <input type="search" class="form-control lv-cover-search" id="lvCoverSearch" placeholder="Search staff…" aria-label="Search staff to cover">
+                            <div class="lv-cover-picked" id="lvCoverPicked" aria-live="polite"><span class="hr-muted">Nobody chosen yet</span></div>
+                            <div class="lv-cover-list" id="lvCoverList">
+                                <?php foreach ($staffOptions as $s): if ((int)$s['user_id'] === $uid) continue; ?>
+                                    <label class="lv-cover-item" data-name="<?= $e(mb_strtolower((string)$s['full_name'])) ?>"><input type="checkbox" name="cover_user_ids[]" value="<?= (int)$s['user_id'] ?>"> <span><?= $e($s['full_name']) ?></span> <small class="hr-muted"><?= $e($s['role']) ?></small></label>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                        <small class="form-hint">Each person gets a notification and an email with your leave form, and again when it is approved. Up to <?= LEAVE_MAX_COVERS ?> people.</small>
+                    </div>
                     <div class="form-group is-wide"><label for="lvReason">Comments</label><textarea id="lvReason" name="reason" class="form-control" rows="3" maxlength="1000" placeholder="Reason for the leave, handover notes or contact while away"></textarea></div>
                 </div>
                 <p class="form-hint">Weekends and public holidays are skipped when the last day is worked out. Your request goes to your supervisor<?= leave_supervisor_id($conn, $uid) ? '' : ' (none is set on your profile, so HR will decide it)' ?>.</p>
+                <?php endif; ?>
             </div>
-            <div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="closeModal('lvRequestModal')">Cancel</button><button class="btn btn-primary">Send request</button></div>
+            <div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="closeModal('lvRequestModal')"><?= $myNoLeave ? 'Close' : 'Cancel' ?></button><?php if (!$myNoLeave): ?><button class="btn btn-primary">Send request</button><?php endif; ?></div>
         </form>
     </div>
 </div>
@@ -652,8 +688,8 @@ include 'includes/header.php';
             <div class="modal-body">
                 <?= csrf_field() ?><input type="hidden" name="action" value="record"><input type="hidden" name="return_view" value="<?= $e($view) ?>">
                 <div class="hr-form-grid">
-                    <div class="form-group is-wide"><label for="lvRUser" class="required">Staff member</label><select id="lvRUser" name="user_id" class="form-control" required><option value="">Choose…</option><?php foreach ($staffOptions as $s): ?><option value="<?= (int)$s['user_id'] ?>"><?= $e($s['full_name']) ?></option><?php endforeach; ?></select></div>
-                    <div class="form-group is-wide"><label for="lvRType" class="required">Leave type</label><select id="lvRType" name="type_id" class="form-control" required><?php foreach ($types as $t): ?><option value="<?= (int)$t['type_id'] ?>"><?= $e($t['name']) ?></option><?php endforeach; ?></select></div>
+                    <div class="form-group is-wide"><label for="lvRUser" class="required">Staff member</label><select id="lvRUser" name="user_id" class="form-control" required><option value="">Choose…</option><?php foreach ($leaveStaffOptions as $s): ?><option value="<?= (int)$s['user_id'] ?>" data-gender="<?= $e(leave_gender($conn, (int)$s['user_id'])) ?>"><?= $e($s['full_name']) ?></option><?php endforeach; ?></select><small class="form-hint">Consultants, interns and reviewers are not listed: they do not take leave.</small></div>
+                    <div class="form-group is-wide"><label for="lvRType" class="required">Leave type</label><select id="lvRType" name="type_id" class="form-control" required><?php foreach ($types as $t): ?><option value="<?= (int)$t['type_id'] ?>" data-gender-only="<?= $e($t['gender_only'] ?? '') ?>"><?= $e($t['name']) ?><?= !empty($t['gender_only']) ? ' (' . $e(strtolower((string)$t['gender_only'])) . ' only)' : '' ?></option><?php endforeach; ?></select></div>
                     <div class="form-group"><label for="lvRStart" class="required">First day</label><input id="lvRStart" type="date" name="start_date" class="form-control" required></div>
                     <div class="form-group"><label for="lvREnd" class="required">Last day</label><input id="lvREnd" type="date" name="end_date" class="form-control" required></div>
                     <div class="form-group is-wide"><label><input type="checkbox" name="half_day" value="1"> Half day</label></div>
@@ -702,6 +738,47 @@ include 'includes/header.php';
     }
     [start, days, type].forEach(function (el) { el.addEventListener('input', calc); el.addEventListener('change', calc); });
     calc();
+})();
+
+// Cover picker: search, chips for the people ticked, limit.
+(function () {
+    var list = document.getElementById('lvCoverList'), picked = document.getElementById('lvCoverPicked'), search = document.getElementById('lvCoverSearch');
+    if (!list || !picked) return;
+    var max = <?= LEAVE_MAX_COVERS ?>;
+    function render() {
+        var boxes = list.querySelectorAll('input:checked');
+        picked.textContent = '';
+        if (!boxes.length) { picked.innerHTML = '<span class="hr-muted">Nobody chosen yet</span>'; }
+        boxes.forEach(function (b) {
+            var chip = document.createElement('span'), x = document.createElement('button');
+            chip.className = 'lv-cover-chip';
+            chip.textContent = b.parentNode.querySelector('span').textContent;
+            x.type = 'button'; x.textContent = '\u00d7'; x.setAttribute('aria-label', 'Remove ' + chip.textContent);
+            x.addEventListener('click', function () { b.checked = false; render(); });
+            chip.appendChild(x); picked.appendChild(chip);
+        });
+        list.querySelectorAll('input:not(:checked)').forEach(function (b) { b.disabled = boxes.length >= max; });
+    }
+    list.addEventListener('change', render);
+    if (search) search.addEventListener('input', function () {
+        var q = search.value.trim().toLowerCase();
+        list.querySelectorAll('.lv-cover-item').forEach(function (it) { it.hidden = q !== '' && it.dataset.name.indexOf(q) === -1; });
+    });
+    render();
+})();
+
+// Record form: only leave types the chosen person's gender allows.
+(function () {
+    var u = document.getElementById('lvRUser'), t = document.getElementById('lvRType');
+    if (!u || !t) return;
+    u.addEventListener('change', function () {
+        var g = u.options[u.selectedIndex] ? u.options[u.selectedIndex].getAttribute('data-gender') || '' : '';
+        Array.prototype.forEach.call(t.options, function (o) {
+            var only = o.getAttribute('data-gender-only') || '';
+            o.hidden = o.disabled = only !== '' && only !== g;
+        });
+        if (t.selectedOptions[0] && t.selectedOptions[0].disabled) { var ok = Array.prototype.find.call(t.options, function (o) { return !o.disabled; }); if (ok) t.value = ok.value; }
+    });
 })();
 
 // Record form: keep "last day" on or after "first day".

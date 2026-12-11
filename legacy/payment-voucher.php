@@ -1264,6 +1264,31 @@ body > .modal-backdrop.show { opacity: .55; }
 .page-payment-voucher .dk { font-size: 10px; text-transform: uppercase; font-weight: 700; color: var(--ink-400); }
 .page-payment-voucher .dv { font-size: 13px; font-weight: 500; margin-top: 3px; }
 .page-payment-voucher .section-title { font-size: 11px; text-transform: uppercase; color: var(--ink-400); font-weight: 700; margin: 17px 0 9px; }
+/* Voucher view modal */
+.page-payment-voucher .pvv-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 16px 18px; border-radius: var(--radius-lg); background: var(--ink-50, #f8fafc); border: 1px solid var(--ink-100, #e2e8f0); }
+.page-payment-voucher .pvv-ref { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; font-weight: 700; color: var(--ink-500, #64748b); }
+.page-payment-voucher .pvv-payee { font-size: 19px; font-weight: 800; color: var(--ink-900); margin-top: 4px; line-height: 1.25; }
+.page-payment-voucher .pvv-sub { font-size: 12px; color: var(--ink-500, #64748b); margin-top: 2px; }
+.page-payment-voucher .pvv-amount { text-align: right; white-space: nowrap; }
+.page-payment-voucher .pvv-total { font-size: 22px; font-weight: 800; color: var(--brand-600, var(--brand-500)); font-variant-numeric: tabular-nums; }
+.page-payment-voucher .pvv-actions { display: flex; gap: 8px; justify-content: flex-end; margin: 10px 0 0; }
+.page-payment-voucher .pvv-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 1px; background: var(--ink-100, #e2e8f0); border: 1px solid var(--ink-100, #e2e8f0); border-radius: var(--radius-md); overflow: hidden; }
+.page-payment-voucher .pvv-field { background: var(--surface-card, #fff); padding: 10px 12px; min-width: 0; }
+.page-payment-voucher .pvv-field .dv { overflow-wrap: anywhere; }
+.page-payment-voucher .pvv-items table { margin-bottom: 0; font-variant-numeric: tabular-nums; }
+.page-payment-voucher .pvv-items thead th { font-size: 10px; text-transform: uppercase; background: var(--ink-50); color: var(--ink-500, #64748b); }
+.page-payment-voucher .pvv-items tfoot th { border-top: 2px solid var(--ink-200, #cbd5e1); font-size: 14px; }
+.page-payment-voucher .pvv-num-col { width: 42px; color: var(--ink-400); }
+.page-payment-voucher .pvv-sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.page-payment-voucher .pvv-sig { border: 1px solid var(--ink-100, #e2e8f0); border-radius: var(--radius-md); padding: 12px; }
+.page-payment-voucher .pvv-sig.is-signed { border-color: var(--green-fg, #15803d); }
+.page-payment-voucher .pvv-sig-box { height: 64px; display: flex; align-items: center; justify-content: center; margin: 6px 0; border-bottom: 1px dotted var(--ink-200, #cbd5e1); }
+.page-payment-voucher .pvv-sig-box img { max-height: 60px; max-width: 100%; }
+@media (max-width: 640px) {
+    .page-payment-voucher .pvv-head { flex-direction: column; }
+    .page-payment-voucher .pvv-amount { text-align: left; }
+    .page-payment-voucher .pvv-sigs { grid-template-columns: 1fr; }
+}
 .pv-files-badge { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 1px 7px; border-radius: var(--radius-pill); background: var(--ink-50); color: var(--ink-600, #475569); font-size: 11px; font-weight: 600; }
 .page-payment-voucher .pv-files-box { display: grid; gap: 10px; }
 .page-payment-voucher .pv-file-drop { display: grid; gap: 3px; justify-items: center; text-align: center; padding: 16px; border: 1.5px dashed var(--ink-200, #cbd5e1); border-radius: var(--radius-lg); background: var(--ink-50, #f8fafc); cursor: pointer; font-size: 13px; margin: 0; }
@@ -2947,30 +2972,69 @@ function viewVoucher(id) {
             const voucher = data.voucher || {};
             const items = Array.isArray(voucher.items) ? voucher.items : [];
 
+            const cur = voucher.currency || 'UGX';
+            const status = voucher.approval_status || '';
+            const money = function (value) {
+                const n = Number(String(value == null ? '' : value).replace(/,/g, ''));
+                if (!isFinite(n) || String(value).trim() === '') return escapeHtml(value || '-');
+                return n.toLocaleString('en-US', { minimumFractionDigits: cur === 'UGX' ? 0 : 2, maximumFractionDigits: 2 });
+            };
+            const field = function (label, value, wide) {
+                return '<div class="pvv-field' + (wide ? ' is-wide' : '') + '"><div class="dk">' + escapeHtml(label) + '</div><div class="dv">' +
+                    (value !== null && value !== undefined && String(value).trim() !== '' ? escapeHtml(value) : '<span class="text-muted">—</span>') + '</div></div>';
+            };
+            const dateText = voucher.voucher_date ? new Date(voucher.voucher_date + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '-';
+            const sum = items.reduce(function (acc, item) { const n = Number(String(item.total_price || 0).replace(/,/g, '')); return acc + (isFinite(n) ? n : 0); }, 0);
+
             const itemRows = items.map(function (item, index) {
                 return '<tr>' +
-                    '<td>' + (index + 1) + '</td>' +
+                    '<td class="pvv-num-col">' + (index + 1) + '</td>' +
                     '<td>' + escapeHtml(item.item || '-') + '</td>' +
-                    '<td>' + escapeHtml(item.qty || '-') + '</td>' +
-                    '<td class="text-end">' + escapeHtml(item.unit_price || '-') + '</td>' +
-                    '<td class="text-end">' + escapeHtml(item.total_price || '-') + '</td>' +
+                    '<td class="text-end">' + escapeHtml(item.qty || '-') + '</td>' +
+                    '<td class="text-end">' + money(item.unit_price) + '</td>' +
+                    '<td class="text-end"><strong>' + money(item.total_price) + '</strong></td>' +
                     '</tr>';
             }).join('');
 
             box.innerHTML =
-                '<div class="detail-grid">' +
-                    '<div><div class="dk">Voucher Number</div><div class="dv">' + escapeHtml(voucher.voucher_no || '-') + '</div></div>' +
-                    '<div><div class="dk">Date</div><div class="dv">' + escapeHtml(voucher.voucher_date || '-') + '</div></div>' +
-                    '<div><div class="dk">Supplier</div><div class="dv">' + escapeHtml(voucher.supplier || '-') + '</div></div>' +
-                    '<div><div class="dk">Project</div><div class="dv">' + escapeHtml(voucher.project_code || '-') + '</div></div>' +
-                    '<div><div class="dk">Currency</div><div class="dv">' + escapeHtml(voucher.currency || 'UGX') + '</div></div>' +
-                    '<div><div class="dk">Total</div><div class="dv">' + escapeHtml(voucher.currency || 'UGX') + ' ' +
-                        Number(voucher.total_amount || 0).toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2}) +
-                    '</div></div>' +
+                '<div class="pvv-head">' +
+                    '<div>' +
+                        '<div class="pvv-ref"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i> ' + escapeHtml(voucher.voucher_no || '-') +
+                            (status ? ' <span class="pv-status pv-status-' + escapeHtml(status.toLowerCase().replace(/ /g, '-')) + '">' + escapeHtml(status) + '</span>' : '') + '</div>' +
+                        '<div class="pvv-payee">' + escapeHtml(voucher.supplier || 'No supplier') + '</div>' +
+                        '<div class="pvv-sub">' + escapeHtml(dateText) + (voucher.project_code ? ' &middot; Project ' + escapeHtml(voucher.project_code) : '') + '</div>' +
+                    '</div>' +
+                    '<div class="pvv-amount">' +
+                        '<div class="dk">Total</div>' +
+                        '<div class="pvv-total">' + escapeHtml(cur) + ' ' + money(voucher.total_amount || 0) + '</div>' +
+                        (Number(voucher.total_usd || 0) > 0 && cur !== 'USD' ? '<div class="pvv-sub">&asymp; USD ' + Number(voucher.total_usd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</div>' : '') +
+                    '</div>' +
                 '</div>' +
-                '<div class="table-responsive"><table class="table table-sm">' +
-                    '<thead><tr><th>#</th><th>Description</th><th>Qty</th><th class="text-end">Unit Price</th><th class="text-end">Total</th></tr></thead>' +
-                    '<tbody>' + (itemRows || '<tr><td colspan="5">No line items.</td></tr>') + '</tbody>' +
+
+                '<div class="pvv-actions">' +
+                    '<a class="btn btn-sm btn-soft" target="_blank" rel="noopener" href="voucher_print?id=' + encodeURIComponent(id) + '"><i class="fas fa-print me-1" aria-hidden="true"></i>Print</a>' +
+                    '<a class="btn btn-sm btn-soft" href="download_voucher?id=' + encodeURIComponent(id) + '"><i class="fas fa-file-pdf me-1" aria-hidden="true"></i>Download PDF</a>' +
+                '</div>' +
+
+                '<div class="section-title">Voucher details</div>' +
+                '<div class="pvv-fields">' +
+                    field('Voucher number', voucher.voucher_no) +
+                    field('Date', dateText) +
+                    field('Supplier / receiver', voucher.supplier) +
+                    field('Project code', voucher.project_code) +
+                    field('Account code', voucher.account_code) +
+                    field('Currency', cur) +
+                    field('Exchange rate', Number(voucher.exchange_rate || 0) > 0 ? voucher.exchange_rate : '') +
+                    field('Equivalent amount', Number(voucher.total_usd || 0) > 0 ? Number(voucher.total_usd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '') +
+                    field('JNL reference', voucher.jnl_ref) +
+                    field('Cheque reference', voucher.cheque_ref) +
+                '</div>' +
+
+                '<div class="section-title">Items (' + items.length + ')</div>' +
+                '<div class="table-responsive pvv-items"><table class="table table-sm">' +
+                    '<thead><tr><th class="pvv-num-col">#</th><th>Description</th><th class="text-end">Qty</th><th class="text-end">Unit price</th><th class="text-end">Total</th></tr></thead>' +
+                    '<tbody>' + (itemRows || '<tr><td colspan="5" class="text-muted">No line items.</td></tr>') + '</tbody>' +
+                    (items.length ? '<tfoot><tr><th colspan="4" class="text-end">Total (' + escapeHtml(cur) + ')</th><th class="text-end">' + money(voucher.total_amount || sum) + '</th></tr></tfoot>' : '') +
                 '</table></div>' +
                 attachmentsViewerHtml(voucher.attachments, 'viewFilesViewer') +
                 approvalSummaryHtml(voucher);
@@ -2983,9 +3047,10 @@ function viewVoucher(id) {
 }
 
 function signatureFigure(label, uri, name, date) {
-    return '<div><div class="dk">' + escapeHtml(label) + '</div>' +
-        (uri ? '<img class="pv-signed-img mt-1" alt="' + escapeHtml(label) + '" src="' + escapeHtml(uri) + '">' : '<div class="dv">Not signed</div>') +
-        (name ? '<div class="dv">' + escapeHtml(name) + (date ? ' &middot; ' + escapeHtml(date) : '') + '</div>' : '') +
+    return '<div class="pvv-sig' + (uri ? ' is-signed' : '') + '"><div class="dk">' + escapeHtml(label) + '</div>' +
+        '<div class="pvv-sig-box">' + (uri ? '<img class="pv-signed-img" alt="' + escapeHtml(label) + '" src="' + escapeHtml(uri) + '">' : '<span class="text-muted">Not signed yet</span>') + '</div>' +
+        (name ? '<div class="dv">' + escapeHtml(name) + '</div>' : '') +
+        (date ? '<div class="pvv-sub">' + escapeHtml(date) + '</div>' : '') +
         '</div>';
 }
 
@@ -2996,9 +3061,9 @@ function approvalSummaryHtml(voucher) {
         '<p><span class="pv-status pv-status-' + escapeHtml(status.toLowerCase().replace(/ /g, '-')) + '">' + escapeHtml(status) + '</span>' +
         (voucher.approver_name ? ' <span class="small text-muted">Approver: ' + escapeHtml(voucher.approver_name) + '</span>' : '') + '</p>' +
         (voucher.approval_comments ? '<p class="small"><strong>Comment:</strong> ' + escapeHtml(voucher.approval_comments) + '</p>' : '') +
-        '<div class="detail-grid">' +
-            signatureFigure('Admin/Finance', voucher.prepared_signature_uri, voucher.prepared_by_name, voucher.prepared_signed_at) +
-            signatureFigure('H.O.Dept / Senior Finance', status === 'Approved' ? voucher.approved_signature_uri : '',
+        '<div class="pvv-sigs">' +
+            signatureFigure('Prepared by (Admin / Finance)', voucher.prepared_signature_uri, voucher.prepared_by_name, voucher.prepared_signed_at) +
+            signatureFigure('Approved by (H.O.Dept / Senior Finance)', status === 'Approved' ? voucher.approved_signature_uri : '',
                 status === 'Approved' ? voucher.approver_name : '', status === 'Approved' ? voucher.approved_at : '') +
         '</div>';
 }

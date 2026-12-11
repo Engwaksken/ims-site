@@ -49,6 +49,15 @@ const LEAVE_DEFAULT_TYPES = [
     ['Unpaid leave', 0, 0, 0, 70],
 ];
 
+/** Roles that do not get leave (also roles based on them, and any role named like "intern"/"consultant"). */
+const LEAVE_NO_LEAVE_ROLES = ['Consultant', 'Reviewer', 'Intern', 'Interne'];
+/** Contract types that do not get leave (employee_directory.contract_type). */
+const LEAVE_NO_LEAVE_CONTRACTS = ['Consultant', 'Internship'];
+/** Leave limited to one gender: hr_leave_types.gender_only (NULL = everyone). */
+const LEAVE_GENDERS = ['Female', 'Male'];
+/** Most people one request can name as cover. */
+const LEAVE_MAX_COVERS = 10;
+
 function leave_can_manage(): bool
 {
     return ims_allowed('leave.manage', ['Administrator', 'HR'], 'Manage leave: types, holidays, balances, decide any request');
@@ -139,6 +148,26 @@ function leave_ensure_schema(mysqli $conn): bool
             foreach (LEAVE_DEFAULT_TYPES as [$name, $days, $tracks, $paid, $sort]) {
                 hr_exec($conn, 'INSERT IGNORE INTO hr_leave_types (name, days_per_year, tracks_balance, is_paid, sort_order) VALUES (?, ?, ?, ?, ?)', 'sdiii', [$name, (float)$days, $tracks, $paid, $sort]);
             }
+        }
+        // 2026-12-11: gender-limited types (Maternity = Female, Paternity = Male).
+        $col = $conn->query("SHOW COLUMNS FROM hr_leave_types LIKE 'gender_only'");
+        if ($col && $col->num_rows === 0) {
+            if (!$conn->query('ALTER TABLE hr_leave_types ADD COLUMN gender_only VARCHAR(10) NULL DEFAULT NULL')) {
+                error_log('leave_ensure_schema: ' . $conn->error);
+                return $ready = false;
+            }
+            $conn->query("UPDATE hr_leave_types SET gender_only = 'Female' WHERE name LIKE '%maternity%'");
+            $conn->query("UPDATE hr_leave_types SET gender_only = 'Male' WHERE name LIKE '%paternity%'");
+        }
+        // 2026-12-11: several people can cover one request (cover_user_id keeps the first).
+        if (!$conn->query("CREATE TABLE IF NOT EXISTS hr_leave_covers (
+                request_id INT UNSIGNED NOT NULL,
+                user_id INT NOT NULL,
+                PRIMARY KEY (request_id, user_id),
+                KEY idx_hr_leave_cover_user (user_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci")) {
+            error_log('leave_ensure_schema: ' . $conn->error);
+            return $ready = false;
         }
     } catch (Throwable $e) {
         error_log('leave_ensure_schema: ' . $e->getMessage());
@@ -274,12 +303,13 @@ function leave_save_types(mysqli $conn, array $post): array
             continue;
         }
         $days = max(0, min(366, (float)($t['days_per_year'] ?? 0)));
-        $vals = [$name, $days, empty($t['tracks_balance']) ? 0 : 1, empty($t['is_paid']) ? 0 : 1, empty($t['is_active']) ? 0 : 1, (int)($t['sort_order'] ?? 0)];
+        $gender = in_array($t['gender_only'] ?? '', LEAVE_GENDERS, true) ? (string)$t['gender_only'] : null;
+        $vals = [$name, $days, empty($t['tracks_balance']) ? 0 : 1, empty($t['is_paid']) ? 0 : 1, empty($t['is_active']) ? 0 : 1, (int)($t['sort_order'] ?? 0), $gender];
         if ($id === 'new') {
-            $ok = hr_exec($conn, 'INSERT INTO hr_leave_types (name, days_per_year, tracks_balance, is_paid, is_active, sort_order) VALUES (?, ?, ?, ?, ?, ?)', 'sdiiii', $vals);
+            $ok = hr_exec($conn, 'INSERT INTO hr_leave_types (name, days_per_year, tracks_balance, is_paid, is_active, sort_order, gender_only) VALUES (?, ?, ?, ?, ?, ?, ?)', 'sdiiiis', $vals);
         } else {
             $vals[] = (int)$id;
-            $ok = hr_exec($conn, 'UPDATE hr_leave_types SET name = ?, days_per_year = ?, tracks_balance = ?, is_paid = ?, is_active = ?, sort_order = ? WHERE type_id = ?', 'sdiiiii', $vals);
+            $ok = hr_exec($conn, 'UPDATE hr_leave_types SET name = ?, days_per_year = ?, tracks_balance = ?, is_paid = ?, is_active = ?, sort_order = ?, gender_only = ? WHERE type_id = ?', 'sdiiiisi', $vals);
         }
         if ($ok !== false) {
             $saved++;
@@ -322,7 +352,9 @@ function leave_staff(mysqli $conn): array
 {
     $out = [];
     foreach (hr_employees($conn) as $e) {
-        $out[(int)$e['user_id']] = $e;
+        if (leave_no_leave_reason($conn, (int)$e['user_id']) === null) {   // Consultants, interns, reviewers get no leave
+            $out[(int)$e['user_id']] = $e;
+        }
     }
     return $out;
 }
@@ -350,6 +382,68 @@ function leave_reports_of(mysqli $conn, int $uid): array
 function leave_hr_users(mysqli $conn): array
 {
     return hr_users_with_base_role($conn, 'HR') ?: hr_users_with_base_role($conn, 'Administrator');
+}
+
+/**
+ * Role, contract type and gender of every active user (latest employee
+ * profile), cached per request: user_id => [role, contract_type, gender].
+ */
+function leave_people_info(mysqli $conn): array
+{
+    static $info = null;
+    if ($info !== null) {
+        return $info;
+    }
+    $info = [];
+    foreach (hr_rows(
+        $conn,
+        'SELECT u.user_id, u.role, ed.contract_type, ed.gender
+           FROM users u
+           LEFT JOIN employee_directory ed ON ed.employee_id = (SELECT MAX(e2.employee_id) FROM employee_directory e2 WHERE e2.user_id = u.user_id)
+          WHERE u.is_active = 1'
+    ) as $r) {
+        $info[(int)$r['user_id']] = ['role' => (string)$r['role'], 'contract_type' => (string)($r['contract_type'] ?? ''), 'gender' => (string)($r['gender'] ?? '')];
+    }
+    return $info;
+}
+
+/** Why this person gets no leave (Consultant, Intern, Reviewer), or null when they do. */
+function leave_no_leave_reason(mysqli $conn, int $userId): ?string
+{
+    $p = leave_people_info($conn)[$userId] ?? null;
+    if (!$p) {
+        return null;
+    }
+    $role = $p['role'];
+    $base = function_exists('ims_effective_role') ? ims_effective_role($conn, $role) : $role;
+    if (in_array($role, LEAVE_NO_LEAVE_ROLES, true) || in_array($base, LEAVE_NO_LEAVE_ROLES, true) || preg_match('/\b(interns?|interne|internship|consultants?)\b/i', $role)) {
+        return 'Leave is not available for the ' . $role . ' role.';
+    }
+    $contract = function_exists('employee_contract_type') ? (employee_contract_type($p['contract_type']) ?: $p['contract_type']) : $p['contract_type'];
+    if (in_array($contract, LEAVE_NO_LEAVE_CONTRACTS, true)) {
+        return 'Leave is not available on a ' . $contract . ' contract.';
+    }
+    return null;
+}
+
+function leave_gender(mysqli $conn, int $userId): string
+{
+    $g = (string)(leave_people_info($conn)[$userId]['gender'] ?? '');
+    return in_array($g, LEAVE_GENDERS, true) ? $g : '';
+}
+
+/** Can someone of $gender ('' = not set) take this leave type? */
+function leave_type_allowed(array $type, string $gender): bool
+{
+    $only = (string)($type['gender_only'] ?? '');
+    return $only === '' || $only === $gender;
+}
+
+/** Leave types this person may take. */
+function leave_types_for(mysqli $conn, array $types, int $userId): array
+{
+    $g = leave_gender($conn, $userId);
+    return array_values(array_filter($types, fn($t) => leave_type_allowed($t, $g)));
 }
 
 /* ======================================================================
@@ -396,7 +490,11 @@ function leave_balances(mysqli $conn, int $year, array $userIds = []): array
     $ids = $userIds ?: array_keys(leave_staff($conn));
     $out = [];
     foreach ($ids as $uid) {
+        $gender = leave_gender($conn, (int)$uid);
         foreach ($types as $t) {
+            if (!leave_type_allowed($t, $gender)) {
+                continue;   // e.g. no Maternity balance for men
+            }
             $tid = (int)$t['type_id'];
             $ent = (float)$t['days_per_year'];
             $a = $adj[$uid][$tid] ?? 0.0;
@@ -462,7 +560,8 @@ function leave_delete_adjustment(mysqli $conn, int $id): array
 
 const LEAVE_REQUEST_SELECT = "SELECT r.*, t.name AS type_name, t.tracks_balance,
         u.full_name AS user_name, u.email AS user_email,
-        a.full_name AS approver_name, d.full_name AS decided_by_name, c.full_name AS cover_name
+        a.full_name AS approver_name, d.full_name AS decided_by_name,
+        COALESCE((SELECT GROUP_CONCAT(cu.full_name ORDER BY cu.full_name SEPARATOR ', ') FROM hr_leave_covers lc JOIN users cu ON cu.user_id = lc.user_id WHERE lc.request_id = r.request_id), c.full_name) AS cover_name
    FROM hr_leave_requests r
    JOIN hr_leave_types t ON t.type_id = r.type_id
    LEFT JOIN users u ON u.user_id = r.user_id
@@ -533,11 +632,27 @@ function leave_submit(mysqli $conn, array $post, int $actorId, ?int $forUserId =
         ? (fmod($askedDays, 1.0) > 0 ? 1 : 0)
         : (!empty($post['half_day']) && $start === $end ? 1 : 0);
     $reason = mb_substr(trim((string)($post['reason'] ?? '')), 0, 1000);
-    $cover = (int)($post['cover_user_id'] ?? 0) ?: null;
+    // Covering staff: several may be named (cover_user_ids[]); cover_user_id keeps the first.
+    $staffIds = array_map(fn($s) => (int)$s['user_id'], hr_staff_users($conn));
+    $covers = array_values(array_unique(array_filter(
+        array_map('intval', (array)($post['cover_user_ids'] ?? [$post['cover_user_id'] ?? 0])),
+        fn($c) => $c > 0 && $c !== $userId && in_array($c, $staffIds, true)
+    )));
+    if (count($covers) > LEAVE_MAX_COVERS) {
+        return hr_result(false, 'Name at most ' . LEAVE_MAX_COVERS . ' people to cover your work.');
+    }
+    $cover = $covers[0] ?? null;
 
     $type = hr_row($conn, 'SELECT * FROM hr_leave_types WHERE type_id = ? AND is_active = 1', 'i', [$typeId]);
     if ($userId <= 0 || !$type) {
         return hr_result(false, 'Choose a member of staff and a leave type.');
+    }
+    if ($noLeave = leave_no_leave_reason($conn, $userId)) {
+        return hr_result(false, $noLeave . ' Speak to HR if this is wrong.');
+    }
+    if (!leave_type_allowed($type, leave_gender($conn, $userId))) {
+        return hr_result(false, $type['name'] . ' is for ' . strtolower((string)$type['gender_only']) . ' staff only'
+            . (leave_gender($conn, $userId) === '' ? '. Set your gender on My Employee Profile first.' : '.'));
     }
     if (!$start || !$end || $end < $start) {
         return hr_result(false, 'Enter a valid start date and an end date on or after it.');
@@ -556,9 +671,6 @@ function leave_submit(mysqli $conn, array $post, int $actorId, ?int $forUserId =
         $days = $askedDays;
     } elseif ($halfDay) {
         $days = 0.5;
-    }
-    if ($cover === $userId) {
-        $cover = null;
     }
 
     $clash = hr_row(
@@ -597,6 +709,9 @@ function leave_submit(mysqli $conn, array $post, int $actorId, ?int $forUserId =
     if (!$id) {
         return hr_result(false, 'The leave could not be saved. Please try again.');
     }
+    foreach ($covers as $c) {
+        hr_exec($conn, 'INSERT IGNORE INTO hr_leave_covers (request_id, user_id) VALUES (?, ?)', 'ii', [(int)$id, $c]);
+    }
 
     $req = leave_request($conn, (int)$id);
     if ($onBehalf) {
@@ -610,7 +725,7 @@ function leave_submit(mysqli $conn, array $post, int $actorId, ?int $forUserId =
         $left = ' You will have ' . leave_fmt_days(max(0, $available - $days)) . ' day(s) of ' . $type['name'] . ' left if it is approved.';
     }
     return hr_result(true, 'Leave request sent for approval: ' . leave_period_text($req) . ', back at work ' . leave_fmt_date(leave_return_date($conn, $end)) . '.' . $left
-        . ($req && $req['cover_name'] ? ' ' . $req['cover_name'] . ' has been told they are covering.' : ''));
+        . ($req && $req['cover_name'] ? ' ' . $req['cover_name'] . (count($covers) > 1 ? ' have' : ' has') . ' been told they are covering.' : ''));
 }
 
 function leave_period_text(array $r): string
@@ -661,14 +776,22 @@ function leave_notify_approvers(mysqli $conn, ?array $req): void
  * leave form (PDF) attached. $event: Pending (just requested), Approved,
  * Rejected or Cancelled.
  */
+function leave_cover_ids(mysqli $conn, array $req): array
+{
+    $ids = array_map(fn($r) => (int)$r['user_id'], hr_rows($conn, 'SELECT user_id FROM hr_leave_covers WHERE request_id = ?', 'i', [(int)$req['request_id']]));
+    if (!$ids && (int)($req['cover_user_id'] ?? 0) > 0) {
+        $ids = [(int)$req['cover_user_id']];   // requests from before several covers were allowed
+    }
+    return array_values(array_diff($ids, [(int)$req['user_id']]));
+}
+
 function leave_notify_cover(mysqli $conn, ?array $req, string $event): void
 {
-    $coverId = (int)($req['cover_user_id'] ?? 0);
-    if (!$req || $coverId <= 0 || $coverId === (int)$req['user_id']) {
+    if (!$req) {
         return;
     }
-    $cover = hr_users_by_ids($conn, [$coverId])[0] ?? null;
-    if (!$cover) {
+    $covers = hr_users_by_ids($conn, leave_cover_ids($conn, $req));
+    if (!$covers) {
         return;
     }
     $who = (string)$req['user_name'];
@@ -680,8 +803,8 @@ function leave_notify_cover(mysqli $conn, ?array $req, string $event): void
         'Cancelled' => ['Leave cover no longer needed: ' . $who, $who . '\'s leave was cancelled, so you no longer need to cover for them.', 'info'],
         default => ['Leave cover request from ' . $who, $who . ' has asked for leave and named you to cover their work while they are away. The request is waiting for approval.', 'info'],
     };
-    $msg = $lead . ' ' . $period . '. Back at work ' . $back . '.';
-    notify_user($coverId, $title, $msg, $type, (int)$req['request_id'], 'leave');
+    $all = array_column($covers, 'full_name');
+    $msg = $lead . ' ' . $period . '. Back at work ' . $back . '.' . (count($all) > 1 ? ' Covering: ' . implode(', ', $all) . '.' : '');
 
     $attach = [];
     $dir = null;
@@ -694,17 +817,21 @@ function leave_notify_cover(mysqli $conn, ?array $req, string $event): void
             }
         }
     }
-    hr_email(
-        (string)$cover['email'],
-        (string)$cover['full_name'],
-        $title,
-        '<p>' . hr_h($lead) . '</p>'
-        . '<p><strong>' . hr_h($period) . '</strong><br>Back at work: ' . hr_h($back) . '</p>'
-        . ($event !== 'Rejected' && $event !== 'Cancelled' && $req['reason'] ? '<p>Note from ' . hr_h($who) . ': ' . hr_h($req['reason']) . '</p>' : '')
-        . ($attach ? '<p>The leave form is attached.</p>' : '')
-        . '<p><a href="' . hr_h(hr_app_url('leave?view=covering')) . '">Open Leave</a> to see the leave you are covering.</p>',
-        $attach
-    );
+    foreach ($covers as $cover) {
+        notify_user((int)$cover['user_id'], $title, $msg, $type, (int)$req['request_id'], 'leave');
+        hr_email(
+            (string)$cover['email'],
+            (string)$cover['full_name'],
+            $title,
+            '<p>' . hr_h($lead) . '</p>'
+            . '<p><strong>' . hr_h($period) . '</strong><br>Back at work: ' . hr_h($back) . '</p>'
+            . (count($all) > 1 ? '<p>Covering: ' . hr_h(implode(', ', $all)) . '</p>' : '')
+            . ($event !== 'Rejected' && $event !== 'Cancelled' && $req['reason'] ? '<p>Note from ' . hr_h($who) . ': ' . hr_h($req['reason']) . '</p>' : '')
+            . ($attach ? '<p>The leave form is attached.</p>' : '')
+            . '<p><a href="' . hr_h(hr_app_url('leave?view=covering')) . '">Open Leave</a> to see the leave you are covering.</p>',
+            $attach
+        );
+    }
     foreach ($attach as $f) {
         @unlink($f);
     }
@@ -718,9 +845,10 @@ function leave_covering(mysqli $conn, int $uid): array
 {
     return hr_rows(
         $conn,
-        LEAVE_REQUEST_SELECT . " WHERE r.cover_user_id = ? AND r.status IN ('Pending', 'Approved') AND r.end_date >= ? ORDER BY r.start_date",
-        'is',
-        [$uid, date('Y-m-d', strtotime('-30 days'))]
+        LEAVE_REQUEST_SELECT . " WHERE (r.cover_user_id = ? OR EXISTS (SELECT 1 FROM hr_leave_covers lc2 WHERE lc2.request_id = r.request_id AND lc2.user_id = ?))
+           AND r.status IN ('Pending', 'Approved') AND r.end_date >= ? ORDER BY r.start_date",
+        'iis',
+        [$uid, $uid, date('Y-m-d', strtotime('-30 days'))]
     );
 }
 
@@ -729,6 +857,7 @@ function leave_can_view_doc(mysqli $conn, array $req, int $uid, bool $canViewAll
 {
     return $canViewAll
         || in_array($uid, [(int)$req['user_id'], (int)$req['approver_id'], (int)$req['decided_by'], (int)$req['cover_user_id']], true)
+        || in_array($uid, leave_cover_ids($conn, $req), true)
         || leave_supervisor_id($conn, (int)$req['user_id']) === $uid;
 }
 
