@@ -28,6 +28,9 @@ if (!isset($conn) || !$conn instanceof mysqli) {
     http_response_code(500);
     exit('Database connection unavailable.');
 }
+// Concept note columns (verifier_id, flow) used by the committed-spend filters below.
+require_once __DIR__ . '/includes/activity-requests.php';
+aer_ensure_schema($conn);
 
 $year = filter_var($_GET['year'] ?? date('Y'), FILTER_VALIDATE_INT);
 if ($year === false || $year < 2000 || $year > 2100) {
@@ -59,10 +62,10 @@ $sql = "SELECT x.*, ms.milestone_name, ms.due_date AS milestone_due
                    ) AS milestone_id,
                    COALESCE((SELECT SUM($fx) FROM activity_event_requests r
                               WHERE r.entity_type = b.entity_type AND r.entity_id = b.entity_id AND r.activity_name = b.activity_name
-                                AND YEAR(r.start_date) = b.fiscal_year AND r.status IN ('Director Approval','Approved')), 0) AS actual_amount,
+                                AND YEAR(r.start_date) = b.fiscal_year AND (r.status = 'Approved' OR (r.status = 'Director Approval' AND r.flow < 2) OR (r.status = 'Finance Review' AND r.flow >= 2))), 0) AS actual_amount,
                    COALESCE((SELECT SUM($fx) FROM activity_event_requests r
                               WHERE r.entity_type = b.entity_type AND r.entity_id = b.entity_id AND r.activity_name = b.activity_name
-                                AND YEAR(r.start_date) = b.fiscal_year AND r.status IN ('Supervisor Review','Procurement Review','Finance Review','Returned')), 0) AS concept_amount,
+                                AND YEAR(r.start_date) = b.fiscal_year AND (r.status IN ('Supervisor Review','Procurement Review','Verification','Returned') OR (r.status = 'Finance Review' AND r.flow < 2) OR (r.status = 'Director Approval' AND r.flow >= 2))), 0) AS concept_amount,
                    (SELECT COUNT(*) FROM activity_event_requests r
                      WHERE r.entity_type = b.entity_type AND r.entity_id = b.entity_id AND r.activity_name = b.activity_name
                        AND YEAR(r.start_date) = b.fiscal_year AND r.status <> 'Rejected') AS request_count

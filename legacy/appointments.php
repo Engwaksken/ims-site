@@ -301,7 +301,7 @@ include 'includes/header.php';
                     <?php endfor; ?>
                 </div>
                 <div class="appt-legend">
-                    <span><span class="appt-chip">Confirmed</span> slot blocked for you</span>
+                    <span><span class="appt-chip">Confirmed</span> on your calendar</span>
                     <span><span class="appt-chip is-pending">Pending</span> awaiting a response</span>
                     <span><span class="appt-chip is-event">Event</span> hub event you are staffing</span>
                 </div>
@@ -356,6 +356,9 @@ include 'includes/header.php';
                                     </li>
                                 <?php endforeach; ?>
                             </ul>
+                            <?php foreach ($a['participants'] as $p): if ($p['response'] !== 'Declined' || empty($p['response_note'])) continue; ?>
+                                <div class="appt-meta"><i class="fas fa-comment-slash" aria-hidden="true"></i> <strong><?= $escape((int)$p['user_id'] === $uid ? 'You' : $p['full_name']) ?> declined:</strong> <?= $escape($p['response_note']) ?></div>
+                            <?php endforeach; ?>
                         </div>
                         <div class="appt-actions">
                             <span class="badge <?= $statusClass ?>"><?= $escape($statusLabel) ?></span>
@@ -368,7 +371,7 @@ include 'includes/header.php';
                                 <?php if ($organiser): ?>
                                     <button type="button" class="btn btn-danger btn-sm" data-respond="cancel" <?= $data ?>><i class="fas fa-ban" aria-hidden="true"></i> <?= $view === 'sent' ? 'Withdraw' : 'Cancel' ?></button>
                                 <?php else: ?>
-                                    <button type="button" class="btn btn-danger btn-sm" data-respond="leave" <?= $data ?>><i class="fas fa-user-minus" aria-hidden="true"></i> Can't attend</button>
+                                    <button type="button" class="btn btn-danger btn-sm" data-respond="leave" <?= $data ?>><i class="fas fa-user-minus" aria-hidden="true"></i> Decline</button>
                                 <?php endif; ?>
                             <?php endif; ?>
                         </div>
@@ -435,7 +438,7 @@ include 'includes/header.php';
                     <div class="form-group is-wide">
                         <label for="apptAgenda">Agenda</label>
                         <textarea id="apptAgenda" name="agenda" class="form-control" rows="3" placeholder="What would you like to discuss?"></textarea>
-                        <p class="form-hint">Everyone invited gets a notification and an email. The appointment is confirmed once at least one person accepts, and the time is blocked for everyone who accepts.</p>
+                        <p class="form-hint">Everyone invited gets a notification and an email. The appointment is confirmed once at least one person accepts, Overlapping bookings are allowed, so people can take more than one appointment at a time.</p>
                     </div>
                 </div>
 
@@ -473,7 +476,7 @@ include 'includes/header.php';
                     </select>
                 </div>
                 <div class="form-group" id="apptRespondNote">
-                    <label for="apptRespondNoteInput">Reason (optional)</label>
+                    <label for="apptRespondNoteInput" id="apptRespondNoteLabel">Reason (optional)</label>
                     <textarea id="apptRespondNoteInput" name="note" class="form-control" rows="2" maxlength="500" placeholder="e.g. I'm out of office that day; could we do Thursday?"></textarea>
                 </div>
 
@@ -534,10 +537,10 @@ include 'includes/header.php';
 
     // Respond modal: accept (pick a reminder), decline or cancel (optional reason).
     const copy = {
-        accept: ['Accept appointment', 'Accept “%s”? Once confirmed it is added to your calendar and the time blocked for you.', 'Accept', 'btn btn-primary'],
-        decline: ['Decline appointment', 'Decline “%s”? The organiser will be notified.', 'Decline', 'btn btn-danger'],
+        accept: ['Accept appointment', 'Accept “%s”? Once confirmed it is added to your calendar. It is fine if you already have something else at that time.', 'Accept', 'btn btn-primary'],
+        decline: ['Decline appointment', 'Decline “%s”? Tell the organiser why; they will be notified.', 'Decline', 'btn btn-danger'],
         cancel: ['Cancel appointment', 'Cancel “%s” for everyone? All participants will be notified and the slot freed.', 'Cancel appointment', 'btn btn-danger'],
-        leave: ['Can’t attend', 'Withdraw from “%s”? The organiser will be notified and your slot freed.', 'Withdraw', 'btn btn-danger'],
+        leave: ['Decline appointment', 'Decline “%s” after accepting? Tell the organiser why; they will be notified.', 'Decline', 'btn btn-danger'],
     };
     document.querySelectorAll('[data-respond]').forEach(b => b.addEventListener('click', () => {
         const mode = b.dataset.respond, c = copy[mode];
@@ -550,6 +553,14 @@ include 'includes/header.php';
         submit.className = c[3];
         document.getElementById('apptRespondRemind').hidden = mode !== 'accept';
         document.getElementById('apptRespondNote').hidden = mode === 'accept';
+        // A reason is required whenever someone declines (before or after accepting).
+        const needReason = mode === 'decline' || mode === 'leave';
+        const noteInput = document.getElementById('apptRespondNoteInput');
+        noteInput.required = needReason;
+        noteInput.value = '';
+        noteInput.placeholder = needReason ? 'e.g. I am out of office that day; could we do Thursday?' : 'Optional';
+        document.getElementById('apptRespondNoteLabel').textContent = needReason ? 'Reason for declining (required)' : 'Reason (optional)';
+        document.getElementById('apptRespondNoteLabel').classList.toggle('required', needReason);
         openModal('apptRespondModal');
     }));
 
@@ -572,7 +583,7 @@ include 'includes/header.php';
                     }
                     const list = document.createElement('ul');
                     data.busy.forEach(b => { const li = document.createElement('li'); li.textContent = b.who + ': ' + b.start + '–' + b.end; list.append(li); });
-                    busy.innerHTML = '<strong>Already booked that day:</strong>';
+                    busy.innerHTML = '<strong>Already booked that day</strong> (you can still book an overlapping time):';
                     busy.append(list);
                 })
                 .catch(() => {});

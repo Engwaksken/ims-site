@@ -203,6 +203,48 @@ function leave_return_date(mysqli $conn, string $endDate): string
     return $d->format('Y-m-d');
 }
 
+/** $date itself when it is a working day, else the next working day. */
+function leave_first_working_day(mysqli $conn, string $date): string
+{
+    $d = new DateTimeImmutable($date);
+    $holidays = leave_holidays_between($conn, $date, $d->modify('+60 days')->format('Y-m-d'));
+    for ($i = 0; $i < 60 && !leave_is_working_day($d, $holidays); $i++) {
+        $d = $d->modify('+1 day');
+    }
+    return $d->format('Y-m-d');
+}
+
+/**
+ * Last day of leave that starts on $start (a working day) and lasts $days
+ * working days. A trailing half day (e.g. 2.5) ends on the 3rd working day.
+ */
+function leave_end_for_days(mysqli $conn, string $start, float $days): string
+{
+    $need = max(1, (int)ceil($days));
+    $d = new DateTimeImmutable($start);
+    // Generous window: weekends plus a few holidays.
+    $holidays = leave_holidays_between($conn, $start, $d->modify('+' . ($need * 2 + 60) . ' days')->format('Y-m-d'));
+    $count = 0;
+    for ($i = 0; $i < 800; $i++) {
+        if (leave_is_working_day($d, $holidays)) {
+            $count++;
+            if ($count >= $need) {
+                break;
+            }
+        }
+        $d = $d->modify('+1 day');
+    }
+    return $d->format('Y-m-d');
+}
+
+/** Public holidays (Y-m-d list) from the start of this year to the end of next, for the form's date maths. */
+function leave_holiday_dates(mysqli $conn): array
+{
+    $from = date('Y') . '-01-01';
+    $to = ((int)date('Y') + 1) . '-12-31';
+    return array_keys(leave_holidays_between($conn, $from, $to));
+}
+
 function leave_fmt_date(?string $d): string
 {
     return $d ? date('D j M Y', strtotime($d)) : '-';
@@ -474,8 +516,22 @@ function leave_submit(mysqli $conn, array $post, int $actorId, ?int $forUserId =
     $userId = $onBehalf ? $forUserId : $actorId;
     $typeId = (int)($post['type_id'] ?? 0);
     $start = leave_valid_date((string)($post['start_date'] ?? ''));
-    $end = leave_valid_date((string)($post['end_date'] ?? '')) ?? $start;
-    $halfDay = !empty($post['half_day']) && $start === $end ? 1 : 0;
+    // "Number of days" mode: the system works out the last day from the
+    // first day and the working days asked for (weekends/holidays skipped).
+    $askedDays = round((float)($post['days_requested'] ?? 0) * 2) / 2;
+    if ($askedDays > 0 && $start) {
+        if ($askedDays > 366) {
+            return hr_result(false, 'Enter a number of days up to 366.');
+        }
+        $start = leave_first_working_day($conn, $start);
+        $end = leave_end_for_days($conn, $start, $askedDays);
+    } else {
+        $askedDays = 0.0;
+        $end = leave_valid_date((string)($post['end_date'] ?? '')) ?? $start;
+    }
+    $halfDay = $askedDays > 0
+        ? (fmod($askedDays, 1.0) > 0 ? 1 : 0)
+        : (!empty($post['half_day']) && $start === $end ? 1 : 0);
     $reason = mb_substr(trim((string)($post['reason'] ?? '')), 0, 1000);
     $cover = (int)($post['cover_user_id'] ?? 0) ?: null;
 
@@ -496,7 +552,9 @@ function leave_submit(mysqli $conn, array $post, int $actorId, ?int $forUserId =
     if ($days <= 0) {
         return hr_result(false, 'Those dates are all weekends or public holidays, so no leave days are needed.');
     }
-    if ($halfDay) {
+    if ($askedDays > 0) {
+        $days = $askedDays;
+    } elseif ($halfDay) {
         $days = 0.5;
     }
     if ($cover === $userId) {
@@ -542,10 +600,17 @@ function leave_submit(mysqli $conn, array $post, int $actorId, ?int $forUserId =
 
     $req = leave_request($conn, (int)$id);
     if ($onBehalf) {
+        leave_notify_cover($conn, $req, 'Approved');
         return hr_result(true, 'Leave recorded for ' . ($req['user_name'] ?? 'the staff member') . ' (' . leave_fmt_days($days) . ' day(s)).');
     }
     leave_notify_approvers($conn, $req);
-    return hr_result(true, 'Leave request sent for approval (' . leave_fmt_days($days) . ' working day(s)).');
+    leave_notify_cover($conn, $req, 'Pending');
+    $left = '';
+    if ((int)$type['tracks_balance'] === 1 && isset($available)) {
+        $left = ' You will have ' . leave_fmt_days(max(0, $available - $days)) . ' day(s) of ' . $type['name'] . ' left if it is approved.';
+    }
+    return hr_result(true, 'Leave request sent for approval: ' . leave_period_text($req) . ', back at work ' . leave_fmt_date(leave_return_date($conn, $end)) . '.' . $left
+        . ($req && $req['cover_name'] ? ' ' . $req['cover_name'] . ' has been told they are covering.' : ''));
 }
 
 function leave_period_text(array $r): string
@@ -554,7 +619,11 @@ function leave_period_text(array $r): string
     if ($r['end_date'] !== $r['start_date']) {
         $txt .= ' to ' . leave_fmt_date($r['end_date']);
     }
-    return $txt . ' (' . leave_fmt_days($r['days']) . ' day' . ((float)$r['days'] == 1.0 ? '' : 's') . ($r['half_day'] ? ', half day' : '') . ')';
+    $half = '';
+    if ($r['half_day']) {
+        $half = (float)$r['days'] <= 0.5 ? ', half day' : ', last day is a half day';
+    }
+    return $txt . ' (' . leave_fmt_days($r['days']) . ' day' . ((float)$r['days'] == 1.0 ? '' : 's') . $half . ')';
 }
 
 function leave_notify_approvers(mysqli $conn, ?array $req): void
@@ -587,6 +656,180 @@ function leave_notify_approvers(mysqli $conn, ?array $req): void
     }
 }
 
+/**
+ * Tell the person covering the leave, in the app and by email with the
+ * leave form (PDF) attached. $event: Pending (just requested), Approved,
+ * Rejected or Cancelled.
+ */
+function leave_notify_cover(mysqli $conn, ?array $req, string $event): void
+{
+    $coverId = (int)($req['cover_user_id'] ?? 0);
+    if (!$req || $coverId <= 0 || $coverId === (int)$req['user_id']) {
+        return;
+    }
+    $cover = hr_users_by_ids($conn, [$coverId])[0] ?? null;
+    if (!$cover) {
+        return;
+    }
+    $who = (string)$req['user_name'];
+    $period = $req['type_name'] . ': ' . leave_period_text($req);
+    $back = leave_fmt_date(leave_return_date($conn, (string)$req['end_date']));
+    [$title, $lead, $type] = match ($event) {
+        'Approved' => ['You are covering for ' . $who, $who . '\'s leave has been approved and you are named to cover their work while they are away.', 'success'],
+        'Rejected' => ['Leave cover no longer needed: ' . $who, $who . '\'s leave request was declined, so you no longer need to cover for them.', 'info'],
+        'Cancelled' => ['Leave cover no longer needed: ' . $who, $who . '\'s leave was cancelled, so you no longer need to cover for them.', 'info'],
+        default => ['Leave cover request from ' . $who, $who . ' has asked for leave and named you to cover their work while they are away. The request is waiting for approval.', 'info'],
+    };
+    $msg = $lead . ' ' . $period . '. Back at work ' . $back . '.';
+    notify_user($coverId, $title, $msg, $type, (int)$req['request_id'], 'leave');
+
+    $attach = [];
+    $dir = null;
+    if (in_array($event, ['Pending', 'Approved'], true)) {
+        $pdf = leave_pdf($conn, (int)$req['request_id']);
+        if ($pdf['pdf'] !== null) {
+            $dir = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'leave-' . bin2hex(random_bytes(6));
+            if (@mkdir($dir, 0700) && file_put_contents($dir . DIRECTORY_SEPARATOR . $pdf['file'], $pdf['pdf']) !== false) {
+                $attach[] = $dir . DIRECTORY_SEPARATOR . $pdf['file'];
+            }
+        }
+    }
+    hr_email(
+        (string)$cover['email'],
+        (string)$cover['full_name'],
+        $title,
+        '<p>' . hr_h($lead) . '</p>'
+        . '<p><strong>' . hr_h($period) . '</strong><br>Back at work: ' . hr_h($back) . '</p>'
+        . ($event !== 'Rejected' && $event !== 'Cancelled' && $req['reason'] ? '<p>Note from ' . hr_h($who) . ': ' . hr_h($req['reason']) . '</p>' : '')
+        . ($attach ? '<p>The leave form is attached.</p>' : '')
+        . '<p><a href="' . hr_h(hr_app_url('leave?view=covering')) . '">Open Leave</a> to see the leave you are covering.</p>',
+        $attach
+    );
+    foreach ($attach as $f) {
+        @unlink($f);
+    }
+    if ($dir) {
+        @rmdir($dir);
+    }
+}
+
+/** Leave the user is named to cover (not finished, not declined/cancelled). */
+function leave_covering(mysqli $conn, int $uid): array
+{
+    return hr_rows(
+        $conn,
+        LEAVE_REQUEST_SELECT . " WHERE r.cover_user_id = ? AND r.status IN ('Pending', 'Approved') AND r.end_date >= ? ORDER BY r.start_date",
+        'is',
+        [$uid, date('Y-m-d', strtotime('-30 days'))]
+    );
+}
+
+/** Who may open a request's leave form. */
+function leave_can_view_doc(mysqli $conn, array $req, int $uid, bool $canViewAll): bool
+{
+    return $canViewAll
+        || in_array($uid, [(int)$req['user_id'], (int)$req['approver_id'], (int)$req['decided_by'], (int)$req['cover_user_id']], true)
+        || leave_supervisor_id($conn, (int)$req['user_id']) === $uid;
+}
+
+/* ======================================================================
+ | Leave form (PDF)
+ * ==================================================================== */
+
+function leave_pdf_html(mysqli $conn, array $r): string
+{
+    $e = static fn($v): string => htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $logoFile = dirname(__DIR__, 2) . '/public/images/requisition-logo.jpg';
+    $logo = is_file($logoFile) ? 'data:image/jpeg;base64,' . base64_encode((string)file_get_contents($logoFile)) : '';
+    $emp = hr_row(
+        $conn,
+        'SELECT ed.job_title, d.department_name FROM employee_directory ed LEFT JOIN departments d ON d.department_id = ed.department_id WHERE ed.user_id = ? ORDER BY ed.employee_id DESC LIMIT 1',
+        'i',
+        [(int)$r['user_id']]
+    ) ?? [];
+    $bal = null;
+    if ((int)$r['tracks_balance'] === 1) {
+        $bal = leave_balances($conn, (int)substr((string)$r['start_date'], 0, 4), [(int)$r['user_id']])[(int)$r['user_id']][(int)$r['type_id']] ?? null;
+    }
+    $row = static fn(string $k, string $v): string => '<tr><th>' . $k . '</th><td>' . $v . '</td></tr>';
+    $status = (string)$r['status'];
+    $decided = $r['decided_at'] ? leave_fmt_date(substr((string)$r['decided_at'], 0, 10)) : '';
+
+    $rows = $row('Staff member', $e($r['user_name']))
+        . $row('Job title', $e($emp['job_title'] ?? ''))
+        . $row('Department', $e($emp['department_name'] ?? ''))
+        . $row('Leave type', $e($r['type_name']))
+        . $row('First day', $e(leave_fmt_date((string)$r['start_date'])))
+        . $row('Last day', $e(leave_fmt_date((string)$r['end_date'])))
+        . $row('Working days', $e(leave_fmt_days($r['days'])) . ($r['half_day'] ? ' (includes a half day)' : ''))
+        . $row('Back at work', $e(leave_fmt_date(leave_return_date($conn, (string)$r['end_date']))))
+        . ($bal ? $row('Balance', $e(leave_fmt_days($bal['entitlement'] + $bal['adjustment'])) . ' allowed for ' . $e(substr((string)$r['start_date'], 0, 4)) . ', '
+            . $e(leave_fmt_days($bal['remaining'] - ($status === 'Approved' ? 0 : (float)$r['days']))) . ' remaining after this leave') : '')
+        . $row('Covering while away', $e($r['cover_name'] ?: 'Not named'))
+        . $row('Reason / note', nl2br($e($r['reason'] ?: '-')))
+        . $row('Requested on', $e(leave_fmt_date(substr((string)$r['created_at'], 0, 10))));
+
+    $decision = $row('Status', '<b>' . $e(strtoupper($status)) . '</b>')
+        . $row('Approver', $e($r['decided_by_name'] ?: ($r['approver_name'] ?: 'HR')))
+        . ($decided ? $row('Decided on', $e($decided)) : '')
+        . ($r['decision_note'] ? $row('Comments', nl2br($e($r['decision_note']))) : '');
+
+    return '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
+        @page { margin: 16mm 18mm; }
+        body { font-family: "Times New Roman", Times, serif; font-size: 11.5pt; color: #000; }
+        .head { width: 100%; border-collapse: collapse; }
+        .head td { vertical-align: top; }
+        .logo img { width: 46mm; }
+        .addr { text-align: right; font-size: 10pt; line-height: 1.35; }
+        h1 { text-align: center; font-size: 15pt; text-decoration: underline; margin: 7mm 0 1mm; }
+        .ref { text-align: right; font-size: 9.5pt; margin-bottom: 4mm; }
+        h2 { font-size: 12pt; margin: 6mm 0 2mm; }
+        table.f { width: 100%; border-collapse: collapse; }
+        table.f th, table.f td { border: 1px solid #000; padding: 2mm 2.5mm; vertical-align: top; text-align: left; }
+        table.f th { width: 38%; background: #f2f2f2; }
+        .sig { margin-top: 12mm; width: 100%; }
+        .sig td { width: 33%; padding-top: 12mm; border-top: 1px dotted #000; font-size: 10pt; }
+        .foot { position: fixed; bottom: -8mm; left: 0; right: 0; font-size: 8pt; color: #555; text-align: center; }
+    </style></head><body>'
+        . '<table class="head"><tr><td class="logo">' . ($logo !== '' ? '<img src="' . $logo . '" alt="">' : '') . '</td>'
+        . '<td class="addr">' . $e(hr_org_name()) . '</td></tr></table>'
+        . '<h1>LEAVE APPLICATION FORM</h1>'
+        . '<div class="ref">No. LV-' . str_pad((string)(int)$r['request_id'], 5, '0', STR_PAD_LEFT) . '</div>'
+        . '<h2>Leave details</h2><table class="f">' . $rows . '</table>'
+        . '<h2>Approval</h2><table class="f">' . $decision . '</table>'
+        . '<table class="sig"><tr><td>Staff member</td><td>Person covering</td><td>Supervisor / HR</td></tr></table>'
+        . '<div class="foot">LV-' . (int)$r['request_id'] . ' &middot; generated ' . $e(date('d M Y, H:i')) . ' from the IMS</div>'
+        . '</body></html>';
+}
+
+/** @return array{pdf:?string,file:string,error:string} */
+function leave_pdf(mysqli $conn, int $id): array
+{
+    $r = leave_request($conn, $id);
+    if (!$r) {
+        return ['pdf' => null, 'file' => '', 'error' => 'Leave request not found.'];
+    }
+    $autoload = dirname(__DIR__, 2) . '/vendor/autoload.php';
+    if (!is_file($autoload)) {
+        return ['pdf' => null, 'file' => '', 'error' => 'The PDF library is not installed.'];
+    }
+    require_once $autoload;
+    try {
+        $options = new \Dompdf\Options();
+        $options->set('isRemoteEnabled', false);
+        $options->set('defaultFont', 'Times-Roman');
+        $pdf = new \Dompdf\Dompdf($options);
+        $pdf->setPaper('A4', 'portrait');
+        $pdf->loadHtml(leave_pdf_html($conn, $r), 'UTF-8');
+        $pdf->render();
+        $name = preg_replace('/[^A-Za-z0-9]+/', '-', (string)$r['user_name']);
+        return ['pdf' => (string)$pdf->output(), 'file' => 'leave-form-LV' . (int)$id . '-' . trim((string)$name, '-') . '.pdf', 'error' => ''];
+    } catch (Throwable $e) {
+        error_log('[leave] pdf: ' . $e->getMessage());
+        return ['pdf' => null, 'file' => '', 'error' => 'The leave form could not be generated.'];
+    }
+}
+
 function leave_decide(mysqli $conn, array $ids, string $decision, string $note, int $uid, bool $isManager): array
 {
     if (!in_array($decision, ['Approved', 'Rejected'], true)) {
@@ -614,6 +857,7 @@ function leave_decide(mysqli $conn, array $ids, string $decision, string $note, 
                 '<p>' . hr_h($msg) . '</p>' . ($note ? '<p>Note: ' . hr_h($note) . '</p>' : '')
                 . '<p><a href="' . hr_h(hr_app_url('leave')) . '">Open My leave</a> to see your balance.</p>'
             );
+            leave_notify_cover($conn, leave_request($conn, $id), $decision);
         }
     }
     if (!$done) {
@@ -639,6 +883,7 @@ function leave_cancel(mysqli $conn, int $id, int $uid, bool $isManager): array
     } elseif ($req['status'] === 'Approved' && (int)$req['approver_id'] > 0) {
         notify_user((int)$req['approver_id'], 'Leave cancelled', $req['user_name'] . ' cancelled ' . $req['type_name'] . ' for ' . leave_period_text($req) . '.', 'info', $id, 'leave');
     }
+    leave_notify_cover($conn, leave_request($conn, $id), 'Cancelled');
     return hr_result(true, 'Leave cancelled. The days are back in the balance.');
 }
 

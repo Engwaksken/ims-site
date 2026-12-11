@@ -378,7 +378,7 @@ function hr_app_url(string $path = ''): string
  * Email one address. $html is the inner content (wrapped in the branded
  * template). Returns true when sent.
  */
-function hr_email(string $email, string $name, string $subject, string $html): bool
+function hr_email(string $email, string $name, string $subject, string $html, array $attachments = []): bool
 {
     $email = trim($email);
     if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -392,7 +392,7 @@ function hr_email(string $email, string $name, string $subject, string $html): b
     $content = '<p>Hello ' . hr_h($name !== '' ? $name : 'there') . ',</p>' . $html;
     $body = function_exists('email_wrapper') ? email_wrapper($content) : $content;
     try {
-        $result = sendEmail($email, $subject, $body, trim(html_entity_decode(strip_tags(str_replace(['</p>', '</li>', '<br>', '<br />'], "\n", $content)))));
+        $result = sendEmail($email, $subject, $body, trim(html_entity_decode(strip_tags(str_replace(['</p>', '</li>', '<br>', '<br />'], "\n", $content)))), [], [], $attachments);
     } catch (Throwable $e) {
         $result = $e->getMessage();
     }

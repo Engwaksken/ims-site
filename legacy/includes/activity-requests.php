@@ -7,9 +7,19 @@ declare(strict_types=1);
 |--------------------------------------------------------------------------
 | Page: legacy/activity-event-requests.php. PDF: includes/activity-request-pdf.php.
 |
-| The preparer chooses three staff members, who sign in turn:
+| Flow 2 (from 2026-12-11; activity_event_requests.flow = 2): the preparer
+| chooses four staff members, who sign in turn:
 |
-|   Review (Reviewer) -> Authorisation (Authoriser) -> Approval (Approver) -> Approved
+|   Review (Reviewer) -> Verification (Verifier) -> Approval (Approver)
+|     -> Authorisation (Authoriser) -> Approved
+|
+|   stored status:  'Supervisor Review' -> 'Verification' -> 'Director Approval'
+|                   -> 'Finance Review' -> 'Approved'
+|   The budget line is checked when the Approver signs; from then on the
+|   request counts as committed spend (see aer_committed_sql()).
+|
+| Flow 1 (requests sent before then and not resubmitted since) keeps the old
+| order:  Review -> Authorisation -> Approval -> Approved
 |
 | Stored statuses keep their original names, because finance reports and the
 | budget checks read them:  'Supervisor Review' = Review, 'Finance Review' =
@@ -24,11 +34,21 @@ declare(strict_types=1);
 require_once __DIR__ . '/voucher-approval.php';   // pva_*: staff list, profile signatures, emails
 require_once __DIR__ . '/currency.php';
 
+/** Flow 1 (legacy) stages. Use aer_stages($r) / aer_stage($r), never this directly. */
 const AER_STAGES = [
     'Supervisor Review' => ['key' => 'Supervisor', 'label' => 'Review', 'role' => 'Reviewer', 'col' => 'reviewer_id', 'next' => 'Finance Review', 'verb' => 'Review', 'done' => 'Reviewed'],
     'Finance Review' => ['key' => 'Finance', 'label' => 'Authorisation', 'role' => 'Authoriser', 'col' => 'authoriser_id', 'next' => 'Director Approval', 'verb' => 'Authorise', 'done' => 'Authorised'],
     'Director Approval' => ['key' => 'Director', 'label' => 'Approval', 'role' => 'Approver', 'col' => 'approver_id', 'next' => 'Approved', 'verb' => 'Approve', 'done' => 'Approved'],
 ];
+/** Flow 2: Reviewer -> Verifier -> Approver -> Authoriser. */
+const AER_STAGES_V2 = [
+    'Supervisor Review' => ['key' => 'Supervisor', 'label' => 'Review', 'role' => 'Reviewer', 'col' => 'reviewer_id', 'next' => 'Verification', 'verb' => 'Review', 'done' => 'Reviewed'],
+    'Verification' => ['key' => 'Verifier', 'label' => 'Verification', 'role' => 'Verifier', 'col' => 'verifier_id', 'next' => 'Director Approval', 'verb' => 'Verify', 'done' => 'Verified'],
+    'Director Approval' => ['key' => 'Director', 'label' => 'Approval', 'role' => 'Approver', 'col' => 'approver_id', 'next' => 'Finance Review', 'verb' => 'Approve', 'done' => 'Approved'],
+    'Finance Review' => ['key' => 'Finance', 'label' => 'Authorisation', 'role' => 'Authoriser', 'col' => 'authoriser_id', 'next' => 'Approved', 'verb' => 'Authorise', 'done' => 'Authorised'],
+];
+/** Every status that is waiting for someone's signature, in either flow. */
+const AER_OPEN_STATUSES = ['Supervisor Review', 'Verification', 'Finance Review', 'Director Approval'];
 /** Requests without chosen people (created before 2026-12-02) go to these roles. */
 const AER_LEGACY_GROUPS = [
     'Supervisor Review' => ['Operations/Admin', 'Chief of Operations'],
@@ -38,7 +58,7 @@ const AER_LEGACY_GROUPS = [
 const AER_SEE_ALL_ROLES = ['Administrator', 'Finance', 'Accountant', 'Operations/Admin', 'Chief of Operations',
     'Procurement Officer', 'Executive Director', 'Director', 'CEO'];
 const AER_STATUS_BADGES = [
-    'Supervisor Review' => 'badge-warning', 'Procurement Review' => 'badge-warning', 'Finance Review' => 'badge-info',
+    'Supervisor Review' => 'badge-warning', 'Procurement Review' => 'badge-warning', 'Verification' => 'badge-info', 'Finance Review' => 'badge-info',
     'Director Approval' => 'badge-info', 'Approved' => 'badge-success', 'Returned' => 'badge-warning', 'Rejected' => 'badge-danger',
 ];
 const AER_EVENT_TYPES = ['Activity', 'Event', 'Training', 'Workshop'];
@@ -66,11 +86,15 @@ function aer_ensure_schema(mysqli $conn): bool
         foreach ($conn->query('SHOW COLUMNS FROM activity_event_requests')->fetch_all(MYSQLI_ASSOC) as $col) {
             $existing[strtolower((string)$col['Field'])] = true;
         }
-        foreach (['reviewer_id', 'authoriser_id', 'approver_id'] as $col) {
+        foreach (['reviewer_id', 'authoriser_id', 'approver_id', 'verifier_id'] as $col) {
             if (!isset($existing[$col]) && !$conn->query("ALTER TABLE activity_event_requests ADD COLUMN `$col` INT NOT NULL DEFAULT 0")) {
                 error_log('[activity-requests] could not add ' . $col . ': ' . $conn->error);
                 return $ready = false;
             }
+        }
+        if (!isset($existing['flow']) && !$conn->query('ALTER TABLE activity_event_requests ADD COLUMN `flow` TINYINT NOT NULL DEFAULT 1')) {
+            error_log('[activity-requests] could not add flow: ' . $conn->error);
+            return $ready = false;
         }
         $conn->query('CREATE TABLE IF NOT EXISTS activity_event_request_reminders (
             reminder_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, request_id BIGINT UNSIGNED NOT NULL, stage VARCHAR(40) NOT NULL,
@@ -112,15 +136,37 @@ function aer_can_act_any(): bool
         && ims_allowed('activity_requests.act_any', ['Administrator'], 'Sign concept notes assigned to someone else');
 }
 
+/** The stage map for a request's flow. */
+function aer_stages(array $r): array
+{
+    return (int)($r['flow'] ?? 1) >= 2 ? AER_STAGES_V2 : AER_STAGES;
+}
+
+/** The stage a request is waiting at, or null when it is not waiting for a signature. */
+function aer_stage(array $r): ?array
+{
+    return aer_stages($r)[(string)($r['status'] ?? '')] ?? null;
+}
+
+/**
+ * SQL condition (table alias $a): the request counts as committed spend on its
+ * budget line. Flow 1: from Director Approval (after Finance authorised it).
+ * Flow 2: from Finance Review (after the Approver passed the budget check).
+ */
+function aer_committed_sql(string $a = 'r'): string
+{
+    return "($a.status = 'Approved' OR ($a.status = 'Director Approval' AND $a.flow < 2) OR ($a.status = 'Finance Review' AND $a.flow >= 2))";
+}
+
 /** The stage this user may sign now, or null. */
 function aer_my_stage(array $r, int $uid): ?array
 {
-    $stage = AER_STAGES[(string)$r['status']] ?? null;
+    $stage = aer_stage($r);
     if (!$stage || $uid <= 0 || (int)$r['created_by'] === $uid && (int)($r[$stage['col']] ?? 0) !== $uid) {
         return null;
     }
     $assigned = (int)($r[$stage['col']] ?? 0);
-    if ($assigned > 0 ? $assigned === $uid : aer_has_role(AER_LEGACY_GROUPS[(string)$r['status']])) {
+    if ($assigned > 0 ? $assigned === $uid : aer_has_role(AER_LEGACY_GROUPS[(string)$r['status']] ?? [])) {
         return $stage;
     }
     return aer_can_act_any() ? $stage : null;
@@ -130,7 +176,7 @@ function aer_can_view(array $r, int $uid): bool
 {
     return $uid > 0 && (
         (int)$r['created_by'] === $uid
-        || in_array($uid, [(int)($r['reviewer_id'] ?? 0), (int)($r['authoriser_id'] ?? 0), (int)($r['approver_id'] ?? 0)], true)
+        || in_array($uid, [(int)($r['reviewer_id'] ?? 0), (int)($r['verifier_id'] ?? 0), (int)($r['authoriser_id'] ?? 0), (int)($r['approver_id'] ?? 0)], true)
         || aer_can_see_all()
     );
 }
@@ -142,12 +188,13 @@ function aer_can_view(array $r, int $uid): bool
 */
 const AER_SELECT = "SELECT r.*, u.full_name AS requester, m.milestone_name,
         CASE WHEN r.entity_type = 'Project' THEN p.project_name ELSE pr.program_name END AS entity_name,
-        rv.full_name AS reviewer_name, au.full_name AS authoriser_name, ap.full_name AS approver_name,
+        rv.full_name AS reviewer_name, vf.full_name AS verifier_name, au.full_name AS authoriser_name, ap.full_name AS approver_name,
         (SELECT v.stage FROM activity_event_request_reviews v WHERE v.request_id = r.request_id ORDER BY v.review_id DESC LIMIT 1) AS last_stage,
         (SELECT v.reviewed_at FROM activity_event_request_reviews v WHERE v.request_id = r.request_id ORDER BY v.review_id DESC LIMIT 1) AS last_review_at
     FROM activity_event_requests r
     LEFT JOIN users u ON u.user_id = r.created_by
     LEFT JOIN users rv ON rv.user_id = r.reviewer_id
+    LEFT JOIN users vf ON vf.user_id = r.verifier_id
     LEFT JOIN users au ON au.user_id = r.authoriser_id
     LEFT JOIN users ap ON ap.user_id = r.approver_id
     LEFT JOIN milestones m ON m.milestone_id = r.milestone_id
@@ -187,7 +234,10 @@ function aer_waiting_sql(int $uid): string
     $parts = [];
     foreach (AER_STAGES as $status => $stage) {
         $legacy = aer_has_role(AER_LEGACY_GROUPS[$status]) ? " OR (r.{$stage['col']} = 0 AND r.created_by <> $uid)" : '';
-        $parts[] = "(r.status = '$status' AND (r.{$stage['col']} = $uid$legacy))";
+        $parts[] = "(r.flow < 2 AND r.status = '$status' AND (r.{$stage['col']} = $uid$legacy))";
+    }
+    foreach (AER_STAGES_V2 as $status => $stage) {
+        $parts[] = "(r.flow >= 2 AND r.status = '$status' AND r.{$stage['col']} = $uid)";
     }
     return '(' . implode(' OR ', $parts) . ')';
 }
@@ -206,9 +256,9 @@ function aer_list(mysqli $conn, int $uid, string $view, string $q = '', string $
             $where[] = aer_waiting_sql($uid);
             break;
         case 'involved':
-            $where[] = '(r.reviewer_id = ? OR r.authoriser_id = ? OR r.approver_id = ? OR EXISTS (SELECT 1 FROM activity_event_request_reviews v WHERE v.request_id = r.request_id AND v.reviewed_by = ?))';
-            $types .= 'iiii';
-            array_push($params, $uid, $uid, $uid, $uid);
+            $where[] = '(r.reviewer_id = ? OR r.verifier_id = ? OR r.authoriser_id = ? OR r.approver_id = ? OR EXISTS (SELECT 1 FROM activity_event_request_reviews v WHERE v.request_id = r.request_id AND v.reviewed_by = ?))';
+            $types .= 'iiiii';
+            array_push($params, $uid, $uid, $uid, $uid, $uid);
             break;
         case 'all':
             break;
@@ -218,7 +268,7 @@ function aer_list(mysqli $conn, int $uid, string $view, string $q = '', string $
             $params[] = $uid;
     }
     if ($status === 'open') {
-        $where[] = "r.status IN ('Supervisor Review', 'Finance Review', 'Director Approval')";
+        $where[] = "r.status IN ('Supervisor Review', 'Verification', 'Finance Review', 'Director Approval')";
     } elseif ($status !== '' && isset(AER_STATUS_BADGES[$status])) {
         $where[] = 'r.status = ?';
         $types .= 's';
@@ -252,10 +302,10 @@ function aer_stats(mysqli $conn, int $uid, bool $all): array
         $waiting = aer_waiting_sql($uid);
         $sql = "SELECT
                 COALESCE(SUM($waiting), 0) AS waiting,
-                COALESCE(SUM(r.created_by = $uid AND r.status IN ('Supervisor Review','Finance Review','Director Approval')), 0) AS mine_open,
+                COALESCE(SUM(r.created_by = $uid AND r.status IN ('Supervisor Review','Verification','Finance Review','Director Approval')), 0) AS mine_open,
                 COALESCE(SUM(r.created_by = $uid AND r.status = 'Returned'), 0) AS mine_returned,
                 COALESCE(SUM(r.status = 'Approved' AND (" . ($all ? '1' : "r.created_by = $uid") . ")), 0) AS approved,
-                COALESCE(SUM(r.status IN ('Supervisor Review','Finance Review','Director Approval')), 0) AS all_open
+                COALESCE(SUM(r.status IN ('Supervisor Review','Verification','Finance Review','Director Approval')), 0) AS all_open
             FROM activity_event_requests r";
         $row = $conn->query($sql)->fetch_assoc() ?: [];
         foreach ($out as $k => $v) {
@@ -269,6 +319,9 @@ function aer_stats(mysqli $conn, int $uid, bool $all): array
 
 function aer_waiting_count(mysqli $conn, int $uid): int
 {
+    if (!aer_ensure_schema($conn)) {   // flow / verifier_id columns are read below
+        return 0;
+    }
     try {
         $row = $conn->query('SELECT COUNT(*) FROM activity_event_requests r WHERE ' . aer_waiting_sql($uid))->fetch_row();
         return (int)($row[0] ?? 0);
@@ -278,16 +331,29 @@ function aer_waiting_count(mysqli $conn, int $uid): int
 }
 
 /**
- * Progress for the tracker: Prepared -> Reviewed -> Authorised -> Approved.
- * @return array{steps:list<array{label:string,state:string,who:string}>,holder:string,since:?string,note:string}
+ * Progress for the tracker: Prepared, then one step per stage of the request's
+ * flow (flow 2: Reviewed -> Verified -> Approved -> Authorised).
+ * @return array{steps:list<array{label:string,state:string,who:string,key:string}>,holder:string,since:?string,note:string}
  */
 function aer_track(array $r): array
 {
     $status = (string)$r['status'];
-    $order = ['Supervisor Review' => 1, 'Finance Review' => 2, 'Director Approval' => 3, 'Approved' => 4];
-    $stopKeys = ['Supervisor' => 1, 'Procurement' => 2, 'Finance' => 2, 'Director' => 3];
-    $who = [(string)($r['requester'] ?? ''), (string)($r['reviewer_name'] ?? ''), (string)($r['authoriser_name'] ?? ''), (string)($r['approver_name'] ?? '')];
-    $labels = ['Prepared', 'Reviewed', 'Authorised', 'Approved'];
+    $stages = aer_stages($r);
+    $labels = ['Prepared'];
+    $who = [(string)($r['requester'] ?? '')];
+    $keys = [''];
+    $order = [];
+    $stopKeys = ['Procurement' => 2];
+    $n = 1;
+    foreach ($stages as $st => $stage) {
+        $labels[] = $stage['done'];
+        $who[] = (string)($r[strtolower($stage['role']) . '_name'] ?? '');
+        $keys[] = $stage['key'];
+        $order[$st] = $n;
+        $stopKeys[$stage['key']] = $n;
+        $n++;
+    }
+    $order['Approved'] = $n;
 
     $current = $order[$status] ?? null;
     $stopAt = $status === 'Rejected' ? ($stopKeys[(string)($r['last_stage'] ?? '')] ?? 1) : null;
@@ -300,16 +366,16 @@ function aer_track(array $r): array
         } else {
             $state = $i < $current ? 'done' : ($i === $current ? ($status === 'Approved' ? 'done' : 'now') : 'todo');
         }
-        $steps[] = ['label' => $label, 'state' => $state, 'who' => $who[$i]];
+        $steps[] = ['label' => $label, 'state' => $state, 'who' => $who[$i], 'key' => $keys[$i]];
     }
 
     $since = $r['last_review_at'] ?? null ?: ($r['created_at'] ?? null);
-    $stage = AER_STAGES[$status] ?? null;
+    $stage = $stages[$status] ?? null;
     if ($stage) {
         $holder = (string)($r[strtolower($stage['role']) . '_name'] ?? '');
         $note = 'Waiting for ' . strtolower($stage['label']);
         if ($holder === '') {
-            $holder = implode(' / ', AER_LEGACY_GROUPS[$status]);
+            $holder = implode(' / ', AER_LEGACY_GROUPS[$status] ?? []);
         }
     } else {
         $holder = $status === 'Returned' ? (string)($r['requester'] ?? '') : '';
@@ -404,22 +470,23 @@ function aer_signature_input(mysqli $conn, int $uid): array
 }
 
 /**
- * Reads and checks the chosen Reviewer / Authoriser / Approver.
- * @return array{0:array{reviewer_id:int,authoriser_id:int,approver_id:int},1:string}
+ * Reads and checks the chosen Reviewer / Verifier / Approver / Authoriser.
+ * @return array{0:array{reviewer_id:int,verifier_id:int,approver_id:int,authoriser_id:int},1:string}
  */
 function aer_read_people(mysqli $conn, int $uid, array $post): array
 {
-    $people = ['reviewer_id' => (int)($post['reviewer_id'] ?? 0), 'authoriser_id' => (int)($post['authoriser_id'] ?? 0), 'approver_id' => (int)($post['approver_id'] ?? 0)];
+    $people = ['reviewer_id' => (int)($post['reviewer_id'] ?? 0), 'verifier_id' => (int)($post['verifier_id'] ?? 0),
+        'approver_id' => (int)($post['approver_id'] ?? 0), 'authoriser_id' => (int)($post['authoriser_id'] ?? 0)];
     if (in_array(0, $people, true)) {
-        return [$people, 'Choose a reviewer, an authoriser and an approver.'];
+        return [$people, 'Choose a reviewer, a verifier, an approver and an authoriser.'];
     }
-    if (count(array_unique($people)) !== 3) {
-        return [$people, 'The reviewer, authoriser and approver must be three different people.'];
+    if (count(array_unique($people)) !== 4) {
+        return [$people, 'The reviewer, verifier, approver and authoriser must be four different people.'];
     }
     $allowed = array_column(pva_approvers($conn, $uid), 'user_id');
     foreach ($people as $id) {
         if (!in_array($id, $allowed, true)) {
-            return [$people, 'Choose the reviewer, authoriser and approver from the staff list.'];
+            return [$people, 'Choose the reviewer, verifier, approver and authoriser from the staff list.'];
         }
     }
     return [$people, ''];
@@ -513,16 +580,16 @@ function aer_submit(mysqli $conn, int $uid, array $post): array
     $ref = 'ACT-' . strtoupper(bin2hex(random_bytes(4)));
     $stmt = $conn->prepare("INSERT INTO activity_event_requests (reference_code, title, concept, event_type, entity_type, entity_id, milestone_id,
             deliverable_id, activity_name, start_date, end_date, location, participants, requested_amount, currency, created_by,
-            requester_signature, requester_signature_mime, reviewer_id, authoriser_id, approver_id, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Supervisor Review')");
+            requester_signature, requester_signature_mime, reviewer_id, authoriser_id, approver_id, verifier_id, flow, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 2, 'Supervisor Review')");
     if (!$stmt) {
         error_log('[activity-requests] insert prepare: ' . $conn->error);
         return ['ok' => false, 'message' => 'The request could not be saved. Ask an administrator to check the activity request migrations.', 'id' => 0];
     }
     $blob = null;
-    $stmt->bind_param('sssssiiissssidsibsiii', $ref, $f['title'], $f['concept'], $f['event_type'], $entity, $entityId, $milestone, $deliverable,
+    $stmt->bind_param('sssssiiissssidsibsiiii', $ref, $f['title'], $f['concept'], $f['event_type'], $entity, $entityId, $milestone, $deliverable,
         $activity, $f['start_date'], $f['end_date'], $f['location'], $f['participants'], $f['amount'], $f['currency'], $uid, $blob,
-        $signature['mime'], $people['reviewer_id'], $people['authoriser_id'], $people['approver_id']);
+        $signature['mime'], $people['reviewer_id'], $people['authoriser_id'], $people['approver_id'], $people['verifier_id']);
     $stmt->send_long_data(16, $signature['data']);
     if (!$stmt->execute()) {
         error_log('[activity-requests] insert: ' . $stmt->error);
@@ -560,15 +627,15 @@ function aer_resubmit(mysqli $conn, int $uid, int $id, array $post): array
     }
     $stmt = $conn->prepare("UPDATE activity_event_requests SET title = ?, concept = ?, event_type = ?, start_date = ?, end_date = NULLIF(?, ''),
             location = ?, participants = ?, requested_amount = ?, currency = ?, requester_signature = ?, requester_signature_mime = ?,
-            reviewer_id = ?, authoriser_id = ?, approver_id = ?, status = 'Supervisor Review'
+            reviewer_id = ?, authoriser_id = ?, approver_id = ?, verifier_id = ?, flow = 2, status = 'Supervisor Review'
         WHERE request_id = ? AND created_by = ? AND status = 'Returned'");
     if (!$stmt) {
         return ['ok' => false, 'message' => 'The request could not be saved. Please try again.', 'id' => $id];
     }
     $blob = null;
-    $stmt->bind_param('ssssssidsbsiiiii', $f['title'], $f['concept'], $f['event_type'], $f['start_date'], $f['end_date'], $f['location'],
+    $stmt->bind_param('ssssssidsbsiiiiii', $f['title'], $f['concept'], $f['event_type'], $f['start_date'], $f['end_date'], $f['location'],
         $f['participants'], $f['amount'], $f['currency'], $blob, $signature['mime'], $people['reviewer_id'], $people['authoriser_id'],
-        $people['approver_id'], $id, $uid);
+        $people['approver_id'], $people['verifier_id'], $id, $uid);
     $stmt->send_long_data(9, $signature['data']);
     $stmt->execute();
     $changed = $stmt->affected_rows === 1;
@@ -584,7 +651,7 @@ function aer_resubmit(mysqli $conn, int $uid, int $id, array $post): array
 }
 
 /**
- * Reviewer / Authoriser / Approver decision: Approved | Returned | Rejected.
+ * Reviewer / Verifier / Approver / Authoriser decision: Approved | Returned | Rejected.
  * @return array{ok:bool,message:string,id:int}
  */
 function aer_decide(mysqli $conn, int $uid, int $id, string $decision, string $comments): array
@@ -611,8 +678,10 @@ function aer_decide(mysqli $conn, int $uid, int $id, string $decision, string $c
 
     $conn->begin_transaction();
     try {
-        // Authorisation: the activity must fit its budget line for the year.
-        if ($from === 'Finance Review' && $decision === 'Approved') {
+        // The activity must fit its budget line for the year when the request
+        // becomes committed spend: flow 1 at Authorisation, flow 2 at Approval.
+        $budgetStage = (int)($r['flow'] ?? 1) >= 2 ? 'Director Approval' : 'Finance Review';
+        if ($from === $budgetStage && $decision === 'Approved') {
             $budgetError = aer_budget_check($conn, $r);
             if ($budgetError !== '') {
                 $conn->rollback();
@@ -648,10 +717,10 @@ function aer_decide(mysqli $conn, int $uid, int $id, string $decision, string $c
 
     if ($newStatus === 'Approved') {
         aer_notify($conn, (int)$r['created_by'], 'Concept note approved: ' . $ref,
-            $actor . ' approved ' . $ref . ' (' . $r['title'] . '). Download the approved concept note (PDF) from the request.' . $note, 'success', $id);
-        foreach (['reviewer_id', 'authoriser_id'] as $col) {
-            if ((int)$r[$col] > 0 && (int)$r[$col] !== $uid) {
-                aer_notify($conn, (int)$r[$col], 'Concept note approved: ' . $ref, $ref . ' (' . $r['title'] . ') that you signed has been approved by ' . $actor . '.', 'success', $id);
+            $actor . ' ' . strtolower($stage['done']) . ' ' . $ref . ' (' . $r['title'] . '), the final signature. Download the approved concept note (PDF) from the request.' . $note, 'success', $id);
+        foreach (['reviewer_id', 'verifier_id', 'approver_id', 'authoriser_id'] as $col) {
+            if ((int)($r[$col] ?? 0) > 0 && (int)$r[$col] !== $uid) {
+                aer_notify($conn, (int)$r[$col], 'Concept note approved: ' . $ref, $ref . ' (' . $r['title'] . ') that you signed has been ' . strtolower($stage['done']) . ' by ' . $actor . ' and is now fully approved.', 'success', $id);
             }
         }
         $message = $ref . ' approved. ' . ($r['requester'] ?? 'The requester') . ' has been notified.';
@@ -667,8 +736,8 @@ function aer_decide(mysqli $conn, int $uid, int $id, string $decision, string $c
     if ($decision === 'Approved') {
         aer_notify_stage($conn, $after, $uid);
         aer_notify($conn, (int)$r['created_by'], 'Concept note ' . strtolower($stage['done']) . ': ' . $ref,
-            $actor . ' ' . strtolower($stage['done']) . ' ' . $ref . '. It is now waiting for ' . strtolower(AER_STAGES[$newStatus]['label']) . '.' . $note, 'info', $id, false);
-        $next = AER_STAGES[$newStatus];
+            $actor . ' ' . strtolower($stage['done']) . ' ' . $ref . '. It is now waiting for ' . strtolower(aer_stages($r)[$newStatus]['label']) . '.' . $note, 'info', $id, false);
+        $next = aer_stages($r)[$newStatus];
         $nextName = (string)($after[strtolower($next['role']) . '_name'] ?? '') ?: 'the ' . strtolower($next['role']);
         return ['ok' => true, 'message' => 'Signed. ' . $ref . ' has been sent to ' . $nextName . ' for ' . strtolower($next['label']) . '.', 'id' => $id];
     }
@@ -677,8 +746,8 @@ function aer_decide(mysqli $conn, int $uid, int $id, string $decision, string $c
     aer_notify($conn, (int)$r['created_by'], 'Concept note ' . $verb . ': ' . $ref,
         $actor . ' ' . $verb . ' ' . $ref . ' (' . $r['title'] . ').' . "\n\nReason: " . $comments . ($decision === 'Returned' ? "\n\nEdit it and resubmit." : ''),
         $decision === 'Returned' ? 'warning' : 'danger', $id);
-    foreach (['reviewer_id', 'authoriser_id'] as $col) {
-        $person = (int)$r[$col];
+    foreach (['reviewer_id', 'verifier_id', 'approver_id', 'authoriser_id'] as $col) {
+        $person = (int)($r[$col] ?? 0);
         if ($person > 0 && $person !== $uid && aer_signed_by($conn, $id, $person)) {
             aer_notify($conn, $person, 'Concept note ' . $verb . ': ' . $ref, $ref . ' that you signed was ' . $verb . ' by ' . $actor . ".\n\nReason: " . $comments, 'info', $id, false);
         }
@@ -718,7 +787,7 @@ function aer_budget_check(mysqli $conn, array $r): string
     }
     $stmt = $conn->prepare("SELECT COALESCE(SUM(" . ims_fx_sql('requested_amount', 'currency', "'" . $lineCurrency . "'", $rate) . "), 0) AS committed
         FROM activity_event_requests WHERE entity_type = ? AND entity_id = ? AND activity_name = ? AND YEAR(start_date) = ?
-          AND status IN ('Director Approval', 'Approved') AND request_id <> ?");
+          AND " . aer_committed_sql('activity_event_requests') . " AND request_id <> ?");
     $stmt->bind_param('sisii', $r['entity_type'], $r['entity_id'], $r['activity_name'], $year, $id);
     $stmt->execute();
     $committed = (float)($stmt->get_result()->fetch_assoc()['committed'] ?? 0);
@@ -734,7 +803,7 @@ function aer_budget_check(mysqli $conn, array $r): string
 function aer_remind(mysqli $conn, int $uid, int $id): array
 {
     $r = aer_find($conn, $id);
-    if (!$r || !isset(AER_STAGES[$r['status']]) || ((int)$r['created_by'] !== $uid && !aer_can_see_all())) {
+    if (!$r || !aer_stage($r) || ((int)$r['created_by'] !== $uid && !aer_can_see_all())) {
         return ['ok' => false, 'message' => 'You cannot send a reminder for this request.', 'id' => $id];
     }
     $stage = (string)$r['status'];
@@ -751,7 +820,7 @@ function aer_remind(mysqli $conn, int $uid, int $id): array
     $stmt->execute();
     $stmt->close();
     aer_notify_stage($conn, $r, $uid, true);
-    return ['ok' => true, 'message' => 'Reminder sent for ' . strtolower(AER_STAGES[$stage]['label']) . '.', 'id' => $id];
+    return ['ok' => true, 'message' => 'Reminder sent for ' . strtolower(aer_stage($r)['label']) . '.', 'id' => $id];
 }
 
 /*
@@ -799,7 +868,7 @@ function aer_notify(mysqli $conn, int $userId, string $title, string $message, s
 function aer_notify_stage(mysqli $conn, array $r, int $actorUid, bool $reminder = false): void
 {
     $status = (string)$r['status'];
-    $stage = AER_STAGES[$status] ?? null;
+    $stage = aer_stage($r);
     if (!$stage) {
         return;
     }
@@ -813,7 +882,7 @@ function aer_notify_stage(mysqli $conn, array $r, int $actorUid, bool $reminder 
         return;
     }
     $notified = [];
-    foreach (AER_LEGACY_GROUPS[$status] as $group) {
+    foreach (AER_LEGACY_GROUPS[$status] ?? [] as $group) {
         $stmt = $conn->prepare('SELECT user_id FROM users WHERE role = ? AND is_active = 1');
         if (!$stmt) {
             continue;

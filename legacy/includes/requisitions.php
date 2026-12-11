@@ -3,9 +3,9 @@ declare(strict_types=1);
 
 /*
 |--------------------------------------------------------------------------
-| Requisitions
+| Petty cash requests
 |--------------------------------------------------------------------------
-| Staff raise a requisition (project code, cash/cheque, description incl.
+| Staff raise a petty cash request (project code, cash/cheque, description incl.
 | payee, line items) and choose a Reviewer and an Approver.
 |
 |   Draft -> Pending Review -> Pending Approval -> Approved
@@ -17,7 +17,7 @@ declare(strict_types=1);
 | (employee_directory.signature_path, via the pva_* helpers) and are copied
 | into the row so a later profile change never alters a signed form.
 | Every hand-over notifies the next person in the app and by email. The
-| branded PDF (layout of the paper "Requisition form") is rqn_pdf().
+| branded PDF (layout of the paper "Petty cash request form") is rqn_pdf().
 | Page: legacy/requisitions.php. Migration: 2026_12_02_requisitions.sql.
 */
 
@@ -32,7 +32,14 @@ const RQN_STATUSES = [
     'Rejected' => 'badge-danger',
     'Cancelled' => 'badge-secondary',
 ];
-const RQN_CURRENCIES = ['UGX', 'USD', 'EUR', 'GBP', 'KES'];
+/** Petty cash is paid in Uganda shillings only (older records keep their stored currency). */
+const RQN_CURRENCIES = ['UGX'];
+/** Who may review: Finance / Accountant (role, a role based on them, or job title). */
+const RQN_REVIEWER_ROLES = ['Finance', 'Accountant'];
+const RQN_REVIEWER_TITLE = '/\\b(accountant|finance)\\b/i';
+/** Who may approve: Executive Director, Administrators, Chief Operations Officer. */
+const RQN_APPROVER_ROLES = ['Executive Director', 'Administrator'];
+const RQN_APPROVER_TITLE = '/\\bexecutive\\s+director\\b|\\bchief\\s+(of\\s+)?operations?(\\s+officer)?\\b|\\bCOO\\b/i';
 const RQN_MAX_ITEMS = 50;
 const RQN_ORG_ADDRESS = [
     'Plot 90, Kanjokya Street',
@@ -301,7 +308,7 @@ function rqn_list(mysqli $conn, int $uid, string $view, string $q = '', string $
     return $rows;
 }
 
-/** Requisitions waiting for this user's review or approval (sidebar badge, tab count). */
+/** Petty cash requests waiting for this user's review or approval (sidebar badge, tab count). */
 function rqn_waiting_count(mysqli $conn, int $uid): int
 {
     try {
@@ -362,7 +369,7 @@ function rqn_stats(mysqli $conn, int $uid): array
 }
 
 /**
- * Where a requisition is in its journey, for the tracker.
+ * Where a petty cash request is in its journey, for the tracker.
  * @return array{steps:list<array{label:string,state:string,who:string,when:?string}>,holder:string,since:?string,note:string}
  */
 function rqn_track(array $r): array
@@ -430,10 +437,46 @@ function rqn_log(mysqli $conn, int $id, int $uid, string $action, string $commen
     }
 }
 
-/** Active staff user ids that can be chosen as reviewer/approver. */
+/** Active staff that can be chosen (any role), with their latest job title. */
 function rqn_people(mysqli $conn, int $uid): array
 {
-    return pva_approvers($conn, $uid);
+    static $titles = null;
+    $people = pva_approvers($conn, $uid);
+    if ($titles === null) {
+        $titles = [];
+        $res = $conn->query('SELECT ed.user_id, ed.job_title FROM employee_directory ed
+            WHERE ed.employee_id = (SELECT MAX(e2.employee_id) FROM employee_directory e2 WHERE e2.user_id = ed.user_id)');
+        foreach ($res ? $res->fetch_all(MYSQLI_ASSOC) : [] as $row) {
+            $titles[(int)$row['user_id']] = (string)$row['job_title'];
+        }
+    }
+    foreach ($people as &$p) {
+        $p['job_title'] = $titles[(int)$p['user_id']] ?? '';
+    }
+    unset($p);
+    return $people;
+}
+
+/** True when $person's role (or the built-in role it is based on) or job title qualifies. */
+function rqn_person_matches(mysqli $conn, array $person, array $roles, string $titlePattern): bool
+{
+    $role = (string)($person['role'] ?? '');
+    $base = function_exists('ims_effective_role') ? ims_effective_role($conn, $role) : $role;
+    return in_array($role, $roles, true) || in_array($base, $roles, true)
+        || preg_match($titlePattern, $role) === 1
+        || preg_match($titlePattern, (string)($person['job_title'] ?? '')) === 1;
+}
+
+/** People who may review petty cash: Finance / Accountant only. */
+function rqn_reviewers(mysqli $conn, int $uid): array
+{
+    return array_values(array_filter(rqn_people($conn, $uid), static fn($p) => rqn_person_matches($conn, $p, RQN_REVIEWER_ROLES, RQN_REVIEWER_TITLE)));
+}
+
+/** People who may approve petty cash: Executive Director, Administrators, Chief Operations Officer only. */
+function rqn_approvers(mysqli $conn, int $uid): array
+{
+    return array_values(array_filter(rqn_people($conn, $uid), static fn($p) => rqn_person_matches($conn, $p, RQN_APPROVER_ROLES, RQN_APPROVER_TITLE)));
 }
 
 /**
@@ -485,7 +528,7 @@ function rqn_save(mysqli $conn, int $uid, int $id, array $post, bool $submit): a
     if ($id > 0) {
         $existing = rqn_find($conn, $id);
         if (!$existing || !rqn_is_editable($existing, $uid)) {
-            return ['ok' => false, 'message' => 'This requisition can no longer be edited.', 'id' => $id];
+            return ['ok' => false, 'message' => 'This petty cash request can no longer be edited.', 'id' => $id];
         }
     }
 
@@ -494,19 +537,18 @@ function rqn_save(mysqli $conn, int $uid, int $id, array $post, bool $submit): a
     $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) && strtotime($date) ? $date : date('Y-m-d');
     $mode = ($post['payment_mode'] ?? '') === 'Cheque' ? 'Cheque' : 'Cash';
     $chequeNo = $mode === 'Cheque' ? mb_substr(trim((string)($post['cheque_no'] ?? '')), 0, 60) : '';
-    $currency = in_array($post['currency'] ?? '', RQN_CURRENCIES, true) ? (string)$post['currency'] : 'UGX';
+    $currency = 'UGX';   // petty cash is UGX only
     $description = mb_substr(trim((string)($post['description'] ?? '')), 0, 5000);
     $reviewer = (int)($post['reviewer_id'] ?? 0);
     $approver = (int)($post['approver_id'] ?? 0);
     $items = rqn_read_items($post);
     $total = round(array_sum(array_column($items, 'total')), 2);
 
-    $allowed = array_column(rqn_people($conn, $uid), 'user_id');
-    if ($reviewer > 0 && !in_array($reviewer, $allowed, true)) {
-        return ['ok' => false, 'message' => 'Choose a reviewer from the staff list.', 'id' => $id];
+    if ($reviewer > 0 && !in_array($reviewer, array_column(rqn_reviewers($conn, $uid), 'user_id'), true)) {
+        return ['ok' => false, 'message' => 'The reviewer must be from Finance (Finance or Accountant).', 'id' => $id];
     }
-    if ($approver > 0 && !in_array($approver, $allowed, true)) {
-        return ['ok' => false, 'message' => 'Choose an approver from the staff list.', 'id' => $id];
+    if ($approver > 0 && !in_array($approver, array_column(rqn_approvers($conn, $uid), 'user_id'), true)) {
+        return ['ok' => false, 'message' => 'The approver must be the Executive Director, an Administrator or the Chief Operations Officer.', 'id' => $id];
     }
 
     $signature = null;
@@ -564,7 +606,7 @@ function rqn_save(mysqli $conn, int $uid, int $id, array $post, bool $submit): a
             $stmt->execute();
             $id = (int)$stmt->insert_id;
             $stmt->close();
-            $no = 'REQ-' . date('Y') . '-' . str_pad((string)$id, 4, '0', STR_PAD_LEFT);
+            $no = 'PC-' . date('Y') . '-' . str_pad((string)$id, 4, '0', STR_PAD_LEFT);
             $upd = $conn->prepare('UPDATE requisitions SET req_no = ? WHERE requisition_id = ?');
             $upd->bind_param('si', $no, $id);
             $upd->execute();
@@ -605,7 +647,7 @@ function rqn_save(mysqli $conn, int $uid, int $id, array $post, bool $submit): a
     } catch (Throwable $e) {
         $conn->rollback();
         error_log('[requisitions] save: ' . $e->getMessage());
-        return ['ok' => false, 'message' => 'The requisition could not be saved. Please try again.', 'id' => (int)($existing['requisition_id'] ?? 0)];
+        return ['ok' => false, 'message' => 'The petty cash request could not be saved. Please try again.', 'id' => (int)($existing['requisition_id'] ?? 0)];
     }
 
     if (!$submit) {
@@ -614,12 +656,12 @@ function rqn_save(mysqli $conn, int $uid, int $id, array $post, bool $submit): a
 
     $r = rqn_find($conn, $id);
     if ($r) {
-        rqn_notify($conn, (int)$r['reviewer_id'], 'Requisition to review: ' . rqn_ref($r),
-            ($r['requester_name'] ?? 'A colleague') . ' sent you requisition ' . rqn_ref($r) . ' ('
+        rqn_notify($conn, (int)$r['reviewer_id'], 'Petty cash request to review: ' . rqn_ref($r),
+            ($r['requester_name'] ?? 'A colleague') . ' sent you petty cash request ' . rqn_ref($r) . ' ('
             . rqn_money((float)$r['total_amount'], (string)$r['currency']) . ') to review.' . "\n\n" . rqn_excerpt((string)$r['description']),
             'warning', $id);
     }
-    return ['ok' => true, 'message' => 'Requisition sent to ' . ($r['reviewer_name'] ?? 'the reviewer') . ' for review.', 'id' => $id];
+    return ['ok' => true, 'message' => 'Petty cash request sent to ' . ($r['reviewer_name'] ?? 'the reviewer') . ' for review.', 'id' => $id];
 }
 
 /**
@@ -648,7 +690,7 @@ function rqn_decide(mysqli $conn, int $uid, int $id, string $decision, string $c
     $r = rqn_find($conn, $id);
     $step = $r ? rqn_my_step($r, $uid) : '';
     if (!$r || $step === '') {
-        return ['ok' => false, 'message' => 'This requisition is not waiting for you.', 'id' => $id];
+        return ['ok' => false, 'message' => 'This petty cash request is not waiting for you.', 'id' => $id];
     }
     $comments = mb_substr(trim($comments), 0, 2000);
     if (!in_array($decision, ['approve', 'return', 'reject'], true)) {
@@ -688,29 +730,29 @@ function rqn_decide(mysqli $conn, int $uid, int $id, string $decision, string $c
         $changed = $stmt->affected_rows > 0;
         $stmt->close();
         if (!$changed) {
-            return ['ok' => false, 'message' => 'This requisition changed meanwhile. Refresh and try again.', 'id' => $id];
+            return ['ok' => false, 'message' => 'This petty cash request changed meanwhile. Refresh and try again.', 'id' => $id];
         }
         rqn_log($conn, $id, $uid, $step === 'review' ? 'reviewed' : 'approved', $comments);
 
         if ($step === 'review') {
-            rqn_notify($conn, (int)$r['approver_id'], 'Requisition to approve: ' . $ref,
-                ($r['requester_name'] ?? 'A colleague') . "'s requisition " . $ref . ' ('
+            rqn_notify($conn, (int)$r['approver_id'], 'Petty cash request to approve: ' . $ref,
+                ($r['requester_name'] ?? 'A colleague') . "'s petty cash request " . $ref . ' ('
                 . rqn_money((float)$r['total_amount'], (string)$r['currency']) . ') was reviewed by ' . $actor . ' and is waiting for your approval.'
                 . ($comments !== '' ? "\n\nReviewer's comments: " . $comments : ''),
                 'warning', $id);
-            rqn_notify($conn, $requester, 'Requisition reviewed: ' . $ref,
-                $actor . ' reviewed your requisition ' . $ref . '. It is now with ' . ($r['approver_name'] ?? 'the approver') . ' for approval.',
+            rqn_notify($conn, $requester, 'Petty cash request reviewed: ' . $ref,
+                $actor . ' reviewed your petty cash request ' . $ref . '. It is now with ' . ($r['approver_name'] ?? 'the approver') . ' for approval.',
                 'info', $id);
             return ['ok' => true, 'message' => 'Reviewed and sent to ' . ($r['approver_name'] ?? 'the approver') . ' for approval.', 'id' => $id];
         }
 
-        rqn_notify($conn, $requester, 'Requisition approved: ' . $ref,
-            $actor . ' approved your requisition ' . $ref . ' (' . rqn_money((float)$r['total_amount'], (string)$r['currency']) . '). The signed form is attached.'
+        rqn_notify($conn, $requester, 'Petty cash request approved: ' . $ref,
+            $actor . ' approved your petty cash request ' . $ref . ' (' . rqn_money((float)$r['total_amount'], (string)$r['currency']) . '). The signed form is attached.'
             . ($comments !== '' ? "\n\nComments: " . $comments : ''),
             'success', $id, true);
-        rqn_notify($conn, (int)$r['reviewer_id'], 'Requisition approved: ' . $ref,
-            'Requisition ' . $ref . ' that you reviewed was approved by ' . $actor . '.', 'success', $id);
-        return ['ok' => true, 'message' => 'Requisition approved. ' . ($r['requester_name'] ?? 'The requester') . ' has been notified.', 'id' => $id];
+        rqn_notify($conn, (int)$r['reviewer_id'], 'Petty cash request approved: ' . $ref,
+            'Petty cash request ' . $ref . ' that you reviewed was approved by ' . $actor . '.', 'success', $id);
+        return ['ok' => true, 'message' => 'Petty cash request approved. ' . ($r['requester_name'] ?? 'The requester') . ' has been notified.', 'id' => $id];
     }
 
     $newStatus = $decision === 'return' ? 'Returned' : 'Rejected';
@@ -721,27 +763,27 @@ function rqn_decide(mysqli $conn, int $uid, int $id, string $decision, string $c
     $changed = $stmt->affected_rows > 0;
     $stmt->close();
     if (!$changed) {
-        return ['ok' => false, 'message' => 'This requisition changed meanwhile. Refresh and try again.', 'id' => $id];
+        return ['ok' => false, 'message' => 'This petty cash request changed meanwhile. Refresh and try again.', 'id' => $id];
     }
     rqn_log($conn, $id, $uid, $decision === 'return' ? 'returned' : 'rejected', $comments);
 
     if ($decision === 'return') {
-        rqn_notify($conn, $requester, 'Requisition returned: ' . $ref,
-            $actor . ' returned your requisition ' . $ref . " for changes.\n\nReason: " . $comments . "\n\nEdit it and send it again.", 'warning', $id);
+        rqn_notify($conn, $requester, 'Petty cash request returned: ' . $ref,
+            $actor . ' returned your petty cash request ' . $ref . " for changes.\n\nReason: " . $comments . "\n\nEdit it and send it again.", 'warning', $id);
         if ($step === 'approve') {
-            rqn_notify($conn, (int)$r['reviewer_id'], 'Requisition returned: ' . $ref,
-                'Requisition ' . $ref . ' that you reviewed was returned to the requester by ' . $actor . ".\n\nReason: " . $comments, 'info', $id);
+            rqn_notify($conn, (int)$r['reviewer_id'], 'Petty cash request returned: ' . $ref,
+                'Petty cash request ' . $ref . ' that you reviewed was returned to the requester by ' . $actor . ".\n\nReason: " . $comments, 'info', $id);
         }
         return ['ok' => true, 'message' => 'Returned to ' . ($r['requester_name'] ?? 'the requester') . ' for changes.', 'id' => $id];
     }
 
-    rqn_notify($conn, $requester, 'Requisition rejected: ' . $ref,
-        $actor . ' rejected your requisition ' . $ref . ".\n\nReason: " . $comments, 'danger', $id);
+    rqn_notify($conn, $requester, 'Petty cash request rejected: ' . $ref,
+        $actor . ' rejected your petty cash request ' . $ref . ".\n\nReason: " . $comments, 'danger', $id);
     if ($step === 'approve') {
-        rqn_notify($conn, (int)$r['reviewer_id'], 'Requisition rejected: ' . $ref,
-            'Requisition ' . $ref . ' that you reviewed was rejected by ' . $actor . ".\n\nReason: " . $comments, 'info', $id);
+        rqn_notify($conn, (int)$r['reviewer_id'], 'Petty cash request rejected: ' . $ref,
+            'Petty cash request ' . $ref . ' that you reviewed was rejected by ' . $actor . ".\n\nReason: " . $comments, 'info', $id);
     }
-    return ['ok' => true, 'message' => 'Requisition rejected. ' . ($r['requester_name'] ?? 'The requester') . ' has been notified.', 'id' => $id];
+    return ['ok' => true, 'message' => 'Petty cash request rejected. ' . ($r['requester_name'] ?? 'The requester') . ' has been notified.', 'id' => $id];
 }
 
 /**
@@ -752,7 +794,7 @@ function rqn_requester_action(mysqli $conn, int $uid, int $id, string $action): 
 {
     $r = rqn_find($conn, $id);
     if (!$r || (int)$r['requester_id'] !== $uid) {
-        return ['ok' => false, 'message' => 'Requisition not found.', 'id' => 0];
+        return ['ok' => false, 'message' => 'Petty cash request not found.', 'id' => 0];
     }
     $ref = rqn_ref($r);
 
@@ -763,11 +805,11 @@ function rqn_requester_action(mysqli $conn, int $uid, int $id, string $action): 
             default => 0,
         };
         if ($target <= 0) {
-            return ['ok' => false, 'message' => 'Nobody is waiting to act on this requisition.', 'id' => $id];
+            return ['ok' => false, 'message' => 'Nobody is waiting to act on this petty cash request.', 'id' => $id];
         }
         $verb = $r['status'] === 'Pending Review' ? 'review' : 'approval';
-        rqn_notify($conn, $target, 'Reminder: requisition ' . $ref . ' awaits your ' . $verb,
-            ($r['requester_name'] ?? 'A colleague') . ' is waiting for your ' . $verb . ' of requisition ' . $ref . ' ('
+        rqn_notify($conn, $target, 'Reminder: petty cash request ' . $ref . ' awaits your ' . $verb,
+            ($r['requester_name'] ?? 'A colleague') . ' is waiting for your ' . $verb . ' of petty cash request ' . $ref . ' ('
             . rqn_money((float)$r['total_amount'], (string)$r['currency']) . ').', 'warning', $id);
         rqn_log($conn, $id, $uid, 'reminded');
         return ['ok' => true, 'message' => 'Reminder sent.', 'id' => $id];
@@ -775,7 +817,7 @@ function rqn_requester_action(mysqli $conn, int $uid, int $id, string $action): 
 
     if ($action === 'cancel') {
         if (!in_array($r['status'], ['Pending Review', 'Pending Approval', 'Returned'], true)) {
-            return ['ok' => false, 'message' => 'Only a requisition that is in progress can be cancelled.', 'id' => $id];
+            return ['ok' => false, 'message' => 'Only a petty cash request that is in progress can be cancelled.', 'id' => $id];
         }
         $stmt = $conn->prepare("UPDATE requisitions SET status = 'Cancelled' WHERE requisition_id = ?");
         $stmt->bind_param('i', $id);
@@ -788,10 +830,10 @@ function rqn_requester_action(mysqli $conn, int $uid, int $id, string $action): 
             default => 0,
         };
         if ($target > 0) {
-            rqn_notify($conn, $target, 'Requisition cancelled: ' . $ref,
-                ($r['requester_name'] ?? 'The requester') . ' cancelled requisition ' . $ref . '. No action is needed.', 'info', $id);
+            rqn_notify($conn, $target, 'Petty cash request cancelled: ' . $ref,
+                ($r['requester_name'] ?? 'The requester') . ' cancelled petty cash request ' . $ref . '. No action is needed.', 'info', $id);
         }
-        return ['ok' => true, 'message' => 'Requisition cancelled.', 'id' => $id];
+        return ['ok' => true, 'message' => 'Petty cash request cancelled.', 'id' => $id];
     }
 
     if ($action === 'delete') {
@@ -847,7 +889,7 @@ function rqn_notify(mysqli $conn, int $userId, string $title, string $message, s
 
     $safe = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
     $body = '<h3>' . $safe($title) . '</h3><p>' . nl2br($safe($message)) . '</p>'
-        . ($link !== '' ? '<p><a href="' . $safe($link) . '" class="btn">Open requisition</a></p>' : '');
+        . ($link !== '' ? '<p><a href="' . $safe($link) . '" class="btn">Open petty cash request</a></p>' : '');
     if (function_exists('email_wrapper')) {
         $body = email_wrapper($body);
     }
@@ -883,7 +925,7 @@ function rqn_notify(mysqli $conn, int $userId, string $title, string $message, s
 
 /*
 |--------------------------------------------------------------------------
-| Branded PDF (layout of the paper Requisition form)
+| Branded PDF (layout of the paper Petty cash request form)
 |--------------------------------------------------------------------------
 */
 function rqn_pdf_html(mysqli $conn, array $r, array $items): string
@@ -958,7 +1000,7 @@ function rqn_pdf_html(mysqli $conn, array $r, array $items): string
         . $stamp
         . '<table class="head"><tr><td class="logo">' . ($logo !== '' ? '<img src="' . $logo . '" alt="HiveColab">' : '') . '</td>'
         . '<td class="addr">' . $address . '</td></tr></table>'
-        . '<h1>REQUISITION FORM</h1>'
+        . '<h1>PETTY CASH REQUEST FORM</h1>'
         . '<div class="ref">No. ' . $e(rqn_ref($r)) . '</div>'
         . '<div class="line"><b>PROJECT CODE:</b> <span class="fill">' . $e($r['project_code'] !== '' ? $r['project_code'] : ' ') . '</span></div>'
         . '<div class="line"><b>Date:</b> <span class="fill">' . $e($date($r['req_date'])) . '</span>'
@@ -982,7 +1024,7 @@ function rqn_pdf(mysqli $conn, int $id): array
 {
     $r = rqn_find($conn, $id);
     if (!$r) {
-        return ['pdf' => null, 'file' => '', 'error' => 'Requisition not found.'];
+        return ['pdf' => null, 'file' => '', 'error' => 'Petty cash request not found.'];
     }
     $autoload = dirname(__DIR__, 2) . '/vendor/autoload.php';
     if (!is_file($autoload)) {
@@ -997,7 +1039,7 @@ function rqn_pdf(mysqli $conn, int $id): array
         $pdf->setPaper('A4', 'portrait');
         $pdf->loadHtml(rqn_pdf_html($conn, $r, rqn_items($conn, $id)), 'UTF-8');
         $pdf->render();
-        $file = 'requisition-' . preg_replace('/[^A-Za-z0-9_-]+/', '-', rqn_ref($r)) . '.pdf';
+        $file = 'petty-cash-' . preg_replace('/[^A-Za-z0-9_-]+/', '-', rqn_ref($r)) . '.pdf';
         return ['pdf' => (string)$pdf->output(), 'file' => $file, 'error' => ''];
     } catch (Throwable $e) {
         error_log('[requisitions] pdf: ' . $e->getMessage());

@@ -50,6 +50,26 @@ if (!aer_ensure_schema($conn)) {
     exit;
 }
 
+// Live status check for auto-refresh: {statuses: {id: "status|updated_at"}, waiting: n}.
+if (isset($_GET['status_poll'])) {
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    $ids = array_slice(array_values(array_filter(array_map('intval', explode(',', (string)($_GET['ids'] ?? ''))))), 0, 300);
+    $out = ['statuses' => (object)[], 'waiting' => aer_waiting_count($conn, $uid)];
+    if ($ids) {
+        $rows = $conn->query('SELECT request_id, status, created_by, reviewer_id, verifier_id, authoriser_id, approver_id, updated_at FROM activity_event_requests WHERE request_id IN (' . implode(',', $ids) . ')');
+        $map = [];
+        foreach ($rows ? $rows->fetch_all(MYSQLI_ASSOC) : [] as $row) {
+            if (aer_can_view($row, $uid)) {
+                $map[(string)$row['request_id']] = (string)$row['status'];
+            }
+        }
+        $out['statuses'] = (object)$map;
+    }
+    echo json_encode($out);
+    exit;
+}
+
 // Approved concept note as PDF; must run before any page output.
 if (isset($_GET['concept_pdf'])) {
     require_once __DIR__ . '/includes/activity-request-pdf.php';
@@ -131,7 +151,7 @@ $stats = aer_stats($conn, $uid, $seeAll);
 $fxRate = ims_usd_ugx_rate($conn);
 
 $statusBadge = static fn(string $s): string => '<span class="badge ' . (AER_STATUS_BADGES[$s] ?? 'badge-secondary') . '">' . htmlspecialchars(match ($s) {
-    'Supervisor Review' => 'In review', 'Finance Review' => 'Awaiting authorisation', 'Director Approval' => 'Awaiting approval', default => $s,
+    'Supervisor Review' => 'In review', 'Verification' => 'Awaiting verification', 'Finance Review' => 'Awaiting authorisation', 'Director Approval' => 'Awaiting approval', default => $s,
 }) . '</span>';
 $fmtDate = static fn($v): string => $v ? date('j M Y', (int)strtotime((string)$v)) : '';
 $fmtTime = static fn($v): string => $v ? date('j M Y, H:i', (int)strtotime((string)$v)) : '';
@@ -164,7 +184,7 @@ $signBox = static function (string $label) use ($e, $mySignatureUri): string {
     <?php return (string)ob_get_clean();
 };
 
-/** Progress tracker: Prepared -> Reviewed -> Authorised -> Approved. */
+/** Progress tracker: Prepared -> Reviewed -> Verified -> Approved -> Authorised (flow 2). */
 $tracker = static function (array $row, bool $compact = true) use ($e): string {
     $t = aer_track($row);
     $icons = ['done' => 'fa-check', 'now' => 'fa-hourglass-half', 'bad' => 'fa-xmark'];
@@ -176,7 +196,7 @@ $tracker = static function (array $row, bool $compact = true) use ($e): string {
             . '</span><span class="aer-track-label">' . $e($st['label']) . '<span class="sr-only"> (' . $words[$st['state']] . ')</span>'
             . (!$compact && $st['who'] !== '' ? '<small>' . $e($st['who']) . '</small>' : '') . '</span></li>';
     }
-    $pending = isset(AER_STAGES[$row['status']]);
+    $pending = aer_stage($row) !== null;
     $age = aer_age($t['since']);
     return $html . '</ol><div class="aer-track-note">' . $e($t['note'])
         . ($pending && $t['holder'] !== '' ? ' · with <strong>' . $e($t['holder']) . '</strong>' : '')
@@ -312,7 +332,7 @@ include 'includes/header.php';
                     <?php if ($status === 'Approved'): ?>
                         <a class="btn btn-secondary" href="activity-event-requests?concept_pdf=<?= $id ?>"><i class="fas fa-file-pdf" aria-hidden="true"></i> Concept note PDF</a>
                     <?php endif; ?>
-                    <?php if (isset(AER_STAGES[$status]) && ($isRequester || $seeAll)): ?>
+                    <?php if (aer_stage($r) && ($isRequester || $seeAll)): ?>
                         <form method="POST" action="activity-event-requests"><?= csrf_field() ?><input type="hidden" name="action" value="remind"><input type="hidden" name="request_id" value="<?= $id ?>">
                             <button type="submit" class="btn btn-secondary"><i class="fas fa-bell" aria-hidden="true"></i> Remind</button></form>
                     <?php endif; ?>
@@ -347,9 +367,9 @@ include 'includes/header.php';
                 <div class="detail-item"><dt class="detail-label">Participants</dt><dd class="detail-value"><?= number_format((int)$r['participants']) ?></dd></div>
                 <div class="detail-item"><dt class="detail-label">Requested amount</dt><dd class="detail-value"><strong><?= $e($money($r['requested_amount'], $cur)) ?></strong><?php if ($usdHint($r['requested_amount'], $cur) !== ''): ?><br><span class="cell-muted"><?= $e($usdHint($r['requested_amount'], $cur)) ?></span><?php endif; ?></dd></div>
                 <div class="detail-item"><dt class="detail-label">Requested by</dt><dd class="detail-value"><?= $e($r['requester'] ?? 'Staff') ?><br><span class="cell-muted"><?= $e($fmtTime($r['created_at'])) ?></span></dd></div>
-                <div class="detail-item"><dt class="detail-label">Reviewer</dt><dd class="detail-value"><?= $e($r['reviewer_name'] ?: 'Supervisor / Operations') ?></dd></div>
-                <div class="detail-item"><dt class="detail-label">Authoriser</dt><dd class="detail-value"><?= $e($r['authoriser_name'] ?: 'Finance') ?></dd></div>
-                <div class="detail-item"><dt class="detail-label">Approver</dt><dd class="detail-value"><?= $e($r['approver_name'] ?: 'Director') ?></dd></div>
+                <?php foreach (aer_stages($r) as $stg): $nm = (string)($r[strtolower($stg['role']) . '_name'] ?? ''); ?>
+                    <div class="detail-item"><dt class="detail-label"><?= $e($stg['role']) ?></dt><dd class="detail-value"><?= $e($nm !== '' ? $nm : implode(' / ', AER_LEGACY_GROUPS[array_search($stg, aer_stages($r), true)] ?? ['—'])) ?></dd></div>
+                <?php endforeach; ?>
             </dl>
         </div>
 
@@ -384,13 +404,13 @@ include 'includes/header.php';
             <ol class="aer-steps">
                 <?php
                 $stateText = ['done' => 'Signed', 'now' => 'Waiting', 'bad' => 'Stopped', 'todo' => 'Not yet'];
-                $stageKeys = [1 => 'Supervisor', 2 => 'Finance', 3 => 'Director'];
                 foreach ($track['steps'] as $i => $st):
+                    $sk = $st['key'];
                     $sig = $i === 0 ? ['data' => $r['requester_signature'] ?? null, 'mime' => $r['requester_signature_mime'] ?? null, 'at' => $r['created_at'], 'by' => $r['requester'] ?? '']
-                        : (isset($lastApproved[$stageKeys[$i]]) ? ['data' => $lastApproved[$stageKeys[$i]]['signature_data'], 'mime' => $lastApproved[$stageKeys[$i]]['signature_mime'], 'at' => $lastApproved[$stageKeys[$i]]['reviewed_at'], 'by' => $lastApproved[$stageKeys[$i]]['reviewer'] ?? ''] : null); ?>
+                        : (isset($lastApproved[$sk]) ? ['data' => $lastApproved[$sk]['signature_data'], 'mime' => $lastApproved[$sk]['signature_mime'], 'at' => $lastApproved[$sk]['reviewed_at'], 'by' => $lastApproved[$sk]['reviewer'] ?? ''] : null); ?>
                     <li class="aer-step is-<?= $st['state'] ?>">
                         <span class="detail-label"><?= $i + 1 ?>. <?= $e($st['label']) ?> by</span>
-                        <strong><?= $e(($st['state'] === 'done' && $sig ? $sig['by'] : $st['who']) ?: ['Requester', 'Supervisor / Operations', 'Finance', 'Director'][$i]) ?></strong>
+                        <strong><?= $e(($st['state'] === 'done' && $sig ? $sig['by'] : $st['who']) ?: ($i === 0 ? 'Requester' : ['Supervisor' => 'Supervisor / Operations', 'Verifier' => 'Verifier', 'Finance' => 'Finance', 'Director' => 'Director'][$sk] ?? '—')) ?></strong>
                         <span class="cell-muted"><?= $e($stateText[$st['state']]) ?><?= $st['state'] === 'done' && $sig ? ' · ' . $e($fmtTime($sig['at'])) : '' ?><?= $st['state'] === 'now' && $track['since'] ? ' · for ' . $e(aer_age($track['since'])) : '' ?></span>
                         <?php if ($st['state'] === 'done' && $sig && !empty($sig['data'])): ?><img src="<?= $e(pva_data_uri($sig['data'], $sig['mime'])) ?>" alt="Signature"><?php endif; ?>
                     </li>
@@ -398,7 +418,7 @@ include 'includes/header.php';
             </ol>
             <ol class="aer-history">
                 <?php foreach (array_reverse($reviews) as $v):
-                    $stageLabel = ['Supervisor' => 'Review', 'Procurement' => 'Procurement', 'Finance' => 'Authorisation', 'Director' => 'Approval'][$v['stage']] ?? $v['stage'];
+                    $stageLabel = ['Supervisor' => 'Review', 'Verifier' => 'Verification', 'Procurement' => 'Procurement', 'Finance' => 'Authorisation', 'Director' => 'Approval'][$v['stage']] ?? $v['stage'];
                     $icon = ['Approved' => 'fa-circle-check', 'Returned' => 'fa-rotate-left', 'Rejected' => 'fa-ban'][$v['action']] ?? 'fa-circle'; ?>
                     <li><i class="fas <?= $icon ?>" aria-hidden="true"></i><div>
                         <strong><?= $e($v['reviewer'] ?? 'Someone') ?></strong> · <?= $e($stageLabel) ?>: <?= $e($v['action'] === 'Approved' ? 'signed' : strtolower((string)$v['action'])) ?>
@@ -431,9 +451,15 @@ include 'includes/header.php';
                         <div class="detail-item"><dt class="detail-label">Your role</dt><dd class="detail-value"><?= $e($myStage['role']) ?></dd></div>
                     </dl>
                     <p class="cell-muted">
-                        <?php if ($status === 'Finance Review'): ?>Authorising checks the activity's budget line for <?= $e(substr((string)$r['start_date'], 0, 4)) ?>, signs, and sends it for approval.
-                        <?php elseif ($status === 'Director Approval'): ?>Approving signs the concept note, notifies <?= $e($r['requester'] ?? 'the requester') ?> and emails the PDF to Procurement.
-                        <?php else: ?>Reviewing signs the request and sends it to <?= $e($r['authoriser_name'] ?: 'Finance') ?> for authorisation.<?php endif; ?>
+                        <?php
+                        $flow2 = (int)($r['flow'] ?? 1) >= 2;
+                        $nextStage = aer_stages($r)[$myStage['next']] ?? null;
+                        $nextName = $nextStage ? ((string)($r[strtolower($nextStage['role']) . '_name'] ?? '') ?: 'the ' . strtolower($nextStage['role'])) : '';
+                        $checksBudget = $status === ($flow2 ? 'Director Approval' : 'Finance Review');
+                        ?>
+                        <?= $e(['Review' => 'Reviewing', 'Verify' => 'Verifying', 'Approve' => 'Approving', 'Authorise' => 'Authorising'][$myStage['verb']] ?? $myStage['verb']) ?> <?= $checksBudget ? 'checks the activity\'s budget line for ' . $e(substr((string)$r['start_date'], 0, 4)) . ', ' : '' ?>signs the concept note<?= $nextStage
+                            ? ' and sends it to ' . $e($nextName) . ' for ' . $e(strtolower($nextStage['label'])) . '.'
+                            : ', notifies ' . $e($r['requester'] ?? 'the requester') . ' and emails the PDF to Procurement.' ?>
                     </p>
                     <div class="form-group">
                         <label for="aerComments">Comments</label>
@@ -463,7 +489,7 @@ include 'includes/header.php';
     $q = mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100);
     $statusFilter = (string)($_GET['status'] ?? '');
     $rows = aer_list($conn, $uid, $view, $q, $statusFilter);
-    $statusOptions = ['open' => 'In progress', 'Supervisor Review' => 'In review', 'Finance Review' => 'Awaiting authorisation', 'Director Approval' => 'Awaiting approval', 'Approved' => 'Approved', 'Returned' => 'Returned', 'Rejected' => 'Rejected'];
+    $statusOptions = ['open' => 'In progress', 'Supervisor Review' => 'In review', 'Verification' => 'Awaiting verification', 'Finance Review' => 'Awaiting authorisation', 'Director Approval' => 'Awaiting approval', 'Approved' => 'Approved', 'Returned' => 'Returned', 'Rejected' => 'Rejected'];
     $statCard = static fn(string $label, int $value, string $icon, string $color, string $href): string => '<div class="stat-card" data-stat-href="' . $e($href) . '"><div class="stat-icon ' . $color . '"><i class="fas ' . $icon . '" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">' . $e($label) . '</span><span class="stat-value">' . number_format($value) . '</span></div></div>';
 ?>
     <div class="stats-grid reports-stats">
@@ -520,7 +546,7 @@ include 'includes/header.php';
                         <?php foreach ($rows as $row):
                             $rid = (int)$row['request_id'];
                             $rowStage = aer_my_stage($row, $uid); ?>
-                            <tr>
+                            <tr data-aer-id="<?= $rid ?>" data-aer-status="<?= $e($row['status']) ?>">
                                 <td data-label="Request" class="aer-title-cell">
                                     <a href="activity-event-requests?id=<?= $rid ?>"><?= $e($row['title']) ?></a>
                                     <div class="cell-muted"><?= $e($row['reference_code']) ?> · <?= $e($row['event_type']) ?> · <?= $e($fmtDate($row['start_date'])) ?></div>
@@ -568,7 +594,7 @@ if (!$r || $canResubmit):
         'title' => $r['title'], 'event_type' => $r['event_type'], 'start_date' => $r['start_date'], 'end_date' => $r['end_date'],
         'location' => $r['location'], 'participants' => $r['participants'], 'currency' => $r['currency'], 'concept' => $parts['background'],
         'goal' => $parts['goal'], 'objectives' => $parts['objectives'], 'expected_outcomes' => $parts['outcomes'],
-        'reviewer_id' => $r['reviewer_id'], 'authoriser_id' => $r['authoriser_id'], 'approver_id' => $r['approver_id'],
+        'reviewer_id' => $r['reviewer_id'], 'verifier_id' => $r['verifier_id'] ?? 0, 'authoriser_id' => $r['authoriser_id'], 'approver_id' => $r['approver_id'],
     ] : []);
     if (is_array($old)) {
         $items = [];
@@ -756,14 +782,19 @@ if (!$r || $canResubmit):
                             <p class="form-hint">Checks the concept first.<?= $defaultReviewer > 0 ? ' Your supervisor is suggested.' : '' ?></p>
                         </div>
                         <div class="form-group">
-                            <label for="aerAuthoriser" class="required">2. Authoriser</label>
-                            <select id="aerAuthoriser" name="authoriser_id" class="form-control" required><?= $personOptions((int)($src['authoriser_id'] ?? 0)) ?></select>
-                            <p class="form-hint">Confirms the budget; the activity budget line is checked here.</p>
+                            <label for="aerVerifier" class="required">2. Verifier</label>
+                            <select id="aerVerifier" name="verifier_id" class="form-control" required><?= $personOptions((int)($src['verifier_id'] ?? 0)) ?></select>
+                            <p class="form-hint">Verifies the details and figures after the review.</p>
                         </div>
                         <div class="form-group">
                             <label for="aerApprover" class="required">3. Approver</label>
                             <select id="aerApprover" name="approver_id" class="form-control" required><?= $personOptions((int)($src['approver_id'] ?? 0)) ?></select>
-                            <p class="form-hint">Gives final approval.</p>
+                            <p class="form-hint">Approves the concept note; the activity budget line is checked here.</p>
+                        </div>
+                        <div class="form-group">
+                            <label for="aerAuthoriser" class="required">4. Authoriser</label>
+                            <select id="aerAuthoriser" name="authoriser_id" class="form-control" required><?= $personOptions((int)($src['authoriser_id'] ?? 0)) ?></select>
+                            <p class="form-hint">Gives the final authorisation; Procurement then gets the PDF.</p>
                         </div>
                         <div class="form-group is-wide">
                             <?= $signBox('Prepared by: ' . (string)($_SESSION['full_name'] ?? '')) ?>
@@ -954,13 +985,13 @@ if (!$r || $canResubmit):
         recalc();
 
         // Checks before submitting: jump to the step with the problem.
-        const people = ['aerReviewer', 'aerAuthoriser', 'aerApprover'].map(function (id) { return document.getElementById(id); });
+        const people = ['aerReviewer', 'aerVerifier', 'aerApprover', 'aerAuthoriser'].map(function (id) { return document.getElementById(id); });
         form.addEventListener('submit', function (ev) {
             let msg = '';
             let tab = '';
             if (grand <= 0) { msg = 'Add at least one budget item with a quantity and unit cost.'; tab = 'planning'; }
-            else if (people.some(function (s) { return !s.value; })) { msg = 'Choose a reviewer, an authoriser and an approver.'; tab = 'signoff'; }
-            else if (new Set(people.map(function (s) { return s.value; })).size !== 3) { msg = 'The reviewer, authoriser and approver must be three different people.'; tab = 'signoff'; }
+            else if (people.some(function (s) { return !s.value; })) { msg = 'Choose a reviewer, a verifier, an approver and an authoriser.'; tab = 'signoff'; }
+            else if (new Set(people.map(function (s) { return s.value; })).size !== 4) { msg = 'The reviewer, verifier, approver and authoriser must be four different people.'; tab = 'signoff'; }
             if (msg) {
                 ev.preventDefault();
                 showPanel(tab);
@@ -982,6 +1013,42 @@ if (!$r || $canResubmit):
             }
         });
     }
+
+    /* Auto-refresh: check the statuses on screen every 20 s and reload when one
+       changes (or a new request is waiting for me). Never reloads over an open form. */
+    (function () {
+        const pageId = <?= $r ? (int)$r['request_id'] : 0 ?>;
+        const known = {};
+        if (pageId) { known[pageId] = <?= json_encode($r ? (string)$r['status'] : '') ?>; }
+        document.querySelectorAll('[data-aer-id]').forEach(function (el) { known[el.dataset.aerId] = el.dataset.aerStatus; });
+        let waiting = <?= (int)$stats['waiting'] ?>;
+        let pendingReload = false;
+        function modalOpen() { return !!document.querySelector('.modal.show'); }
+        function reload() {
+            if (modalOpen()) {
+                if (!pendingReload && window.showToast) { window.showToast('A concept note status changed. It will refresh when you close this form.', 'info'); }
+                pendingReload = true;
+                return;
+            }
+            window.location.reload();
+        }
+        function poll() {
+            if (document.hidden) { return; }
+            if (pendingReload) { if (!modalOpen()) { window.location.reload(); } return; }
+            const ids = Object.keys(known).slice(0, 300).join(',');
+            fetch('activity-event-requests?status_poll=1&ids=' + encodeURIComponent(ids), { credentials: 'same-origin', cache: 'no-store' })
+                .then(function (res) { return res.ok ? res.json() : null; })
+                .then(function (data) {
+                    if (!data) { return; }
+                    let changed = data.waiting !== waiting;
+                    Object.keys(data.statuses || {}).forEach(function (id) { if (known[id] !== undefined && data.statuses[id] !== known[id]) { changed = true; } });
+                    if (changed) { reload(); }
+                })
+                .catch(function () {});
+        }
+        setInterval(poll, 20000);
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) { poll(); } });
+    })();
 
     window.addEventListener('load', function () {
         <?php if ($openForm): ?>openModal('aerFormModal');<?php endif; ?>

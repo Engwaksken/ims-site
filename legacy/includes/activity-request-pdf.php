@@ -47,7 +47,7 @@ function aer_concept_note_pdf(mysqli $conn, int $requestId, int $uid, string $ro
 
     $built = aer_concept_note_build($conn, $requestId);
     $r = $built['row'] ?? null;
-    $signers = [(int)($r['reviewer_id'] ?? 0), (int)($r['authoriser_id'] ?? 0), (int)($r['approver_id'] ?? 0)];
+    $signers = [(int)($r['reviewer_id'] ?? 0), (int)($r['verifier_id'] ?? 0), (int)($r['authoriser_id'] ?? 0), (int)($r['approver_id'] ?? 0)];
     if (!$r || ((int)$r['created_by'] !== $uid && !$seeAll && ($uid <= 0 || !in_array($uid, $signers, true)))) {
         http_response_code(404);
         exit('Request not found.');
@@ -113,7 +113,8 @@ function aer_concept_note_build(mysqli $conn, int $requestId): array
             $approvals[$v['stage']] = $v;
         }
     }
-    $approvedAt = $approvals['Director']['reviewed_at'] ?? ($reviews ? end($reviews)['reviewed_at'] : $r['updated_at']);
+    $flow2 = (int)($r['flow'] ?? 1) >= 2;
+    $approvedAt = $approvals[$flow2 ? 'Finance' : 'Director']['reviewed_at'] ?? ($reviews ? end($reviews)['reviewed_at'] : $r['updated_at']);
 
     $parts = function_exists('aer_parse_concept')
         ? aer_parse_concept((string)$r['concept'])
@@ -144,8 +145,11 @@ function aer_concept_note_build(mysqli $conn, int $requestId): array
 
     // Approvals table: requester, then each stage in workflow order. Procurement no
     // longer reviews (it receives the approved note); older requests keep its row.
-    $stages = ['Supervisor' => ['Reviewed by', 'Reviewer']] + (isset($approvals['Procurement']) ? ['Procurement' => ['Approved by', 'Procurement']] : [])
-        + ['Finance' => ['Authorised by', 'Authoriser'], 'Director' => ['Approved by', 'Approver']];
+    // Flow 2: Reviewer -> Verifier -> Approver -> Authoriser.
+    $stages = $flow2
+        ? ['Supervisor' => ['Reviewed by', 'Reviewer'], 'Verifier' => ['Verified by', 'Verifier'], 'Director' => ['Approved by', 'Approver'], 'Finance' => ['Authorised by', 'Authoriser']]
+        : ['Supervisor' => ['Reviewed by', 'Reviewer']] + (isset($approvals['Procurement']) ? ['Procurement' => ['Approved by', 'Procurement']] : [])
+            + ['Finance' => ['Authorised by', 'Authoriser'], 'Director' => ['Approved by', 'Approver']];
     $sigRows = '<tr><td><strong>Prepared by</strong><br><span class="muted">Requester</span></td><td>' . aer_pdf_h($r['requester'] ?? '—')
         . '</td><td>' . aer_pdf_h($date($r['created_at'], 'j M Y')) . '</td><td class="sigcell">'
         . aer_pdf_sig($r['requester_signature'] ?? null, $r['requester_signature_mime'] ?? null) . '</td></tr>';

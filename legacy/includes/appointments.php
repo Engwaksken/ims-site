@@ -11,17 +11,18 @@ declare(strict_types=1);
 |   - Pending:  each invitee gets an in-app notification and an email, and
 |     accepts or declines on their own.
 |   - Accepted: once the organiser and at least one invitee have accepted the
-|     appointment is confirmed. Everyone who accepted gets an .ics invite and
-|     the slot is blocked for them: no new appointment may overlap it. Their
-|     other pending requests that overlap are declined automatically.
-|   - Declined: an invitee declines (or later withdraws). When every invitee
+|     appointment is confirmed. Everyone who accepted gets an .ics invite.
+|     Overlaps are allowed (people multi-task): a booked calendar never
+|     blocks a new appointment, it only adds a heads-up to the message.
+|   - Declined: an invitee declines with a reason (or later withdraws, also
+|     with a reason). When every invitee
 |     has declined, or the organiser declines a time someone else proposed,
 |     the appointment is Declined.
 |   - Cancelled: the organiser cancels it for everyone.
 |   - Rescheduled: any participant proposes a new time (proposed_by). It goes
 |     back to Pending and everyone else accepts or declines it again. Each
 |     version of the time gets its own calendar UID (revision).
-| Slots are also blocked by hub events a person is staffed on.
+| Hub events a person is staffed on are flagged the same way, not blocked.
 | Each participant picks their own reminder lead time;
 | appt_dispatch_reminders() sends them from cron/task-reminders.php and
 | lazily from the page.
@@ -515,7 +516,10 @@ if (!function_exists('appt_hub_event_busy')) {
     }
 }
 
-/** Why [start, end) is not free for these users, or null when it is. */
+/**
+ * Heads-up when [start, end) overlaps something already booked for these
+ * users, or null when it is free. Informational only: double-booking is allowed.
+ */
 if (!function_exists('appt_slot_problem')) {
     function appt_slot_problem(mysqli $conn, array $userIds, string $start, string $end, int $excludeId, int $viewerId): ?string
     {
@@ -528,7 +532,7 @@ if (!function_exists('appt_slot_problem')) {
         if ($events) {
             $e = $events[0];
             $who = $e['user_id'] === $viewerId ? 'You are' : (($e['full_name'] !== '' ? $e['full_name'] : 'A participant') . ' is');
-            return $who . ' staffing the event "' . $e['title'] . '" ' . appt_format_range($e['start_at'], $e['end_at']) . '. Pick another time.';
+            return $who . ' also staffing the event "' . $e['title'] . '" ' . appt_format_range($e['start_at'], $e['end_at']) . '.';
         }
 
         return null;
@@ -540,9 +544,9 @@ if (!function_exists('appt_conflict_message')) {
     function appt_conflict_message(array $conflicts, int $viewerId): string
     {
         $c = $conflicts[0];
-        $who = (int)$c['user_id'] === $viewerId ? 'You already have' : ((string)$c['full_name'] . ' already has');
+        $who = (int)$c['user_id'] === $viewerId ? 'You also have' : ((string)$c['full_name'] . ' also has');
 
-        return $who . ' an appointment ' . appt_format_range((string)$c['start_at'], (string)$c['end_at']) . '. Pick another time.';
+        return $who . ' an appointment ' . appt_format_range((string)$c['start_at'], (string)$c['end_at']) . (count($conflicts) > 1 ? ' and ' . (count($conflicts) - 1) . ' more overlap' . (count($conflicts) > 2 ? 's' : '') : '') . '.';
     }
 }
 
@@ -782,10 +786,8 @@ if (!function_exists('appt_create')) {
         try {
             appt_lock_users($conn, $everyone);
 
-            if ($problem = appt_slot_problem($conn, $everyone, $start, $end, 0, $requesterId)) {
-                $conn->rollback();
-                return ['ok' => false, 'message' => $problem];
-            }
+            // Booked calendars do not block: people can multi-task.
+            $overlapNote = appt_slot_problem($conn, $everyone, $start, $end, 0, $requesterId);
 
             // invitee_id keeps the first invitee for the one-to-one columns.
             $firstInvitee = $requested[0];
@@ -853,7 +855,7 @@ if (!function_exists('appt_create')) {
 
         $who = count($requested) === 1 ? reset($staff) : count($requested) . ' people';
 
-        return ['ok' => true, 'message' => 'Appointment request sent to ' . $who . '. You will be notified as they respond.'];
+        return ['ok' => true, 'message' => 'Appointment request sent to ' . $who . '. You will be notified as they respond.' . ($overlapNote ? ' Heads-up: ' . $overlapNote : '')];
     }
 }
 
@@ -904,11 +906,8 @@ if (!function_exists('appt_accept')) {
                 $newlyBusy = array_map(static fn($p) => (int)$p['user_id'], array_filter($after, static fn($p) => $p['response'] === 'Accepted'));
             }
 
-            $problem = appt_slot_problem($conn, $newlyBusy ?: [$userId], (string)$appt['start_at'], (string)$appt['end_at'], $appointmentId, $userId);
-            if ($problem) {
-                $conn->rollback();
-                return ['ok' => false, 'message' => $problem . ' Decline this request or suggest another time.'];
-            }
+            // Overlaps are allowed; just mention them.
+            $overlapNote = appt_slot_problem($conn, $newlyBusy ?: [$userId], (string)$appt['start_at'], (string)$appt['end_at'], $appointmentId, $userId);
 
             $remindAt = appt_remind_at((string)$appt['start_at'], $remind);
             $stmt = $conn->prepare(
@@ -926,8 +925,8 @@ if (!function_exists('appt_accept')) {
 
             appt_sync_status($conn, $appointmentId, $now);
 
-            // The slot is now blocked for them: release their other overlapping requests.
-            $released = appt_release_overlaps($conn, $newlyBusy, $appointmentId, (string)$appt['start_at'], (string)$appt['end_at'], $now);
+            // Overlapping requests are no longer declined automatically: people can multi-task.
+            $released = [];
 
             $conn->commit();
         } catch (Throwable $e) {
@@ -955,9 +954,10 @@ if (!function_exists('appt_accept')) {
         }
         appt_notify_released($conn, $released);
 
-        return ['ok' => true, 'message' => $appt['status'] === 'Accepted'
+        return ['ok' => true, 'message' => ($appt['status'] === 'Accepted'
             ? 'Appointment accepted and added to your calendar.'
-            : 'Accepted. It will be confirmed once the organiser agrees to the time.'];
+            : 'Accepted. It will be confirmed once the organiser agrees to the time.')
+            . ($overlapNote ? ' Heads-up: ' . $overlapNote : '')];
     }
 }
 
@@ -971,7 +971,10 @@ if (!function_exists('appt_decline')) {
         }
 
         $note = mb_substr(trim($note), 0, 500);
-        $noteValue = $note !== '' ? $note : null;
+        if ($note === '') {
+            return ['ok' => false, 'message' => 'Give a reason for declining so the organiser knows why.'];
+        }
+        $noteValue = $note;
         $now = date('Y-m-d H:i:s');
         $revision = (int)$appt['revision'];
 
@@ -1067,10 +1070,7 @@ if (!function_exists('appt_reschedule')) {
             }
 
             $stillIn = array_map(static fn($p) => (int)$p['user_id'], appt_people($appt, ['Pending', 'Accepted']));
-            if ($problem = appt_slot_problem($conn, [$userId, ...$stillIn], $start, $end, $appointmentId, $userId)) {
-                $conn->rollback();
-                return ['ok' => false, 'message' => $problem];
-            }
+            $overlapNote = appt_slot_problem($conn, [$userId, ...$stillIn], $start, $end, $appointmentId, $userId);
 
             $status = (string)$appt['status'];
             $revision = (int)$appt['revision'];
@@ -1149,7 +1149,7 @@ if (!function_exists('appt_reschedule')) {
                 . '<p>Open <strong>Appointments</strong> in the IMS to accept or decline.</p>'
         );
 
-        return ['ok' => true, 'message' => 'New time sent to ' . appt_name_list($others) . ' for confirmation.'];
+        return ['ok' => true, 'message' => 'New time sent to ' . appt_name_list($others) . ' for confirmation.' . ($overlapNote ? ' Heads-up: ' . $overlapNote : '')];
     }
 }
 
@@ -1173,6 +1173,9 @@ if (!function_exists('appt_cancel')) {
         }
 
         $note = mb_substr(trim($note), 0, 500);
+        if (!$isOrganiser && $note === '') {
+            return ['ok' => false, 'message' => 'Give a reason for declining so the organiser knows why.'];
+        }
         $noteValue = $note !== '' ? $note : null;
         $reason = $note !== '' ? "\nReason: " . $note : '';
         $status = (string)$appt['status'];

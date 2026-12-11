@@ -89,6 +89,8 @@ final class ModuleRegistry
         'requisitions' => 'requisitions.php',
         'requisitions.php' => 'requisitions.php',
         'requisition' => 'requisitions.php',
+        'petty-cash' => 'requisitions.php',
+        'petty-cash.php' => 'requisitions.php',
         'it-support' => 'it-support.php',
         'it-support.php' => 'it-support.php',
         'it_support' => 'it-support.php',

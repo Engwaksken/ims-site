@@ -3,23 +3,23 @@ declare(strict_types=1);
 
 /*
 |--------------------------------------------------------------------------
-| Requisitions
+| Petty cash requests
 |--------------------------------------------------------------------------
-| Staff raise requisitions, pick a Reviewer and an Approver, and follow them
+| Staff raise petty cash requests, pick a Reviewer and an Approver, and follow them
 | through review and approval. Workflow, notifications and the branded PDF:
 | includes/requisitions.php.
 |
 |   requisitions                 statistics + tabbed lists with a progress
 |                                tracker (?view=mine|action|handled|all)
-|   requisitions?new=1           list with the "New requisition" modal open
-|   requisitions?id=ID           tabbed requisition page (details, items,
+|   requisitions?new=1           list with the "New petty cash request" modal open
+|   requisitions?id=ID           tabbed petty cash request page (details, items,
 |                                tracking, history, form preview)
 |   requisitions?id=ID&decide=1  ... with the review / approval modal open
 |   requisitions?edit=ID         ... with the edit modal open
 |   requisitions?pdf=ID          branded PDF (&download=1 to save)
 */
 
-$page_title = 'Requisitions';
+$page_title = 'Petty Cash';
 require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/requisitions.php';
@@ -30,7 +30,7 @@ $e = static fn($v): string => htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBS
 
 if (!rqn_ensure_schema($conn)) {
     include 'includes/header.php'; ?>
-    <div class="card"><div class="card-body"><div class="alert alert-warning">Requisitions are unavailable: the database tables could not be created. Ask an Administrator to run database/migrations/2026_12_02_requisitions.sql.</div></div></div>
+    <div class="card"><div class="card-body"><div class="alert alert-warning">Petty cash requests are unavailable: the database tables could not be created. Ask an Administrator to run database/migrations/2026_12_02_requisitions.sql.</div></div></div>
     <?php include 'includes/footer.php';
     exit;
 }
@@ -46,7 +46,7 @@ if (isset($_GET['pdf'])) {
     $r = rqn_find($conn, (int)$_GET['pdf']);
     if (!$r || !rqn_can_view($r, $uid)) {
         http_response_code(404);
-        exit('Requisition not found.');
+        exit('Petty cash request not found.');
     }
     $built = rqn_pdf($conn, (int)$r['requisition_id']);
     if ($built['pdf'] === null) {
@@ -153,7 +153,7 @@ $openForm = isset($_GET['new']);
 if (isset($_GET['id']) || isset($_GET['edit'])) {
     $r = rqn_find($conn, (int)($_GET['id'] ?? $_GET['edit']));
     if (!$r || !rqn_can_view($r, $uid)) {
-        $_SESSION['notification'] = ['message' => 'Requisition not found.', 'type' => 'warning'];
+        $_SESSION['notification'] = ['message' => 'Petty cash request not found.', 'type' => 'warning'];
         header('Location: requisitions', true, 303);
         exit;
     }
@@ -162,7 +162,7 @@ if (isset($_GET['id']) || isset($_GET['edit'])) {
         if (rqn_is_editable($r, $uid)) {
             $openForm = true;
         } else {
-            $_SESSION['notification'] = ['message' => 'That requisition can no longer be edited.', 'type' => 'warning'];
+            $_SESSION['notification'] = ['message' => 'That petty cash request can no longer be edited.', 'type' => 'warning'];
         }
     }
 }
@@ -239,7 +239,7 @@ include 'includes/header.php';
 .rqn-track:not(.is-compact) .rqn-track-steps{flex-wrap:wrap;row-gap:10px}
 .rqn-track:not(.is-compact) .rqn-track-steps li+li::before{width:48px}
 .rqn-track:not(.is-compact) .rqn-dot{width:30px;height:30px;font-size:12px}
-/* requisition page */
+/* petty cash request page */
 .rqn-head{display:flex;flex-wrap:wrap;gap:16px 24px;justify-content:space-between;align-items:flex-start}
 .rqn-head h2{margin:2px 0 4px;font-size:1.6rem}
 .rqn-tabs{padding:0}
@@ -265,22 +265,22 @@ include 'includes/header.php';
 <div class="page-stack">
     <div class="page-hero">
         <div>
-            <h1><i class="fas fa-file-invoice" aria-hidden="true"></i> Requisitions</h1>
+            <h1><i class="fas fa-money-bill-wave" aria-hidden="true"></i> Petty Cash</h1>
             <p>Request funds or purchases. Choose who reviews and who approves; each is notified by email and in the IMS.</p>
         </div>
         <div class="hero-actions">
             <?php if ($r): ?>
-                <a href="requisitions" class="btn"><i class="fas fa-arrow-left" aria-hidden="true"></i> All requisitions</a>
-                <a href="requisitions?new=1" class="btn btn-primary"><i class="fas fa-plus" aria-hidden="true"></i> New requisition</a>
+                <a href="requisitions" class="btn"><i class="fas fa-arrow-left" aria-hidden="true"></i> All petty cash requests</a>
+                <a href="requisitions?new=1" class="btn btn-primary"><i class="fas fa-plus" aria-hidden="true"></i> New petty cash request</a>
             <?php else: ?>
-                <button type="button" class="btn btn-primary" onclick="openModal('rqnFormModal')"><i class="fas fa-plus" aria-hidden="true"></i> New requisition</button>
+                <button type="button" class="btn btn-primary" onclick="openModal('rqnFormModal')"><i class="fas fa-plus" aria-hidden="true"></i> New petty cash request</button>
             <?php endif; ?>
         </div>
     </div>
 
 <?php if ($r):
     /* ------------------------------------------------------------------
-     | One requisition: summary + tracker, then tabs
+     | One petty cash request: summary + tracker, then tabs
      * ------------------------------------------------------------------ */
     $id = (int)$r['requisition_id'];
     $items = rqn_items($conn, $id);
@@ -325,7 +325,7 @@ include 'includes/header.php';
                         <form method="POST" action="requisitions" data-confirm="Delete this draft?" data-confirm-title="Delete draft" data-confirm-ok="Delete" data-confirm-danger><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="requisition_id" value="<?= $id ?>">
                             <button type="submit" class="btn btn-soft"><i class="fas fa-trash" aria-hidden="true"></i> Delete</button></form>
                     <?php elseif ($isRequester && in_array($status, ['Pending Review', 'Pending Approval', 'Returned'], true)): ?>
-                        <form method="POST" action="requisitions" data-confirm="Cancel this requisition? The reviewer and approver will no longer be able to act on it." data-confirm-title="Cancel requisition" data-confirm-ok="Yes, cancel it" data-confirm-danger><?= csrf_field() ?><input type="hidden" name="action" value="cancel"><input type="hidden" name="requisition_id" value="<?= $id ?>">
+                        <form method="POST" action="requisitions" data-confirm="Cancel this petty cash request? The reviewer and approver will no longer be able to act on it." data-confirm-title="Cancel petty cash request" data-confirm-ok="Yes, cancel it" data-confirm-danger><?= csrf_field() ?><input type="hidden" name="action" value="cancel"><input type="hidden" name="requisition_id" value="<?= $id ?>">
                             <button type="submit" class="btn btn-soft"><i class="fas fa-ban" aria-hidden="true"></i> Cancel</button></form>
                     <?php endif; ?>
                 </div>
@@ -338,7 +338,7 @@ include 'includes/header.php';
     </section>
 
     <div class="card rqn-tabs" data-rqn-tabs>
-        <div class="rqn-tablist" role="tablist" aria-label="Requisition sections">
+        <div class="rqn-tablist" role="tablist" aria-label="Petty cash request sections">
             <?php foreach ($tabs as $key => [$label, $icon, $count]): ?>
                 <button type="button" role="tab" id="rqnTab-<?= $key ?>" aria-controls="rqnPanel-<?= $key ?>" data-tab="<?= $key ?>"
                         aria-selected="<?= $key === 'details' ? 'true' : 'false' ?>" tabindex="<?= $key === 'details' ? '0' : '-1' ?>">
@@ -424,7 +424,7 @@ include 'includes/header.php';
                 <a class="btn btn-secondary btn-sm" href="requisitions?pdf=<?= $id ?>" target="_blank" rel="noopener"><i class="fas fa-up-right-from-square" aria-hidden="true"></i> Open in new tab</a>
                 <a class="btn btn-secondary btn-sm" href="requisitions?pdf=<?= $id ?>&amp;download=1"><i class="fas fa-download" aria-hidden="true"></i> Download PDF</a>
             </div>
-            <iframe class="rqn-preview" title="Requisition form <?= $e(rqn_ref($r)) ?>" data-src="requisitions?pdf=<?= $id ?>"></iframe>
+            <iframe class="rqn-preview" title="Petty cash request form <?= $e(rqn_ref($r)) ?>" data-src="requisitions?pdf=<?= $id ?>"></iframe>
         </div>
     </div>
 
@@ -470,9 +470,9 @@ include 'includes/header.php';
     /* ------------------------------------------------------------------
      | Lists: statistics cards, tabs, table with progress tracker
      * ------------------------------------------------------------------ */
-    $views = ['mine' => ['My requisitions', 'fa-user'], 'action' => ['Waiting for me', 'fa-hourglass-half'], 'handled' => ['Reviewed / approved by me', 'fa-signature']];
+    $views = ['mine' => ['My petty cash requests', 'fa-user'], 'action' => ['Waiting for me', 'fa-hourglass-half'], 'handled' => ['Reviewed / approved by me', 'fa-signature']];
     if ($canViewAll) {
-        $views['all'] = ['All requisitions', 'fa-layer-group'];
+        $views['all'] = ['All petty cash requests', 'fa-layer-group'];
     }
     $view = array_key_exists((string)($_GET['view'] ?? ''), $views) ? (string)$_GET['view'] : ($waiting > 0 ? 'action' : 'mine');
     $q = mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100);
@@ -487,9 +487,9 @@ include 'includes/header.php';
 ?>
     <div class="stats-grid reports-stats">
         <?= $statCard('Waiting for my action', (string)$stats['waiting'], 'fa-hourglass-half', 'bg-amber', 'requisitions?view=action') ?>
-        <?= $statCard('My requisitions in progress', (string)$stats['mine_open'], 'fa-paper-plane', 'bg-blue', 'requisitions?view=mine&status=open') ?>
+        <?= $statCard('My petty cash requests in progress', (string)$stats['mine_open'], 'fa-paper-plane', 'bg-blue', 'requisitions?view=mine&status=open') ?>
         <?= $statCard('Drafts & returned to me', (string)$stats['mine_todo'], 'fa-pen-to-square', 'bg-purple', 'requisitions?view=mine&status=todo') ?>
-        <?= $statCard('My approved requisitions', (string)$stats['mine_approved'], 'fa-circle-check', 'bg-green', 'requisitions?view=mine&status=Approved') ?>
+        <?= $statCard('My approved petty cash requests', (string)$stats['mine_approved'], 'fa-circle-check', 'bg-green', 'requisitions?view=mine&status=Approved') ?>
         <?php if ($canViewAll): ?>
             <?= $statCard('In progress, all staff', (string)$stats['all_open'], 'fa-layer-group', 'bg-slate', 'requisitions?view=all&status=open') ?>
             <?= $statCard('Approved this month, all staff', (string)$stats['all_month'], 'fa-calendar-check', 'bg-green', 'requisitions?view=all&status=Approved', $stats['all_month_ugx'] > 0 ? rqn_money((float)$stats['all_month_ugx'], 'UGX') : '') ?>
@@ -497,7 +497,7 @@ include 'includes/header.php';
     </div>
 
     <div class="card">
-        <nav class="tab-nav" aria-label="Requisition views">
+        <nav class="tab-nav" aria-label="Petty cash request views">
             <?php foreach ($views as $key => [$label, $icon]): ?>
                 <a class="tab-btn<?= $view === $key ? ' active' : '' ?>" href="requisitions?view=<?= $key ?>"<?= $view === $key ? ' aria-current="page"' : '' ?>><i class="fas <?= $icon ?>" aria-hidden="true"></i> <?= $e($label) ?><?php if ($key === 'action' && $waiting): ?> <span class="badge"><?= $waiting ?></span><?php endif; ?></a>
             <?php endforeach; ?>
@@ -520,18 +520,18 @@ include 'includes/header.php';
             <?php if (!$rows): ?>
                 <div class="empty-state">
                     <i class="fas fa-file-invoice" aria-hidden="true"></i>
-                    <p><?= $q !== '' || $statusFilter !== '' ? 'No requisitions match these filters.' : match ($view) {
+                    <p><?= $q !== '' || $statusFilter !== '' ? 'No petty cash requests match these filters.' : match ($view) {
                         'action' => 'Nothing is waiting for your review or approval.',
-                        'handled' => 'You have not reviewed or approved any requisitions yet.',
-                        'all' => 'No requisitions have been sent yet.',
-                        default => 'You have no requisitions yet. Use “New requisition” to raise one.',
+                        'handled' => 'You have not reviewed or approved any petty cash requests yet.',
+                        'all' => 'No petty cash requests have been sent yet.',
+                        default => 'You have no petty cash requests yet. Use “New petty cash request” to raise one.',
                     } ?></p>
                 </div>
             <?php else: ?>
                 <div class="table-responsive">
                     <table class="table table-stack">
                         <thead><tr>
-                            <th scope="col">Requisition</th>
+                            <th scope="col">Petty cash request</th>
                             <?php if ($view !== 'mine'): ?><th scope="col">Requested by</th><?php endif; ?>
                             <th scope="col" style="text-align:right">Amount</th>
                             <th scope="col">Status</th>
@@ -544,7 +544,7 @@ include 'includes/header.php';
                             $rowStep = rqn_my_step($row, $uid);
                             $rowEditable = rqn_is_editable($row, $uid); ?>
                             <tr>
-                                <td data-label="Requisition">
+                                <td data-label="Petty cash request">
                                     <a href="requisitions?id=<?= $rid ?>"><strong><?= $e(rqn_ref($row)) ?></strong></a>
                                     <div class="cell-muted"><?= $e($row['project_code'] !== '' ? $row['project_code'] . ' · ' : '') ?><?= $e($fmtDate($row['req_date'])) ?></div>
                                     <div class="cell-muted"><?= $e(rqn_excerpt((string)$row['description'], 80)) ?></div>
@@ -578,7 +578,7 @@ include 'includes/header.php';
 
 <?php
 /* ------------------------------------------------------------------
- | New / edit requisition modal (lists: new; requisition page: edit)
+ | New / edit petty cash request modal (lists: new; petty cash request page: edit)
  * ------------------------------------------------------------------ */
 if (!$r || $canEdit):
     $src = is_array($old) ? $old : ($r ?? []);
@@ -586,10 +586,12 @@ if (!$r || $canEdit):
     while (count($items) < 3) {
         $items[] = [];
     }
-    $people = rqn_people($conn, $uid);
-    $defaultReviewer = pva_default_approver($conn, $uid);
+    $reviewers = rqn_reviewers($conn, $uid);
+    $approvers = rqn_approvers($conn, $uid);
+    // Suggest the only Finance reviewer / approver when there is just one.
+    $defaultReviewer = count($reviewers) === 1 ? (int)$reviewers[0]['user_id'] : 0;
     $reviewerSel = (int)($src['reviewer_id'] ?? 0) ?: ($r ? 0 : $defaultReviewer);
-    $approverSel = (int)($src['approver_id'] ?? 0);
+    $approverSel = (int)($src['approver_id'] ?? 0) ?: (!$r && count($approvers) === 1 ? (int)$approvers[0]['user_id'] : 0);
     $currencySel = (string)($src['currency'] ?? 'UGX');
     $modeSel = (string)($src['payment_mode'] ?? 'Cash');
     // Stored DECIMAL ("10.00") or re-posted text -> plain number for the input.
@@ -597,10 +599,10 @@ if (!$r || $canEdit):
         $v = str_replace([',', ' '], '', trim((string)$v));
         return is_numeric($v) && (float)$v != 0.0 ? (string)(0 + (float)$v) : '';
     };
-    $personOptions = static function (int $selected) use ($people, $e): string {
-        $html = '<option value="">Choose a person…</option>';
+    $personOptions = static function (array $people, int $selected) use ($e): string {
+        $html = '<option value="">' . ($people ? 'Choose a person…' : 'Nobody eligible: ask an Administrator') . '</option>';
         foreach ($people as $p) {
-            $meta = trim($p['role'] . ($p['department'] !== '' ? ', ' . $p['department'] : ''));
+            $meta = trim(($p['job_title'] !== '' ? $p['job_title'] : $p['role']) . ($p['department'] !== '' ? ', ' . $p['department'] : ''));
             $html .= '<option value="' . (int)$p['user_id'] . '"' . ($selected === (int)$p['user_id'] ? ' selected' : '') . '>'
                 . $e($p['full_name']) . ($meta !== '' ? ' (' . $e($meta) . ')' : '') . '</option>';
         }
@@ -610,11 +612,11 @@ if (!$r || $canEdit):
 <div id="rqnFormModal" class="modal rqn-form-modal" role="dialog" aria-modal="true" aria-labelledby="rqnFormTitle" aria-hidden="true">
     <div class="modal-content">
         <div class="modal-header">
-            <h3 id="rqnFormTitle"><i class="fas fa-file-invoice" aria-hidden="true"></i> <?= $r ? 'Edit ' . $e(rqn_ref($r)) : 'New requisition' ?></h3>
+            <h3 id="rqnFormTitle"><i class="fas fa-file-invoice" aria-hidden="true"></i> <?= $r ? 'Edit ' . $e(rqn_ref($r)) : 'New petty cash request' ?></h3>
             <button type="button" class="close" aria-label="Close">&times;</button>
         </div>
         <form method="POST" action="requisitions" enctype="multipart/form-data" id="rqnForm">
-            <div class="rqn-mtabs" role="tablist" aria-label="Requisition form steps">
+            <div class="rqn-mtabs" role="tablist" aria-label="Petty cash request form steps">
                 <?php foreach (['details' => 'Details', 'items' => 'Items', 'approval' => 'Approval &amp; signature'] as $n => $label): ?>
                     <button type="button" role="tab" id="rqnFTab-<?= $n ?>" aria-controls="rqnFPanel-<?= $n ?>" data-ftab="<?= $n ?>"
                             aria-selected="<?= $n === 'details' ? 'true' : 'false' ?>" tabindex="<?= $n === 'details' ? '0' : '-1' ?>">
@@ -649,9 +651,10 @@ if (!$r || $canEdit):
                         </div>
                         <div class="form-group">
                             <label for="rqnCurrency">Currency</label>
-                            <select id="rqnCurrency" name="currency" class="form-control">
-                                <?php foreach (RQN_CURRENCIES as $c): ?><option<?= $currencySel === $c ? ' selected' : '' ?>><?= $c ?></option><?php endforeach; ?>
+                            <select id="rqnCurrency" name="currency" class="form-control" aria-describedby="rqnCurrencyHint">
+                                <option value="UGX" selected>UGX (Uganda shillings)</option>
                             </select>
+                            <p class="form-hint" id="rqnCurrencyHint">Petty cash is paid in UGX only.</p>
                         </div>
                         <div class="form-group" id="rqnChequeGroup"<?= $modeSel === 'Cheque' ? '' : ' hidden' ?>>
                             <label for="rqnCheque">Cheque no.</label>
@@ -694,13 +697,13 @@ if (!$r || $canEdit):
                     <div class="rqn-grid">
                         <div class="form-group">
                             <label for="rqnReviewer" class="required">Reviewer</label>
-                            <select id="rqnReviewer" name="reviewer_id" class="form-control"><?= $personOptions($reviewerSel) ?></select>
-                            <p class="form-hint">Checks the requisition first.<?= $defaultReviewer > 0 && !$r ? ' Your supervisor is suggested.' : '' ?></p>
+                            <select id="rqnReviewer" name="reviewer_id" class="form-control"><?= $personOptions($reviewers, $reviewerSel) ?></select>
+                            <p class="form-hint">Finance or Accountant only. Checks the request first.</p>
                         </div>
                         <div class="form-group">
                             <label for="rqnApprover" class="required">Approver</label>
-                            <select id="rqnApprover" name="approver_id" class="form-control"><?= $personOptions($approverSel) ?></select>
-                            <p class="form-hint">Gives final approval after the review.</p>
+                            <select id="rqnApprover" name="approver_id" class="form-control"><?= $personOptions($approvers, $approverSel) ?></select>
+                            <p class="form-hint">Executive Director, an Administrator or the Chief Operations Officer. Gives final approval after the review.</p>
                         </div>
                         <div class="form-group is-wide">
                             <?= $signBox('Prepared by: ' . (string)($_SESSION['full_name'] ?? '')) ?>
@@ -722,7 +725,7 @@ if (!$r || $canEdit):
 
 <script>
 (function () {
-    /* Tabs on the requisition page (arrow keys; the #hash remembers the tab). */
+    /* Tabs on the petty cash request page (arrow keys; the #hash remembers the tab). */
     document.querySelectorAll('[data-rqn-tabs]').forEach(function (wrap) {
         const tabs = Array.from(wrap.querySelectorAll('[role="tab"]'));
         const select = function (tab, focus) {
@@ -810,7 +813,7 @@ if (!$r || $canEdit):
         });
     });
 
-    /* Requisition form modal: step tabs, line totals, add / remove items, checks before sending. */
+    /* Petty cash request form modal: step tabs, line totals, add / remove items, checks before sending. */
     const form = document.getElementById('rqnForm');
     if (form) {
         const body = document.getElementById('rqnItems');

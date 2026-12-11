@@ -31,8 +31,31 @@ $isManager = leave_can_manage();
 $canViewAll = leave_can_view_all();
 $reports = leave_reports_of($conn, $uid);
 $canApprove = $isManager || $reports || leave_pending_for($conn, $uid, false);
+$covering = leave_covering($conn, $uid);
+
+// Leave form PDF: requester, approver, person covering, HR / leave dashboard users.
+if (isset($_GET['doc'])) {
+    $docReq = leave_request($conn, (int)$_GET['doc']);
+    if (!$docReq || !leave_can_view_doc($conn, $docReq, $uid, $canViewAll)) {
+        http_response_code(404);
+        exit('Leave form not found.');
+    }
+    $built = leave_pdf($conn, (int)$docReq['request_id']);
+    if ($built['pdf'] === null) {
+        http_response_code(500);
+        exit($built['error']);
+    }
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: ' . (isset($_GET['download']) ? 'attachment' : 'inline') . '; filename="' . $built['file'] . '"');
+    header('X-Content-Type-Options: nosniff');
+    echo $built['pdf'];
+    exit;
+}
 
 $views = ['mine' => 'My leave'];
+if ($covering) {
+    $views['covering'] = 'Covering';
+}
 if ($canApprove) {
     $views['approvals'] = 'Approvals';
 }
@@ -157,6 +180,11 @@ include 'includes/header.php';
 .lv-low { color: var(--red-fg); font-weight: 700; }
 .lv-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .lv-filters .form-control { width: auto; }
+.lv-calc { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; border: 1px solid var(--border); border-radius: var(--radius-md, 10px); padding: 10px 12px; background: var(--surface-muted, #f7f8fa); }
+.lv-calc .lbl { display: block; font-size: 12px; color: var(--ink-600, #667); }
+.lv-calc .v { font-weight: 700; color: var(--ink-900); font-variant-numeric: tabular-nums; }
+.lv-calc .v.lv-low { color: var(--red-fg); }
+@media (max-width: 560px) { .lv-calc { grid-template-columns: 1fr; } }
 </style>
 
 <div class="page-stack">
@@ -175,8 +203,8 @@ include 'includes/header.php';
     <div class="card hr-tabbar">
         <nav class="tab-nav" aria-label="Leave views">
             <?php foreach ($views as $key => $label):
-                $icon = ['mine' => 'fa-user', 'approvals' => 'fa-inbox', 'dashboard' => 'fa-gauge', 'setup' => 'fa-gear'][$key];
-                $n = $key === 'approvals' ? count(leave_pending_for($conn, $uid, $isManager)) : 0; ?>
+                $icon = ['mine' => 'fa-user', 'covering' => 'fa-people-arrows', 'approvals' => 'fa-inbox', 'dashboard' => 'fa-gauge', 'setup' => 'fa-gear'][$key];
+                $n = $key === 'approvals' ? count(leave_pending_for($conn, $uid, $isManager)) : ($key === 'covering' ? count($covering) : 0); ?>
                 <a class="tab-btn<?= $view === $key ? ' active' : '' ?>" href="leave?view=<?= $key ?>"<?= $view === $key ? ' aria-current="page"' : '' ?>><i class="fas <?= $icon ?>" aria-hidden="true"></i> <?= $e($label) ?><?php if ($n): ?> <span class="badge"><?= $n ?></span><?php endif; ?></a>
             <?php endforeach; ?>
         </nav>
@@ -211,7 +239,7 @@ include 'includes/header.php';
             <?php else: ?>
                 <div class="table-responsive">
                     <table class="table table-stack hr-table">
-                        <thead><tr><th>Type</th><th>Dates</th><th>Days</th><th>Status</th><th>Approver</th><th>Note</th><th>Actions</th></tr></thead>
+                        <thead><tr><th>Type</th><th>Dates</th><th>Days</th><th>Covering</th><th>Status</th><th>Approver</th><th>Comments</th><th>Actions</th></tr></thead>
                         <tbody>
                         <?php foreach ($myRequests as $r):
                             $canCancel = $r['status'] === 'Pending' || ($r['status'] === 'Approved' && $r['start_date'] > $today); ?>
@@ -219,10 +247,12 @@ include 'includes/header.php';
                                 <td data-label="Type"><?= $e($r['type_name']) ?></td>
                                 <td data-label="Dates"><?= $e(leave_fmt_date($r['start_date'])) ?><?= $r['end_date'] !== $r['start_date'] ? ' to ' . $e(leave_fmt_date($r['end_date'])) : '' ?><?php if ($r['reason']): ?><div class="hr-muted"><?= $e($r['reason']) ?></div><?php endif; ?></td>
                                 <td data-label="Days" class="lv-num"><?= leave_fmt_days($r['days']) ?></td>
+                                <td data-label="Covering"><?= $e($r['cover_name'] ?: '-') ?></td>
                                 <td data-label="Status"><?= $badge($r['status']) ?></td>
                                 <td data-label="Approver"><?= $e($r['decided_by_name'] ?: ($r['approver_name'] ?: 'HR')) ?></td>
-                                <td data-label="Note"><?= $e($r['decision_note'] ?: '-') ?></td>
+                                <td data-label="Comments"><?= $e($r['decision_note'] ?: '-') ?></td>
                                 <td data-label="Actions">
+                                    <a class="btn btn-sm btn-secondary" href="leave?doc=<?= (int)$r['request_id'] ?>" target="_blank" rel="noopener"><i class="fas fa-file-pdf" aria-hidden="true"></i> Form</a>
                                     <?php if ($canCancel): ?>
                                         <form method="POST" action="leave" data-confirm="Cancel this leave request?" data-confirm-title="Cancel leave" data-confirm-ok="Cancel leave" data-confirm-danger>
                                             <?= csrf_field() ?><input type="hidden" name="action" value="cancel"><input type="hidden" name="request_id" value="<?= (int)$r['request_id'] ?>"><input type="hidden" name="return_view" value="mine">
@@ -236,6 +266,32 @@ include 'includes/header.php';
                     </table>
                 </div>
             <?php endif; ?>
+        </div>
+    </div>
+
+<?php elseif ($view === 'covering'): ?>
+    <div class="card">
+        <div class="card-header"><h3><i class="fas fa-people-arrows" aria-hidden="true"></i> Leave you are covering</h3></div>
+        <div class="card-body">
+            <p class="hr-muted">Colleagues who named you to cover their work while they are on leave. Open the leave form for the details.</p>
+            <div class="table-responsive">
+                <table class="table table-stack hr-table">
+                    <thead><tr><th>Staff</th><th>Type</th><th>Dates</th><th>Days</th><th>Back at work</th><th>Status</th><th>Form</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($covering as $r): ?>
+                        <tr>
+                            <td data-label="Staff"><strong><?= $e($r['user_name']) ?></strong><?php if ($r['reason']): ?><div class="hr-muted"><?= $e($r['reason']) ?></div><?php endif; ?></td>
+                            <td data-label="Type"><?= $e($r['type_name']) ?></td>
+                            <td data-label="Dates"><?= $e(leave_fmt_date($r['start_date'])) ?><?= $r['end_date'] !== $r['start_date'] ? ' to ' . $e(leave_fmt_date($r['end_date'])) : '' ?></td>
+                            <td data-label="Days" class="lv-num"><?= leave_fmt_days($r['days']) ?></td>
+                            <td data-label="Back at work"><?= $e(leave_fmt_date(leave_return_date($conn, (string)$r['end_date']))) ?></td>
+                            <td data-label="Status"><?= $badge($r['status']) ?></td>
+                            <td data-label="Form"><a class="btn btn-sm btn-secondary" href="leave?doc=<?= (int)$r['request_id'] ?>" target="_blank" rel="noopener"><i class="fas fa-file-pdf" aria-hidden="true"></i> Leave form</a></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 
@@ -260,7 +316,7 @@ include 'includes/header.php';
                                 $self = (int)$r['user_id'] === $uid; ?>
                                 <tr>
                                     <td data-label="Select"><?php if (!$self): ?><input type="checkbox" class="hr-sel" name="request_ids[]" value="<?= (int)$r['request_id'] ?>" aria-label="Select request from <?= $e($r['user_name']) ?>"><?php endif; ?></td>
-                                    <td data-label="Staff"><strong><?= $e($r['user_name']) ?></strong><?php if ($self): ?><div class="hr-muted">Your own request: someone else must decide it</div><?php endif; ?><div class="hr-muted">Requested <?= $e(date('j M Y', strtotime((string)$r['created_at']))) ?></div></td>
+                                    <td data-label="Staff"><strong><?= $e($r['user_name']) ?></strong><?php if ($self): ?><div class="hr-muted">Your own request: someone else must decide it</div><?php endif; ?><div class="hr-muted">Requested <?= $e(date('j M Y', strtotime((string)$r['created_at']))) ?> &middot; <a href="leave?doc=<?= (int)$r['request_id'] ?>" target="_blank" rel="noopener">Leave form</a></div></td>
                                     <td data-label="Type"><?= $e($r['type_name']) ?></td>
                                     <td data-label="Dates"><?= $e(leave_fmt_date($r['start_date'])) ?><?= $r['end_date'] !== $r['start_date'] ? ' to ' . $e(leave_fmt_date($r['end_date'])) : '' ?><?php if ($r['reason']): ?><div class="hr-muted"><?= $e($r['reason']) ?></div><?php endif; ?></td>
                                     <td data-label="Days" class="lv-num"><?= leave_fmt_days($r['days']) ?></td>
@@ -271,7 +327,7 @@ include 'includes/header.php';
                             </tbody>
                         </table>
                     </div>
-                    <div class="form-group" style="margin-top:12px"><label for="lvNote">Note to staff (required when declining)</label><input id="lvNote" name="note" class="form-control" maxlength="500"></div>
+                    <div class="form-group" style="margin-top:12px"><label for="lvNote">Comments to the staff member (required when declining)</label><input id="lvNote" name="note" class="form-control" maxlength="500"></div>
                     <div class="hr-inline">
                         <button class="btn btn-primary" name="decision" value="Approved"><i class="fas fa-check" aria-hidden="true"></i> Approve selected</button>
                         <button class="btn btn-danger" name="decision" value="Rejected"><i class="fas fa-xmark" aria-hidden="true"></i> Decline selected</button>
@@ -289,7 +345,7 @@ include 'includes/header.php';
             <?php else: ?>
                 <div class="table-responsive">
                     <table class="table table-stack hr-table">
-                        <thead><tr><th>Staff</th><th>Type</th><th>Dates</th><th>Days</th><th>Status</th><th>By</th><th>Note</th></tr></thead>
+                        <thead><tr><th>Staff</th><th>Type</th><th>Dates</th><th>Days</th><th>Status</th><th>By</th><th>Comments</th><th>Form</th></tr></thead>
                         <tbody>
                         <?php foreach ($decided as $r): ?>
                             <tr>
@@ -299,7 +355,8 @@ include 'includes/header.php';
                                 <td data-label="Days" class="lv-num"><?= leave_fmt_days($r['days']) ?></td>
                                 <td data-label="Status"><?= $badge($r['status']) ?></td>
                                 <td data-label="By"><?= $e($r['decided_by_name'] ?: '-') ?></td>
-                                <td data-label="Note"><?= $e($r['decision_note'] ?: '-') ?></td>
+                                <td data-label="Comments"><?= $e($r['decision_note'] ?: '-') ?></td>
+                                <td data-label="Form"><a href="leave?doc=<?= (int)$r['request_id'] ?>" target="_blank" rel="noopener"><i class="fas fa-file-pdf" aria-hidden="true"></i> PDF</a></td>
                             </tr>
                         <?php endforeach; ?>
                         </tbody>
@@ -562,17 +619,24 @@ include 'includes/header.php';
                     <div class="form-group is-wide"><label for="lvType" class="required">Leave type</label>
                         <select id="lvType" name="type_id" class="form-control" required>
                             <?php foreach ($types as $t): $b = $myBalances[(int)$t['type_id']] ?? null; ?>
-                                <option value="<?= (int)$t['type_id'] ?>"><?= $e($t['name']) ?><?= $b ? ' (' . leave_fmt_days($b['remaining'] - $b['pending']) . ' days available)' : '' ?></option>
+                                <option value="<?= (int)$t['type_id'] ?>"<?= $b ? ' data-available="' . $e(leave_fmt_days($b['remaining'] - $b['pending'])) . '"' : '' ?>><?= $e($t['name']) ?><?= $b ? ' (' . leave_fmt_days($b['remaining'] - $b['pending']) . ' days available)' : '' ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>
                     <div class="form-group"><label for="lvStart" class="required">First day</label><input id="lvStart" type="date" name="start_date" class="form-control" required min="<?= date('Y-m-d', strtotime('-30 days')) ?>"></div>
-                    <div class="form-group"><label for="lvEnd" class="required">Last day</label><input id="lvEnd" type="date" name="end_date" class="form-control" required></div>
-                    <div class="form-group is-wide"><label><input type="checkbox" name="half_day" value="1"> Half day (only when the first and last day are the same)</label></div>
-                    <div class="form-group is-wide"><label for="lvCover">Who covers your work?</label><select id="lvCover" name="cover_user_id" class="form-control"><option value="0">-</option><?php foreach ($staffOptions as $s): if ((int)$s['user_id'] === $uid) continue; ?><option value="<?= (int)$s['user_id'] ?>"><?= $e($s['full_name']) ?></option><?php endforeach; ?></select></div>
-                    <div class="form-group is-wide"><label for="lvReason">Reason or note</label><textarea id="lvReason" name="reason" class="form-control" rows="3" maxlength="1000"></textarea></div>
+                    <div class="form-group"><label for="lvDays" class="required">Number of leave days</label><input id="lvDays" type="number" name="days_requested" class="form-control" required min="0.5" max="366" step="0.5" inputmode="decimal" placeholder="e.g. 5"><small class="form-hint">Working days. Use .5 for a half day.</small></div>
+                    <div class="form-group is-wide">
+                        <div class="lv-calc" id="lvCalc" aria-live="polite">
+                            <div><span class="lbl">Last day</span><span class="v" id="lvCalcEnd">-</span></div>
+                            <div><span class="lbl">Back at work</span><span class="v" id="lvCalcBack">-</span></div>
+                            <div><span class="lbl">Days remaining after this</span><span class="v" id="lvCalcLeft">-</span></div>
+                        </div>
+                        <input type="hidden" name="end_date" id="lvEnd">
+                    </div>
+                    <div class="form-group is-wide"><label for="lvCover">Who covers your work while you are away?</label><select id="lvCover" name="cover_user_id" class="form-control"><option value="0">- Nobody named -</option><?php foreach ($staffOptions as $s): if ((int)$s['user_id'] === $uid) continue; ?><option value="<?= (int)$s['user_id'] ?>"><?= $e($s['full_name']) ?></option><?php endforeach; ?></select><small class="form-hint">They get a notification and an email with your leave form, and again when it is approved.</small></div>
+                    <div class="form-group is-wide"><label for="lvReason">Comments</label><textarea id="lvReason" name="reason" class="form-control" rows="3" maxlength="1000" placeholder="Reason for the leave, handover notes or contact while away"></textarea></div>
                 </div>
-                <p class="form-hint">Weekends and public holidays are not counted. Your request goes to your supervisor<?= leave_supervisor_id($conn, $uid) ? '' : ' (none is set on your profile, so HR will decide it)' ?>.</p>
+                <p class="form-hint">Weekends and public holidays are skipped when the last day is worked out. Your request goes to your supervisor<?= leave_supervisor_id($conn, $uid) ? '' : ' (none is set on your profile, so HR will decide it)' ?>.</p>
             </div>
             <div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="closeModal('lvRequestModal')">Cancel</button><button class="btn btn-primary">Send request</button></div>
         </form>
@@ -604,8 +668,44 @@ include 'includes/header.php';
 <?php endif; ?>
 
 <script>
-// Keep "last day" on or after "first day" in both forms.
-[['lvStart', 'lvEnd'], ['lvRStart', 'lvREnd']].forEach(function (p) {
+// Request form: first day + number of working days -> last day, return date, days left.
+(function () {
+    var holidays = <?= json_encode(array_fill_keys(leave_holiday_dates($conn), 1)) ?: '{}' ?>;
+    var start = document.getElementById('lvStart'), days = document.getElementById('lvDays'),
+        type = document.getElementById('lvType'), end = document.getElementById('lvEnd');
+    if (!start || !days || !type || !end) return;
+    function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    function working(d) { var w = d.getDay(); return w !== 0 && w !== 6 && !holidays[iso(d)]; }
+    function nice(d) { return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); }
+    function fmt(n) { return (Math.round(n * 10) / 10).toString(); }
+    function calc() {
+        var outEnd = document.getElementById('lvCalcEnd'), outBack = document.getElementById('lvCalcBack'), outLeft = document.getElementById('lvCalcLeft');
+        var n = Math.round(parseFloat(days.value) * 2) / 2;
+        var opt = type.options[type.selectedIndex], avail = opt ? opt.getAttribute('data-available') : null;
+        outLeft.classList.remove('lv-low');
+        if (avail === null) { outLeft.textContent = 'Not tracked'; }
+        else if (n > 0) { var left = parseFloat(avail) - n; outLeft.textContent = fmt(left) + ' of ' + avail; if (left < 0) outLeft.classList.add('lv-low'); }
+        else { outLeft.textContent = avail + ' available'; }
+        if (!start.value || !(n > 0)) { outEnd.textContent = '-'; outBack.textContent = '-'; end.value = ''; return; }
+        var p = start.value.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]), guard = 0;
+        while (!working(d) && guard++ < 60) d.setDate(d.getDate() + 1);
+        var need = Math.ceil(n), count = 0;
+        for (guard = 0; guard < 800; guard++) {
+            if (working(d) && ++count >= need) break;
+            d.setDate(d.getDate() + 1);
+        }
+        end.value = iso(d);
+        outEnd.textContent = nice(d) + (n % 1 ? ' (half day)' : '');
+        var b = new Date(d); b.setDate(b.getDate() + 1);
+        for (guard = 0; guard < 60 && !working(b); guard++) b.setDate(b.getDate() + 1);
+        outBack.textContent = nice(b);
+    }
+    [start, days, type].forEach(function (el) { el.addEventListener('input', calc); el.addEventListener('change', calc); });
+    calc();
+})();
+
+// Record form: keep "last day" on or after "first day".
+[['lvRStart', 'lvREnd']].forEach(function (p) {
     var s = document.getElementById(p[0]), en = document.getElementById(p[1]);
     if (!s || !en) return;
     s.addEventListener('change', function () { en.min = s.value; if (!en.value || en.value < s.value) en.value = s.value; });

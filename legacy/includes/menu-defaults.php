@@ -18,7 +18,7 @@ if (!function_exists('ims_default_menu_items')) {
     function ims_default_menu_items(): array
     {
         return [
-            'requisitions' => ['icon' => 'fa-file-invoice', 'label' => 'Requisitions', 'category' => 'General', 'sort_order' => 5],
+            'requisitions' => ['icon' => 'fa-money-bill-wave', 'label' => 'Petty Cash', 'category' => 'General', 'sort_order' => 5],
             'appointments' => ['icon' => 'fa-handshake', 'label' => 'Appointments', 'category' => 'Operations', 'sort_order' => 16],
             'it-support' => ['icon' => 'fa-screwdriver-wrench', 'label' => 'IT Support', 'category' => 'Operations', 'sort_order' => 17],
             'esign' => ['icon' => 'fa-file-signature', 'label' => 'E-Signatures', 'category' => 'Operations', 'sort_order' => 18],
@@ -376,6 +376,7 @@ if (!function_exists('ims_menu_label_renames')) {
     {
         return [
             'label:activity-event-requests@2026-12-11' => ['activity-event-requests', 'Concept Notes'],
+            'label:requisitions@2026-12-11' => ['requisitions', 'Petty Cash'],
             'icon:notifications@2026-12-11' => ['notifications', null, 'fa-bell'],
         ];
     }
