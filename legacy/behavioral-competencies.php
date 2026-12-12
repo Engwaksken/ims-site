@@ -149,19 +149,27 @@ include 'includes/header.php';
 .bc-page .field input:focus,.bc-page .field select:focus,.bc-page .field textarea:focus,
 .bc-page .add-indicator-form input:focus{border-color:var(--brand-500);box-shadow:var(--focus-ring);}
 .bc-page .req{color:var(--red-fg);}
-.group-card{margin-bottom:16px;}
-.group-card-head{padding:12px 18px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--ink-50);background:var(--surface-hover);}
-.group-card-head .g-name{flex:1;font-weight:700;font-size:14px;color:var(--ink-700);}
-.group-card-head .g-meta{font-size:12px;color:var(--ink-300);}
-.indicator-row{display:flex;align-items:center;gap:10px;padding:10px 18px;border-bottom:1px solid var(--ink-50);transition:background .12s;}
+.bc-tools{display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-bottom:12px;}
+.bc-tools span{margin-right:auto;color:var(--ink-400);font-size:13px;}
+.group-card{margin-bottom:12px;}
+.group-card-head{padding:8px 18px 8px 8px;display:flex;align-items:center;gap:10px;}
+.group-card-head form,.ind-actions form{margin:0;}
+.group-toggle{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:10px;border:0;border-radius:var(--radius-sm);background:none;font:inherit;text-align:left;color:var(--ink-700);cursor:pointer;}
+.group-toggle:hover{background:var(--surface-hover);}
+.group-toggle .fa-chevron-right{width:14px;font-size:12px;color:var(--ink-400);transition:transform .15s;}
+.group-toggle[aria-expanded="true"] .fa-chevron-right{transform:rotate(90deg);}
+.g-name{font-weight:700;font-size:14px;overflow-wrap:anywhere;}
+.g-meta{font-size:12px;color:var(--ink-400);white-space:nowrap;}
+.group-body{border-top:1px solid var(--ink-50);}
+.group-desc{margin:0;padding:14px 20px 4px;color:var(--ink-400);font-size:13px;line-height:1.5;}
+.indicator-row{display:flex;align-items:center;gap:10px;padding:10px 18px;border-bottom:1px solid var(--ink-50);}
 .indicator-row:last-child{border-bottom:none;}
 .indicator-row:hover{background:var(--surface-hover);}
-.drag-handle{color:var(--ink-100);font-size:14px;flex-shrink:0;cursor:grab;}
-.ind-seq{width:24px;text-align:center;font-family:var(--font-mono);font-size:11px;color:var(--ink-300);flex-shrink:0;}
-.ind-text{flex:1;font-size:13px;line-height:1.5;}
-.ind-text.inactive{color:var(--ink-200);text-decoration:line-through;}
+.ind-seq{width:24px;text-align:center;font-size:12px;color:var(--ink-400);flex-shrink:0;}
+.ind-text{flex:1;min-width:0;font-size:13px;line-height:1.5;overflow-wrap:anywhere;}
+.ind-text.inactive{color:var(--ink-300);text-decoration:line-through;}
 .ind-actions{display:flex;gap:6px;flex-shrink:0;}
-.ind-empty{padding:16px 20px;color:var(--ink-300);font-size:13px;font-style:italic;}
+.ind-empty{padding:16px 20px;color:var(--ink-400);font-size:13px;}
 .add-indicator-form{padding:12px 18px;background:var(--surface-hover);border-top:1px dashed var(--ink-100);display:none;}
 .add-indicator-form.open{display:block;}
 .add-indicator-form .irow{display:flex;gap:10px;align-items:flex-end;}
@@ -170,7 +178,14 @@ include 'includes/header.php';
 .modal-backdrop.open{display:flex;}
 .modal-backdrop .modal-card{width:100%;max-width:520px;margin:auto;}
 .modal-backdrop .modal-foot{padding:14px 24px;border-top:1px solid var(--ink-50);display:flex;gap:10px;justify-content:flex-end;}
-@media(max-width:768px){.bc-page .col-2{grid-template-columns:1fr;}}
+@media(max-width:768px){
+    .bc-page .col-2{grid-template-columns:1fr;}
+    .group-card-head{flex-wrap:wrap;padding:8px;}
+    .group-toggle{flex:1 1 100%;}
+    .indicator-row{flex-wrap:wrap;}
+    .ind-text{flex:1 1 70%;}
+}
+@media print{.group-body[hidden]{display:block !important;}}
 </style>
 
 <div class="page-stack bc-page">
@@ -202,35 +217,42 @@ include 'includes/header.php';
 </div>
 <?php else: ?>
 <div id="groupsContainer">
-<?php foreach ($groups as $gi => $g): ?>
-<div class="panel group-card" data-gid="<?php echo $g['group_id']; ?>">
+<div class="bc-tools">
+    <span><?php echo count($groups); ?> group<?php echo count($groups) === 1 ? '' : 's'; ?>, <?php $total = array_sum(array_map(fn($g) => count($g['indicators']), $groups)); echo $total; ?> indicator<?php echo $total === 1 ? '' : 's'; ?></span>
+    <button type="button" class="btn btn-secondary btn-sm" data-bc-all="open"><i class="fas fa-angles-down" aria-hidden="true"></i> Expand all</button>
+    <button type="button" class="btn btn-secondary btn-sm" data-bc-all="close"><i class="fas fa-angles-up" aria-hidden="true"></i> Collapse all</button>
+</div>
+<?php foreach ($groups as $gi => $g): $gid = (int) $g['group_id']; $n = count($g['indicators']); ?>
+<div class="panel group-card">
     <div class="group-card-head">
-        <span class="g-meta"><?php echo $gi+1; ?>.</span>
-        <span class="g-name"><?php echo htmlspecialchars($g['group_name']); ?></span>
-        <?php if ($g['description']): ?>
-            <span class="g-meta" title="<?php echo htmlspecialchars($g['description']); ?>"><i class="fas fa-info-circle"></i></span>
-        <?php endif; ?>
+        <button type="button" class="group-toggle" data-gid="<?php echo $gid; ?>" aria-expanded="false" aria-controls="groupBody-<?php echo $gid; ?>">
+            <i class="fas fa-chevron-right" aria-hidden="true"></i>
+            <span class="g-name"><?php echo $gi+1; ?>. <?php echo htmlspecialchars($g['group_name']); ?></span>
+            <span class="g-meta"><?php echo $n; ?> indicator<?php echo $n === 1 ? '' : 's'; ?></span>
+        </button>
         <span class="badge <?php echo $g['is_active'] ? 'badge-success' : 'badge-secondary'; ?>">
             <?php echo $g['is_active'] ? 'Active' : 'Inactive'; ?>
         </span>
-        <span class="g-meta"><?php echo count($g['indicators']); ?> indicators</span>
-        <button class="btn btn-secondary btn-sm" onclick='openEditGroupModal(<?php echo json_encode($g); ?>)'>
-            <i class="fas fa-edit"></i> Edit
+        <button type="button" class="btn btn-secondary btn-sm" onclick="openEditGroupModal(<?php echo htmlspecialchars(json_encode(array_diff_key($g, ['indicators' => 1])), ENT_QUOTES); ?>)">
+            <i class="fas fa-edit" aria-hidden="true"></i> Edit
         </button>
-        <form method="POST" style="display:inline" onsubmit="return confirm('Delete this group and ALL its indicators?')">
+        <form method="POST" data-confirm="Delete this group and all its indicators?" data-confirm-title="Delete competency group" data-confirm-ok="Delete" data-confirm-danger>
             <input type="hidden" name="action" value="delete_group">
-            <input type="hidden" name="group_id" value="<?php echo $g['group_id']; ?>">
-            <button class="btn btn-danger btn-sm" type="submit"><i class="fas fa-trash"></i></button>
+            <input type="hidden" name="group_id" value="<?php echo $gid; ?>">
+            <button class="btn btn-danger btn-sm" type="submit" title="Delete group" aria-label="Delete <?php echo htmlspecialchars($g['group_name']); ?>"><i class="fas fa-trash" aria-hidden="true"></i></button>
         </form>
     </div>
 
-    <div class="indicator-list" id="indList-<?php echo $g['group_id']; ?>">
+    <div class="group-body" id="groupBody-<?php echo $gid; ?>" hidden>
+    <?php if (trim((string) $g['description']) !== ''): ?>
+        <p class="group-desc"><?php echo nl2br(htmlspecialchars($g['description'])); ?></p>
+    <?php endif; ?>
+    <div class="indicator-list">
         <?php if (empty($g['indicators'])): ?>
-        <div class="ind-empty">No indicators yet — add one below.</div>
+        <div class="ind-empty">No indicators yet. Add the first one below.</div>
         <?php else: ?>
         <?php foreach ($g['indicators'] as $ii => $ind): ?>
-        <div class="indicator-row" data-iid="<?php echo $ind['indicator_id']; ?>">
-            <i class="fas fa-grip-vertical drag-handle"></i>
+        <div class="indicator-row">
             <span class="ind-seq"><?php echo $ii+1; ?></span>
             <span class="ind-text <?php echo $ind['is_active'] ? '' : 'inactive'; ?>">
                 <?php echo htmlspecialchars($ind['indicator_text']); ?>
@@ -239,13 +261,13 @@ include 'includes/header.php';
                 <?php echo $ind['is_active'] ? 'Active' : 'Off'; ?>
             </span>
             <div class="ind-actions">
-                <button class="btn btn-secondary btn-sm" onclick='openEditIndicatorModal(<?php echo json_encode($ind); ?>)'>
-                    <i class="fas fa-edit"></i>
+                <button type="button" class="btn btn-secondary btn-sm" title="Edit indicator" aria-label="Edit indicator <?php echo $ii+1; ?>" onclick="openEditIndicatorModal(<?php echo htmlspecialchars(json_encode($ind), ENT_QUOTES); ?>)">
+                    <i class="fas fa-edit" aria-hidden="true"></i>
                 </button>
-                <form method="POST" style="display:inline" onsubmit="return confirm('Delete this indicator?')">
+                <form method="POST" data-confirm="Delete this indicator?" data-confirm-title="Delete indicator" data-confirm-ok="Delete" data-confirm-danger>
                     <input type="hidden" name="action" value="delete_indicator">
                     <input type="hidden" name="indicator_id" value="<?php echo $ind['indicator_id']; ?>">
-                    <button class="btn btn-danger btn-sm" type="submit"><i class="fas fa-times"></i></button>
+                    <button class="btn btn-danger btn-sm" type="submit" title="Delete indicator" aria-label="Delete indicator <?php echo $ii+1; ?>"><i class="fas fa-trash" aria-hidden="true"></i></button>
                 </form>
             </div>
         </div>
@@ -272,9 +294,10 @@ include 'includes/header.php';
     </div>
 
     <div class="group-card-foot">
-        <button class="btn btn-secondary btn-sm" onclick="toggleAddForm(<?php echo $g['group_id']; ?>)">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleAddForm(<?php echo $g['group_id']; ?>)">
             <i class="fas fa-plus"></i> Add Indicator
         </button>
+    </div>
     </div>
 </div>
 <?php endforeach; ?>
@@ -409,4 +432,28 @@ function toggleAddForm(gid){
     f.classList.toggle('open');
     if(f.classList.contains('open'))f.querySelector('input[name="indicator_text"]').focus();
 }
+
+// Collapse / expand. Open groups are remembered for this browser tab, so saving
+// an indicator (which reloads the page) does not close the group being edited.
+(function () {
+    const toggles = Array.from(document.querySelectorAll('.group-toggle'));
+    const KEY = 'bc_open_groups';
+    const setOpen = function (btn, open) {
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        document.getElementById(btn.getAttribute('aria-controls')).hidden = !open;
+    };
+    const remember = function () {
+        const open = toggles.filter(b => b.getAttribute('aria-expanded') === 'true').map(b => b.dataset.gid);
+        try { sessionStorage.setItem(KEY, JSON.stringify(open)); } catch (e) {}
+    };
+    let saved = [];
+    try { saved = JSON.parse(sessionStorage.getItem(KEY)) || []; } catch (e) {}
+    toggles.forEach(function (btn) {
+        setOpen(btn, saved.includes(btn.dataset.gid));
+        btn.addEventListener('click', function () { setOpen(btn, btn.getAttribute('aria-expanded') !== 'true'); remember(); });
+    });
+    document.querySelectorAll('[data-bc-all]').forEach(function (b) {
+        b.addEventListener('click', function () { toggles.forEach(t => setOpen(t, b.dataset.bcAll === 'open')); remember(); });
+    });
+})();
 </script>
