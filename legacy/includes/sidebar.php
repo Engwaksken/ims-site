@@ -33,6 +33,7 @@ if (isset($conn) && $conn instanceof mysqli) {
     ims_apply_menu_relocations($conn);
     ims_apply_menu_hr_group($conn);
     ims_apply_menu_label_renames($conn);
+    ims_apply_menu_procurement_merge($conn);
 
     // Event attendance reminders when cron is not scheduled (throttled, runs after the page is sent).
     require_once __DIR__ . '/event-reminders.php';

@@ -326,7 +326,7 @@ function procurement_import_handle(mysqli $conn, int $userId, string $userName, 
 {
     $back = static function (string $type, string $message): never {
         $_SESSION[$type] = $message;
-        header('Location: manage_procurement');
+        header('Location: manage_procurement?tab=purchases');
         exit;
     };
 

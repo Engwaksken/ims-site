@@ -11,7 +11,8 @@ require_once __DIR__ . '/asset-import.php';
 
 function redirect_to_assets(): never
 {
-    header('Location: manage_assets');
+    // Procurement reviews asset requests too and sets where to go back to.
+    header('Location: ' . ($GLOBALS['ims_asset_return'] ?? 'manage_assets'));
     exit;
 }
 

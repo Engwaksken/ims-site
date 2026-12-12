@@ -11,13 +11,13 @@ date_default_timezone_set('Africa/Nairobi');
 
 function redirect_my_requests(): never
 {
-    header('Location: ../my_requests');
+    header('Location: manage_procurement?tab=assets');
     exit;
 }
 
 function redirect_asset_request_form(): never
 {
-    header('Location: ../my_requests');
+    header('Location: manage_procurement?tab=assets');
     exit;
 }
 
@@ -51,13 +51,11 @@ function handleMyRequestPostActions(mysqli $conn, int $currentUserId): void
     $action = trim((string)($_POST['action'] ?? ''));
 
     match ($action) {
-        'submit_request',
-        'create_request',
-        'asset_request'  => submitMyAssetRequest($conn, $currentUserId),
-
-        'update_request' => updateMyAssetRequest($conn, $currentUserId),
-        'cancel_request' => cancelMyAssetRequest($conn, $currentUserId),
-        default          => null,
+        // Names differ from the purchase request actions on the same page.
+        'asset_request' => submitMyAssetRequest($conn, $currentUserId),
+        'asset_update'  => updateMyAssetRequest($conn, $currentUserId),
+        'asset_cancel'  => cancelMyAssetRequest($conn, $currentUserId),
+        default         => null,
     };
 }
 
@@ -397,23 +395,44 @@ function getMyRequestCategories(mysqli $conn): array
     return $categories;
 }
 
-function getMyRequestsPageData(mysqli $conn, int $currentUserId): array
+/**
+ * One page of asset requests: the user's own, or everyone's for people who
+ * manage assets ($seeAll; ?mine=1 narrows it to their own).
+ * 'counts' is status => total over everything the user may see.
+ */
+function getMyRequestsPageData(mysqli $conn, int $currentUserId, bool $seeAll = false): array
 {
+    $mine = $seeAll && ($_GET['mine'] ?? '') === '1';
+    $all  = $seeAll && !$mine ? 1 : 0;
+
+    $counts = [];
+    $scope = $seeAll ? 1 : 0;
+    $countRows = $conn->prepare('SELECT status, COUNT(*) AS total FROM asset_requests WHERE (staff_id = ? OR ? = 1) GROUP BY status');
+    if ($countRows) {
+        $countRows->bind_param('ii', $currentUserId, $scope);
+        $countRows->execute();
+        foreach ($countRows->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
+            $counts[(string)$row['status']] = (int)$row['total'];
+        }
+        $countRows->close();
+    }
+
     $search = trim((string)($_GET['search'] ?? ''));
     $page   = max(1, (int)($_GET['page'] ?? 1));
     $limit  = 10;
     $offset = ($page - 1) * $limit;
 
-    [$where, $types, $params] = buildMyRequestsWhere($currentUserId, $search);
+    [$where, $types, $params] = buildMyRequestsWhere($currentUserId, $search, $all);
 
     if (isset($_GET['export']) && $_GET['export'] === 'pdf') {
-        exportMyRequestsPdf($conn, $where, $types, $params);
+        exportMyRequestsPdf($conn, $where, $types, $params, $all === 1);
     }
 
     $countStmt = $conn->prepare("
         SELECT COUNT(*) AS total
         FROM asset_requests ar
         LEFT JOIN asset_categories c ON c.category_id = ar.category_id
+        LEFT JOIN users staff ON staff.user_id = ar.staff_id
         $where
     ");
     $countStmt->bind_param($types, ...$params);
@@ -422,6 +441,8 @@ function getMyRequestsPageData(mysqli $conn, int $currentUserId): array
     $countStmt->close();
 
     $totalPages = max(1, (int)ceil($totalRows / $limit));
+    $page = min($page, $totalPages);
+    $offset = ($page - 1) * $limit;
 
     $listTypes  = $types . 'ii';
     $listParams = [...$params, $limit, $offset];
@@ -432,11 +453,13 @@ function getMyRequestsPageData(mysqli $conn, int $currentUserId): array
             c.category_name,
             a.asset_code,
             a.asset_name AS assigned_asset,
-            approver.full_name AS approved_by_name
+            approver.full_name AS approved_by_name,
+            staff.full_name AS staff_name
         FROM asset_requests ar
         LEFT JOIN asset_categories c ON c.category_id = ar.category_id
         LEFT JOIN assets a ON a.asset_id = ar.asset_id
         LEFT JOIN users approver ON approver.user_id = ar.approved_by
+        LEFT JOIN users staff ON staff.user_id = ar.staff_id
         $where
         ORDER BY ar.requested_at DESC
         LIMIT ? OFFSET ?
@@ -455,6 +478,8 @@ function getMyRequestsPageData(mysqli $conn, int $currentUserId): array
     return [
         'requests'   => $requests,
         'search'     => $search,
+        'mine'       => $mine,
+        'counts'     => $counts,
         'page'       => $page,
         'limit'      => $limit,
         'totalRows'  => $totalRows,
@@ -462,11 +487,11 @@ function getMyRequestsPageData(mysqli $conn, int $currentUserId): array
     ];
 }
 
-function buildMyRequestsWhere(int $currentUserId, string $search): array
+function buildMyRequestsWhere(int $currentUserId, string $search, int $all = 0): array
 {
-    $where  = 'WHERE ar.staff_id = ?';
-    $types  = 'i';
-    $params = [$currentUserId];
+    $where  = 'WHERE (ar.staff_id = ? OR ? = 1)';
+    $types  = 'ii';
+    $params = [$currentUserId, $all];
 
     if ($search !== '') {
         $where .= ' AND (
@@ -475,17 +500,18 @@ function buildMyRequestsWhere(int $currentUserId, string $search): array
             OR ar.urgency_level LIKE ?
             OR ar.status LIKE ?
             OR c.category_name LIKE ?
+            OR staff.full_name LIKE ?
         )';
 
         $like = "%{$search}%";
-        array_push($params, $like, $like, $like, $like, $like);
-        $types .= 'sssss';
+        array_push($params, $like, $like, $like, $like, $like, $like);
+        $types .= 'ssssss';
     }
 
     return [$where, $types, $params];
 }
 
-function exportMyRequestsPdf(mysqli $conn, string $where, string $types, array $params): never
+function exportMyRequestsPdf(mysqli $conn, string $where, string $types, array $params, bool $everyone = false): never
 {
     foreach ([dirname(__DIR__) . '/vendor/autoload.php', dirname(__DIR__, 2) . '/vendor/autoload.php'] as $ims_autoload) { if (is_file($ims_autoload)) { require_once $ims_autoload; break; } }
 
@@ -495,11 +521,13 @@ function exportMyRequestsPdf(mysqli $conn, string $where, string $types, array $
             c.category_name,
             a.asset_code,
             a.asset_name AS assigned_asset,
-            approver.full_name AS approved_by_name
+            approver.full_name AS approved_by_name,
+            staff.full_name AS staff_name
         FROM asset_requests ar
         LEFT JOIN asset_categories c ON c.category_id = ar.category_id
         LEFT JOIN assets a ON a.asset_id = ar.asset_id
         LEFT JOIN users approver ON approver.user_id = ar.approved_by
+        LEFT JOIN users staff ON staff.user_id = ar.staff_id
         $where
         ORDER BY ar.requested_at DESC
     ");
@@ -524,13 +552,13 @@ function exportMyRequestsPdf(mysqli $conn, string $where, string $types, array $
         td{border:1px solid #ddd;padding:6px;vertical-align:top}
     </style>
 
-    <h2>My Asset Requests</h2>
+    <h2>' . ($everyone ? 'Asset Requests' : 'My Asset Requests') . '</h2>
     <div class="muted">Generated on ' . htmlspecialchars($generatedAt) . '</div>
 
     <table>
         <thead>
             <tr>
-                <th>Request</th>
+                <th>Request</th>' . ($everyone ? '<th>Requested by</th>' : '') . '
                 <th>Category</th>
                 <th>Urgency</th>
                 <th>Status</th>
@@ -541,7 +569,7 @@ function exportMyRequestsPdf(mysqli $conn, string $where, string $types, array $
         <tbody>';
 
     if (empty($pdfRows)) {
-        $html .= '<tr><td colspan="6">No requests found.</td></tr>';
+        $html .= '<tr><td colspan="' . ($everyone ? 7 : 6) . '">No requests found.</td></tr>';
     }
 
     foreach ($pdfRows as $r) {
@@ -552,6 +580,7 @@ function exportMyRequestsPdf(mysqli $conn, string $where, string $types, array $
                     REQ-' . str_pad((string)$r['request_id'], 5, '0', STR_PAD_LEFT) . '<br>
                     ' . nl2br(htmlspecialchars((string)$r['request_reason'])) . '
                 </td>
+                ' . ($everyone ? '<td>' . htmlspecialchars((string)($r['staff_name'] ?? '-')) . '</td>' : '') . '
                 <td>' . htmlspecialchars((string)($r['category_name'] ?? '-')) . '</td>
                 <td>' . htmlspecialchars((string)$r['urgency_level']) . '</td>
                 <td>' . htmlspecialchars((string)$r['status']) . '</td>

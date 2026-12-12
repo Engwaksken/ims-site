@@ -437,3 +437,56 @@ if (!function_exists('ims_apply_menu_label_renames')) {
         }
     }
 }
+
+/*
+|--------------------------------------------------------------------------
+| My Asset Requests + Procurement = one "Procurement" entry
+|--------------------------------------------------------------------------
+| Runs once (key in menu_relocations_applied). Every role that had either
+| entry gets Procurement; the page itself decides what each role sees. The
+| old entry is hidden, not deleted. Menu Permissions stays in control after.
+*/
+if (!function_exists('ims_apply_menu_procurement_merge')) {
+    function ims_apply_menu_procurement_merge(mysqli $conn): void
+    {
+        static $done = false;
+        if ($done) {
+            return;
+        }
+        $done = true;
+
+        $key = 'merge:my_requests-into-procurement@2026-12-12';
+        try {
+            // Table created by ims_apply_menu_hr_group(), which runs first.
+            $check = $conn->query("SELECT 1 FROM menu_relocations_applied WHERE relocation_key = '$key'");
+            if (!$check || $check->fetch_row()) {
+                return;
+            }
+            $find = static function (string $page) use ($conn): array {
+                $res = $conn->query("SELECT menu_id FROM menu_items WHERE page IN ('$page', '$page.php') ORDER BY is_active DESC, menu_id");
+
+                return $res ? array_map(static fn(array $r): int => (int)$r[0], $res->fetch_all(MYSQLI_NUM)) : [];
+            };
+            $old = $find('my_requests');
+            $keep = $find('manage_procurement')[0] ?? 0;
+            if ($keep === 0 && $old) {
+                $keep = array_shift($old);   // no Procurement entry yet: the old one becomes it
+            }
+
+            $conn->begin_transaction();
+            $ok = true;
+            if ($keep > 0) {
+                $ok = (bool)$conn->query("UPDATE menu_items SET page = 'manage_procurement', label = 'Procurement', icon = 'fa-cart-shopping', is_active = 1 WHERE menu_id = $keep");
+                foreach ($old as $id) {
+                    $ok = $ok
+                        && $conn->query("INSERT IGNORE INTO menu_role_permissions (menu_id, role) SELECT $keep, role FROM menu_role_permissions WHERE menu_id = $id")
+                        && $conn->query("UPDATE menu_items SET is_active = 0 WHERE menu_id = $id");
+                }
+            }
+            $ok = $ok && $conn->query("INSERT IGNORE INTO menu_relocations_applied (relocation_key) VALUES ('$key')");
+            $ok ? $conn->commit() : $conn->rollback();
+        } catch (Throwable $e) {
+            error_log('ims_apply_menu_procurement_merge: ' . $e->getMessage());
+        }
+    }
+}

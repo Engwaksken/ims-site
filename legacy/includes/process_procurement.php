@@ -13,7 +13,7 @@ declare(strict_types=1);
 
 /* -- Helpers ---------------------------------------------------------- */
 
-function procurement_redirect(string $page = 'manage_procurement'): never
+function procurement_redirect(string $page = 'manage_procurement?tab=purchases'): never
 {
     header("Location: {$page}");
     exit;

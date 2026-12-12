@@ -2,13 +2,21 @@
 declare(strict_types=1);
 ob_start();
 
-$page_title = 'Manage Procurement';
+/*
+ * Procurement: purchase requests and asset requests on one page.
+ * Staff see their own requests. procurement.manage sees and processes every
+ * purchase request; assets.manage sees everyone's asset requests and issues
+ * or rejects them. (/my_requests redirects here, tab=assets.)
+ */
+$page_title = 'Procurement';
 require_once 'includes/header.php';
 require_once 'includes/process_procurement.php';
 require_once 'includes/procurement-import.php';
 require_once 'includes/mail-function.php';
+require_once 'includes/process_my_requests.php';
+require_once 'includes/manage-assets.php';
 
-check_role(['Administrator', 'Operations/Admin', 'Accountant', 'Staff', 'Procurement Officer']);
+check_role(IMS_STAFF_ROLES);
 
 if (!isset($conn) || !$conn instanceof mysqli) {
     die('Database connection not found.');
@@ -22,6 +30,7 @@ $currentName   = (string)($user['full_name'] ?? ($_SESSION['full_name'] ?? 'Staf
 $currentEmail  = (string)($user['email']   ?? ($_SESSION['email']   ?? ''));
 
 $isManager = ims_allowed('procurement.manage', ['Administrator', 'Operations/Admin', 'Accountant', 'Procurement Officer'], 'Review, approve and process all procurement requests');
+$canAssets = ims_allowed('assets.manage', ['Administrator', 'Operations/Admin', 'Accountant', 'Procurement Officer'], 'Approve, assign, return and delete assets');
 
 /* -- Fetch procurement officers for email notification ---------------- */
 $officers = [];
@@ -35,6 +44,11 @@ if ($res) while ($r = $res->fetch_assoc()) $officers[] = $r;
    ACTION HANDLERS
    ---------------------------------------------------------------------- */
 handleProcurementActions($conn, $currentUserId, $isManager);
+handleMyRequestPostActions($conn, $currentUserId);
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'process_request') {
+    $GLOBALS['ims_asset_return'] = 'manage_procurement?tab=assets';
+    processAssetRequest($conn, $currentUserId, $canAssets);
+}
 
 /* -- Bulk import from CSV --------------------------------------------- */
 if (($_GET['export'] ?? '') === 'procurement_template') {
@@ -91,7 +105,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
 
     if ($title === '' || empty($items)) {
         $_SESSION['error'] = 'Please provide a title and at least one item.';
-        header('Location: manage_procurement');
+        header('Location: manage_procurement?tab=purchases');
         exit;
     }
 
@@ -226,7 +240,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
         $_SESSION['error'] = 'Failed to save the request. Please try again.';
     }
 
-    header('Location: manage_procurement');
+    header('Location: manage_procurement?tab=purchases');
     exit;
 }
 
@@ -295,13 +309,26 @@ $status_badge = [
     'Completed'    => 'badge-issued',
 ];
 
-/* Stats */
+/* -- Asset requests tab ------------------------------------------------ */
+$assetData       = getMyRequestsPageData($conn, $currentUserId, $canAssets);
+$assetCategories = getMyRequestCategories($conn);
+$availableAssets = $canAssets ? getAvailableAssets($conn) : [];
+
+/* Stats: both kinds of request */
+$countIn = static fn(array $statuses): int => count(array_filter($requests, static fn($r) => in_array($r['status'], $statuses, true)));
+$assetCount = $assetData['counts'];
+$purchasesPending = $countIn(['Submitted', 'Under Review']);
+$assetsPending = $assetCount['Pending'] ?? 0;
 $stats = [
-    'total'    => count($requests),
-    'pending'  => count(array_filter($requests, fn($r) => in_array($r['status'],['Submitted','Under Review']))),
-    'approved' => count(array_filter($requests, fn($r) => in_array($r['status'],['Approved','RFQ Created','PO Created']))),
-    'done'     => count(array_filter($requests, fn($r) => $r['status']==='Completed')),
+    'total'    => count($requests) + array_sum($assetCount),
+    'pending'  => $purchasesPending + $assetsPending,
+    'approved' => $countIn(['Approved', 'RFQ Created', 'PO Created']) + ($assetCount['Approved'] ?? 0) + ($assetCount['Issued'] ?? 0),
+    'done'     => $countIn(['Completed']) + ($assetCount['Returned'] ?? 0),
 ];
+
+$seesAll = $isManager || $canAssets;
+$tab = in_array($_GET['tab'] ?? '', ['purchases', 'assets'], true) ? $_GET['tab'] : '';
+$onAssets = $tab === 'assets';
 ?>
 
 <link rel="stylesheet" href="css/assets.css">
@@ -311,23 +338,26 @@ $stats = [
     <!-- -- Hero --------------------------------------------------------- -->
     <div class="page-hero">
         <div>
-            <h1><i class="fas fa-cart-shopping"></i> Procurement Requests</h1>
-            <p><?= $isManager
-                ? 'Review, approve and manage all procurement requests across the organisation.'
-                : 'Submit multi-item procurement requests for review by the Procurement team.' ?>
-            </p>
+            <h1><i class="fas fa-cart-shopping" aria-hidden="true"></i> Procurement</h1>
+            <p><?= $seesAll
+                ? 'Review and process requests to buy items and requests for assets, and send your own.'
+                : 'Ask for items to be bought or for an asset to use, and follow your requests.' ?></p>
         </div>
         <div class="hero-actions">
             <button type="button" class="btn btn-primary" onclick="openModal('requestModal')">
-                <i class="fas fa-plus-circle"></i> New Request
+                <i class="fas fa-plus-circle" aria-hidden="true"></i> New purchase request
+            </button>
+            <button type="button" class="btn" data-asset-new>
+                <i class="fas fa-laptop" aria-hidden="true"></i> Request an asset
             </button>
             <button type="button" class="btn" onclick="openModal('importProcurementModal')">
-                <i class="fas fa-file-import"></i> Import CSV
+                <i class="fas fa-file-import" aria-hidden="true"></i> Import CSV
             </button>
             <?php if ($isManager): ?>
-                <a href="procurement_categories" class="btn">
-                    <i class="fas fa-tags"></i> Categories
-                </a>
+                <a href="procurement_categories" class="btn"><i class="fas fa-tags" aria-hidden="true"></i> Categories</a>
+            <?php endif; ?>
+            <?php if ($canAssets): ?>
+                <a href="manage_assets" class="btn"><i class="fas fa-boxes-stacked" aria-hidden="true"></i> Assets</a>
             <?php endif; ?>
         </div>
     </div>
@@ -370,40 +400,41 @@ $stats = [
         <div class="stat-card">
             <div class="stat-icon bg-blue"><i class="fas fa-layer-group"></i></div>
             <div class="stat-info">
-                <div class="stat-label">Total Requests</div>
+                <div class="stat-label"><?= $seesAll ? 'Total requests' : 'My requests' ?></div>
                 <div class="stat-value"><?= $stats['total'] ?></div>
             </div>
         </div>
         <div class="stat-card">
             <div class="stat-icon bg-amber"><i class="fas fa-hourglass-half"></i></div>
             <div class="stat-info">
-                <div class="stat-label">Awaiting Review</div>
+                <div class="stat-label">Awaiting review</div>
                 <div class="stat-value"><?= $stats['pending'] ?></div>
             </div>
         </div>
         <div class="stat-card">
             <div class="stat-icon bg-green"><i class="fas fa-check-circle"></i></div>
             <div class="stat-info">
-                <div class="stat-label">Approved</div>
+                <div class="stat-label">Approved or issued</div>
                 <div class="stat-value"><?= $stats['approved'] ?></div>
             </div>
         </div>
         <div class="stat-card">
             <div class="stat-icon bg-primary"><i class="fas fa-flag-checkered"></i></div>
             <div class="stat-info">
-                <div class="stat-label">Completed</div>
+                <div class="stat-label">Completed or returned</div>
                 <div class="stat-value"><?= $stats['done'] ?></div>
             </div>
         </div>
     </div>
 
     <!-- -- Requests Panel ----------------------------------------------- -->
-    <div class="panel">
-        <div class="panel-head">
-            <h3><i class="fas fa-list-check" style="color:var(--brand-500);margin-right:8px;"></i>Procurement Requests</h3>
-            <span class="note"><?= number_format(count($requests)) ?> request<?= count($requests)!==1?'s':'' ?></span>
+    <div class="tab-shell" data-page-tabs="procurement"<?= $tab !== '' ? ' data-page-tabs-fixed' : '' ?>>
+        <div class="tab-nav" role="tablist" aria-label="Kinds of request">
+            <button type="button" role="tab" id="pcPurchases-btn" class="tab-btn<?= $onAssets ? '' : ' active' ?>" aria-controls="pcPurchases" aria-selected="<?= $onAssets ? 'false' : 'true' ?>"><i class="fas fa-cart-shopping" aria-hidden="true"></i> <?= $isManager ? 'Purchase requests' : 'My purchase requests' ?><?php if ($purchasesPending): ?> <span class="badge" title="Awaiting review"><?= $purchasesPending ?></span><?php endif; ?></button>
+            <button type="button" role="tab" id="pcAssets-btn" class="tab-btn<?= $onAssets ? ' active' : '' ?>" aria-controls="pcAssets" aria-selected="<?= $onAssets ? 'true' : 'false' ?>"><i class="fas fa-laptop" aria-hidden="true"></i> <?= $canAssets ? 'Asset requests' : 'My asset requests' ?><?php if ($assetsPending): ?> <span class="badge" title="Awaiting review"><?= $assetsPending ?></span><?php endif; ?></button>
         </div>
-
+        <div class="tab-panels">
+        <section class="tab-panel<?= $onAssets ? '' : ' active' ?>" id="pcPurchases" role="tabpanel" aria-labelledby="pcPurchases-btn">
         <div class="table-wrap">
             <table class="table" data-bulk-delete="manage_procurement" data-bulk-delete-fields='{"action":"delete_request","procurement_id":"{id}"}' data-bulk-delete-label="procurement request|procurement requests">
                 <thead>
@@ -423,7 +454,7 @@ $stats = [
                         <tr>
                             <td colspan="8" style="text-align:center;padding:40px 16px;color:var(--ink-300);">
                                 <i class="fas fa-inbox" style="font-size:28px;display:block;margin-bottom:8px;opacity:.4;"></i>
-                                No procurement requests found.
+                                <?= $isManager ? 'No purchase requests yet.' : 'You have not sent any purchase requests yet.' ?>
                             </td>
                         </tr>
                     <?php else: ?>
@@ -648,6 +679,11 @@ $stats = [
                 </tbody>
             </table>
         </div>
+        </section>
+        <section class="tab-panel<?= $onAssets ? ' active' : '' ?>" id="pcAssets" role="tabpanel" aria-labelledby="pcAssets-btn">
+            <?php require __DIR__ . '/includes/procurement-assets.php'; ?>
+        </section>
+        </div>
     </div>
 
 </div><!-- /.assets-wrap -->
@@ -728,7 +764,7 @@ $stats = [
 <div class="modal" id="requestModal">
     <div class="modal-card" style="max-width:860px;">
         <div class="modal-head">
-            <h3><i class="fas fa-plus-circle" style="color:var(--brand-500);margin-right:8px;"></i>New Procurement Request</h3>
+            <h3><i class="fas fa-plus-circle" style="color:var(--brand-500);margin-right:8px;"></i>New purchase request</h3>
             <button type="button" class="modal-close" onclick="closeModal('requestModal')">&times;</button>
         </div>
         <div class="modal-body">
@@ -1036,5 +1072,6 @@ document.addEventListener('input', function(e) {
 
 <?php
 ob_end_flush();
+require 'includes/page-tabs.php';
 require_once 'includes/footer.php';
 ?>
