@@ -2139,6 +2139,24 @@ canvas {
     background: rgba(255, 255, 255, 0.28);
 }
 
+/* Unread list under the bell */
+.top-bar-right .notifications { position: relative; }
+.hdr-notes { position: absolute; top: calc(100% + 10px); right: 0; z-index: 110; width: 360px; max-width: calc(100vw - 24px); max-height: min(70vh, 520px); overflow-y: auto;
+    background: var(--surface-card); color: var(--ink-700); border: 1px solid var(--border, #e5e7eb); border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, .25); }
+.hdr-notes[hidden] { display: none; }
+.hdr-notes-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 16px; }
+.hdr-notes-empty { margin: 0; padding: 16px; border-top: 1px solid var(--border, #e5e7eb); color: var(--ink-400); }
+.hdr-note { margin: 0; padding: 12px 16px; border-top: 1px solid var(--border, #e5e7eb); background: var(--brand-50); }
+.hdr-note-text { display: grid; gap: 3px; overflow-wrap: anywhere; font-size: 13px; line-height: 1.4; }
+.hdr-note-text strong { font-size: 14px; }
+.hdr-note-text small { color: var(--ink-400); }
+.hdr-note-actions { display: flex; gap: 16px; margin-top: 8px; }
+.hdr-notes button { padding: 0; border: 0; background: none; color: var(--brand-700); font: inherit; font-size: 13px; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.hdr-notes-all { display: block; padding: 12px 16px; border-top: 1px solid var(--border, #e5e7eb); text-align: center; color: var(--brand-700); font-weight: 600; font-size: 13px; }
+@media (max-width: 600px) {
+    .hdr-notes { position: fixed; top: 68px; left: 12px; right: 12px; width: auto; }
+}
+
 .main-header .page-title {
     margin: 0;
     color: #fff;

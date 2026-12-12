@@ -40,6 +40,24 @@ if (!empty($_SESSION['user_id']) && isset($conn) && $conn instanceof mysqli) {
     }
 }
 $hdr_unread = (int)$hdr_unread;
+
+// The bell lists the newest unread ones; each stays until it is opened or marked as read.
+$hdr_notes = [];
+if ($hdr_unread > 0) {
+    require_once __DIR__ . '/notification-links.php';
+    try {
+        $hdr_stmt = $conn->prepare('SELECT id, title, message, created_at, reference_type, reference_id FROM notifications WHERE user_id = ? AND is_read = 0 ORDER BY created_at DESC, id DESC LIMIT 8');
+        if ($hdr_stmt) {
+            $hdr_stmt->bind_param('i', $hdr_uid);
+            $hdr_stmt->execute();
+            $hdr_notes = $hdr_stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $hdr_stmt->close();
+        }
+    } catch (Throwable $e) {
+        $hdr_notes = [];
+    }
+}
+$hdr_csrf = function_exists('csrf_field') ? csrf_field() : '';
 $hdr_unread_label = $hdr_unread > 99 ? '99+' : (string)$hdr_unread;
 $hdr_bell_label = $hdr_unread > 0
     ? 'Notifications: ' . $hdr_unread . ' unread'
@@ -123,12 +141,96 @@ $hdr_bell_label = $hdr_unread > 0
             <div class="top-bar-right">
                 <!-- Notifications -->
                 <div class="notifications">
-                    <a href="notifications" class="btn-icon" title="<?php echo $hdr_bell_label; ?>" aria-label="<?php echo $hdr_bell_label; ?>">
+                    <a href="notifications" class="btn-icon" id="hdrBell" aria-haspopup="true" aria-expanded="false" aria-controls="hdrNotes" title="<?php echo $hdr_bell_label; ?>" aria-label="<?php echo $hdr_bell_label; ?>">
                         <i class="fas fa-bell" aria-hidden="true"></i>
                         <?php if ($hdr_unread > 0): ?>
                         <span class="badge-notification" aria-hidden="true"><?php echo $hdr_unread_label; ?></span>
                         <?php endif; ?>
                     </a>
+                    <!-- Unread list: opens from the bell (without JavaScript the bell opens the page) -->
+                    <div class="hdr-notes" id="hdrNotes" role="region" aria-label="Unread notifications" hidden>
+                        <div class="hdr-notes-head">
+                            <strong>Unread notifications</strong>
+                            <?php if ($hdr_unread > 0): ?>
+                            <form method="post" action="notifications">
+                                <?php echo $hdr_csrf; ?>
+                                <input type="hidden" name="action" value="mark_all_read">
+                                <button type="submit">Mark all as read</button>
+                            </form>
+                            <?php endif; ?>
+                        </div>
+                        <?php if (!$hdr_notes): ?>
+                        <p class="hdr-notes-empty"><?php echo $hdr_unread > 0 ? 'Open the notifications page to read them.' : 'Nothing unread.'; ?></p>
+                        <?php endif; ?>
+                        <?php foreach ($hdr_notes as $hdr_note):
+                            $hdr_link = ims_notification_link($hdr_note['reference_type'], (int)$hdr_note['reference_id']); ?>
+                        <form method="post" action="notifications" class="hdr-note">
+                            <?php echo $hdr_csrf; ?>
+                            <input type="hidden" name="id" value="<?php echo (int)$hdr_note['id']; ?>">
+                            <div class="hdr-note-text">
+                                <strong><?php echo htmlspecialchars((string)$hdr_note['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></strong>
+                                <span><?php echo htmlspecialchars(mb_strimwidth(trim((string)$hdr_note['message']), 0, 160, '...', 'UTF-8'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></span>
+                                <small><?php echo htmlspecialchars(date('d M Y, H:i', (int)strtotime((string)$hdr_note['created_at'])), ENT_QUOTES, 'UTF-8'); ?></small>
+                            </div>
+                            <div class="hdr-note-actions">
+                                <?php if ($hdr_link): ?><button type="submit" name="action" value="open"><?php echo htmlspecialchars($hdr_link[1], ENT_QUOTES, 'UTF-8'); ?></button><?php endif; ?>
+                                <button type="submit" name="action" value="mark_read">Mark as read</button>
+                            </div>
+                        </form>
+                        <?php endforeach; ?>
+                        <a class="hdr-notes-all" href="notifications">See all notifications</a>
+                    </div>
+                    <script>
+                    (function () {
+                        var bell = document.getElementById('hdrBell'), box = document.getElementById('hdrNotes');
+                        function show(open) { box.hidden = !open; bell.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+                        bell.addEventListener('click', function (ev) {
+                            if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return;   // new tab: the full page
+                            ev.preventDefault();
+                            show(box.hidden);
+                        });
+                        document.addEventListener('click', function (ev) {
+                            if (!box.hidden && !ev.composedPath().includes(box) && !bell.contains(ev.target)) show(false);
+                        });
+                        document.addEventListener('keydown', function (ev) {
+                            if (ev.key === 'Escape' && !box.hidden) { show(false); bell.focus(); }
+                        });
+                        /* "Mark as read" without leaving the page; "Open ..." submits normally. */
+                        var unread = <?php echo $hdr_unread; ?>;
+                        box.addEventListener('submit', function (ev) {
+                            var form = ev.target, btn = ev.submitter, data = new FormData(form);
+                            if (btn && btn.name) data.set(btn.name, btn.value);
+                            if (data.get('action') === 'open' || !window.fetch) return;
+                            ev.preventDefault();
+                            if (form.dataset.busy) return;
+                            form.dataset.busy = '1';
+                            fetch('notifications', { method: 'POST', body: data, credentials: 'same-origin' }).then(function (res) {
+                                if (!res.ok) throw new Error('HTTP ' + res.status);
+                                if (data.get('action') === 'mark_all_read') {
+                                    unread = 0;
+                                    box.querySelectorAll('.hdr-note').forEach(function (f) { f.remove(); });
+                                    form.remove();
+                                } else {
+                                    unread = Math.max(0, unread - 1);
+                                    form.remove();
+                                }
+                                var badge = bell.querySelector('.badge-notification');
+                                if (badge) { if (unread > 0) badge.textContent = unread > 99 ? '99+' : unread; else badge.remove(); }
+                                bell.title = 'Notifications: ' + (unread > 0 ? unread : 'none') + ' unread';
+                                bell.setAttribute('aria-label', bell.title);
+                                if (!box.querySelector('.hdr-note')) {
+                                    var all = box.querySelector('.hdr-notes-head form');
+                                    if (all && unread === 0) all.remove();
+                                    var p = document.createElement('p');
+                                    p.className = 'hdr-notes-empty';
+                                    p.textContent = unread > 0 ? unread + ' more on the notifications page.' : 'Nothing unread.';
+                                    box.insertBefore(p, box.querySelector('.hdr-notes-all'));
+                                }
+                                bell.focus();
+                            }).catch(function () { window.location.href = 'notifications'; });
+                        });
+                    })();
+                    </script>
                 </div>
 
                 <!-- User Info -->

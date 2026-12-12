@@ -159,14 +159,18 @@ if (!isset($visible_tabs[$active_tab])) $active_tab = $first_tab;
 
     <!-- -- Waiting for your response (only when something is waiting) -- -->
     <?php if ($waiting_items): ?>
-    <section class="panel dash-sign" id="dashWaiting" aria-labelledby="dashWaitingTitle">
+    <section class="panel dash-sign dash-collapsible is-collapsed" id="dashWaiting" data-collapse-key="waiting" aria-labelledby="dashWaitingTitle">
         <div class="panel-head">
             <h3 id="dashWaitingTitle">
-                <i class="fas fa-inbox" style="color:var(--amber-fg, #b45309)" aria-hidden="true"></i>
-                Waiting for your response
-                <span class="badge badge-pending"><?= count($waiting_items) ?></span>
+                <button type="button" class="dash-collapse-btn" aria-expanded="false" aria-controls="dashBody-waiting">
+                    <i class="fas fa-inbox" style="color:var(--amber-fg, #b45309)" aria-hidden="true"></i>
+                    Waiting for your response
+                    <span class="badge badge-pending"><?= count($waiting_items) ?></span>
+                    <i class="fas fa-chevron-down dash-collapse-icon" aria-hidden="true"></i>
+                </button>
             </h3>
         </div>
+        <div id="dashBody-waiting" hidden>
         <?php if (count($waiting_kinds) > 1): ?>
         <div class="dash-wait-filter" role="group" aria-label="Show only one kind">
             <button type="button" class="btn btn-sm btn-soft" data-wait-kind="" aria-pressed="true">All</button>
@@ -210,6 +214,7 @@ if (!isset($visible_tabs[$active_tab])) $active_tab = $first_tab;
         <?php if (count($waiting_items) > $waiting_first): ?>
         <div class="dash-wait-more"><button type="button" class="btn btn-sm btn-soft" data-wait-all>Show all <?= count($waiting_items) ?></button></div>
         <?php endif; ?>
+        </div>
     </section>
     <script>
     (function () {
@@ -782,7 +787,8 @@ if (!isset($visible_tabs[$active_tab])) $active_tab = $first_tab;
     document.querySelectorAll('[data-dash-collapse-all]').forEach(function (btn) {
         btn.addEventListener('click', function () {
             var open = btn.dataset.dashCollapseAll === 'expand';
-            panels.forEach(function (panel) { setOpen(panel, open, true); });
+            // The waiting list at the top has its own button.
+            panels.forEach(function (panel) { if (panel.id !== 'dashWaiting') setOpen(panel, open, true); });
         });
     });
 })();

@@ -13,6 +13,7 @@ declare(strict_types=1);
 */
 
 require_once __DIR__ . '/includes/config.php';
+require_once __DIR__ . '/includes/notification-links.php';
 check_login();
 
 $ntUserId = (int)($_SESSION['user_id'] ?? 0);
@@ -49,7 +50,29 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $changed = 0;
 
     try {
-        if ($action === 'mark_read') {
+        if ($action === 'open') {
+            // Bell / "Open": mark as read, then go to what it is about.
+            $id = (int)($_POST['id'] ?? 0);
+            $target = null;
+            $stmt = $conn->prepare('SELECT reference_type, reference_id FROM notifications WHERE id = ? AND user_id = ?');
+            if ($stmt) {
+                $stmt->bind_param('ii', $id, $ntUserId);
+                $stmt->execute();
+                $row = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                if ($row) {
+                    $target = ims_notification_link($row['reference_type'], (int)$row['reference_id']);
+                    $stmt = $conn->prepare('UPDATE notifications SET is_read = 1, read_at = NOW() WHERE id = ? AND user_id = ? AND is_read = 0');
+                    if ($stmt) {
+                        $stmt->bind_param('ii', $id, $ntUserId);
+                        $stmt->execute();
+                        $stmt->close();
+                    }
+                }
+            }
+            header('Location: ' . ($target[0] ?? 'notifications'));
+            exit;
+        } elseif ($action === 'mark_read') {
             $id = (int)($_POST['id'] ?? 0);
             if ($id > 0) {
                 $stmt = $conn->prepare(
@@ -174,6 +197,7 @@ require_once __DIR__ . '/includes/header.php';
 .page-notifications .nt-message { margin:4px 0 0; color:var(--ink-500); font-size:var(--fs-sm); overflow-wrap:anywhere; }
 .page-notifications .nt-meta { margin-top:6px; font-size:var(--fs-xs); color:var(--ink-300); display:flex; gap:var(--space-3); flex-wrap:wrap; }
 .page-notifications .nt-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--brand-500); margin-right:6px; vertical-align:middle; }
+.page-notifications .nt-open { padding:0; border:0; background:none; color:var(--brand-600); font:inherit; text-decoration:underline; cursor:pointer; }
 .page-notifications .nt-actions { flex:0 0 auto; }
 .page-notifications .pagination { margin:0; padding:var(--space-4); border-top:1px solid var(--ink-50); }
 .page-notifications .pagination span.is-current { padding:8px 12px; border-radius:var(--radius-sm); background:var(--brand-500); color:var(--ink-0); border:1px solid var(--brand-500); }
@@ -252,28 +276,20 @@ require_once __DIR__ . '/includes/header.php';
                             <?php if ($refType !== '' || $refId > 0): ?>
                                 <span>Ref: <?= h($refType !== '' ? ucfirst($refType) : 'Item') ?><?= $refId > 0 ? ' #' . h((string)$refId) : '' ?></span>
                             <?php endif; ?>
-                            <?php if ($refType === 'appointment'): ?>
-                                <a href="appointments">Open appointments</a>
-                            <?php elseif ($refType === 'it_support' && $refId > 0): ?>
-                                <a href="it-support?id=<?= (int)$refId ?>">Open request</a>
-                            <?php elseif ($refType === 'requisition' && $refId > 0): ?>
-                                <a href="requisitions?id=<?= (int)$refId ?>">Open petty cash request</a>
-                            <?php elseif ($refType === 'leave' && $refId > 0): ?>
-                                <a href="leave">Open leave</a> &middot; <a href="leave?doc=<?= (int)$refId ?>" target="_blank" rel="noopener">Leave form</a>
-                            <?php elseif ($refType === 'esign' && $refId > 0): ?>
-                                <a href="esign?id=<?= (int)$refId ?>">Open document</a>
-                            <?php elseif ($refType === 'event_registration' && $refId > 0): ?>
-                                <a href="event-confirm?rid=<?= (int)$refId ?>">Confirm attendance</a>
-                            <?php elseif ($refType === 'hr_interview' && $refId > 0): ?>
-                                <a href="interview-scorecard?id=<?= (int)$refId ?>">Open scorecard</a>
-                            <?php elseif ($refType === 'hr_policy' || $refType === 'hr_reminder'): ?>
-                                <a href="my-hr">Open My HR Docs</a>
-                            <?php elseif ($refType === 'hr_recruitment' && $refId > 0): ?>
-                                <a href="recruitment?job_id=<?= (int)$refId ?>&amp;view=interviews">Open recruitment</a>
-                            <?php elseif ($refType === 'activity_event_request' && $refId > 0): ?>
-                                <a href="activity-event-requests">Open requests</a>
-                            <?php elseif ($refType === 'job_application' && $refId > 0): ?>
-                                <a href="recruitment">Open recruitment</a>
+                            <?php if ($link = ims_notification_link($refType, $refId)): ?>
+                                <?php if ($isUnread): ?>
+                                    <form method="post" action="notifications" style="display:inline">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="action" value="open">
+                                        <input type="hidden" name="id" value="<?= (int)$n['id'] ?>">
+                                        <button type="submit" class="nt-open"><?= h($link[1]) ?></button>
+                                    </form>
+                                <?php else: ?>
+                                    <a href="<?= h($link[0]) ?>"><?= h($link[1]) ?></a>
+                                <?php endif; ?>
+                            <?php endif; ?>
+                            <?php if ($refType === 'leave' && $refId > 0): ?>
+                                <a href="leave?doc=<?= $refId ?>" target="_blank" rel="noopener">Leave form</a>
                             <?php endif; ?>
                             <?php if (!$isUnread && !empty($n['read_at'])): ?>
                                 <span>Read <?= h(date('d M Y, H:i', (int)strtotime((string)$n['read_at']))) ?></span>

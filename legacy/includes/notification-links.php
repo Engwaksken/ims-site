@@ -1,0 +1,40 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Where a notification leads: ['page?id=1', 'Open request'], or null when it
+ * has no page of its own. Used by the bell in header.php and notifications.php.
+ *
+ * @return array{0:string,1:string}|null
+ */
+function ims_notification_link(?string $type, int $id): ?array
+{
+    $plain = [
+        'appointment'     => ['appointments', 'Open appointments'],
+        'employee_task'   => ['my-tasks', 'Open my tasks'],
+        'leave'           => ['leave', 'Open leave'],
+        'portfolio'       => ['portfolio', 'Open portfolio'],
+        'hr_policy'       => ['my-hr', 'Open My HR Docs'],
+        'hr_reminder'     => ['my-hr', 'Open My HR Docs'],
+        'job_application' => ['recruitment', 'Open recruitment'],
+    ];
+    $withId = [
+        'it_support'             => ['it-support?id=', 'Open request'],
+        'requisition'            => ['requisitions?id=', 'Open petty cash request'],
+        'esign'                  => ['esign?id=', 'Open document'],
+        'event_registration'     => ['event-confirm?rid=', 'Confirm attendance'],
+        'hr_interview'           => ['interview-scorecard?id=', 'Open scorecard'],
+        'hr_recruitment'         => ['recruitment?view=interviews&job_id=', 'Open recruitment'],
+        'activity_event_request' => ['activity-event-requests?id=', 'Open request'],
+        'payment_voucher'        => ['payment-voucher?approve=', 'Open payment vouchers'],
+        'kpi'                    => ['view-kpi?id=', 'Open KPI'],
+        'performance_appraisal'  => ['view-appraisal?id=', 'Open appraisal'],
+    ];
+    $type = trim((string)$type);
+
+    if (isset($plain[$type])) {
+        return $plain[$type];
+    }
+
+    return $id > 0 && isset($withId[$type]) ? [$withId[$type][0] . $id, $withId[$type][1]] : null;
+}
