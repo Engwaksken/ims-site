@@ -11,23 +11,9 @@ check_role(['Administrator', 'Programs Lead', 'HR']);
 $filter_department = isset($_GET['department']) ? intval($_GET['department']) : 0;
 $filter_year = isset($_GET['year']) ? intval($_GET['year']) : date('Y');
 
-// Build WHERE clause
-$where = "1=1";
-if ($filter_department) {
-    $where .= " AND ed.department_id = $filter_department";
-}
-
-// Fetch all employees
-$employees = [];
-$query = "SELECT ed.*, d.department_name, d.department_code
-    FROM employee_directory ed
-    LEFT JOIN departments d ON ed.department_id = d.department_id
-    WHERE $where
-    ORDER BY ed.full_name";
-$result = $conn->query($query);
-while ($row = $result->fetch_assoc()) {
-    $employees[] = $row;
-}
+// Same employees as the Employee Reports page
+require_once __DIR__ . '/includes/employee-profile.php';
+$employees = employee_report_rows($conn, $filter_department);
 
 // Fetch departments
 $departments = [];

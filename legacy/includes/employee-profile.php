@@ -75,4 +75,35 @@ if (!function_exists('employee_contract_type')) {
         require_once __DIR__ . '/application-forms.php';
         return apf_uganda_districts();
     }
+
+    /**
+     * Employee profiles for the Employee Reports page and its CSV / PDF, with
+     * department_name, department_code, user_role and user_active. Reviewers
+     * are external and left out (HR_NON_STAFF_ROLES).
+     */
+    function employee_report_rows(mysqli $conn, int $departmentId = 0): array
+    {
+        require_once __DIR__ . '/hr.php';
+
+        $where = $departmentId > 0 ? 'WHERE ed.department_id = ' . $departmentId : '';
+        $res = $conn->query("
+            SELECT ed.*, d.department_name, d.department_code, u.role AS user_role, u.is_active AS user_active
+              FROM employee_directory ed
+              LEFT JOIN departments d ON d.department_id = ed.department_id
+              LEFT JOIN users u ON u.user_id = ed.user_id
+              {$where}
+             ORDER BY ed.full_name
+        ");
+        $rows = [];
+        while ($res && ($row = $res->fetch_assoc())) {
+            $role = (string)($row['user_role'] ?? '');
+            if ($role !== '' && (in_array($role, HR_NON_STAFF_ROLES, true)
+                || in_array(ims_effective_role($conn, $role), HR_NON_STAFF_ROLES, true))) {
+                continue;
+            }
+            $rows[] = $row;
+        }
+
+        return $rows;
+    }
 }

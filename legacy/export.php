@@ -496,15 +496,8 @@ switch ($type) {
             'Name', 'Job Title', 'Department', 'Contract Type', 'Gender',
             'Start Date', 'Contract End', 'Company Email', 'Profile Status',
         ]);
-        $dept_sql = $department_id ? "WHERE ed.department_id = {$department_id}" : '';
-        $res = $conn->query("
-            SELECT ed.*, d.department_name
-            FROM employee_directory ed
-            LEFT JOIN departments d ON d.department_id = ed.department_id
-            {$dept_sql}
-            ORDER BY ed.full_name
-        ");
-        while ($res && $r = $res->fetch_assoc()) {
+        require_once __DIR__ . '/includes/employee-profile.php';
+        foreach (employee_report_rows($conn, $department_id) as $r) {
             ims_fputcsv($out, row(
                 $r['full_name'], $r['job_title'], $r['department_name'], $r['contract_type'],
                 $r['gender'], $r['start_date'], $r['contract_end_date'], $r['company_email'], $r['status'],
