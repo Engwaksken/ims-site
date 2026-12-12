@@ -142,6 +142,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
             $stmt->execute();
         }
         $stmt->close();
+        prn_submitted($conn, 'purchase_request', (int)$proc_id, $title, $currentUserId, $urgency);
 
         /* -- Build email body -- */
         $ref        = 'PROC-' . str_pad((string)$proc_id, 5, '0', STR_PAD_LEFT);

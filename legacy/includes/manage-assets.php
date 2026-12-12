@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/asset-request-description.php';
+require_once __DIR__ . '/procurement-notify.php';
 
 date_default_timezone_set('Africa/Nairobi');
 
@@ -509,6 +510,9 @@ function requestAsset(mysqli $conn, int $currentUserId): never
     $newRequestId = (int)$stmt->insert_id;
     $stmt->close();
     $descriptionNote = $ok ? asset_request_save_description($conn, $newRequestId, $currentUserId, $description) : '';
+    if ($ok) {
+        prn_submitted($conn, 'asset_request', $newRequestId, $asset_name, $currentUserId, $urgency_level);
+    }
 
     asset_flash(
         $ok ? 'success' : 'error',
@@ -550,7 +554,7 @@ function processAssetRequest(mysqli $conn, int $currentUserId, bool $isAssetMana
 
     try {
         $stmt = $conn->prepare("
-            SELECT request_id, staff_id, status
+            SELECT request_id, staff_id, status, asset_name
             FROM asset_requests
             WHERE request_id = ?
             LIMIT 1
@@ -585,6 +589,7 @@ function processAssetRequest(mysqli $conn, int $currentUserId, bool $isAssetMana
             $stmt->close();
 
             $conn->commit();
+            prn_decided('asset_request', $request_id, (string)$request['asset_name'], (int)$request['staff_id'], $currentUserId, false, $approval_notes);
             asset_flash('success', 'Request rejected successfully.');
             redirect_to_assets();
         }
@@ -652,6 +657,7 @@ function processAssetRequest(mysqli $conn, int $currentUserId, bool $isAssetMana
         $stmt->close();
 
         $conn->commit();
+        prn_decided('asset_request', $request_id, (string)$request['asset_name'], (int)$request['staff_id'], $currentUserId, true, $approval_notes);
         asset_flash('success', 'Request approved and asset assigned successfully.');
 
     } catch (Throwable $e) {

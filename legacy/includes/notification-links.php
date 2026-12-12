@@ -26,6 +26,8 @@ function ims_notification_link(?string $type, int $id): ?array
         'hr_interview'           => ['interview-scorecard?id=', 'Open scorecard'],
         'hr_recruitment'         => ['recruitment?view=interviews&job_id=', 'Open recruitment'],
         'activity_event_request' => ['activity-event-requests?id=', 'Open request'],
+        'asset_request'          => ['manage_procurement?tab=assets&review=', 'Open asset request'],
+        'purchase_request'       => ['manage_procurement?tab=purchases#pr-', 'Open purchase request'],
         'payment_voucher'        => ['payment-voucher?approve=', 'Open payment vouchers'],
         'kpi'                    => ['view-kpi?id=', 'Open KPI'],
         'performance_appraisal'  => ['view-appraisal?id=', 'Open appraisal'],

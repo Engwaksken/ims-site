@@ -11,6 +11,8 @@ declare(strict_types=1);
  * mail-function.php must be included by the calling page BEFORE this file.
  */
 
+require_once __DIR__ . '/procurement-notify.php';
+
 /* -- Helpers ---------------------------------------------------------- */
 
 function procurement_redirect(string $page = 'manage_procurement?tab=purchases'): never
@@ -335,6 +337,7 @@ function submitProcurementRequest(mysqli $conn, int $userId): never
         /* -- Email: notify officers -- */
         $req = fetchFullRequest($conn, $procurement_id);
         if ($req) {
+            prn_submitted($conn, 'purchase_request', $procurement_id, (string)$req['title'], $userId, (string)($req['urgency'] ?? ''));
             $subject   = '[Procurement] ' . 'PROC-' . str_pad((string)$procurement_id, 5, '0', STR_PAD_LEFT)
                        . ' — ' . $req['title'] . ' (' . ($req['urgency'] ?? 'Medium') . ' Urgency)';
             $body      = buildRequestEmail($conn, $req, 'Submitted');
@@ -393,6 +396,9 @@ function approveProcurementRequest(mysqli $conn, int $userId, bool $isManager): 
 
     if ($affected > 0) {
         $req = fetchFullRequest($conn, $procurement_id);
+        if ($req) {
+            prn_decided('purchase_request', $procurement_id, (string)$req['title'], (int)$req['created_by'], $userId, true);
+        }
         if ($req && !empty($req['creator_email'])) {
             $ref     = 'PROC-' . str_pad((string)$procurement_id, 5, '0', STR_PAD_LEFT);
             $subject = "[Procurement] {$ref} Approved — " . $req['title'];
@@ -444,6 +450,9 @@ function rejectProcurementRequest(mysqli $conn, int $userId, bool $isManager): n
 
     if ($affected > 0) {
         $req = fetchFullRequest($conn, $procurement_id);
+        if ($req) {
+            prn_decided('purchase_request', $procurement_id, (string)$req['title'], (int)$req['created_by'], $userId, false, $reason);
+        }
         if ($req && !empty($req['creator_email'])) {
             $ref     = 'PROC-' . str_pad((string)$procurement_id, 5, '0', STR_PAD_LEFT);
             $subject = "[Procurement] {$ref} Rejected — " . $req['title'];

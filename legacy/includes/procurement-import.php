@@ -291,6 +291,14 @@ function procurement_import_save(mysqli $conn, array $requests, int $userId): ar
         $itemStmt->close();
     }
 
+    require_once __DIR__ . '/procurement-notify.php';
+    if (count($created) === 1) {
+        prn_submitted($conn, 'purchase_request', $created[0]['id'], $created[0]['title'], $userId, $created[0]['urgency']);
+    } elseif ($created) {
+        // One notification for the whole file; it opens the list at the first one.
+        prn_submitted($conn, 'purchase_request', $created[0]['id'], '', $userId, '', count($created) . ' purchase requests were imported from a spreadsheet, starting with "' . $created[0]['title'] . '" (' . prn_ref('purchase_request', $created[0]['id']) . ').');
+    }
+
     return $created;
 }
 

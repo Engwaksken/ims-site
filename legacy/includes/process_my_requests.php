@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/mail-function.php';
 require_once __DIR__ . '/asset-request-description.php';
+require_once __DIR__ . '/procurement-notify.php';
 
 use Dompdf\Dompdf;
 use Dompdf\Options;
@@ -171,6 +172,7 @@ function submitMyAssetRequest(mysqli $conn, int $currentUserId): never
     }
 
     $descriptionNote = asset_request_save_description($conn, (int)$request_id, $currentUserId, $description);
+    prn_submitted($conn, 'asset_request', (int)$request_id, $asset_name, $currentUserId, $urgency_level);
 
     sendAssetRequestEmails($conn, $currentUserId, $request_id, $asset_name, $category_id, $urgency_level, $request_reason, $description);
 
@@ -325,6 +327,7 @@ function updateMyAssetRequest(mysqli $conn, int $currentUserId): never
     $descriptionNote = '';
     if ($ok) {
         $descriptionNote = asset_request_save_description($conn, $request_id, $currentUserId, $description);
+        prn_submitted($conn, 'asset_request', $request_id, $asset_name, $currentUserId, $urgency_level, '', true);
         sendAssetRequestEmails($conn, $currentUserId, $request_id, $asset_name, $category_id, $urgency_level, $request_reason, $description);
     }
 
