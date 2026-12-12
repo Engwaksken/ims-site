@@ -212,4 +212,53 @@ if (!function_exists('apx_profiles')) {
 
         return array_values(array_unique(array_filter($values, static fn(string $v): bool => $v !== '')));
     }
+
+    /**
+     * Columns staff can pick for the export, in output order:
+     * key => [heading, group in the column picker, relative width in the PDF].
+     */
+    function apx_columns(): array
+    {
+        return [
+            'id'        => ['ID', 'Application', 4],
+            'startup'   => ['Startup', 'Application', 12],
+            'contact'   => ['Contact', 'Contact', 9],
+            'applicant' => ['Applicant', 'Contact', 9],
+            'email'     => ['Email', 'Contact', 18],
+            'phone'     => ['Phone', 'Contact', 9],
+            'location'  => ['District / Location', 'Profile', 10],
+            'gender'    => ['Gender', 'Profile', 7],
+            'pwd'       => ['PWDs', 'Profile', 6],
+            'stage'     => ['Stage', 'Business', 9],
+            'sector'    => ['Sector', 'Business', 14],
+            'team_size' => ['Team Size', 'Business', 5],
+            'funding'   => ['Funding Sought', 'Business', 8],
+            'status'    => ['Status', 'Application', 8],
+            'submitted' => ['Submitted', 'Application', 8],
+        ];
+    }
+
+    /** "startup,gender" from the URL => valid column keys; all when none are valid. */
+    function apx_selected_columns(mixed $requested): array
+    {
+        $all = array_keys(apx_columns());
+        $picked = is_string($requested) ? array_intersect($all, explode(',', $requested)) : [];
+
+        return $picked ? array_values($picked) : $all;
+    }
+
+    /** One cell of an application row that already carries its 'profile'. */
+    function apx_cell(string $key, array $a): mixed
+    {
+        return match ($key) {
+            'id'        => $a['application_id'],
+            'startup'   => $a['startup_name'],
+            'contact'   => $a['contact_person'],
+            'applicant' => $a['applicant_name'],
+            'funding'   => $a['funding_sought'],
+            'submitted' => $a['submitted_at'],
+            'location', 'gender', 'pwd', 'stage', 'sector' => $a['profile'][$key],
+            default     => $a[$key] ?? '',
+        };
+    }
 }

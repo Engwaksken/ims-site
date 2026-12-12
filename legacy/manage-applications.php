@@ -138,11 +138,14 @@ $stmt->close();
 
 /*
 |--------------------------------------------------------------------------
-| EXPORTS: district / location, gender, PWD, stage and sector columns
+| EXPORTS: columns picked on the page (cols=startup,gender,...; default all)
 |--------------------------------------------------------------------------
 */
+require_once __DIR__ . '/includes/application-export.php';
+$export_columns = apx_columns();
+
 if ($export === 'csv' || $export === 'pdf') {
-    require_once __DIR__ . '/includes/application-export.php';
+    $cols = apx_selected_columns($_GET['cols'] ?? null);
     $profiles = apx_profiles($conn, $opportunity_id);
     foreach ($applications as $i => $a) {
         $applications[$i]['profile'] = $profiles[(int)$a['application_id']] ?? apx_profile($a);
@@ -161,13 +164,9 @@ if ($export === 'csv') {
     header('Content-Disposition: attachment; filename=applications_' . $opportunity_id . '_' . date('Ymd_His') . '.csv');
     $out = fopen('php://output', 'w');
     fwrite($out, "\xEF\xBB\xBF"); // lets Excel read the file as UTF-8
-    ims_fputcsv($out, ['ID','Startup','Contact','Applicant','Email','Phone','District / Location','Gender','PWDs',
-                   'Stage','Sector','Team Size','Funding Sought','Status','Submitted']);
+    ims_fputcsv($out, array_map(static fn($key) => $export_columns[$key][0], $cols));
     foreach ($applications as $a) {
-        $p = $a['profile'];
-        ims_fputcsv($out, [$a['application_id'],$a['startup_name'],$a['contact_person'],$a['applicant_name'],$a['email'],$a['phone'],
-                       $p['location'],$p['gender'],$p['pwd'],$p['stage'],$p['sector'],$a['team_size'],$a['funding_sought'],
-                       $a['status'],$a['submitted_at']]);
+        ims_fputcsv($out, array_map(static fn($key) => apx_cell($key, $a), $cols));
     }
     fclose($out);
     exit();
@@ -209,29 +208,53 @@ if ($export === 'pdf') {
         'Accepted' => $stats['accepted'], 'Rejected' => $stats['rejected'],
     ];
 
+    // Email and phone share one column when both are picked.
+    $pdfCols = [];
+    foreach ($cols as $key) {
+        $pdfCols[$key] = [$export_columns[$key][0], $export_columns[$key][2]];
+    }
+    $joinPhone = isset($pdfCols['email'], $pdfCols['phone']);
+    if ($joinPhone) {
+        $pdfCols['email'][0] = 'Email / Phone';
+        unset($pdfCols['phone']);
+    }
+
+    $widthTotal = array_sum(array_column($pdfCols, 1));
+    $headHtml = '<th class="num" style="width:3%">#</th>';
+    foreach ($pdfCols as [$heading, $weight]) {
+        $headHtml .= '<th style="width:' . round($weight * 97 / $widthTotal, 2) . '%">' . h($heading) . '</th>';
+    }
+    $listFont = count($pdfCols) > 11 ? 7 : 8;
+
     $rows = '';
     foreach ($applications as $i => $a) {
-        $submitted = !empty($a['submitted_at']) ? date('d M Y', strtotime((string)$a['submitted_at'])) : '-';
-        $p = $a['profile'];
-        // Stage options read "Growth Stage - long description": the name is enough here.
-        $stageName = trim((string)preg_split('/\s+[\x{2013}\x{2014}-]\s+/u', $p['stage'], 2)[0]);
-        $contactLines = array_filter([(string)$a['email'], (string)$a['phone']], static fn($v) => trim($v) !== '');
-        $rows .= '<tr>'
-            . '<td class="num">' . ($i + 1) . '</td>'
-            . '<td><strong>' . h($a['startup_name'] ?: '-') . '</strong></td>'
-            . '<td>' . h($a['contact_person'] ?: ($a['applicant_name'] ?? '-')) . '</td>'
-            . '<td>' . ($contactLines ? implode('<br>', array_map('h', $contactLines)) : '-') . '</td>'
-            . '<td>' . h($p['location'] ?: '-') . '</td>'
-            . '<td>' . h($p['gender'] ?: '-') . '</td>'
-            . '<td>' . h($p['pwd'] ?: '-') . '</td>'
-            . '<td>' . h($stageName ?: '-') . '</td>'
-            . '<td>' . h($p['sector'] ?: '-') . '</td>'
-            . '<td>' . h($a['status'] ?: '-') . '</td>'
-            . '<td>' . h($submitted) . '</td>'
-            . '</tr>';
+        $rows .= '<tr><td class="num">' . ($i + 1) . '</td>';
+        foreach (array_keys($pdfCols) as $key) {
+            $value = trim((string)apx_cell($key, $a));
+            if ($key === 'contact' && $value === '') {
+                $value = trim((string)($a['applicant_name'] ?? ''));
+            } elseif ($key === 'stage') {
+                // Stage options read "Growth Stage - long description": the name is enough here.
+                $value = trim((string)preg_split('/\s+[\x{2013}\x{2014}-]\s+/u', $value, 2)[0]);
+            } elseif ($key === 'submitted' && $value !== '') {
+                $value = date('d M Y', strtotime($value));
+            } elseif ($key === 'funding' && is_numeric($value)) {
+                $value = number_format((float)$value);
+            }
+
+            $cell = h($value);
+            if ($key === 'email' && $joinPhone) {
+                $cell = implode('<br>', array_filter([$cell, h(trim((string)$a['phone']))], static fn($v) => $v !== ''));
+            }
+            if ($cell === '') {
+                $cell = '-';
+            }
+            $rows .= '<td>' . ($key === 'startup' ? '<strong>' . $cell . '</strong>' : $cell) . '</td>';
+        }
+        $rows .= '</tr>';
     }
     if ($rows === '') {
-        $rows = '<tr><td colspan="11" class="empty">No applications match the current filters.</td></tr>';
+        $rows = '<tr><td colspan="' . (count($pdfCols) + 1) . '" class="empty">No applications match the current filters.</td></tr>';
     }
 
     $summaryHtml = '';
@@ -247,7 +270,7 @@ if ($export === 'pdf') {
         table.sum { border-collapse: collapse; margin-bottom: 12px; }
         table.sum td { border: 1px solid #e5e7eb; padding: 4px 10px; text-align: center; }
         .lbl { color: #6b7280; font-size: 8px; } .val { font-size: 12px; font-weight: bold; }
-        table.list { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8px; }
+        table.list { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: ' . $listFont . 'px; }
         table.list th { background: #f3f4f6; text-align: left; padding: 5px 4px; border-bottom: 1px solid #d1d5db; }
         table.list td { padding: 4px; border-bottom: 1px solid #e5e7eb; vertical-align: top; word-wrap: break-word; }
         table.list thead { display: table-header-group; }
@@ -258,10 +281,7 @@ if ($export === 'pdf') {
         . '<p class="meta">' . h(ims_brand_name()) . ' &middot; Generated ' . h(date('d M Y H:i'))
         . ($filters ? ' &middot; ' . h(implode(', ', $filters)) : '') . '</p>'
         . '<table class="sum"><tr>' . $summaryHtml . '</tr></table>'
-        . '<table class="list"><thead><tr><th class="num" style="width:3%">#</th><th style="width:12%">Startup</th>'
-        . '<th style="width:9%">Contact</th><th style="width:18%">Email / Phone</th><th style="width:10%">District / Location</th>'
-        . '<th style="width:6%">Gender</th><th style="width:5%">PWDs</th><th style="width:8%">Stage</th><th style="width:15%">Sector</th>'
-        . '<th style="width:7%">Status</th><th style="width:7%">Submitted</th></tr></thead>'
+        . '<table class="list"><thead><tr>' . $headHtml . '</tr></thead>'
         . '<tbody>' . $rows . '</tbody></table></body></html>';
 
     $pdf = new \Dompdf\Dompdf();
@@ -376,6 +396,17 @@ $rem_days_text = $rem_settings['days_before']
 /* Utility buttons under the filters */
 .ma-utility-row { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--ink-50); }
 .ma-filters { margin-bottom: 12px; }
+.ma-export-cols { margin-top: 12px; border: 1px solid var(--ink-50); border-radius: 8px; }
+.ma-export-cols summary { display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: pointer; font-weight: 600; list-style: none; }
+.ma-export-cols summary::-webkit-details-marker { display: none; }
+.ma-export-cols summary .fa-chevron-down { margin-left: auto; transition: transform .15s; }
+.ma-export-cols[open] summary .fa-chevron-down { transform: rotate(180deg); }
+.ma-export-body { padding: 12px; border-top: 1px solid var(--ink-50); }
+.ma-export-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.ma-export-groups fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.ma-export-groups legend { font-weight: 600; margin-bottom: 4px; }
+.ma-export-groups label { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; }
+.ma-export-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
 /* Bulk actions bar */
 .ma-bulk-bar {
@@ -629,10 +660,10 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
 
             <!-- Utility buttons row -->
             <div class="ma-utility-row">
-                <button type="button" onclick="exportApplications()" class="btn btn-success btn-sm">
+                <button type="button" data-export-btn onclick="exportApplications()" class="btn btn-success btn-sm">
                     <i class="fas fa-download"></i> Export CSV
                 </button>
-                <button type="button" onclick="exportApplications('pdf')" class="btn btn-danger btn-sm">
+                <button type="button" data-export-btn onclick="exportApplications('pdf')" class="btn btn-danger btn-sm">
                     <i class="fas fa-file-pdf"></i> Export PDF
                 </button>
                 <a href="application-csv-import?opportunity_id=<?= $opportunity_id ?>" class="btn btn-secondary btn-sm">
@@ -640,6 +671,31 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                 </a>
             </div>
         </form>
+
+        <!-- Export column picker (outside the filter form, which submits itself on change) -->
+        <details class="ma-export-cols" id="exportColumns">
+            <summary>
+                <i class="fas fa-columns" aria-hidden="true"></i> Columns to export
+                <span class="badge badge-secondary" id="exportColumnCount" aria-live="polite"><?= count($export_columns) ?> of <?= count($export_columns) ?></span>
+                <i class="fas fa-chevron-down" aria-hidden="true"></i>
+            </summary>
+            <div class="ma-export-body">
+                <div class="ma-export-groups">
+                    <?php foreach (array_unique(array_column($export_columns, 1)) as $group): ?>
+                    <fieldset>
+                        <legend><?= h($group) ?></legend>
+                        <?php foreach ($export_columns as $key => [$heading, $columnGroup]): if ($columnGroup !== $group) continue; ?>
+                        <label><input type="checkbox" class="ma-check" value="<?= h($key) ?>" checked> <?= h($heading) ?></label>
+                        <?php endforeach; ?>
+                    </fieldset>
+                    <?php endforeach; ?>
+                </div>
+                <div class="ma-export-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" data-export-all="1">Select all</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-export-all="0">Clear all</button>
+                </div>
+            </div>
+        </details>
     </div>
 </div>
 
@@ -1265,9 +1321,45 @@ function quickStatus(id, status) {
 function quickShortlist(id) { quickStatus(id, 'Shortlisted'); }
 function quickAccept(id)    { quickStatus(id, 'Accepted'); }
 
+// Export column picker: the choice is remembered in this browser.
+const exportBoxes = Array.from(document.querySelectorAll('#exportColumns input[type="checkbox"]'));
+const EXPORT_COLS_KEY = 'ims-application-export-hidden';
+
+function updateExportColumns(save) {
+    const hidden = exportBoxes.filter(box => !box.checked).map(box => box.value);
+    document.getElementById('exportColumnCount').textContent =
+        (exportBoxes.length - hidden.length) + ' of ' + exportBoxes.length;
+    document.querySelectorAll('[data-export-btn]').forEach(btn => {
+        btn.disabled = hidden.length === exportBoxes.length;
+        btn.title = btn.disabled ? 'Select at least one column to export' : '';
+    });
+    if (save) {
+        try { localStorage.setItem(EXPORT_COLS_KEY, JSON.stringify(hidden)); } catch (e) { /* storage blocked */ }
+    }
+}
+
+(function () {
+    let hidden = [];
+    try { hidden = JSON.parse(localStorage.getItem(EXPORT_COLS_KEY) || '[]'); } catch (e) { /* storage blocked */ }
+    if (!Array.isArray(hidden)) hidden = [];
+    exportBoxes.forEach(box => {
+        box.checked = !hidden.includes(box.value);
+        box.addEventListener('change', () => updateExportColumns(true));
+    });
+    document.querySelectorAll('[data-export-all]').forEach(btn => btn.addEventListener('click', () => {
+        exportBoxes.forEach(box => { box.checked = btn.dataset.exportAll === '1'; });
+        updateExportColumns(true);
+    }));
+    updateExportColumns(false);
+})();
+
 function exportApplications(format) {
+    const cols = exportBoxes.filter(box => box.checked).map(box => box.value);
+    if (!cols.length) return;
     const url = new URL(window.location.href);
     url.searchParams.set('export', format === 'pdf' ? 'pdf' : 'csv');
+    if (cols.length < exportBoxes.length) url.searchParams.set('cols', cols.join(','));
+    else url.searchParams.delete('cols');
     window.location.href = url.toString();
 }
 
