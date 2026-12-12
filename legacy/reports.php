@@ -35,7 +35,7 @@ if ($res) while ($r = $res->fetch_assoc()) $projects_data[$r['status']] = (int)$
 /* Beneficiaries by gender */
 $gender_data = [];
 $res = $conn->query("SELECT gender, COUNT(*) AS cnt FROM beneficiaries GROUP BY gender ORDER BY gender");
-if ($res) while ($r = $res->fetch_assoc()) $gender_data[$r['gender']] = (int)$r['cnt'];
+if ($res) while ($r = $res->fetch_assoc()) $gender_data[$r['gender'] ?: 'Not given'] = (int)$r['cnt'];
 
 /* Indicators achievement */
 $ind_data = ['total'=>0,'achieved'=>0,'partial'=>0,'low'=>0];

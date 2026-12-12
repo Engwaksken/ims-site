@@ -52,6 +52,7 @@ if (isset($_GET['doc'])) {
     exit;
 }
 
+$canDelete = ims_allowed('leave.delete', ['Administrator'], 'Delete upcoming leave');
 $views = ['mine' => 'My leave'];
 if ($covering) {
     $views['covering'] = 'Covering';
@@ -92,6 +93,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'add_holiday' => leave_add_holiday($conn, (string)($_POST['holiday_date'] ?? ''), (string)($_POST['name'] ?? '')),
             'delete_holiday' => leave_delete_holiday($conn, (string)($_POST['holiday_date'] ?? '')),
             'adjust' => leave_adjust($conn, $_POST, $uid),
+            'delete_upcoming' => $canDelete
+                ? leave_delete_upcoming($conn, (array)($_POST['request_ids'] ?? []), $uid)
+                : hr_result(false, 'You do not have permission to delete leave.'),
             'delete_adjustment' => leave_delete_adjustment($conn, (int)($_POST['adjustment_id'] ?? 0)),
             default => hr_result(false, 'Unknown action.'),
         };
@@ -172,6 +176,19 @@ $myGender = leave_gender($conn, $uid);
 $myTypes = leave_types_for($conn, $types, $uid);
 $hiddenGenderTypes = count($types) - count($myTypes);
 $badge = fn(string $s) => '<span class="badge ' . (LEAVE_STATUSES[$s] ?? 'badge-secondary') . '">' . hr_h($s) . '</span>';
+
+/** Tab buttons for includes/page-tabs.php: panel id => [label, icon, count]; the first is active. */
+$tabNav = static function (string $label, array $tabs) use ($e): string {
+    $html = '<div class="tab-nav" role="tablist" aria-label="' . $e($label) . '">';
+    $first = true;
+    foreach ($tabs as $id => [$text, $icon, $count]) {
+        $html .= '<button type="button" role="tab" id="' . $id . '-btn" class="tab-btn' . ($first ? ' active' : '')
+            . '" aria-controls="' . $id . '" aria-selected="' . ($first ? 'true' : 'false') . '"><i class="fas ' . $icon
+            . '" aria-hidden="true"></i> ' . $e($text) . ($count ? ' <span class="badge">' . (int)$count . '</span>' : '') . '</button>';
+        $first = false;
+    }
+    return $html . '</div>';
+};
 
 include 'includes/header.php';
 ?>
@@ -312,9 +329,13 @@ include 'includes/header.php';
     </div>
 
 <?php elseif ($view === 'approvals'): ?>
-    <div class="card">
-        <div class="card-header"><h3><i class="fas fa-inbox" aria-hidden="true"></i> Waiting for a decision</h3></div>
-        <div class="card-body">
+    <div class="tab-shell" data-page-tabs="leave-approvals">
+        <?= $tabNav('Leave approvals', [
+            'lvTabWaiting' => ['Waiting for a decision', 'fa-inbox', count($pending)],
+            'lvTabDecided' => ['Recently decided', 'fa-clock-rotate-left', 0],
+        ]) ?>
+        <div class="tab-panels">
+        <section class="tab-panel active" id="lvTabWaiting" role="tabpanel" aria-labelledby="lvTabWaiting-btn">
             <?php if (!$pending): ?>
                 <div class="empty-state"><i class="fas fa-mug-hot" aria-hidden="true"></i><p>No leave requests are waiting for you.</p></div>
             <?php else: ?>
@@ -350,12 +371,9 @@ include 'includes/header.php';
                     </div>
                 </form>
             <?php endif; ?>
-        </div>
-    </div>
+        </section>
 
-    <div class="card">
-        <div class="card-header"><h3><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> Recently decided</h3></div>
-        <div class="card-body">
+        <section class="tab-panel" id="lvTabDecided" role="tabpanel" aria-labelledby="lvTabDecided-btn">
             <?php if (!$decided): ?>
                 <p class="hr-muted">Nothing decided yet.</p>
             <?php else: ?>
@@ -379,6 +397,7 @@ include 'includes/header.php';
                     </table>
                 </div>
             <?php endif; ?>
+        </section>
         </div>
     </div>
 
@@ -390,9 +409,15 @@ include 'includes/header.php';
         <div class="stat-card"<?= $canApprove ? ' data-stat-href="leave?view=approvals"' : '' ?>><div class="stat-icon bg-amber"><i class="fas fa-hourglass-half" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Requests awaiting approval</span><span class="stat-value"><?= $pendingCount ?></span></div></div>
     </div>
 
-    <div class="card">
-        <div class="card-header"><h3><i class="fas fa-umbrella-beach" aria-hidden="true"></i> On leave today</h3></div>
-        <div class="card-body">
+    <div class="tab-shell" data-page-tabs="leave-dashboard">
+        <?= $tabNav('Leave dashboard', [
+            'lvTabToday' => ['On leave today', 'fa-umbrella-beach', count($onLeave)],
+            'lvTabUpcoming' => ['Coming up (next 30 days)', 'fa-calendar-days', count($upcoming)],
+            'lvTabContracts' => ['Contracts ending in the next ' . HR_CONTRACT_NOTICE_DAYS . ' days', 'fa-file-contract', count($contracts)],
+            'lvTabBalances' => ['Leave balances', 'fa-scale-balanced', 0],
+        ]) ?>
+        <div class="tab-panels">
+        <section class="tab-panel active" id="lvTabToday" role="tabpanel" aria-labelledby="lvTabToday-btn">
             <?php if (!$onLeave): ?>
                 <div class="empty-state"><i class="fas fa-users" aria-hidden="true"></i><p>Nobody is on leave today.</p></div>
             <?php else: ?>
@@ -415,21 +440,25 @@ include 'includes/header.php';
                     </table>
                 </div>
             <?php endif; ?>
-        </div>
-    </div>
+        </section>
 
-    <div class="card">
-        <div class="card-header"><h3><i class="fas fa-calendar-days" aria-hidden="true"></i> Coming up (next 30 days)</h3></div>
-        <div class="card-body">
+        <section class="tab-panel" id="lvTabUpcoming" role="tabpanel" aria-labelledby="lvTabUpcoming-btn">
             <?php if (!$upcoming): ?>
                 <p class="hr-muted">No leave booked in the next 30 days.</p>
             <?php else: ?>
+                <?php if ($canDelete): ?>
+                <form method="POST" action="leave" data-bulk-scope>
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="delete_upcoming">
+                    <input type="hidden" name="return_view" value="dashboard">
+                <?php endif; ?>
                 <div class="table-responsive">
                     <table class="table table-stack hr-table">
-                        <thead><tr><th>Staff</th><th>Type</th><th>From</th><th>Last day</th><th>Back at work</th><th>Days</th><th>Status</th></tr></thead>
+                        <thead><tr><?php if ($canDelete): ?><th class="hr-sel-col"><input type="checkbox" class="hr-sel-all" aria-label="Select all upcoming leave"></th><?php endif; ?><th>Staff</th><th>Type</th><th>From</th><th>Last day</th><th>Back at work</th><th>Days</th><th>Status</th></tr></thead>
                         <tbody>
                         <?php foreach ($upcoming as $r): ?>
                             <tr>
+                                <?php if ($canDelete): ?><td data-label="Select"><input type="checkbox" class="hr-sel" name="request_ids[]" value="<?= (int)$r['request_id'] ?>" aria-label="Select leave for <?= $e($r['user_name']) ?> from <?= $e(leave_fmt_date($r['start_date'])) ?>"></td><?php endif; ?>
                                 <td data-label="Staff"><?= $e($r['user_name']) ?></td>
                                 <td data-label="Type"><?= $e($r['type_name']) ?></td>
                                 <td data-label="From"><?= $e(leave_fmt_date($r['start_date'])) ?></td>
@@ -442,13 +471,17 @@ include 'includes/header.php';
                         </tbody>
                     </table>
                 </div>
+                <?php if ($canDelete): ?>
+                    <div class="hr-bulkbar" data-bulk-bar>
+                        <span data-bulk-count>None selected</span>
+                        <button type="submit" class="btn btn-danger" data-bulk-required data-confirm="Delete the selected leave for good? The days go back to the balance, and the staff and anyone covering are told it is cancelled." data-confirm-title="Delete leave" data-confirm-ok="Delete" data-confirm-danger><i class="fas fa-trash" aria-hidden="true"></i> Delete selected</button>
+                    </div>
+                </form>
+                <?php endif; ?>
             <?php endif; ?>
-        </div>
-    </div>
+        </section>
 
-    <div class="card">
-        <div class="card-header"><h3><i class="fas fa-file-contract" aria-hidden="true"></i> Contracts ending in the next <?= HR_CONTRACT_NOTICE_DAYS ?> days</h3></div>
-        <div class="card-body">
+        <section class="tab-panel" id="lvTabContracts" role="tabpanel" aria-labelledby="lvTabContracts-btn">
             <?php if (!$contracts): ?>
                 <p class="hr-muted">No contracts end in the next <?= HR_CONTRACT_NOTICE_DAYS ?> days. Contracts only appear here when an end date is recorded on the staff profile.</p>
             <?php else: ?>
@@ -472,12 +505,9 @@ include 'includes/header.php';
                 </div>
                 <p class="form-hint">Contracts that have ended but still show here need a new end date (if renewed) or the staff account closed. <?php if ($isManager): ?><a href="hr-operations?view=employees&amp;compliance=contract_ending">Update contracts in HR Operations</a>.<?php endif; ?></p>
             <?php endif; ?>
-        </div>
-    </div>
+        </section>
 
-    <div class="card">
-        <div class="card-header"><h3><i class="fas fa-scale-balanced" aria-hidden="true"></i> Leave balances</h3></div>
-        <div class="card-body">
+        <section class="tab-panel" id="lvTabBalances" role="tabpanel" aria-labelledby="lvTabBalances-btn">
             <form method="GET" action="leave" class="hr-toolbar">
                 <input type="hidden" name="view" value="dashboard">
                 <div class="lv-filters">
@@ -527,6 +557,7 @@ include 'includes/header.php';
                 </div>
                 <p class="form-hint">Left = yearly entitlement + adjustments − approved leave starting in <?= $year ?>. Pending requests are not deducted until approved.</p>
             <?php endif; ?>
+        </section>
         </div>
     </div>
 
@@ -789,4 +820,5 @@ include 'includes/header.php';
 });
 </script>
 
+<?php include 'includes/page-tabs.php'; ?>
 <?php include 'includes/footer.php'; ?>

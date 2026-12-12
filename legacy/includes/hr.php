@@ -1281,7 +1281,7 @@ function hr_notify_panel(mysqli $conn, array $i, array $userIds, bool $updated):
     $link = hr_app_url('interview-scorecard?id=' . (int)$i['interview_id']);
     $title = ($updated ? 'Interview updated: ' : 'Interview panel invite: ') . $i['applicant_name'];
     $msg = 'You are on the interview panel for ' . $i['applicant_name'] . ' (' . $i['job_title'] . ') on '
-        . date('D j M Y, H:i', strtotime((string)$i['scheduled_at'])) . '. Open My HR > Interviews to see the questions and score the candidate.';
+        . date('D j M Y, H:i', strtotime((string)$i['scheduled_at'])) . '. Open My HR Docs > Interviews to see the questions and score the candidate.';
     $n = 0;
     foreach (hr_users_by_ids($conn, $userIds) as $u) {
         notify_user((int)$u['user_id'], $title, $msg, 'info', (int)$i['interview_id'], 'hr_interview');
@@ -1674,7 +1674,7 @@ function hr_send_reminders(mysqli $conn, array $userIds, string $kind, string $n
                 $html .= '<li>' . hr_h($item) . '</li>';
             }
             $html .= '</ul>' . hr_text_html($note)
-                . '<p><a href="' . hr_h(hr_app_url('my-hr')) . '">Open My HR</a> to see your checklist, upload documents and acknowledge policies.</p>'
+                . '<p><a href="' . hr_h(hr_app_url('my-hr')) . '">Open My HR Docs</a> to see your checklist, upload documents and acknowledge policies.</p>'
                 . '<p>Thank you,<br>' . hr_h(hr_org_name()) . ' HR Team</p>';
             $mailed = hr_email((string)$e['email'], (string)$e['name'], $title, $html);
         }
@@ -1799,7 +1799,7 @@ function hr_save_policy(mysqli $conn, array $post, ?array $file, int $uid): arra
         if ($newFile) {
             $notified = 0;
             foreach (hr_rows($conn, 'SELECT user_id FROM hr_policy_shares WHERE policy_id = ?', 'i', [$policyId]) as $s) {
-                notify_user((int)$s['user_id'], 'Policy updated: ' . $title, 'A new version of "' . $title . '" has been published. Please read it' . ($requiresAck ? ' and acknowledge it again' : '') . ' in My HR.', 'info', $policyId, 'hr_policy');
+                notify_user((int)$s['user_id'], 'Policy updated: ' . $title, 'A new version of "' . $title . '" has been published. Please read it' . ($requiresAck ? ' and acknowledge it again' : '') . ' in My HR Docs.', 'info', $policyId, 'hr_policy');
                 $notified++;
             }
             hr_exec($conn, 'UPDATE hr_policy_shares SET viewed_at = NULL WHERE policy_id = ?', 'i', [$policyId]);
@@ -1860,7 +1860,7 @@ function hr_share_policies(mysqli $conn, array $policyIds, array $userIds, int $
         $people++;
         $titles = array_column($new, 'title');
         notify_user((int)$u['user_id'], count($new) === 1 ? 'Policy shared with you: ' . $titles[0] : count($new) . ' policies shared with you',
-            'Please read ' . implode(', ', $titles) . ' in My HR' . (array_filter($new, fn($p) => (int)$p['requires_ack'] === 1) ? ' and acknowledge them.' : '.'),
+            'Please read ' . implode(', ', $titles) . ' in My HR Docs' . (array_filter($new, fn($p) => (int)$p['requires_ack'] === 1) ? ' and acknowledge them.' : '.'),
             'info', (int)$new[0]['policy_id'], 'hr_policy');
         if ($email) {
             $html = '<p>The following organisation ' . (count($new) === 1 ? 'policy has' : 'policies have') . ' been shared with you:</p><ul>';
@@ -1868,7 +1868,7 @@ function hr_share_policies(mysqli $conn, array $policyIds, array $userIds, int $
                 $html .= '<li><strong>' . hr_h($p['title']) . '</strong>' . ((int)$p['requires_ack'] === 1 ? ' (acknowledgement required)' : '') . '</li>';
             }
             $html .= '</ul>' . hr_text_html($note)
-                . '<p><a href="' . hr_h(hr_app_url('my-hr')) . '">Open My HR</a> to read ' . (count($new) === 1 ? 'it' : 'them') . '.</p>'
+                . '<p><a href="' . hr_h(hr_app_url('my-hr')) . '">Open My HR Docs</a> to read ' . (count($new) === 1 ? 'it' : 'them') . '.</p>'
                 . '<p>Thank you,<br>' . hr_h(hr_org_name()) . ' HR Team</p>';
             hr_email((string)$u['email'], (string)$u['full_name'], 'Organisation policies to read', $html);
         }

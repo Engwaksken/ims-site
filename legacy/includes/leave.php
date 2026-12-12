@@ -1018,6 +1018,36 @@ function leave_cancel(mysqli $conn, int $id, int $uid, bool $isManager): array
     return hr_result(true, 'Leave cancelled. The days are back in the balance.');
 }
 
+/**
+ * Delete leave that has not started yet (Administrators). Each one is
+ * cancelled first, so the staff member and the people covering are told.
+ */
+function leave_delete_upcoming(mysqli $conn, array $ids, int $uid): array
+{
+    $ids = array_slice(array_unique(array_filter(array_map('intval', $ids))), 0, 200);
+    if (!$ids) {
+        return hr_result(false, 'Select the leave to delete first.');
+    }
+    $deleted = 0;
+    foreach ($ids as $id) {
+        $req = leave_request($conn, $id);
+        if (!$req || $req['start_date'] <= date('Y-m-d') || !leave_cancel($conn, $id, $uid, true)['ok']) {
+            continue;
+        }
+        if (hr_exec($conn, "DELETE FROM hr_leave_requests WHERE request_id = ? AND status = 'Cancelled'", 'i', [$id]) === false) {
+            continue;   // stays in the records as cancelled
+        }
+        hr_exec($conn, 'DELETE FROM hr_leave_covers WHERE request_id = ?', 'i', [$id]);
+        log_action($uid, 'Delete Leave', 'hr_leave_requests', $id, $req['user_name'] . ': ' . $req['type_name'] . ', ' . leave_period_text($req));
+        $deleted++;
+    }
+    $left = count($ids) - $deleted;
+    if ($deleted === 0) {
+        return hr_result(false, 'Nothing was deleted. Only leave that has not started can be deleted.');
+    }
+    return hr_result(true, $deleted . ' leave record' . ($deleted === 1 ? '' : 's') . ' deleted.' . ($left ? ' ' . $left . ' could not be deleted.' : ''));
+}
+
 /* ======================================================================
  | Dashboard
  * ==================================================================== */

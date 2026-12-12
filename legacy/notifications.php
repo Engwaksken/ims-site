@@ -267,7 +267,7 @@ require_once __DIR__ . '/includes/header.php';
                             <?php elseif ($refType === 'hr_interview' && $refId > 0): ?>
                                 <a href="interview-scorecard?id=<?= (int)$refId ?>">Open scorecard</a>
                             <?php elseif ($refType === 'hr_policy' || $refType === 'hr_reminder'): ?>
-                                <a href="my-hr">Open My HR</a>
+                                <a href="my-hr">Open My HR Docs</a>
                             <?php elseif ($refType === 'hr_recruitment' && $refId > 0): ?>
                                 <a href="recruitment?job_id=<?= (int)$refId ?>&amp;view=interviews">Open recruitment</a>
                             <?php elseif ($refType === 'activity_event_request' && $refId > 0): ?>

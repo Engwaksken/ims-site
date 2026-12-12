@@ -23,7 +23,8 @@ if ($result->num_rows == 0) {
     exit();
 }
 
-$beneficiary = $result->fetch_assoc();
+// Applicants may have details missing: show blanks.
+$beneficiary = array_map(static fn($v) => $v ?? '', $result->fetch_assoc());
 
 // Calculate age
 $age = 'N/A';
@@ -169,7 +170,7 @@ $uganda_districts = ['Abim', 'Adjumani', 'Agago', 'Alebtong', 'Amolatar', 'Amuda
                             <?php elseif ($beneficiary['gender'] == 'Female'): ?>
                                 <i class="fas fa-female ptd-c-purple" aria-hidden="true"></i> Female
                             <?php else: ?>
-                                <?php echo $beneficiary['gender']; ?>
+                                <?php echo htmlspecialchars($beneficiary['gender'] ?: 'Not given'); ?>
                             <?php endif; ?>
                         </td>
                     </tr>
@@ -186,16 +187,16 @@ $uganda_districts = ['Abim', 'Adjumani', 'Agago', 'Alebtong', 'Amolatar', 'Amuda
                     <?php if ($beneficiary['is_pwd']): ?>
                     <tr>
                         <th scope="row"><i class="fas fa-wheelchair" aria-hidden="true"></i> Disability Type:</th>
-                        <td><?php echo htmlspecialchars($beneficiary['pwd_type'] ?? 'Not specified'); ?></td>
+                        <td><?php echo htmlspecialchars($beneficiary['pwd_type'] ?: 'Not specified'); ?></td>
                     </tr>
                     <?php endif; ?>
                     <tr>
                         <th scope="row"><i class="fas fa-graduation-cap" aria-hidden="true"></i> Education:</th>
-                        <td><?php echo htmlspecialchars($beneficiary['education_level'] ?? 'N/A'); ?></td>
+                        <td><?php echo htmlspecialchars($beneficiary['education_level'] ?: 'N/A'); ?></td>
                     </tr>
                     <tr>
                         <th scope="row"><i class="fas fa-briefcase" aria-hidden="true"></i> Occupation:</th>
-                        <td><?php echo htmlspecialchars($beneficiary['occupation'] ?? 'N/A'); ?></td>
+                        <td><?php echo htmlspecialchars($beneficiary['occupation'] ?: 'N/A'); ?></td>
                     </tr>
                 </table>
             </div>
@@ -229,15 +230,15 @@ $uganda_districts = ['Abim', 'Adjumani', 'Agago', 'Alebtong', 'Amolatar', 'Amuda
                     </tr>
                     <tr>
                         <th scope="row"><i class="fas fa-map-marker-alt" aria-hidden="true"></i> District:</th>
-                        <td><?php echo htmlspecialchars($beneficiary['district'] ?? 'N/A'); ?></td>
+                        <td><?php echo htmlspecialchars($beneficiary['district'] ?: 'N/A'); ?></td>
                     </tr>
                     <tr>
                         <th scope="row"><i class="fas fa-map-pin" aria-hidden="true"></i> Sub-county:</th>
-                        <td><?php echo htmlspecialchars($beneficiary['subcounty'] ?? 'N/A'); ?></td>
+                        <td><?php echo htmlspecialchars($beneficiary['subcounty'] ?: 'N/A'); ?></td>
                     </tr>
                     <tr>
                         <th scope="row"><i class="fas fa-home" aria-hidden="true"></i> Village:</th>
-                        <td><?php echo htmlspecialchars($beneficiary['village'] ?? 'N/A'); ?></td>
+                        <td><?php echo htmlspecialchars($beneficiary['village'] ?: 'N/A'); ?></td>
                     </tr>
                 </table>
             </div>
@@ -749,6 +750,7 @@ $uganda_districts = ['Abim', 'Adjumani', 'Agago', 'Alebtong', 'Amolatar', 'Amuda
                     <div class="form-group">
                         <label for="edit_gender" class="required">Gender</label>
                         <select id="edit_gender" name="gender" class="form-control" required>
+                            <option value="">Select gender</option>
                             <option value="Male" <?php echo $beneficiary['gender'] == 'Male' ? 'selected' : ''; ?>>Male</option>
                             <option value="Female" <?php echo $beneficiary['gender'] == 'Female' ? 'selected' : ''; ?>>Female</option>
                             <option value="Other" <?php echo $beneficiary['gender'] == 'Other' ? 'selected' : ''; ?>>Other</option>

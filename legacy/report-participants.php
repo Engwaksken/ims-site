@@ -5,6 +5,10 @@ require_once __DIR__ . '/includes/header.php';
 
 check_role(['Administrator', 'Programs Lead', 'MEAL Lead', 'Project Officer']);
 
+// Applicants count as participants: add any new ones first.
+require_once __DIR__ . '/includes/applicant-participants.php';
+apt_sync($conn);
+
 // Get filters
 $project_filter = isset($_GET['project']) ? intval($_GET['project']) : 0;
 $program_filter = isset($_GET['program']) ? intval($_GET['program']) : 0;
@@ -634,7 +638,7 @@ while ($row = $result->fetch_assoc()) {
                                 <?php elseif ($beneficiary['gender'] == 'Female'): ?>
                                     <i class="fas fa-female rpp-c-purple" aria-hidden="true"></i> Female
                                 <?php else: ?>
-                                    <?php echo $beneficiary['gender']; ?>
+                                    <?php echo htmlspecialchars($beneficiary['gender'] ?: 'Not given'); ?>
                                 <?php endif; ?>
                             </td>
                             <td><?php echo htmlspecialchars($beneficiary['district'] ?? 'N/A'); ?></td>

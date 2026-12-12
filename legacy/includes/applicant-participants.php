@@ -1,0 +1,274 @@
+<?php
+declare(strict_types=1);
+
+/*
+|--------------------------------------------------------------------------
+| Applicants are participants
+|--------------------------------------------------------------------------
+| Every applicant (any application that has been sent, so not drafts) gets a
+| row in `beneficiaries`, the table behind /participants and its reports.
+|
+| applicant_participants records which participant each application belongs
+| to, so each application is handled once:
+|   - someone who applies several times is one participant
+|   - someone already registered (same email and surname or first name, or
+|     same name and phone) is matched, and what staff recorded is left alone
+|   - an applicant whose participant record is deleted is not added again
+| Runs when the participants pages open; only new applications cost anything.
+*/
+
+require_once __DIR__ . '/application-export.php';
+
+if (!function_exists('apt_sync')) {
+    function apt_ensure_schema(mysqli $conn): bool
+    {
+        static $ready = null;
+
+        return $ready ??= (bool)$conn->query(
+            'CREATE TABLE IF NOT EXISTS applicant_participants (
+                application_id INT NOT NULL PRIMARY KEY,
+                beneficiary_id INT NOT NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                KEY idx_apt_beneficiary (beneficiary_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
+        );
+    }
+
+    /** SHOW COLUMNS rows keyed by column name. */
+    function apt_columns(mysqli $conn, string $table): array
+    {
+        $out = [];
+        $res = $conn->query('SHOW COLUMNS FROM `' . $table . '`');
+        while ($res && ($col = $res->fetch_assoc())) {
+            $out[$col['Field']] = $col;
+        }
+
+        return $out;
+    }
+
+    /** Lower case, single spaces: "Jane  DOE" and "jane doe" are the same. */
+    function apt_key(string $text): string
+    {
+        return mb_strtolower(trim((string)preg_replace('/\s+/u', ' ', $text)), 'UTF-8');
+    }
+
+    /** Last nine digits, so 0772..., 772... and +256772... match. */
+    function apt_phone_key(string $phone): string
+    {
+        $digits = (string)preg_replace('/\D+/', '', $phone);
+
+        return strlen($digits) >= 9 ? substr($digits, -9) : '';
+    }
+
+    /** One application => the participant fields it can tell us. */
+    function apt_person(array $a): array
+    {
+        $text = static fn(string $key): string => trim((string)($a[$key] ?? ''));
+        $profile = apx_profile($a);
+        $answers = apx_form_answers($text('form_answers'), []);
+        $founders = array_values(array_filter(apx_json_list($text('founders')), 'is_array'));
+        $team = array_values(array_filter(apx_json_list($text('other_team_members')), 'is_array'));
+        // The account is the applicant's own, or the staff member's who imported a CSV.
+        $ownAccount = $text('user_role') === 'Applicant';
+
+        $name = $text('contact_person')
+            ?: trim((string)($founders[0]['name'] ?? ''))
+            ?: trim((preg_split('/[,;\n]/', $text('founder_names')) ?: [''])[0])
+            ?: ($ownAccount ? $text('user_name') : '')
+            ?: $text('startup_name')
+            ?: 'Applicant';
+        $parts = preg_split('/\s+/u', $name, 2) ?: [$name];
+
+        // The team rows describe several people: use only the applicant's own.
+        $own = [];
+        foreach (array_merge($founders, $team) as $row) {
+            if (apt_key((string)($row['name'] ?? '')) === apt_key($name)) {
+                $own = $row;
+                break;
+            }
+        }
+
+        $gender = null;
+        foreach ([(string)($own['gender'] ?? ''), $profile['gender']] as $value) {
+            $gender ??= match (apt_key($value)) {
+                'male', 'm', 'man' => 'Male',
+                'female', 'f', 'woman' => 'Female',
+                'other', 'non-binary', 'nonbinary' => 'Other',
+                default => null,
+            };
+        }
+
+        $isPwd = str_starts_with(apx_pwd($answers, $own ? [$own] : []), 'Yes');
+        $pwdType = trim((string)($own['pwd_type'] ?? ''));
+
+        return [
+            'first_name' => $parts[0],
+            'last_name' => $parts[1] ?? '',
+            'gender' => $gender,
+            'phone' => $text('phone'),
+            'email' => $text('email') ?: ($ownAccount ? $text('user_email') : ''),
+            'district' => $text('district') ?: apx_find_answer($answers, '/\bdistrict\b/i'),
+            'is_pwd' => $isPwd ? 1 : 0,
+            'pwd_type' => $isPwd && apx_yes_no($pwdType) === null ? $pwdType : '',
+        ];
+    }
+
+    /**
+     * The participant this person already is, or 0.
+     * A shared inbox (info@startup) must not merge two different people, so
+     * the email only counts when the names have a word in common.
+     */
+    function apt_match(array $p, array $byEmail, array $byPhone): int
+    {
+        $name = apt_key($p['first_name'] . ' ' . $p['last_name']);
+        $email = apt_key((string)$p['email']);
+        foreach ($email !== '' ? ($byEmail[$email] ?? []) : [] as $id => $known) {
+            if (array_intersect(explode(' ', $name), explode(' ', $known))) {
+                return (int)$id;
+            }
+        }
+        $phone = apt_phone_key((string)$p['phone']);
+
+        return $phone !== '' ? (int)($byPhone[$phone . '|' . $name] ?? 0) : 0;
+    }
+
+    /**
+     * Add every applicant who is not a participant yet.
+     * @return array{added:int,failed:int}
+     */
+    function apt_sync(mysqli $conn): array
+    {
+        $done = ['added' => 0, 'failed' => 0];
+        if (!apt_ensure_schema($conn)) {
+            error_log('[applicant-participants] schema: ' . $conn->error);
+
+            return $done;
+        }
+
+        $pending = "FROM applications a
+               LEFT JOIN applicant_participants x ON x.application_id = a.application_id
+               LEFT JOIN users u ON u.user_id = a.submitted_by
+              WHERE x.application_id IS NULL AND a.status <> 'Draft'";
+        $check = $conn->query("SELECT 1 $pending LIMIT 1");
+        if (!$check || !$check->fetch_row()) {
+            return $done;
+        }
+        // Two people opening the page together must not add anyone twice.
+        $lock = $conn->query("SELECT GET_LOCK(CONCAT(LEFT(DATABASE(), 40), '.applicant_sync'), 0)");
+        if (!$lock || (int)($lock->fetch_row()[0] ?? 0) !== 1) {
+            return $done;
+        }
+
+        try {
+            $columns = apt_columns($conn, 'beneficiaries');
+            // Not every form asks for gender, so "not given" has to be storable.
+            if (($columns['gender']['Null'] ?? 'YES') === 'NO'
+                && $conn->query('ALTER TABLE beneficiaries MODIFY gender ' . $columns['gender']['Type'] . ' NULL DEFAULT NULL')) {
+                $columns['gender']['Null'] = 'YES';
+            }
+
+            $byEmail = [];
+            $byPhone = [];
+            $remember = static function (int $id, array $p) use (&$byEmail, &$byPhone): void {
+                $name = apt_key($p['first_name'] . ' ' . $p['last_name']);
+                if (($email = apt_key((string)$p['email'])) !== '') {
+                    $byEmail[$email][$id] = $name;
+                }
+                if (($phone = apt_phone_key((string)$p['phone'])) !== '') {
+                    $byPhone[$phone . '|' . $name] ??= $id;
+                }
+            };
+            $res = $conn->query('SELECT beneficiary_id, first_name, last_name, phone, email FROM beneficiaries ORDER BY beneficiary_id');
+            if (!$res) {
+                throw new RuntimeException($conn->error);
+            }
+            while ($row = $res->fetch_assoc()) {
+                $remember((int)$row['beneficiary_id'], $row);
+            }
+
+            // Older databases lack some of these columns.
+            $wanted = array_intersect(
+                ['startup_name', 'contact_person', 'founder_names', 'email', 'phone', 'district',
+                 'contact_gender', 'founder_gender', 'founders', 'other_team_members', 'form_answers'],
+                array_keys(apt_columns($conn, 'applications'))
+            );
+            $batch = $conn->prepare(
+                'SELECT a.application_id, a.`' . implode('`, a.`', $wanted) . '`,
+                        u.full_name AS user_name, u.email AS user_email, u.role AS user_role '
+                . $pending . ' AND a.application_id > ? ORDER BY a.application_id LIMIT 500'
+            );
+            $link = $conn->prepare('INSERT INTO applicant_participants (application_id, beneficiary_id) VALUES (?, ?)');
+            if (!$batch || !$link) {
+                throw new RuntimeException($conn->error);
+            }
+
+            $last = 0;
+            do {
+                $batch->bind_param('i', $last);
+                if (!$batch->execute()) {
+                    throw new RuntimeException($batch->error);
+                }
+                $rows = $batch->get_result()->fetch_all(MYSQLI_ASSOC);
+                foreach ($rows as $a) {
+                    $last = (int)$a['application_id'];
+                    $person = apt_person($a);
+                    $id = apt_match($person, $byEmail, $byPhone);
+                    $isNew = $id === 0;
+
+                    $conn->begin_transaction();
+                    if ($isNew) {
+                        $id = apt_insert($conn, $person, $columns);
+                    }
+                    $link->bind_param('ii', $last, $id);
+                    if ($id === 0 || !$link->execute()) {
+                        $conn->rollback();
+                        $done['failed']++;
+                        continue;
+                    }
+                    $conn->commit();
+                    if ($isNew) {
+                        $remember($id, $person);
+                        $done['added']++;
+                    }
+                }
+            } while (count($rows) === 500);
+        } catch (Throwable $e) {
+            error_log('[applicant-participants] ' . $e->getMessage());
+            $done['failed'] = max(1, $done['failed']);
+        } finally {
+            $conn->query("SELECT RELEASE_LOCK(CONCAT(LEFT(DATABASE(), 40), '.applicant_sync'))");
+        }
+
+        return $done;
+    }
+
+    /** Insert one participant, fitted to the live columns; 0 on failure. */
+    function apt_insert(mysqli $conn, array $person, array $columns): int
+    {
+        $fields = [];
+        foreach ($person as $name => $value) {
+            if (!isset($columns[$name])) {
+                continue;
+            }
+            if (is_string($value) && preg_match('/^(?:var)?char\((\d+)\)/i', (string)$columns[$name]['Type'], $m)) {
+                $value = mb_substr($value, 0, (int)$m[1]);
+            }
+            $fields[$name] = $value === '' && $columns[$name]['Null'] === 'YES' ? null : $value;
+        }
+
+        $values = array_values($fields);
+        $stmt = $conn->prepare(
+            'INSERT INTO beneficiaries (`' . implode('`, `', array_keys($fields)) . '`) VALUES ('
+            . implode(', ', array_fill(0, count($fields), '?')) . ')'
+        );
+        if (!$stmt || !$stmt->bind_param(str_repeat('s', count($values)), ...$values) || !$stmt->execute()) {
+            error_log('[applicant-participants] insert: ' . ($stmt ? $stmt->error : $conn->error));
+
+            return 0;
+        }
+        $id = (int)$stmt->insert_id;
+        $stmt->close();
+
+        return $id;
+    }
+}

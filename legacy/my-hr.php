@@ -3,14 +3,14 @@ declare(strict_types=1);
 
 /*
 |--------------------------------------------------------------------------
-| My HR (every member of staff)
+| My HR Docs (every member of staff)
 |--------------------------------------------------------------------------
 | view=policies    policies HR shared with me: open, acknowledge.
 | view=documents   my employee profile status and required documents.
 | view=interviews  interview panels I am on, with links to my scorecards.
 */
 
-$page_title = 'My HR';
+$page_title = 'My HR Docs';
 require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/hr.php';
@@ -21,7 +21,7 @@ $e = 'hr_h';
 
 if (!hr_ensure_schema($conn)) {
     include 'includes/header.php';
-    echo '<div class="card"><div class="card-body"><div class="alert alert-warning">My HR is unavailable right now. Please try again later.</div></div></div>';
+    echo '<div class="card"><div class="card-body"><div class="alert alert-warning">My HR Docs is unavailable right now. Please try again later.</div></div></div>';
     include 'includes/footer.php';
     exit;
 }
@@ -70,7 +70,7 @@ include 'includes/header.php';
 <div class="page-stack">
     <div class="page-hero">
         <div>
-            <h1><i class="fas fa-id-card-clip" aria-hidden="true"></i> My HR</h1>
+            <h1><i class="fas fa-id-card-clip" aria-hidden="true"></i> My HR Docs</h1>
             <p>Read and acknowledge organisation policies, keep your documents up to date and score interviews you sit on.</p>
         </div>
         <div class="hero-actions">
@@ -85,7 +85,7 @@ include 'includes/header.php';
     </div>
 
     <div class="card">
-        <nav class="tab-nav" aria-label="My HR views">
+        <nav class="tab-nav" aria-label="My HR Docs views">
             <?php foreach ($views as $key => $label):
                 $badge = match ($key) { 'policies' => count($pendingPolicies), 'documents' => $me ? count($me['missing_docs']) : 0, 'interviews' => count($toScore) }; ?>
                 <a class="tab-btn<?= $view === $key ? ' active' : '' ?>" href="my-hr?view=<?= $key ?>"<?= $view === $key ? ' aria-current="page"' : '' ?>><?= $e($label) ?><?php if ($badge): ?> <span class="badge"><?= $badge ?></span><?php endif; ?></a>

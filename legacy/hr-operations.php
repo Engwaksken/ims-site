@@ -310,7 +310,7 @@ include 'includes/header.php';
                         <span data-bulk-count>None selected</span>
                         <button type="button" class="btn btn-primary btn-sm" data-bulk-required="Select the policies to share first." onclick="hrOpenShare(hrSelected(this))"><i class="fas fa-share-nodes" aria-hidden="true"></i> Share selected</button>
                         <button type="submit" name="op" value="archive" class="btn btn-danger btn-sm" data-bulk-required="Select the policies to archive first."
-                                data-confirm="Archive the selected policies? Staff will no longer see them in My HR." data-confirm-title="Archive policies" data-confirm-ok="Archive" data-confirm-danger><i class="fas fa-box-archive" aria-hidden="true"></i> Archive</button>
+                                data-confirm="Archive the selected policies? Staff will no longer see them in My HR Docs." data-confirm-title="Archive policies" data-confirm-ok="Archive" data-confirm-danger><i class="fas fa-box-archive" aria-hidden="true"></i> Archive</button>
                     </div>
                 </form>
             <?php endif; ?>
@@ -635,7 +635,7 @@ include 'includes/header.php';
                         <button type="submit" name="op" value="activate" class="btn btn-secondary btn-sm" data-bulk-required="Select the policies to re-activate first."
                                 data-confirm="Re-activate the selected policies?" data-confirm-title="Re-activate policies" data-confirm-ok="Re-activate"><i class="fas fa-rotate-left" aria-hidden="true"></i> Re-activate</button>
                         <button type="submit" name="op" value="archive" class="btn btn-danger btn-sm" data-bulk-required="Select the policies to archive first."
-                                data-confirm="Archive the selected policies? Staff will no longer see them in My HR." data-confirm-title="Archive policies" data-confirm-ok="Archive" data-confirm-danger><i class="fas fa-box-archive" aria-hidden="true"></i> Archive</button>
+                                data-confirm="Archive the selected policies? Staff will no longer see them in My HR Docs." data-confirm-title="Archive policies" data-confirm-ok="Archive" data-confirm-danger><i class="fas fa-box-archive" aria-hidden="true"></i> Archive</button>
                     </div>
                 </form>
             <?php endif; ?>

@@ -4,6 +4,11 @@ include 'includes/header.php';
 
 check_role(['Administrator', 'Programs Lead', 'MEAL Lead', 'Project Officer']);
 
+// Everyone who has sent an application is a participant: add any new ones now.
+require_once __DIR__ . '/includes/applicant-participants.php';
+$applicant_sync = apt_sync($conn);
+$has_applicants = apt_ensure_schema($conn);
+
 // Check if filtering by project or program
 $filter_project_id = isset($_GET['project']) ? intval($_GET['project']) : 0;
 $filter_program_id = isset($_GET['program']) ? intval($_GET['program']) : 0;
@@ -57,6 +62,10 @@ if (isset($_GET['edit'])) {
     $beneficiary_id = intval($_GET['edit']);
     $result = $conn->query("SELECT * FROM beneficiaries WHERE beneficiary_id = $beneficiary_id");
     $edit_beneficiary = $result->fetch_assoc();
+    if ($edit_beneficiary) {
+        // Applicants may have details missing: show blanks.
+        $edit_beneficiary = array_map(static fn($v) => $v ?? '', $edit_beneficiary);
+    }
     
     // Get linked projects
     $linked_projects_result = $conn->query("SELECT project_id FROM project_beneficiaries WHERE beneficiary_id = $beneficiary_id");
@@ -76,6 +85,7 @@ $where = "1=1";
 $filter_gender = isset($_GET['gender']) ? sanitize_input($_GET['gender']) : '';
 $filter_district = isset($_GET['district']) ? sanitize_input($_GET['district']) : '';
 $search = isset($_GET['search']) ? sanitize_input($_GET['search']) : '';
+$filter_source = in_array($_GET['source'] ?? '', ['applicants', 'other'], true) ? $_GET['source'] : '';
 
 // If filtering by project, only show beneficiaries in that project
 if ($filter_project_id) {
@@ -87,7 +97,12 @@ if ($filter_program_id) {
     $where .= " AND b.beneficiary_id IN (SELECT beneficiary_id FROM programs_beneficiaries WHERE program_id = $filter_program_id)";
 }
 
-if ($filter_gender) {
+if ($filter_source && $has_applicants) {
+    $where .= ' AND ' . ($filter_source === 'other' ? 'NOT ' : '') . 'EXISTS (SELECT 1 FROM applicant_participants ap WHERE ap.beneficiary_id = b.beneficiary_id)';
+}
+if ($filter_gender === 'none') {
+    $where .= " AND (b.gender IS NULL OR b.gender = '')";
+} elseif ($filter_gender) {
     $where .= " AND b.gender = '" . $conn->real_escape_string($filter_gender) . "'";
 }
 if ($filter_district) {
@@ -101,7 +116,8 @@ if ($search) {
 $beneficiaries = [];
 $query = "SELECT b.*, 
     (SELECT COUNT(*) FROM project_beneficiaries pb WHERE pb.beneficiary_id = b.beneficiary_id) as project_count,
-    (SELECT COUNT(*) FROM programs_beneficiaries prb WHERE prb.beneficiary_id = b.beneficiary_id) as program_count
+    (SELECT COUNT(*) FROM programs_beneficiaries prb WHERE prb.beneficiary_id = b.beneficiary_id) as program_count,
+    " . ($has_applicants ? '(SELECT COUNT(*) FROM applicant_participants ap WHERE ap.beneficiary_id = b.beneficiary_id)' : '0') . " as application_count
     FROM beneficiaries b 
     WHERE $where
     ORDER BY b.created_at DESC";
@@ -153,7 +169,7 @@ if ($project_info) {
             </p>
         <?php else: ?>
             <h1><i class="fas fa-users" aria-hidden="true"></i> Participants</h1>
-            <p>Register, import and manage participants across programs and projects.</p>
+            <p>Register, import and manage participants across programs and projects. Everyone who sends an application is added here automatically.</p>
         <?php endif; ?>
     </div>
     <div class="hero-actions">
@@ -185,6 +201,10 @@ if ($project_info) {
         </button>
     </div>
 </div>
+
+<?php if ($applicant_sync['failed'] > 0): ?>
+<div class="alert alert-warning"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> <span>Some applicants could not be added to this list. The reason is in the server error log.</span></div>
+<?php endif; ?>
 
 <!-- Statistics -->
 <?php
@@ -249,6 +269,15 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
                     <option value="Male" <?php echo $filter_gender == 'Male' ? 'selected' : ''; ?>>Male</option>
                     <option value="Female" <?php echo $filter_gender == 'Female' ? 'selected' : ''; ?>>Female</option>
                     <option value="Other" <?php echo $filter_gender == 'Other' ? 'selected' : ''; ?>>Other</option>
+                    <option value="none" <?php echo $filter_gender == 'none' ? 'selected' : ''; ?>>Not given</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <select name="source" class="form-control" aria-label="Applicants">
+                    <option value="">All Participants</option>
+                    <option value="applicants" <?php echo $filter_source == 'applicants' ? 'selected' : ''; ?>>Applicants</option>
+                    <option value="other" <?php echo $filter_source == 'other' ? 'selected' : ''; ?>>Not applicants</option>
                 </select>
             </div>
             
@@ -287,6 +316,7 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
                     <tr>
                         <th>ID</th>
                         <th>Name</th>
+                        <th>Applicant</th>
                         <th>Gender</th>
                         <th>Age</th>
                         <th>Phone</th>
@@ -300,7 +330,7 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
                 <tbody>
                     <?php if (empty($beneficiaries)): ?>
                         <tr>
-                            <td colspan="10">
+                            <td colspan="11">
                                 <div class="empty-state">
                                 <?php if ($project_info || $program_info): ?>
                                     <i class="fas fa-users" aria-hidden="true"></i>
@@ -336,12 +366,19 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
                                     <strong><?php echo htmlspecialchars($beneficiary['first_name'] . ' ' . $beneficiary['last_name']); ?></strong>
                                 </td>
                                 <td>
+                                    <?php if (($apps = (int)$beneficiary['application_count']) > 0): ?>
+                                        <span class="badge badge-primary" title="<?php echo $apps . ($apps === 1 ? ' application' : ' applications'); ?>">Yes</span>
+                                    <?php else: ?>
+                                        <span class="badge badge-secondary">No</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td>
                                     <?php if ($beneficiary['gender'] == 'Male'): ?>
                                         <i class="fas fa-male pt-c-male" aria-hidden="true"></i> Male
                                     <?php elseif ($beneficiary['gender'] == 'Female'): ?>
                                         <i class="fas fa-female pt-c-female" aria-hidden="true"></i> Female
                                     <?php else: ?>
-                                        <?php echo $beneficiary['gender']; ?>
+                                        <?php echo htmlspecialchars($beneficiary['gender'] ?: 'Not given'); ?>
                                     <?php endif; ?>
                                 </td>
                                 <td>
@@ -743,6 +780,7 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
                         <div class="form-group">
                             <label for="edit_gender" class="required">Gender</label>
                             <select id="edit_gender" name="gender" class="form-control" required>
+                                <option value="">Select gender</option>
                                 <option value="Male" <?php echo $edit_beneficiary['gender'] == 'Male' ? 'selected' : ''; ?>>Male</option>
                                 <option value="Female" <?php echo $edit_beneficiary['gender'] == 'Female' ? 'selected' : ''; ?>>Female</option>
                                 <option value="Other" <?php echo $edit_beneficiary['gender'] == 'Other' ? 'selected' : ''; ?>>Other</option>

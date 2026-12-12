@@ -104,6 +104,7 @@ while ($row = $result->fetch_assoc()) {
 @media (max-width: 768px) { .dp-funding-grid { grid-template-columns: 1fr; } }
 
 /* Detail modals: contact block, section headings and summary strip. */
+.dp-tab-actions { display: flex; justify-content: flex-end; margin-bottom: 14px; }
 .dp-link-sm { font-size: 12px; }
 .dp-detail-box { padding: 20px; background: var(--ink-50); border-radius: var(--radius-lg); margin-bottom: 20px; }
 .dp-detail-box h2 { margin: 0 0 15px; color: var(--brand-600); }
@@ -171,16 +172,23 @@ while ($row = $result->fetch_assoc()) {
     </div>
 </div>
 
-<!-- Donors Section -->
-<div class="card">
-    <div class="card-header">
-        <h3><i class="fas fa-hand-holding-usd"></i> Donors</h3>
-        <button onclick="openModal('addDonorModal')" class="btn btn-primary">
-            <i class="fas fa-plus"></i> Add Donor
-        </button>
+<?php
+// A link to one donor or partner opens on its tab; otherwise the last tab used.
+$on_partners = isset($_GET['edit_partner']) || isset($_GET['view_partner']);
+$fixed_tab = $on_partners || isset($_GET['edit_donor']) || isset($_GET['view_donor']);
+?>
+<div class="tab-shell" data-page-tabs="donors-partners"<?php echo $fixed_tab ? ' data-page-tabs-fixed' : ''; ?>>
+    <div class="tab-nav" role="tablist" aria-label="Donors and partners">
+        <button type="button" role="tab" id="dpTabDonors-btn" class="tab-btn<?php echo $on_partners ? '' : ' active'; ?>" aria-controls="dpTabDonors" aria-selected="<?php echo $on_partners ? 'false' : 'true'; ?>"><i class="fas fa-hand-holding-usd" aria-hidden="true"></i> Donors <span class="badge"><?php echo count($donors); ?></span></button>
+        <button type="button" role="tab" id="dpTabPartners-btn" class="tab-btn<?php echo $on_partners ? ' active' : ''; ?>" aria-controls="dpTabPartners" aria-selected="<?php echo $on_partners ? 'true' : 'false'; ?>"><i class="fas fa-handshake" aria-hidden="true"></i> Partners <span class="badge"><?php echo count($partners); ?></span></button>
     </div>
-    
-    <div class="card-body">
+    <div class="tab-panels">
+
+    <!-- Donors -->
+    <section class="tab-panel<?php echo $on_partners ? '' : ' active'; ?>" id="dpTabDonors" role="tabpanel" aria-labelledby="dpTabDonors-btn">
+        <div class="dp-tab-actions">
+            <button type="button" onclick="openModal('addDonorModal')" class="btn btn-primary"><i class="fas fa-plus" aria-hidden="true"></i> Add Donor</button>
+        </div>
         <?php $canBulkDeleteDonors = ims_allowed('donors_partners.delete_donors', ['Administrator'], 'Delete donors'); ?>
         <div class="table-responsive">
             <table class="table"<?php if ($canBulkDeleteDonors): ?> data-bulk-delete="includes/donors-partners-process.php" data-bulk-delete-fields='{"donor_id":"{id}","delete_donor":""}' data-bulk-delete-label="donor|donors"<?php endif; ?>>
@@ -272,19 +280,13 @@ while ($row = $result->fetch_assoc()) {
                 </tbody>
             </table>
         </div>
-    </div>
-</div>
+    </section>
 
-<!-- Partners Section -->
-<div class="card">
-    <div class="card-header">
-        <h3><i class="fas fa-handshake"></i> Partners</h3>
-        <button onclick="openModal('addPartnerModal')" class="btn btn-success">
-            <i class="fas fa-plus"></i> Add Partner
-        </button>
-    </div>
-    
-    <div class="card-body">
+    <!-- Partners -->
+    <section class="tab-panel<?php echo $on_partners ? ' active' : ''; ?>" id="dpTabPartners" role="tabpanel" aria-labelledby="dpTabPartners-btn">
+        <div class="dp-tab-actions">
+            <button type="button" onclick="openModal('addPartnerModal')" class="btn btn-primary"><i class="fas fa-plus" aria-hidden="true"></i> Add Partner</button>
+        </div>
         <?php $canBulkDeletePartners = ims_allowed('donors_partners.delete_partners', ['Administrator'], 'Delete partners'); ?>
         <div class="table-responsive">
             <table class="table"<?php if ($canBulkDeletePartners): ?> data-bulk-delete="includes/donors-partners-process.php" data-bulk-delete-fields='{"partner_id":"{id}","delete_partner":""}' data-bulk-delete-label="partner|partners"<?php endif; ?>>
@@ -393,6 +395,7 @@ while ($row = $result->fetch_assoc()) {
                 </tbody>
             </table>
         </div>
+    </section>
     </div>
 </div>
 
@@ -1201,4 +1204,5 @@ function openDeletePartnerModal(partnerId, partnerName) {
 <?php endif; ?>
 </script>
 
+<?php include 'includes/page-tabs.php'; ?>
 <?php include 'includes/footer.php'; ?>

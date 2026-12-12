@@ -67,7 +67,17 @@ $current_year = date('Y');
 
 /* Competency matrix */
 .bc-section { border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
-.bc-section + .bc-section { margin-top: 20px; }
+.bc-section + .bc-section { margin-top: 12px; }
+.bc-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+.bc-tools span { margin-right: auto; color: var(--ink-400); font-size: 13px; }
+.bc-toggle { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; border: 0; background: var(--surface-card); font: inherit; text-align: left; color: var(--ink-900); cursor: pointer; }
+.bc-toggle:hover { background: var(--ink-50); }
+.bc-toggle:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -3px; }
+.bc-toggle .fa-chevron-right { width: 14px; font-size: 12px; color: var(--ink-400); transition: transform .15s; }
+.bc-toggle[aria-expanded="true"] .fa-chevron-right { transform: rotate(90deg); }
+.bc-toggle-name { flex: 1; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.bc-toggle-name small { display: block; margin-top: 2px; font-weight: 400; color: var(--ink-400); }
+.bc-body { border-top: 1px solid var(--border); }
 .bc-section .table-responsive { margin-top: 0; }
 
 .bc-table { font-size: 13px; }
@@ -78,12 +88,6 @@ $current_year = date('Y');
     white-space: nowrap; text-align: center;
 }
 .bc-table thead th.th-indicator { text-align: left; min-width: 220px; }
-.bc-table thead th.th-group {
-    background: var(--ink-700); color: var(--ink-0); font-size: 13px;
-    font-weight: 700; text-align: left; padding: 11px 14px;
-    text-transform: none; letter-spacing: 0; white-space: normal;
-}
-.bc-group-desc { font-size: 11px; font-weight: 400; opacity: .7; margin-left: 10px; }
 .bc-table thead th.th-rating-block { background: var(--purple-bg); color: var(--purple-fg); padding: 6px 8px; }
 .bc-table thead th.th-mgr-block { background: var(--green-bg); color: var(--green-fg); }
 .bc-table thead th.th-agr-block { background: var(--amber-bg); color: var(--amber-fg); }
@@ -104,17 +108,11 @@ $current_year = date('Y');
 .bc-cell-mgr input { accent-color: var(--green-fg); }
 .bc-cell-agr input { accent-color: var(--amber-fg); }
 
-/* Progress bar per group */
-.group-progress {
-    display: flex; align-items: center; gap: 10px;
-    padding: 8px 14px; background: var(--surface-hover);
-    border-top: 1px solid var(--border);
-    font-size: 12px; color: var(--ink-300);
-}
-.group-progress > i { color: var(--purple-fg); font-size: 11px; }
-.gp-bar { flex: 1; height: 6px; background: var(--ink-50); border-radius: var(--radius-pill); overflow: hidden; }
-.gp-fill { height: 100%; background: var(--purple-fg); border-radius: var(--radius-pill); transition: width .4s; width: 0; }
-.gp-label { font-variant-numeric: tabular-nums; font-size: 11px; min-width: 60px; text-align: right; }
+/* Progress per group, shown in its header */
+.gp-bar { width: 90px; height: 6px; background: var(--ink-50); border-radius: 999px; overflow: hidden; }
+.gp-fill { display: block; height: 100%; background: var(--purple-fg); border-radius: 999px; transition: width .4s; width: 0; }
+.gp-label { min-width: 86px; font-size: 12px; text-align: right; white-space: nowrap; color: var(--ink-400); font-variant-numeric: tabular-nums; }
+.gp-label.is-done { color: var(--green-fg); font-weight: 700; }
 
 /* Overall comments */
 .bc-comments { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 20px; }
@@ -148,6 +146,7 @@ $current_year = date('Y');
 
 @media (max-width: 768px) {
     .bc-grid-3, .bc-comments { grid-template-columns: 1fr; }
+    .gp-bar { display: none; }
 }
 </style>
 
@@ -243,21 +242,25 @@ $current_year = date('Y');
     <div class="card-body">
 
     <!-- Competency sections -->
-    <?php foreach ($groups as $gi => $g): ?>
-    <div class="bc-section" id="section-<?php echo $g['group_id']; ?>">
+    <div class="bc-tools">
+        <span>Open each group and rate yourself from 1 to 5.</span>
+        <button type="button" class="btn btn-secondary btn-sm" data-bc-all="open"><i class="fas fa-angles-down" aria-hidden="true"></i> Expand all</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-bc-all="close"><i class="fas fa-angles-up" aria-hidden="true"></i> Collapse all</button>
+    </div>
+    <?php foreach (array_values($groups) as $gi => $g): $gid = (int)$g['group_id']; ?>
+    <div class="bc-section" id="section-<?php echo $gid; ?>">
+        <button type="button" class="bc-toggle" aria-expanded="<?php echo $gi === 0 ? 'true' : 'false'; ?>" aria-controls="bcBody-<?php echo $gid; ?>">
+            <i class="fas fa-chevron-right" aria-hidden="true"></i>
+            <span class="bc-toggle-name"><?php echo htmlspecialchars($g['group_name']); ?>
+                <?php if ($g['description']): ?><small><?php echo htmlspecialchars($g['description']); ?></small><?php endif; ?>
+            </span>
+            <span class="gp-bar" aria-hidden="true"><span class="gp-fill" id="gpFill-<?php echo $gid; ?>"></span></span>
+            <span class="gp-label" id="gpLabel-<?php echo $gid; ?>">0 of <?php echo count($g['indicators']); ?> rated</span>
+        </button>
+        <div class="bc-body" id="bcBody-<?php echo $gid; ?>"<?php echo $gi === 0 ? '' : ' hidden'; ?>>
         <div class="table-responsive">
         <table class="table bc-table">
             <thead>
-                <tr>
-                    <th class="th-group" colspan="16">
-                        <?php echo htmlspecialchars($g['group_name']); ?>
-                        <?php if ($g['description']): ?>
-                            <span class="bc-group-desc">
-                               - <?php echo htmlspecialchars($g['description']); ?>
-                            </span>
-                        <?php endif; ?>
-                    </th>
-                </tr>
                 <tr>
                     <th class="th-indicator">Behavioral Indicator</th>
                     <th class="th-rating-block" colspan="5">Employee Rating (1-5)</th>
@@ -316,12 +319,6 @@ $current_year = date('Y');
         </table>
         </div>
 
-        <!-- Group progress -->
-        <div class="group-progress">
-            <i class="fas fa-user" aria-hidden="true"></i>
-            <span>My completion:</span>
-            <div class="gp-bar"><div class="gp-fill" id="gpFill-<?php echo $g['group_id']; ?>"></div></div>
-            <span class="gp-label" id="gpLabel-<?php echo $g['group_id']; ?>">0 / <?php echo count($g['indicators']); ?></span>
         </div>
     </div>
     <?php endforeach; ?>
@@ -421,7 +418,10 @@ function updateScores() {
         const label = document.getElementById('gpLabel-' + g.group_id);
         const pct   = g.indicators.length > 0 ? (gFilled / g.indicators.length * 100) : 0;
         if (fill)  fill.style.width  = pct + '%';
-        if (label) label.textContent = gFilled + ' / ' + g.indicators.length;
+        if (label) {
+            label.textContent = gFilled + ' of ' + g.indicators.length + ' rated';
+            label.classList.toggle('is-done', gFilled > 0 && gFilled === g.indicators.length);
+        }
     });
 
     const eAvg = empCount > 0 ? (empTotal / empCount).toFixed(2) : '-';
@@ -496,9 +496,9 @@ function generatePreview() {
 
             html += `<tr>
         <td class="pt-ind">${esc(ind.indicator_text)}</td>
-        ${[1,2,3,4,5].map(n=>`<td class="pt-rating" style="background:#f5f5ff">${ev===n?'?':''}</td>`).join('')}
-        ${[1,2,3,4,5].map(n=>`<td class="pt-rating" style="background:#f0fdf4">${mv===n?'?':''}</td>`).join('')}
-        ${[1,2,3,4,5].map(n=>`<td class="pt-rating" style="background:#fffbeb">${av===n?'?':''}</td>`).join('')}
+        ${[1,2,3,4,5].map(n=>`<td class="pt-rating" style="background:#f5f5ff">${ev===n?'&#10003;':''}</td>`).join('')}
+        ${[1,2,3,4,5].map(n=>`<td class="pt-rating" style="background:#f0fdf4">${mv===n?'&#10003;':''}</td>`).join('')}
+        ${[1,2,3,4,5].map(n=>`<td class="pt-rating" style="background:#fffbeb">${av===n?'&#10003;':''}</td>`).join('')}
       </tr>`;
         });
     });
@@ -557,6 +557,18 @@ document.getElementById('bcForm').addEventListener('submit', function(e) {
             e.preventDefault(); return false;
         }
     }
+});
+
+// -- Collapse / expand groups (ratings in closed groups are still sent) --
+function setGroup(btn, open) {
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    document.getElementById(btn.getAttribute('aria-controls')).hidden = !open;
+}
+document.querySelectorAll('.bc-toggle').forEach(btn => {
+    btn.addEventListener('click', () => setGroup(btn, btn.getAttribute('aria-expanded') !== 'true'));
+});
+document.querySelectorAll('[data-bc-all]').forEach(b => {
+    b.addEventListener('click', () => document.querySelectorAll('.bc-toggle').forEach(t => setGroup(t, b.dataset.bcAll === 'open')));
 });
 
 // Init

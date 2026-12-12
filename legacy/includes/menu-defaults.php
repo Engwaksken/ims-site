@@ -28,7 +28,7 @@ if (!function_exists('ims_default_menu_items')) {
             // HR section (see ims_menu_hr_group(), which also moves older entries here).
             'hr-directory' => ['icon' => 'fa-address-book', 'label' => 'HR Directory', 'category' => 'HR', 'sort_order' => 1],
             'my-profile' => ['icon' => 'fa-id-badge', 'label' => 'My Employee Profile', 'category' => 'HR', 'sort_order' => 2],
-            'my-hr' => ['icon' => 'fa-id-card-clip', 'label' => 'My HR', 'category' => 'HR', 'sort_order' => 3],
+            'my-hr' => ['icon' => 'fa-id-card-clip', 'label' => 'My HR Docs', 'category' => 'HR', 'sort_order' => 3],
             'leave' => ['icon' => 'fa-umbrella-beach', 'label' => 'Leave', 'category' => 'HR', 'sort_order' => 4],
             'my-kpis' => ['icon' => 'fa-bullseye', 'label' => 'My KPIs', 'category' => 'HR', 'sort_order' => 5],
             'my-appraisals' => ['icon' => 'fa-clipboard-check', 'label' => 'My Appraisals', 'category' => 'HR', 'sort_order' => 6],
@@ -377,6 +377,7 @@ if (!function_exists('ims_menu_label_renames')) {
         return [
             'label:activity-event-requests@2026-12-11' => ['activity-event-requests', 'Concept Notes'],
             'label:requisitions@2026-12-11' => ['requisitions', 'Petty Cash'],
+            'label:my-hr@2026-12-12' => ['my-hr', 'My HR Docs'],
             'icon:notifications@2026-12-11' => ['notifications', null, 'fa-bell'],
         ];
     }
