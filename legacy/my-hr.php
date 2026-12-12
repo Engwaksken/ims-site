@@ -141,7 +141,7 @@ include 'includes/header.php';
                         <?php if ($has): ?>
                             <a class="btn btn-sm btn-soft" href="<?= $e(ims_upload_url((string)$profile[$col])) ?>" target="_blank" rel="noopener">View</a>
                         <?php else: ?>
-                            <a class="btn btn-sm btn-primary" href="my-profile">Upload</a>
+                            <a class="btn btn-sm btn-primary" href="my-profile?tab=documents">Upload</a>
                         <?php endif; ?>
                     </li>
                 <?php endforeach; ?>
