@@ -2121,6 +2121,24 @@ canvas {
     margin-left: var(--sidebar-width);
 }
 
+/* The base .top-bar rule paints a white, padded bar. Inside the black header it
+   hid everything drawn in white: the bell, page title, user name and avatar. */
+.main-header .top-bar {
+    background: transparent;
+    padding: 0;
+    box-shadow: none;
+    position: static;
+}
+
+.main-header .btn-icon {
+    background: rgba(255, 255, 255, 0.16);
+    font-size: 18px;
+}
+
+.main-header .btn-icon:hover {
+    background: rgba(255, 255, 255, 0.28);
+}
+
 .main-header .page-title {
     margin: 0;
     color: #fff;
