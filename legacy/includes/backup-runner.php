@@ -8,6 +8,8 @@ declare(strict_types=1);
  * Run this file from cPanel cron every 15 minutes.
  *
  * The runner decides whether a backup is due based on Settings > Backup.
+ * New and changed documents go to Google Drive on every run when that is
+ * switched on (documents-drive-backup.php), whatever the database schedule.
  */
 
 /*
@@ -35,6 +37,7 @@ if (PHP_SAPI !== 'cli' && PHP_SAPI !== 'phpdbg') {
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/backup-service.php';
+require_once __DIR__ . '/documents-drive-backup.php';
 
 if (!isset($conn) || !($conn instanceof mysqli)) {
     fwrite(
@@ -47,24 +50,24 @@ if (!isset($conn) || !($conn instanceof mysqli)) {
 
 $conn->set_charset('utf8mb4');
 
+$exitCode = 0;
+
 try {
     if (!backup_is_due($conn)) {
         echo "No backup due.\n";
-        exit(0);
+    } else {
+
+        $result = backup_run(
+            $conn,
+            0,
+            'automatic'
+        );
+
+        echo
+            "Backup completed: "
+            . ($result['filename'] ?? 'unknown')
+            . "\n";
     }
-
-    $result = backup_run(
-        $conn,
-        0,
-        'automatic'
-    );
-
-    echo
-        "Backup completed: "
-        . ($result['filename'] ?? 'unknown')
-        . "\n";
-
-    exit(0);
 } catch (Throwable $e) {
     try {
         backup_setting_save(
@@ -83,5 +86,18 @@ try {
         . "\n"
     );
 
-    exit(1);
+    $exitCode = 1;
 }
+
+// Documents library to Google Drive (a failed database backup does not stop it).
+try {
+    if (ddb_enabled($conn)) {
+        $documents = ddb_run($conn, PHP_SAPI === 'cli' || PHP_SAPI === 'phpdbg' ? 780 : 60);
+        echo 'Documents to Google Drive: ' . $documents['message'] . "\n";
+    }
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Documents backup failed: ' . $e->getMessage() . "\n");
+    $exitCode = 1;
+}
+
+exit($exitCode);

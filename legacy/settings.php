@@ -1679,6 +1679,67 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
         </div>
     </div>
 
+    <?php
+    require_once __DIR__ . '/includes/documents-drive-backup.php';
+    $drive_docs = ['total' => 0, 'copied' => 0, 'waiting' => 0, 'failed' => []];
+    try {
+        $drive_docs = ddb_status($conn);
+    } catch (Throwable $e) {
+        error_log('Documents backup status: ' . $e->getMessage());
+    }
+    ?>
+    <h4 class="backup-list-title" id="documentsBackup">
+        <i class="fab fa-google-drive" aria-hidden="true"></i>
+        Documents Library to Google Drive
+    </h4>
+    <div class="backup-grid">
+        <div class="backup-card">
+            <p>
+                Copies every file in Documents to a folder called "IMS Documents", with the same folders and names.
+                It only goes one way: nothing done in Google Drive changes the IMS, and deleting a document here leaves its copy in Drive.
+            </p>
+            <form method="POST" action="includes/settings-process.php">
+                <div class="form-group">
+                    <label class="settings-toggle-label">
+                        <input type="checkbox" name="backup_documents_enabled" <?= ($backup_settings['backup_documents_enabled'] ?? '0') === '1' ? 'checked' : '' ?>>
+                        <strong>Back up documents automatically</strong>
+                    </label>
+                    <small class="settings-help">New and changed files are copied each time the backup task runs (see Backup Now). Uses the folder ID and service account saved above.</small>
+                </div>
+                <div class="settings-actions">
+                    <button type="submit" name="documents_drive" value="save" class="btn btn-primary"><i class="fas fa-save" aria-hidden="true"></i> Save</button>
+                    <button type="submit" name="documents_drive" value="test" class="btn btn-secondary"><i class="fas fa-plug" aria-hidden="true"></i> Test connection</button>
+                </div>
+            </form>
+            <div class="alert alert-warning settings-alert-flush" data-persist>
+                <i class="fas fa-user-shield" aria-hidden="true"></i>
+                <div>Document permissions do not carry over: anyone who can open the Drive folder can read every file. Share it with administrators only.</div>
+            </div>
+        </div>
+        <div class="backup-card">
+            <div class="settings-info-row"><span>Documents</span><strong><?= (int)$drive_docs['total'] ?></strong></div>
+            <div class="settings-info-row"><span>In Google Drive</span><strong><?= (int)$drive_docs['copied'] ?></strong></div>
+            <div class="settings-info-row"><span>Still to copy</span><strong><?= (int)$drive_docs['waiting'] ?></strong></div>
+            <div class="settings-info-row"><span>Last run</span><strong><?= htmlspecialchars($backup_settings['backup_documents_last_run_at'] ?? 'Never') ?></strong></div>
+            <?php if (!empty($backup_settings['backup_documents_last_status'])): ?>
+                <p><?= htmlspecialchars($backup_settings['backup_documents_last_status']) ?></p>
+            <?php endif; ?>
+            <?php if ($drive_docs['failed']): ?>
+                <details>
+                    <summary><?= count($drive_docs['failed']) ?> could not be copied</summary>
+                    <ul>
+                        <?php foreach (array_slice($drive_docs['failed'], 0, 20) as $failed): ?>
+                            <li><strong><?= htmlspecialchars($failed['name'], ENT_QUOTES | ENT_SUBSTITUTE) ?></strong>: <?= htmlspecialchars($failed['error'], ENT_QUOTES | ENT_SUBSTITUTE) ?></li>
+                        <?php endforeach; ?>
+                    </ul>
+                </details>
+            <?php endif; ?>
+            <form method="POST" action="includes/settings-process.php">
+                <button type="submit" name="documents_drive" value="run" class="btn btn-primary backup-full-btn"><i class="fas fa-cloud-arrow-up" aria-hidden="true"></i> Back Up Documents Now</button>
+            </form>
+        </div>
+    </div>
+
     <h4 class="backup-list-title">
         <i class="fas fa-history"></i>
         Recent Local Backups

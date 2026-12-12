@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/backup-service.php';
+require_once __DIR__ . '/documents-drive-backup.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -1160,6 +1161,44 @@ if (isset($_POST['create_backup'])) {
             'backup'
         );
     }
+}
+
+/*
+|--------------------------------------------------------------------------
+| DOCUMENTS LIBRARY TO GOOGLE DRIVE
+|--------------------------------------------------------------------------
+*/
+
+if (isset($_POST['documents_drive'])) {
+    $documentsAction = (string)$_POST['documents_drive'];
+    try {
+        if ($documentsAction === 'save') {
+            $on = settings_bool('backup_documents_enabled');
+            if ($on === '1') {
+                ddb_test_connection($conn);   // never switch on something that cannot work
+            }
+            settings_upsert_many($conn, ['backup_documents_enabled' => $on], $userId);
+            $documentsMessage = $on === '1'
+                ? 'Documents are now backed up to Google Drive each time the backup task runs.'
+                : 'Automatic documents backup is switched off. Files already in Google Drive stay there.';
+        } elseif ($documentsAction === 'test') {
+            $documentsMessage = 'Connection works: files can be added to "' . ddb_test_connection($conn) . '".';
+        } else {
+            ddb_test_connection($conn);
+            session_write_close();   // keep the rest of the site usable for this user meanwhile
+            try {
+                $documentsRun = ddb_run($conn, 40, true, $userId);
+            } finally {
+                session_start();
+            }
+            $documentsMessage = 'Documents backup: ' . $documentsRun['message']
+                . ($documentsRun['left'] > 0 ? ' Click again to continue, or leave the rest to the automatic backup.' : '');
+        }
+    } catch (Throwable $e) {
+        error_log('Documents backup: ' . $e->getMessage());
+        settings_error($userId, 'Documents backup: ' . $e->getMessage(), 'backup');
+    }
+    settings_success($userId, $documentsMessage, 'backup', 'Documents Google Drive Backup', 'system');
 }
 
 settings_redirect('general');
