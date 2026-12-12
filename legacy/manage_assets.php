@@ -115,7 +115,7 @@ $requests = array_filter($data['requests'], function ($r) use ($requestSearch) {
     if ($requestSearch === '') return true;
     $haystack = strtolower(
         ($r['staff_name'] ?? '') . ' ' . ($r['asset_name'] ?? '') . ' ' .
-        ($r['category_name'] ?? '') . ' ' . ($r['request_reason'] ?? '') . ' ' .
+        ($r['category_name'] ?? '') . ' ' . ($r['request_reason'] ?? '') . ' ' . ($r['item_description'] ?? '') . ' ' .
         ($r['urgency_level'] ?? '') . ' ' . ($r['status'] ?? '')
     );
     return str_contains($haystack, strtolower($requestSearch));
@@ -161,10 +161,10 @@ if ($export === 'assets_csv' || $export === 'assets_pdf') {
 }
 
 if ($export === 'requests_csv' || $export === 'requests_pdf') {
-    $headers = ['Staff', 'Asset', 'Category', 'Reason', 'Urgency', 'Status', 'Requested'];
+    $headers = ['Staff', 'Asset', 'Category', 'Description', 'Reason', 'Urgency', 'Status', 'Requested'];
     $rows = array_map(fn($r) => [
         $r['staff_name'] ?? '', $r['asset_name'] ?? '', $r['category_name'] ?? '',
-        $r['request_reason'] ?? '', $r['urgency_level'] ?? '',
+        $r['item_description'] ?? '', $r['request_reason'] ?? '', $r['urgency_level'] ?? '',
         $r['status'] ?? '', $r['requested_at'] ?? '',
     ], $requests);
     $export === 'requests_csv'
@@ -526,6 +526,9 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
                                 <td>
                                     <strong><?= e($request['asset_name']) ?></strong><br>
                                     <span class="note"><?= e($request['category_name'] ?? '-') ?></span>
+                                    <?php if (trim((string)($request['item_description'] ?? '')) !== ''): ?>
+                                        <div><?= nl2br(e($request['item_description'])) ?></div>
+                                    <?php endif; ?>
                                 </td>
                                 <td><?= nl2br(e($request['request_reason'])) ?></td>
                                 <td><?= e($request['urgency_level']) ?></td>
@@ -911,6 +914,10 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
                             <option selected>Medium</option>
                             <option>High</option>
                         </select>
+                    </div>
+                    <div class="form-group full">
+                        <label class="form-label" for="request_description">Item description (optional)</label>
+                        <textarea name="item_description" id="request_description" class="form-control" maxlength="5000" placeholder="For example size, colour, model or specifications"></textarea>
                     </div>
                     <div class="form-group full">
                         <label class="form-label">Reason *</label>

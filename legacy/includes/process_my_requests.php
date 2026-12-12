@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/mail-function.php';
+require_once __DIR__ . '/asset-request-description.php';
 
 use Dompdf\Dompdf;
 use Dompdf\Options;
@@ -66,6 +67,7 @@ function submitMyAssetRequest(mysqli $conn, int $currentUserId): never
     $category_id    = (int)($_POST['category_id'] ?? 0);
     $urgency_level  = trim((string)($_POST['urgency_level'] ?? 'Medium'));
     $request_reason = trim((string)($_POST['request_reason'] ?? ''));
+    $description    = mb_substr(trim((string)($_POST['item_description'] ?? '')), 0, 5000);
 
     if (!in_array($urgency_level, ['Low', 'Medium', 'High'], true)) {
         $urgency_level = 'Medium';
@@ -168,9 +170,11 @@ function submitMyAssetRequest(mysqli $conn, int $currentUserId): never
         redirect_asset_request_form();
     }
 
-    sendAssetRequestEmails($conn, $currentUserId, $request_id, $asset_name, $category_id, $urgency_level, $request_reason);
+    $descriptionNote = asset_request_save_description($conn, (int)$request_id, $currentUserId, $description);
 
-    my_request_flash('success', 'Asset request submitted successfully. Admin and procurement officer have been notified.');
+    sendAssetRequestEmails($conn, $currentUserId, $request_id, $asset_name, $category_id, $urgency_level, $request_reason, $description);
+
+    my_request_flash('success', 'Asset request submitted successfully. Admin and procurement officer have been notified.' . $descriptionNote);
     redirect_asset_request_form();
 }
 
@@ -181,7 +185,8 @@ function sendAssetRequestEmails(
     string $asset_name,
     int $category_id,
     string $urgency_level,
-    string $request_reason
+    string $request_reason,
+    string $description = ''
 ): void {
     $userStmt = $conn->prepare("
         SELECT full_name, email
@@ -240,6 +245,7 @@ function sendAssetRequestEmails(
         'category'       => $category_name,
         'urgency_level'  => $urgency_level,
         'request_reason' => $request_reason,
+        'item_description' => $description,
     ];
 
     send_asset_request_admin_notification($requestData, array_unique($recipients));
@@ -253,6 +259,7 @@ function updateMyAssetRequest(mysqli $conn, int $currentUserId): never
     $category_id    = (int)($_POST['category_id'] ?? 0);
     $urgency_level  = trim((string)($_POST['urgency_level'] ?? 'Medium'));
     $request_reason = trim((string)($_POST['request_reason'] ?? ''));
+    $description    = mb_substr(trim((string)($_POST['item_description'] ?? '')), 0, 5000);
 
     if (!in_array($urgency_level, ['Low', 'Medium', 'High'], true)) {
         $urgency_level = 'Medium';
@@ -315,13 +322,15 @@ function updateMyAssetRequest(mysqli $conn, int $currentUserId): never
     $err = $stmt->error;
     $stmt->close();
 
+    $descriptionNote = '';
     if ($ok) {
-        sendAssetRequestEmails($conn, $currentUserId, $request_id, $asset_name, $category_id, $urgency_level, $request_reason);
+        $descriptionNote = asset_request_save_description($conn, $request_id, $currentUserId, $description);
+        sendAssetRequestEmails($conn, $currentUserId, $request_id, $asset_name, $category_id, $urgency_level, $request_reason, $description);
     }
 
     my_request_flash(
         $ok ? 'success' : 'error',
-        $ok ? 'Request updated and resubmitted successfully.' : 'Failed to update request. ' . $err
+        $ok ? 'Request updated and resubmitted successfully.' . $descriptionNote : 'Failed to update request. ' . $err
     );
 
     redirect_my_requests();
@@ -422,7 +431,7 @@ function getMyRequestsPageData(mysqli $conn, int $currentUserId, bool $seeAll = 
     $limit  = 10;
     $offset = ($page - 1) * $limit;
 
-    [$where, $types, $params] = buildMyRequestsWhere($currentUserId, $search, $all);
+    [$where, $types, $params] = buildMyRequestsWhere($currentUserId, $search, $all, asset_request_description_ready($conn));
 
     if (isset($_GET['export']) && $_GET['export'] === 'pdf') {
         exportMyRequestsPdf($conn, $where, $types, $params, $all === 1);
@@ -487,7 +496,7 @@ function getMyRequestsPageData(mysqli $conn, int $currentUserId, bool $seeAll = 
     ];
 }
 
-function buildMyRequestsWhere(int $currentUserId, string $search, int $all = 0): array
+function buildMyRequestsWhere(int $currentUserId, string $search, int $all = 0, bool $withDescription = false): array
 {
     $where  = 'WHERE (ar.staff_id = ? OR ? = 1)';
     $types  = 'ii';
@@ -500,12 +509,17 @@ function buildMyRequestsWhere(int $currentUserId, string $search, int $all = 0):
             OR ar.urgency_level LIKE ?
             OR ar.status LIKE ?
             OR c.category_name LIKE ?
-            OR staff.full_name LIKE ?
+            OR staff.full_name LIKE ?' . ($withDescription ? '
+            OR ar.item_description LIKE ?' : '') . '
         )';
 
         $like = "%{$search}%";
         array_push($params, $like, $like, $like, $like, $like, $like);
         $types .= 'ssssss';
+        if ($withDescription) {
+            $params[] = $like;
+            $types .= 's';
+        }
     }
 
     return [$where, $types, $params];
@@ -578,7 +592,8 @@ function exportMyRequestsPdf(mysqli $conn, string $where, string $types, array $
                 <td>
                     <strong>' . htmlspecialchars((string)$r['asset_name']) . '</strong><br>
                     REQ-' . str_pad((string)$r['request_id'], 5, '0', STR_PAD_LEFT) . '<br>
-                    ' . nl2br(htmlspecialchars((string)$r['request_reason'])) . '
+                    ' . (trim((string)($r['item_description'] ?? '')) !== '' ? 'Description: ' . nl2br(htmlspecialchars((string)$r['item_description'])) . '<br>' : '') . '
+                    Reason: ' . nl2br(htmlspecialchars((string)$r['request_reason'])) . '
                 </td>
                 ' . ($everyone ? '<td>' . htmlspecialchars((string)($r['staff_name'] ?? '-')) . '</td>' : '') . '
                 <td>' . htmlspecialchars((string)($r['category_name'] ?? '-')) . '</td>

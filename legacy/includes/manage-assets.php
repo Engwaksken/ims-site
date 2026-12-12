@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/asset-request-description.php';
+
 date_default_timezone_set('Africa/Nairobi');
 
 require_once __DIR__ . '/asset-import.php';
@@ -405,6 +407,7 @@ function requestAsset(mysqli $conn, int $currentUserId): never
     $category_id    = (int)($_POST['category_id']    ?? 0);
     $request_reason = trim((string)($_POST['request_reason'] ?? ''));
     $urgency_level  = trim((string)($_POST['urgency_level']  ?? 'Medium'));
+    $description    = mb_substr(trim((string)($_POST['item_description'] ?? '')), 0, 5000);
 
     if (!in_array($urgency_level, ['Low', 'Medium', 'High'], true)) {
         $urgency_level = 'Medium';
@@ -503,11 +506,13 @@ function requestAsset(mysqli $conn, int $currentUserId): never
 
     $ok  = $stmt->execute();
     $err = $stmt->error;
+    $newRequestId = (int)$stmt->insert_id;
     $stmt->close();
+    $descriptionNote = $ok ? asset_request_save_description($conn, $newRequestId, $currentUserId, $description) : '';
 
     asset_flash(
         $ok ? 'success' : 'error',
-        $ok ? 'Asset request submitted successfully.' : 'Failed to submit request: ' . $err
+        $ok ? 'Asset request submitted successfully.' . $descriptionNote : 'Failed to submit request: ' . $err
     );
 
     redirect_to_assets();

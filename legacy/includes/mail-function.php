@@ -802,6 +802,9 @@ function send_asset_request_admin_notification(array $request, array $recipients
             <div><strong>Requested At:</strong> " . date('d M Y, h:i A') . "</div>
         </div>
 
+        " . (trim((string)($request['item_description'] ?? '')) !== '' ? "<p><strong>Item description:</strong></p>
+        <p>" . nl2br(htmlspecialchars($request['item_description'])) . "</p>" : '') . "
+
         <p><strong>Reason:</strong></p>
         <p>" . nl2br(htmlspecialchars($request['request_reason'])) . "</p>
 
@@ -815,6 +818,7 @@ function send_asset_request_admin_notification(array $request, array $recipients
         . "Asset: {$request['asset_name']}\n"
         . "Category: {$request['category']}\n"
         . "Urgency: {$request['urgency_level']}\n"
+        . (trim((string)($request['item_description'] ?? '')) !== '' ? "Description: {$request['item_description']}\n" : '')
         . "Reason: {$request['request_reason']}\n"
         . "Review: " . email_app_url() . "manage_procurement?tab=assets";
 

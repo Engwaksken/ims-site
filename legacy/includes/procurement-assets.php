@@ -73,6 +73,9 @@ $assetBadge = static fn(string $status): string => match ($status) {
                 <td data-label="Item"><div>
                     <strong><?= e($r['asset_name']) ?></strong>
                     <div class="note">REQ-<?= str_pad((string)$r['request_id'], 5, '0', STR_PAD_LEFT) ?> &middot; <?= e($r['category_name'] ?? 'No category') ?></div>
+                    <?php if (trim((string)($r['item_description'] ?? '')) !== ''): ?>
+                        <div><?= nl2br(e($r['item_description'])) ?></div>
+                    <?php endif; ?>
                 </div></td>
                 <?php if ($canAssets): ?><td data-label="Requested by"><?= e($r['staff_name'] ?? '-') ?></td><?php endif; ?>
                 <td data-label="Reason"><div><?= nl2br(e($r['request_reason'])) ?></div></td>
@@ -96,7 +99,7 @@ $assetBadge = static fn(string $status): string => match ($status) {
                 <td data-label="Actions"><div class="actions">
                     <?php if ($canReview): ?>
                         <button type="button" class="btn btn-sm btn-green" data-asset-review="<?= (int)$r['request_id'] ?>"
-                                data-who="<?= e($r['staff_name'] ?? '') ?>" data-item="<?= e($r['asset_name']) ?>">
+                                data-who="<?= e($r['staff_name'] ?? '') ?>" data-item="<?= e($r['asset_name']) ?>" data-description="<?= e($r['item_description'] ?? '') ?>">
                             <i class="fas fa-check-circle" aria-hidden="true"></i> Review
                         </button>
                     <?php endif; ?>
@@ -107,6 +110,7 @@ $assetBadge = static fn(string $status): string => match ($status) {
                                     'asset_name' => $r['asset_name'],
                                     'category_id' => $r['category_id'],
                                     'urgency_level' => $r['urgency_level'],
+                                    'item_description' => $r['item_description'] ?? '',
                                     'request_reason' => $r['request_reason'],
                                 ])) ?>">
                             <i class="fas fa-edit" aria-hidden="true"></i>
@@ -174,6 +178,10 @@ $assetBadge = static fn(string $status): string => match ($status) {
                         </select>
                     </div>
                     <div class="form-group full">
+                        <label class="form-label" for="ar_description">Item description (optional)</label>
+                        <textarea name="item_description" id="ar_description" class="form-control" maxlength="5000" placeholder="For example size, colour, model or specifications"></textarea>
+                    </div>
+                    <div class="form-group full">
                         <label class="form-label" for="ar_reason">Why do you need it? *</label>
                         <textarea name="request_reason" id="ar_reason" class="form-control" required></textarea>
                     </div>
@@ -201,6 +209,7 @@ $assetBadge = static fn(string $status): string => match ($status) {
                 <input type="hidden" name="action" value="process_request">
                 <input type="hidden" name="request_id" value="">
                 <p><strong data-who></strong> asked for <strong data-item></strong>.</p>
+                <p class="note" data-description style="white-space:pre-line" hidden></p>
                 <div class="form-group">
                     <label class="form-label" for="rv_decision">Decision</label>
                     <select name="decision" id="rv_decision" class="form-control">
@@ -241,7 +250,7 @@ $assetBadge = static fn(string $status): string => match ($status) {
         form.elements.request_id.value = data ? data.request_id : '';
         document.getElementById('assetRequestTitle').textContent = data ? 'Edit asset request' : 'Request an asset';
         form.querySelector('[data-submit-label]').textContent = data ? 'Save and resend' : 'Send request';
-        if (data) ['asset_name', 'category_id', 'urgency_level', 'request_reason'].forEach(function (n) { form.elements[n].value = data[n] || ''; });
+        if (data) ['asset_name', 'category_id', 'urgency_level', 'item_description', 'request_reason'].forEach(function (n) { form.elements[n].value = data[n] || ''; });
         openModal('assetRequestModal');
         form.elements.asset_name.focus();
     };
@@ -265,6 +274,9 @@ $assetBadge = static fn(string $status): string => match ($status) {
             review.elements.request_id.value = btn.dataset.assetReview;
             review.querySelector('[data-who]').textContent = btn.dataset.who;
             review.querySelector('[data-item]').textContent = btn.dataset.item;
+            const about = review.querySelector('[data-description]');
+            about.textContent = btn.dataset.description;
+            about.hidden = btn.dataset.description === '';
             syncDecision();
             openModal('assetReviewModal');
         }
