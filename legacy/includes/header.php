@@ -61,8 +61,8 @@ $hdr_bell_label = $hdr_unread > 0
 
     <!-- Styles: global tokens/components first, then the shared design language.
          Per-page stylesheets are linked by each page after this header. -->
-    <link rel="stylesheet" href="../css/style.css">
-    <link rel="stylesheet" href="../css/reports.css">
+    <link rel="stylesheet" href="../css/style.css?v=<?php echo (int)@filemtime(dirname(__DIR__, 2) . '/public/css/style.css'); ?>">
+    <link rel="stylesheet" href="../css/reports.css?v=<?php echo (int)@filemtime(dirname(__DIR__, 2) . '/public/css/reports.css'); ?>">
     <?php echo ims_theme_style_tag((array)($hdr_branding['theme'] ?? [])); ?>
     <!-- Accessibility widget (bottom-right): applies saved settings before paint, loads its own CSS. -->
     <script src="../js/accessibility.js"></script>
