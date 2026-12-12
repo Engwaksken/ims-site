@@ -11,6 +11,8 @@ declare(strict_types=1);
 |
 |   requisitions                 statistics + tabbed lists with a progress
 |                                tracker (?view=mine|action|handled|all)
+|   requisitions?view=codes      project/program codes for the form's dropdown
+|                                (Administrators, Finance, Accountants)
 |   requisitions?new=1           list with the "New petty cash request" modal open
 |   requisitions?id=ID           tabbed petty cash request page (details, items,
 |                                tracking, history, form preview)
@@ -36,6 +38,7 @@ if (!rqn_ensure_schema($conn)) {
 }
 
 $canViewAll = rqn_can_view_all();
+$canCodes = rqn_can_manage_codes($conn);
 
 /*
 |--------------------------------------------------------------------------
@@ -79,6 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'save', 'submit' => rqn_save($conn, $uid, $id, $_POST, $action === 'submit'),
         'decide' => rqn_decide($conn, $uid, $id, (string)($_POST['decision'] ?? ''), (string)($_POST['comments'] ?? '')),
         'remind', 'cancel', 'delete' => rqn_requester_action($conn, $uid, $id, $action),
+        'code_save', 'code_toggle', 'code_delete', 'code_import' => rqn_code_action($conn, $uid, $action, $_POST),
         default => ['ok' => false, 'message' => 'Unknown action.', 'id' => 0],
     };
     $_SESSION['notification'] = ['message' => $result['message'], 'type' => $result['ok'] ? 'success' : 'danger'];
@@ -87,6 +91,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Keep what was typed so a validation error does not lose the form.
         $_SESSION['rqn_old'] = array_intersect_key($_POST, array_flip(['project_code', 'req_date', 'payment_mode', 'cheque_no', 'currency', 'description', 'reviewer_id', 'approver_id', 'items']));
         $target = (int)$result['id'] > 0 ? 'requisitions?edit=' . (int)$result['id'] : 'requisitions?new=1';
+    } elseif (str_starts_with($action, 'code_')) {
+        $target = 'requisitions?view=codes';
     } elseif ((int)$result['id'] > 0) {
         $target = 'requisitions?id=' . (int)$result['id'];
     } else {
@@ -207,8 +213,9 @@ include 'includes/header.php';
 .rqn-item{border:1px solid var(--ink-100,#e2e8f0);border-radius:8px;padding:8px;background:#fff}
 .rqn-item:focus-within{border-color:var(--brand-300,#a5b4fc)}
 .rqn-item .form-control{padding:6px 8px;font-size:.88rem;min-width:0}
-.rqn-item-codes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px;padding-right:38px}
-.rqn-item-codes .form-control{font-size:.8rem;padding:4px 8px;background:var(--surface-muted,#f8fafc)}
+.rqn-codes-head{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;align-items:center;margin-bottom:16px}
+.rqn-codes-head p{flex:1 1 320px;max-width:60ch;margin:0}
+.rqn-row-actions form{margin:0}
 .rqn-line-total{text-align:right;font-weight:600;font-size:.88rem;white-space:nowrap}
 .rqn-item-remove{padding:4px 6px}
 .rqn-items-foot{display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:12px}
@@ -221,7 +228,6 @@ include 'includes/header.php';
   .rqn-item-main{grid-template-columns:1fr 1fr 32px}
   .rqn-item-main>input:first-child{grid-column:1/-1}
   .rqn-line-total{grid-column:1/3;text-align:left}
-  .rqn-item-codes{grid-template-columns:1fr;padding-right:0}
 }
 /* tracker */
 .rqn-track-steps{display:flex;align-items:flex-start;list-style:none;margin:0;padding:0}
@@ -350,7 +356,7 @@ include 'includes/header.php';
         <div class="rqn-panel" role="tabpanel" id="rqnPanel-details" aria-labelledby="rqnTab-details">
             <dl class="detail-grid">
                 <div class="detail-item"><dt class="detail-label">Reference</dt><dd class="detail-value"><?= $e(rqn_ref($r)) ?></dd></div>
-                <div class="detail-item"><dt class="detail-label">Project code</dt><dd class="detail-value"><?= $e($r['project_code'] ?: '—') ?></dd></div>
+                <div class="detail-item"><dt class="detail-label">Project/Program code</dt><dd class="detail-value"><?= $e($r['project_code'] ?: '—') ?></dd></div>
                 <div class="detail-item"><dt class="detail-label">Date</dt><dd class="detail-value"><?= $e($fmtDate($r['req_date'])) ?></dd></div>
                 <div class="detail-item"><dt class="detail-label">Cash or cheque</dt><dd class="detail-value"><?= $e($r['payment_mode']) ?><?= $r['cheque_no'] !== '' ? ' · No. ' . $e($r['cheque_no']) : '' ?></dd></div>
                 <div class="detail-item"><dt class="detail-label">Total</dt><dd class="detail-value"><strong><?= $e(rqn_money((float)$r['total_amount'], $cur)) ?></strong></dd></div>
@@ -362,22 +368,23 @@ include 'includes/header.php';
         </div>
 
         <div class="rqn-panel" role="tabpanel" id="rqnPanel-items" aria-labelledby="rqnTab-items" hidden>
+            <?php $itemCodes = rqn_items_have_codes($items); // older requests only ?>
             <div class="table-responsive">
                 <table class="table">
-                    <thead><tr><th>Donor code(s)</th><th>Cost centre(s)</th><th>G.L code(s)</th><th>Description</th><th style="text-align:right">Qty</th><th style="text-align:right">Unit cost</th><th style="text-align:right">Total</th></tr></thead>
+                    <thead><tr><?php if ($itemCodes): ?><th>Donor code(s)</th><th>Cost centre(s)</th><th>G.L code(s)</th><?php endif; ?><th>Description</th><th style="text-align:right">Qty</th><th style="text-align:right">Unit cost</th><th style="text-align:right">Total</th></tr></thead>
                     <tbody>
                     <?php foreach ($items as $it): ?>
                         <tr>
-                            <td><?= $e($it['donor_code']) ?></td><td><?= $e($it['cost_centre']) ?></td><td><?= $e($it['gl_code']) ?></td>
+                            <?php if ($itemCodes): ?><td><?= $e($it['donor_code']) ?></td><td><?= $e($it['cost_centre']) ?></td><td><?= $e($it['gl_code']) ?></td><?php endif; ?>
                             <td><?= $e($it['description']) ?></td>
                             <td style="text-align:right"><?= $e(rtrim(rtrim(number_format((float)$it['qty'], 2), '0'), '.')) ?></td>
                             <td style="text-align:right;white-space:nowrap"><?= $e(rqn_money((float)$it['unit_cost'], $cur, false)) ?></td>
                             <td style="text-align:right;white-space:nowrap"><?= $e(rqn_money((float)$it['total'], $cur, false)) ?></td>
                         </tr>
                     <?php endforeach; ?>
-                    <?php if (!$items): ?><tr><td colspan="7" class="cell-muted">No items yet.</td></tr><?php endif; ?>
+                    <?php if (!$items): ?><tr><td colspan="<?= $itemCodes ? 7 : 4 ?>" class="cell-muted">No items yet.</td></tr><?php endif; ?>
                     </tbody>
-                    <tfoot><tr><th colspan="6" style="text-align:right">Total</th><th style="text-align:right;white-space:nowrap"><?= $e(rqn_money((float)$r['total_amount'], $cur)) ?></th></tr></tfoot>
+                    <tfoot><tr><th colspan="<?= $itemCodes ? 6 : 3 ?>" style="text-align:right">Total</th><th style="text-align:right;white-space:nowrap"><?= $e(rqn_money((float)$r['total_amount'], $cur)) ?></th></tr></tfoot>
                 </table>
             </div>
         </div>
@@ -474,10 +481,14 @@ include 'includes/header.php';
     if ($canViewAll) {
         $views['all'] = ['All petty cash requests', 'fa-layer-group'];
     }
+    if ($canCodes) {
+        $views['codes'] = ['Project/Program codes', 'fa-tags'];
+    }
     $view = array_key_exists((string)($_GET['view'] ?? ''), $views) ? (string)$_GET['view'] : ($waiting > 0 ? 'action' : 'mine');
     $q = mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100);
     $statusFilter = (string)($_GET['status'] ?? '');
-    $rows = rqn_list($conn, $uid, $view, $q, $statusFilter);
+    $rows = $view === 'codes' ? [] : rqn_list($conn, $uid, $view, $q, $statusFilter);
+    $codes = $view === 'codes' ? rqn_codes($conn) : [];
     $statusOptions = ['open' => 'In progress', 'todo' => 'Drafts & returned'] + array_combine(array_keys(RQN_STATUSES), array_keys(RQN_STATUSES));
     $statCard = static function (string $label, string $value, string $icon, string $color, string $href, string $sub = '') use ($e): string {
         return '<div class="stat-card" data-stat-href="' . $e($href) . '"><div class="stat-icon ' . $color . '"><i class="fas ' . $icon . '" aria-hidden="true"></i></div>'
@@ -502,6 +513,47 @@ include 'includes/header.php';
                 <a class="tab-btn<?= $view === $key ? ' active' : '' ?>" href="requisitions?view=<?= $key ?>"<?= $view === $key ? ' aria-current="page"' : '' ?>><i class="fas <?= $icon ?>" aria-hidden="true"></i> <?= $e($label) ?><?php if ($key === 'action' && $waiting): ?> <span class="badge"><?= $waiting ?></span><?php endif; ?></a>
             <?php endforeach; ?>
         </nav>
+
+        <?php if ($view === 'codes'): ?>
+        <div class="card-body">
+            <div class="rqn-codes-head">
+                <p class="cell-muted">These codes fill the Project/Program code dropdown on the petty cash request form. Hidden codes stay on past requests but can no longer be chosen.</p>
+                <div class="rqn-actions">
+                    <form method="POST" action="requisitions" data-confirm="Add every code already recorded under Projects and Programs? Codes on this list are left as they are." data-confirm-title="Copy from Projects and Programs" data-confirm-ok="Add codes"><?= csrf_field() ?><input type="hidden" name="action" value="code_import">
+                        <button type="submit" class="btn btn-secondary"><i class="fas fa-file-import" aria-hidden="true"></i> Copy from Projects &amp; Programs</button></form>
+                    <button type="button" class="btn btn-primary" data-code-edit><i class="fas fa-plus" aria-hidden="true"></i> Add code</button>
+                </div>
+            </div>
+            <?php if (!$codes): ?>
+                <div class="empty-state"><i class="fas fa-tags" aria-hidden="true"></i><h4>No codes yet</h4><p>Add the first code, or copy the codes already recorded under Projects and Programs.</p></div>
+            <?php else: ?>
+                <div class="table-responsive">
+                    <table class="table table-stack">
+                        <thead><tr><th scope="col">Code</th><th scope="col">Project / program</th><th scope="col">Status</th><th scope="col" style="text-align:right">Requests</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+                        <tbody>
+                        <?php foreach ($codes as $c): $on = (int)$c['is_active'] === 1; ?>
+                            <tr>
+                                <td data-label="Code"><strong><?= $e($c['code']) ?></strong></td>
+                                <td data-label="Project / program"><?= $e($c['name']) ?></td>
+                                <td data-label="Status"><span class="badge <?= $on ? 'badge-success' : 'badge-secondary' ?>"><?= $on ? 'In the dropdown' : 'Hidden' ?></span></td>
+                                <td data-label="Requests" style="text-align:right"><?= (int)$c['used'] ?></td>
+                                <td data-label="Actions">
+                                    <div class="rqn-row-actions">
+                                        <button type="button" class="btn btn-secondary btn-sm" data-code-edit data-id="<?= (int)$c['code_id'] ?>" data-code="<?= $e($c['code']) ?>" data-name="<?= $e($c['name']) ?>"><i class="fas fa-pen" aria-hidden="true"></i> Edit</button>
+                                        <form method="POST" action="requisitions"><?= csrf_field() ?><input type="hidden" name="action" value="code_toggle"><input type="hidden" name="code_id" value="<?= (int)$c['code_id'] ?>">
+                                            <button type="submit" class="btn btn-soft btn-sm"><i class="fas <?= $on ? 'fa-eye-slash' : 'fa-eye' ?>" aria-hidden="true"></i> <?= $on ? 'Hide' : 'Show' ?></button></form>
+                                        <form method="POST" action="requisitions" data-confirm="Delete the code <?= $e($c['code']) ?>? Past requests keep it." data-confirm-title="Delete code" data-confirm-ok="Delete" data-confirm-danger><?= csrf_field() ?><input type="hidden" name="action" value="code_delete"><input type="hidden" name="code_id" value="<?= (int)$c['code_id'] ?>">
+                                            <button type="submit" class="btn btn-soft btn-sm" title="Delete" aria-label="Delete <?= $e($c['code']) ?>"><i class="fas fa-trash" aria-hidden="true"></i></button></form>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+        </div>
+        <?php else: ?>
 
         <form method="GET" action="requisitions" class="filters-bar card-body">
             <input type="hidden" name="view" value="<?= $e($view) ?>">
@@ -572,6 +624,7 @@ include 'includes/header.php';
                 <?php if (count($rows) >= 300): ?><p class="form-hint">Showing the 300 most recent. Use search or a status to narrow down.</p><?php endif; ?>
             <?php endif; ?>
         </div>
+        <?php endif; ?>
     </div>
 <?php endif; ?>
 </div>
@@ -594,6 +647,12 @@ if (!$r || $canEdit):
     $approverSel = (int)($src['approver_id'] ?? 0) ?: (!$r && count($approvers) === 1 ? (int)$approvers[0]['user_id'] : 0);
     $currencySel = (string)($src['currency'] ?? 'UGX');
     $modeSel = (string)($src['payment_mode'] ?? 'Cash');
+    $codeSel = (string)($src['project_code'] ?? '');
+    $codeOptions = rqn_codes($conn, true);
+    $savedCode = (string)($r['project_code'] ?? '');
+    if ($savedCode !== '' && !in_array($savedCode, array_column($codeOptions, 'code'), true)) {
+        array_unshift($codeOptions, ['code' => $savedCode, 'name' => 'already on this request']);
+    }
     // Stored DECIMAL ("10.00") or re-posted text -> plain number for the input.
     $numVal = static function ($v): string {
         $v = str_replace([',', ' '], '', trim((string)$v));
@@ -635,8 +694,12 @@ if (!$r || $canEdit):
                 <div role="tabpanel" id="rqnFPanel-details" aria-labelledby="rqnFTab-details" data-panel="details">
                     <div class="rqn-grid">
                         <div class="form-group">
-                            <label for="rqnProject">Project code</label>
-                            <input id="rqnProject" name="project_code" class="form-control" maxlength="60" value="<?= $e($src['project_code'] ?? '') ?>" placeholder="e.g. HC-ACC-24">
+                            <label for="rqnProject">Project/Program code</label>
+                            <select id="rqnProject" name="project_code" class="form-control"<?= $codeOptions ? '' : ' aria-describedby="rqnProjectHint"' ?>>
+                                <option value=""><?= $codeOptions ? 'Choose a code…' : 'No codes set up yet' ?></option>
+                                <?php foreach ($codeOptions as $c): ?><option value="<?= $e($c['code']) ?>"<?= $codeSel === (string)$c['code'] ? ' selected' : '' ?>><?= $e($c['code'] . ($c['name'] !== '' ? ' - ' . $c['name'] : '')) ?></option><?php endforeach; ?>
+                            </select>
+                            <?php if (!$codeOptions): ?><p class="form-hint" id="rqnProjectHint"><?= $canCodes ? '<a href="requisitions?view=codes" style="text-decoration:underline">Set up the codes</a>' : 'Ask Finance or an Administrator to set up the codes.' ?></p><?php endif; ?>
                         </div>
                         <div class="form-group">
                             <label for="rqnDate" class="required">Date</label>
@@ -679,11 +742,6 @@ if (!$r || $canEdit):
                                     <output class="rqn-line-total" data-line-total>0</output>
                                     <button type="button" class="btn btn-sm btn-soft rqn-item-remove" data-remove-row aria-label="Remove item" title="Remove item"><i class="fas fa-trash-can" aria-hidden="true"></i></button>
                                 </div>
-                                <div class="rqn-item-codes">
-                                    <input class="form-control" name="items[<?= $i ?>][donor_code]" maxlength="60" value="<?= $e($it['donor_code'] ?? '') ?>" placeholder="Donor code" aria-label="Donor code">
-                                    <input class="form-control" name="items[<?= $i ?>][cost_centre]" maxlength="60" value="<?= $e($it['cost_centre'] ?? '') ?>" placeholder="Cost centre" aria-label="Cost centre">
-                                    <input class="form-control" name="items[<?= $i ?>][gl_code]" maxlength="60" value="<?= $e($it['gl_code'] ?? '') ?>" placeholder="G.L code" aria-label="G.L code">
-                                </div>
                             </div>
                         <?php endforeach; ?>
                     </div>
@@ -723,8 +781,50 @@ if (!$r || $canEdit):
 </div>
 <?php endif; ?>
 
+<?php if (!$r && $canCodes): ?>
+<!-- Add / edit a project/program code -->
+<div id="rqnCodeModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="rqnCodeTitle" aria-hidden="true">
+    <div class="modal-content" style="max-width:480px">
+        <div class="modal-header">
+            <h3 id="rqnCodeTitle">Add code</h3>
+            <button type="button" class="close" aria-label="Close">&times;</button>
+        </div>
+        <form method="POST" action="requisitions">
+            <div class="modal-body">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="code_save">
+                <input type="hidden" name="code_id" id="rqnCodeId" value="0">
+                <div class="form-group">
+                    <label for="rqnCodeCode" class="required">Code</label>
+                    <input id="rqnCodeCode" name="code" class="form-control" maxlength="60" required placeholder="e.g. HC-ACC-24">
+                </div>
+                <div class="form-group">
+                    <label for="rqnCodeName" class="required">Project or program name</label>
+                    <input id="rqnCodeName" name="name" class="form-control" maxlength="190" required>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('rqnCodeModal')">Cancel</button>
+                <button type="submit" class="btn btn-primary"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save code</button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
+
 <script>
 (function () {
+    /* Project/program codes: one modal to add or edit. */
+    document.querySelectorAll('[data-code-edit]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            document.getElementById('rqnCodeTitle').textContent = btn.dataset.id ? 'Edit code' : 'Add code';
+            document.getElementById('rqnCodeId').value = btn.dataset.id || '0';
+            document.getElementById('rqnCodeCode').value = btn.dataset.code || '';
+            document.getElementById('rqnCodeName').value = btn.dataset.name || '';
+            openModal('rqnCodeModal');
+        });
+    });
+
     /* Tabs on the petty cash request page (arrow keys; the #hash remembers the tab). */
     document.querySelectorAll('[data-rqn-tabs]').forEach(function (wrap) {
         const tabs = Array.from(wrap.querySelectorAll('[role="tab"]'));

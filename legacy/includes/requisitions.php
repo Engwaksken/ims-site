@@ -117,6 +117,16 @@ function rqn_ensure_schema(mysqli $conn): bool
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             KEY idx_rqne_req (requisition_id, event_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS petty_cash_codes (
+            code_id INT AUTO_INCREMENT PRIMARY KEY,
+            code VARCHAR(60) NOT NULL,
+            name VARCHAR(190) NOT NULL DEFAULT '',
+            is_active TINYINT(1) NOT NULL DEFAULT 1,
+            created_by INT NOT NULL DEFAULT 0,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_pcc_code (code)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ];
 
     try {
@@ -479,9 +489,138 @@ function rqn_approvers(mysqli $conn, int $uid): array
     return array_values(array_filter(rqn_people($conn, $uid), static fn($p) => rqn_person_matches($conn, $p, RQN_APPROVER_ROLES, RQN_APPROVER_TITLE)));
 }
 
+/*
+|--------------------------------------------------------------------------
+| Project / program codes (the dropdown on the request form)
+|--------------------------------------------------------------------------
+| Set up by Administrators, Finance and Accountants on requisitions?view=codes.
+| A request stores the code text itself, so renaming, hiding or deleting a
+| code never changes requests that were already raised.
+*/
+function rqn_can_manage_codes(mysqli $conn): bool
+{
+    if (ims_allowed('requisitions.manage_codes', ['Administrator', 'Finance', 'Accountant'], 'Set up petty cash project/program codes')) {
+        return true;
+    }
+    // Same rule as the petty cash reviewers: an Accountant / Finance role or job title.
+    $uid = (int)($_SESSION['user_id'] ?? 0);
+    $stmt = $conn->prepare('SELECT job_title FROM employee_directory WHERE user_id = ? ORDER BY employee_id DESC LIMIT 1');
+    if (!$stmt) {
+        return false;
+    }
+    $stmt->bind_param('i', $uid);
+    $stmt->execute();
+    $title = (string)($stmt->get_result()->fetch_assoc()['job_title'] ?? '');
+    $stmt->close();
+    return rqn_person_matches($conn, ['role' => (string)($_SESSION['role'] ?? ''), 'job_title' => $title], RQN_REVIEWER_ROLES, RQN_REVIEWER_TITLE);
+}
+
+/** @return list<array<string,mixed>> every code, with how many requests use it */
+function rqn_codes(mysqli $conn, bool $activeOnly = false): array
+{
+    $res = $conn->query('SELECT c.code_id, c.code, c.name, c.is_active'
+        . ($activeOnly ? '' : ', (SELECT COUNT(*) FROM requisitions r WHERE r.project_code = c.code) AS used')
+        . ' FROM petty_cash_codes c' . ($activeOnly ? ' WHERE c.is_active = 1' : '') . ' ORDER BY c.is_active DESC, c.code');
+    return $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
+}
+
+/**
+ * Add / change / show-hide / delete a code, or copy in the codes already on
+ * Projects and Programs.
+ * @return array{ok:bool,message:string,id:int}
+ */
+function rqn_code_action(mysqli $conn, int $uid, string $action, array $post): array
+{
+    $done = static fn(bool $ok, string $message): array => ['ok' => $ok, 'message' => $message, 'id' => 0];
+    if (!rqn_can_manage_codes($conn)) {
+        return $done(false, 'Only Administrators, Finance and Accountants can set up project/program codes.');
+    }
+    $codeId = (int)($post['code_id'] ?? 0);
+
+    try {
+        if ($action === 'code_import') {
+            $added = 0;
+            foreach (['SELECT project_code AS code, project_name AS name FROM projects', 'SELECT program_code AS code, program_name AS name FROM programs'] as $sql) {
+                $res = $conn->query($sql);
+                $ins = $conn->prepare('INSERT IGNORE INTO petty_cash_codes (code, name, created_by) VALUES (?, ?, ?)');
+                foreach ($res ? $res->fetch_all(MYSQLI_ASSOC) : [] as $row) {
+                    $code = mb_substr(trim((string)$row['code']), 0, 60);
+                    $name = mb_substr(trim((string)$row['name']), 0, 190);
+                    if ($code === '') {
+                        continue;
+                    }
+                    $ins->bind_param('ssi', $code, $name, $uid);
+                    $ins->execute();
+                    $added += max(0, $ins->affected_rows);
+                }
+                $ins->close();
+            }
+            log_action($uid, 'Import Petty Cash Codes', 'petty_cash_codes', 0, "Added $added code(s) from projects and programs");
+            return $done(true, $added > 0 ? $added . ' code' . ($added === 1 ? '' : 's') . ' added from Projects and Programs.' : 'Nothing to add: every project and program code is already listed.');
+        }
+
+        if ($action === 'code_save') {
+            $code = mb_substr(trim((string)($post['code'] ?? '')), 0, 60);
+            $name = mb_substr(trim((string)($post['name'] ?? '')), 0, 190);
+            if ($code === '' || $name === '') {
+                return $done(false, 'Enter both the code and the project or program name.');
+            }
+            $dup = $conn->prepare('SELECT 1 FROM petty_cash_codes WHERE code = ? AND code_id <> ? LIMIT 1');
+            $dup->bind_param('si', $code, $codeId);
+            $dup->execute();
+            $exists = (bool)$dup->get_result()->fetch_assoc();
+            $dup->close();
+            if ($exists) {
+                return $done(false, 'The code ' . $code . ' is already on the list.');
+            }
+            if ($codeId > 0) {
+                $stmt = $conn->prepare('UPDATE petty_cash_codes SET code = ?, name = ? WHERE code_id = ?');
+                $stmt->bind_param('ssi', $code, $name, $codeId);
+            } else {
+                $stmt = $conn->prepare('INSERT INTO petty_cash_codes (code, name, created_by) VALUES (?, ?, ?)');
+                $stmt->bind_param('ssi', $code, $name, $uid);
+            }
+            $stmt->execute();
+            $stmt->close();
+            log_action($uid, $codeId > 0 ? 'Update Petty Cash Code' : 'Add Petty Cash Code', 'petty_cash_codes', $codeId ?: (int)$conn->insert_id, $code . ' - ' . $name);
+            return $done(true, 'Code ' . $code . ' saved.');
+        }
+
+        if ($action === 'code_toggle') {
+            $stmt = $conn->prepare('UPDATE petty_cash_codes SET is_active = 1 - is_active WHERE code_id = ?');
+            $message = 'Code updated.';
+        } else {
+            $stmt = $conn->prepare('DELETE FROM petty_cash_codes WHERE code_id = ?');
+            $message = 'Code deleted.';
+        }
+        $stmt->bind_param('i', $codeId);
+        $stmt->execute();
+        $changed = $stmt->affected_rows > 0;
+        $stmt->close();
+        if ($changed) {
+            log_action($uid, $action === 'code_toggle' ? 'Show/Hide Petty Cash Code' : 'Delete Petty Cash Code', 'petty_cash_codes', $codeId);
+        }
+        return $done($changed, $changed ? $message : 'That code no longer exists.');
+    } catch (Throwable $e) {
+        error_log('[requisitions] codes: ' . $e->getMessage());
+        return $done(false, 'The code could not be saved. Please try again.');
+    }
+}
+
+/** True for items saved before the donor / cost centre / G.L fields left the form. */
+function rqn_items_have_codes(array $items): bool
+{
+    foreach ($items as $it) {
+        if (trim($it['donor_code'] . $it['cost_centre'] . $it['gl_code']) !== '') {
+            return true;
+        }
+    }
+    return false;
+}
+
 /**
  * Reads the line items posted as items[n][field].
- * @return list<array{donor_code:string,cost_centre:string,gl_code:string,description:string,qty:float,unit_cost:float,total:float}>
+ * @return list<array{description:string,qty:float,unit_cost:float,total:float}>
  */
 function rqn_read_items(array $post): array
 {
@@ -497,15 +636,11 @@ function rqn_read_items(array $post): array
             continue;
         }
         $item = [
-            'donor_code' => $clip($row['donor_code'] ?? '', 60),
-            'cost_centre' => $clip($row['cost_centre'] ?? '', 60),
-            'gl_code' => $clip($row['gl_code'] ?? '', 60),
             'description' => $clip($row['description'] ?? '', 500),
             'qty' => $num($row['qty'] ?? ''),
             'unit_cost' => $num($row['unit_cost'] ?? ''),
         ];
-        if ($item['description'] === '' && $item['qty'] == 0 && $item['unit_cost'] == 0
-            && $item['donor_code'] === '' && $item['cost_centre'] === '' && $item['gl_code'] === '') {
+        if ($item['description'] === '' && $item['qty'] == 0 && $item['unit_cost'] == 0) {
             continue;   // blank row
         }
         $item['total'] = round($item['qty'] * $item['unit_cost'], 2);
@@ -544,6 +679,11 @@ function rqn_save(mysqli $conn, int $uid, int $id, array $post, bool $submit): a
     $items = rqn_read_items($post);
     $total = round(array_sum(array_column($items, 'total')), 2);
 
+    // Must be on the list; an older request may keep the code it already has.
+    if ($projectCode !== '' && $projectCode !== (string)($existing['project_code'] ?? '')
+        && !in_array($projectCode, array_column(rqn_codes($conn, true), 'code'), true)) {
+        return ['ok' => false, 'message' => 'Choose the project/program code from the list.', 'id' => $id];
+    }
     if ($reviewer > 0 && !in_array($reviewer, array_column(rqn_reviewers($conn, $uid), 'user_id'), true)) {
         return ['ok' => false, 'message' => 'The reviewer must be from Finance (Finance or Accountant).', 'id' => $id];
     }
@@ -616,12 +756,11 @@ function rqn_save(mysqli $conn, int $uid, int $id, array $post, bool $submit): a
 
         if ($items) {
             $ins = $conn->prepare(
-                'INSERT INTO requisition_items (requisition_id, sort_order, donor_code, cost_centre, gl_code, description, qty, unit_cost, total)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO requisition_items (requisition_id, sort_order, description, qty, unit_cost, total)
+                 VALUES (?, ?, ?, ?, ?, ?)'
             );
             foreach ($items as $i => $item) {
-                $ins->bind_param('iissssddd', $id, $i, $item['donor_code'], $item['cost_centre'], $item['gl_code'],
-                    $item['description'], $item['qty'], $item['unit_cost'], $item['total']);
+                $ins->bind_param('iisddd', $id, $i, $item['description'], $item['qty'], $item['unit_cost'], $item['total']);
                 $ins->execute();
             }
             $ins->close();
@@ -938,14 +1077,15 @@ function rqn_pdf_html(mysqli $conn, array $r, array $items): string
     $qty = static fn($v): string => rtrim(rtrim(number_format((float)$v, 2), '0'), '.');
     $date = static fn($v): string => $v ? date('d/m/Y', (int)strtotime((string)$v)) : '';
 
+    $codes = rqn_items_have_codes($items);   // older requests only
     $rows = '';
     foreach ($items as $it) {
-        $rows .= '<tr><td>' . $e($it['donor_code']) . '</td><td>' . $e($it['cost_centre']) . '</td><td>' . $e($it['gl_code'])
-            . '</td><td>' . $e($it['description']) . '</td><td class="num">' . $e($qty($it['qty']))
+        $rows .= '<tr>' . ($codes ? '<td>' . $e($it['donor_code']) . '</td><td>' . $e($it['cost_centre']) . '</td><td>' . $e($it['gl_code']) . '</td>' : '')
+            . '<td>' . $e($it['description']) . '</td><td class="num">' . $e($qty($it['qty']))
             . '</td><td class="num">' . $e($money($it['unit_cost'])) . '</td><td class="num">' . $e($money($it['total'])) . '</td></tr>';
     }
     for ($i = count($items); $i < 8; $i++) {
-        $rows .= '<tr class="blank"><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>';
+        $rows .= '<tr class="blank">' . str_repeat('<td></td>', $codes ? 7 : 4) . '</tr>';
     }
 
     $sig = static function (string $label, string $name, ?string $blob, ?string $mime, ?string $when) use ($e, $date): string {
@@ -1002,16 +1142,16 @@ function rqn_pdf_html(mysqli $conn, array $r, array $items): string
         . '<td class="addr">' . $address . '</td></tr></table>'
         . '<h1>PETTY CASH REQUEST FORM</h1>'
         . '<div class="ref">No. ' . $e(rqn_ref($r)) . '</div>'
-        . '<div class="line"><b>PROJECT CODE:</b> <span class="fill">' . $e($r['project_code'] !== '' ? $r['project_code'] : ' ') . '</span></div>'
+        . '<div class="line"><b>PROJECT/PROGRAM CODE:</b> <span class="fill">' . $e($r['project_code'] !== '' ? $r['project_code'] : ' ') . '</span></div>'
         . '<div class="line"><b>Date:</b> <span class="fill">' . $e($date($r['req_date'])) . '</span>'
         . ' &nbsp;&nbsp; <b>Cash</b>' . $box($r['payment_mode'] === 'Cash') . ' or <b>Cheque</b>' . $box($r['payment_mode'] === 'Cheque')
         . ' &nbsp;&nbsp; <b>Cheque No.</b> <span class="fill">' . ($r['cheque_no'] !== '' ? $e($r['cheque_no']) : '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;') . '</span></div>'
         . '<div class="line"><b>Description of Transaction (Include Payee):</b></div>'
         . '<div class="desc">' . $e($r['description']) . '</div>'
-        . '<table class="items"><thead><tr><th style="width:13%">Donor Code(s)</th><th style="width:13%">Cost Centre(s)</th><th style="width:11%">G.L Code(s)</th>'
+        . '<table class="items"><thead><tr>' . ($codes ? '<th style="width:13%">Donor Code(s)</th><th style="width:13%">Cost Centre(s)</th><th style="width:11%">G.L Code(s)</th>' : '')
         . '<th>Description</th><th style="width:7%">Qty</th><th style="width:13%">Unit Cost</th><th style="width:15%">Total Amount</th></tr></thead>'
         . '<tbody>' . $rows . '</tbody>'
-        . '<tfoot><tr><td colspan="6" class="num">TOTAL (' . $e($currency) . ')</td><td class="num">' . $e($money($r['total_amount'])) . '</td></tr></tfoot></table>'
+        . '<tfoot><tr><td colspan="' . ($codes ? 6 : 3) . '" class="num">TOTAL (' . $e($currency) . ')</td><td class="num">' . $e($money($r['total_amount'])) . '</td></tr></tfoot></table>'
         . '<table class="sigs">' . $sigRows . '</table>'
         . (trim((string)($r['review_comments'] ?? '')) !== '' && $reviewed ? '<div class="comments"><b>Reviewer comments:</b> ' . $e($r['review_comments']) . '</div>' : '')
         . (trim((string)($r['approval_comments'] ?? '')) !== '' && $approved ? '<div class="comments"><b>Approver comments:</b> ' . $e($r['approval_comments']) . '</div>' : '')
