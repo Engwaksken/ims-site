@@ -340,3 +340,7 @@
     .dash-sign-item { flex-wrap: wrap; padding: 12px 14px; }
     .dash-sign-go { width: 100%; justify-content: center; }
 }
+.dash-sign-item[hidden], .dash-wait-more[hidden] { display: none; }
+.dash-wait-filter { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 18px; }
+.dash-wait-filter [aria-pressed="true"] { background: var(--ink-900, #0f172a); color: #fff; }
+.dash-wait-more { padding: 12px 18px; border-top: 1px solid var(--border, #e5e7eb); text-align: center; }

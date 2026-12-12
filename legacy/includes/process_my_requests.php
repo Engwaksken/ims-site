@@ -433,6 +433,14 @@ function getMyRequestsPageData(mysqli $conn, int $currentUserId, bool $seeAll = 
 
     [$where, $types, $params] = buildMyRequestsWhere($currentUserId, $search, $all, asset_request_description_ready($conn));
 
+    // ?review=ID (dashboard, emails): only that request, with its review box open.
+    $reviewId = $seeAll ? max(0, (int)($_GET['review'] ?? 0)) : 0;
+    if ($reviewId > 0) {
+        $where   .= ' AND ar.request_id = ?';
+        $types   .= 'i';
+        $params[] = $reviewId;
+    }
+
     if (isset($_GET['export']) && $_GET['export'] === 'pdf') {
         exportMyRequestsPdf($conn, $where, $types, $params, $all === 1);
     }
@@ -488,6 +496,7 @@ function getMyRequestsPageData(mysqli $conn, int $currentUserId, bool $seeAll = 
         'requests'   => $requests,
         'search'     => $search,
         'mine'       => $mine,
+        'review'     => $reviewId,
         'counts'     => $counts,
         'page'       => $page,
         'limit'      => $limit,

@@ -808,7 +808,7 @@ function send_asset_request_admin_notification(array $request, array $recipients
         <p><strong>Reason:</strong></p>
         <p>" . nl2br(htmlspecialchars($request['request_reason'])) . "</p>
 
-        <a href='" . email_app_url() . "manage_procurement?tab=assets' class='btn'>
+        <a href='" . email_app_url() . "manage_procurement?tab=assets&amp;review=" . (int)($request['request_id'] ?? 0) . "' class='btn'>
             Review Asset Request
         </a>
     ";
@@ -820,7 +820,7 @@ function send_asset_request_admin_notification(array $request, array $recipients
         . "Urgency: {$request['urgency_level']}\n"
         . (trim((string)($request['item_description'] ?? '')) !== '' ? "Description: {$request['item_description']}\n" : '')
         . "Reason: {$request['request_reason']}\n"
-        . "Review: " . email_app_url() . "manage_procurement?tab=assets";
+        . "Review: " . email_app_url() . "manage_procurement?tab=assets&review=" . (int)($request['request_id'] ?? 0);
 
     sendEmail($recipients, $subject, email_wrapper($content), $altBody);
 }

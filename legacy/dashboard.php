@@ -117,16 +117,16 @@ $tabs = [
     'events'     => ['label'=>'Events',               'icon'=>'fa-calendar-alt',    'show'=> true],
 ];
 
-// -- Documents waiting for my signature (E-Signatures) ----------
-$esign_waiting = [];
-$esign_waiting_total = 0;
+// -- Requests, approvals and documents waiting for me -----------
+$waiting_items = [];
 try {
-    require_once __DIR__ . '/includes/esign.php';
-    $esign_waiting = esg_waiting_for($conn, (int)$user_id, 5);
-    $esign_waiting_total = count($esign_waiting) < 5 ? count($esign_waiting) : esg_waiting_count($conn, (int)$user_id);
+    require_once __DIR__ . '/includes/waiting-for-me.php';
+    $waiting_items = wfm_items($conn, (int)$user_id);
 } catch (Throwable $e) {
-    error_log('Dashboard e-sign list: ' . $e->getMessage());
+    error_log('Dashboard waiting list: ' . $e->getMessage());
 }
+$waiting_kinds = array_count_values(array_column($waiting_items, 'kind'));
+$waiting_first = 6; // the rest open with "Show all"
 
 $visible_tabs = array_filter($tabs, fn($t) => $t['show']);
 $first_tab    = array_key_first($visible_tabs);
@@ -134,8 +134,8 @@ $active_tab   = $_GET['tab'] ?? $first_tab;
 if (!isset($visible_tabs[$active_tab])) $active_tab = $first_tab;
 ?>
 
-<link rel="stylesheet" href="css/assets.css">
-<link rel="stylesheet" href="css/dashboard.css">
+<link rel="stylesheet" href="css/assets.css?v=<?= (int)@filemtime(dirname(__DIR__) . '/public/css/assets.css') ?>">
+<link rel="stylesheet" href="css/dashboard.css?v=<?= (int)@filemtime(dirname(__DIR__) . '/public/css/dashboard.css') ?>">
 
 <div class="assets-wrap">
 
@@ -157,52 +157,92 @@ if (!isset($visible_tabs[$active_tab])) $active_tab = $first_tab;
         </div>
     </div>
 
-    <!-- -- Documents to sign (only when something is waiting) -- -->
-    <?php if ($esign_waiting): ?>
-    <section class="panel dash-sign" aria-labelledby="dashSignTitle">
+    <!-- -- Waiting for your response (only when something is waiting) -- -->
+    <?php if ($waiting_items): ?>
+    <section class="panel dash-sign" id="dashWaiting" aria-labelledby="dashWaitingTitle">
         <div class="panel-head">
-            <h3 id="dashSignTitle">
-                <i class="fas fa-file-signature" style="color:var(--amber-fg, #b45309)" aria-hidden="true"></i>
-                Documents to sign
-                <span class="badge badge-pending"><?= (int)$esign_waiting_total ?></span>
+            <h3 id="dashWaitingTitle">
+                <i class="fas fa-inbox" style="color:var(--amber-fg, #b45309)" aria-hidden="true"></i>
+                Waiting for your response
+                <span class="badge badge-pending"><?= count($waiting_items) ?></span>
             </h3>
-            <a href="esign?view=action" class="btn btn-sm btn-soft">
-                <?= $esign_waiting_total > count($esign_waiting) ? 'View all ' . (int)$esign_waiting_total : 'Open E-Signatures' ?>
-            </a>
         </div>
+        <?php if (count($waiting_kinds) > 1): ?>
+        <div class="dash-wait-filter" role="group" aria-label="Show only one kind">
+            <button type="button" class="btn btn-sm btn-soft" data-wait-kind="" aria-pressed="true">All</button>
+            <?php foreach ($waiting_kinds as $kind => $n): ?>
+            <button type="button" class="btn btn-sm btn-soft" data-wait-kind="<?= htmlspecialchars($kind) ?>" aria-pressed="false"><?= htmlspecialchars($kind) ?> (<?= $n ?>)</button>
+            <?php endforeach; ?>
+        </div>
+        <?php endif; ?>
         <ul class="dash-sign-list">
-            <?php foreach ($esign_waiting as $doc):
-                $due = $doc['due_date'] ? strtotime((string)$doc['due_date']) : null;
+            <?php foreach ($waiting_items as $n => $item):
+                // Only documents and purchases have a date to act by; the others show theirs in the details.
+                $dueLabel = ['E-signature' => 'Due', 'Purchase request' => 'Needed by'][$item['kind']] ?? '';
+                $due = $dueLabel !== '' ? $item['due'] : null;
                 $late = $due !== null && $due < strtotime('today');
                 $dueSoon = $due !== null && !$late && $due <= strtotime('+2 days');
-                $since = $doc['waiting_since'] ? strtotime((string)$doc['waiting_since']) : null;
-                $isApprover = $doc['role'] === 'Approver';
+                $title = htmlspecialchars($item['title'], ENT_QUOTES | ENT_SUBSTITUTE);
+                $url = htmlspecialchars($item['url'], ENT_QUOTES);
             ?>
-            <li class="dash-sign-item<?= $late ? ' is-late' : '' ?>">
-                <span class="dash-sign-icon" aria-hidden="true"><i class="fas <?= $isApprover ? 'fa-stamp' : 'fa-pen-nib' ?>"></i></span>
+            <li class="dash-sign-item<?= $late ? ' is-late' : '' ?>" data-kind="<?= htmlspecialchars($item['kind']) ?>"<?= $n >= $waiting_first ? ' hidden' : '' ?>>
+                <span class="dash-sign-icon" aria-hidden="true"><i class="fas <?= $item['icon'] ?>"></i></span>
                 <div class="dash-sign-main">
-                    <a class="dash-sign-title" href="esign?id=<?= (int)$doc['envelope_id'] ?>"><?= htmlspecialchars($doc['title']) ?></a>
+                    <a class="dash-sign-title" href="<?= $url ?>"><?= $title ?></a>
                     <div class="dash-sign-meta">
-                        <span><?= htmlspecialchars(esg_ref((int)$doc['envelope_id'])) ?></span>
-                        <span>From <?= htmlspecialchars($doc['sender_name']) ?></span>
-                        <span><?= (int)$doc['signed'] ?> of <?= (int)$doc['total'] ?> signed</span>
-                        <?php if ($since): ?><span>Waiting since <?= date('j M', $since) ?></span><?php endif; ?>
+                        <strong><?= htmlspecialchars($item['kind']) ?></strong>
+                        <?php foreach ($item['meta'] as $bit): ?><span><?= htmlspecialchars($bit, ENT_QUOTES | ENT_SUBSTITUTE) ?></span><?php endforeach; ?>
+                        <?php if ($item['since']): ?><span>Waiting since <?= date('j M', $item['since']) ?></span><?php endif; ?>
                         <?php if ($due !== null): ?>
                             <span class="dash-sign-due<?= $late ? ' is-late' : ($dueSoon ? ' is-soon' : '') ?>">
                                 <i class="fas fa-calendar-day" aria-hidden="true"></i>
-                                <?= $late ? 'Overdue · was due ' : 'Due ' ?><?= date('j M Y', $due) ?>
+                                <?= $late ? 'Overdue, was ' . lcfirst($dueLabel) : $dueLabel ?> <?= date('j M Y', $due) ?>
                             </span>
                         <?php endif; ?>
                     </div>
                 </div>
-                <a href="esign?id=<?= (int)$doc['envelope_id'] ?>" class="btn btn-sm btn-primary dash-sign-go"
-                   aria-label="<?= ($isApprover ? 'Review and approve ' : 'Review and sign ') . htmlspecialchars($doc['title']) ?>">
-                    <?= $isApprover ? 'Review &amp; approve' : 'Review &amp; sign' ?> <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                <a href="<?= $url ?>" class="btn btn-sm btn-primary dash-sign-go" aria-label="<?= htmlspecialchars($item['go']) ?>: <?= $title ?>">
+                    <?= htmlspecialchars($item['go']) ?> <i class="fas fa-arrow-right" aria-hidden="true"></i>
                 </a>
             </li>
             <?php endforeach; ?>
         </ul>
+        <?php if (count($waiting_items) > $waiting_first): ?>
+        <div class="dash-wait-more"><button type="button" class="btn btn-sm btn-soft" data-wait-all>Show all <?= count($waiting_items) ?></button></div>
+        <?php endif; ?>
     </section>
+    <script>
+    (function () {
+        const box = document.getElementById('dashWaiting'), first = <?= (int)$waiting_first ?>;
+        const more = box.querySelector('[data-wait-all]');
+        let kind = '', all = false;
+        const draw = function () {
+            let shown = 0, total = 0;
+            box.querySelectorAll('.dash-sign-item').forEach(function (li) {
+                const match = kind === '' || li.dataset.kind === kind;
+                if (match) total++;
+                li.hidden = !match || (!all && shown >= first);
+                if (!li.hidden) shown++;
+            });
+            if (more) {
+                more.parentNode.hidden = total <= first;
+                more.textContent = all ? 'Show fewer' : 'Show all ' + total;
+            }
+        };
+        box.addEventListener('click', function (ev) {
+            const chip = ev.target.closest('[data-wait-kind]');
+            if (chip) {
+                kind = chip.dataset.waitKind;
+                all = false;
+                box.querySelectorAll('[data-wait-kind]').forEach(function (b) { b.setAttribute('aria-pressed', b === chip ? 'true' : 'false'); });
+                draw();
+            } else if (more && ev.target === more) {
+                all = !all;
+                draw();
+            }
+        });
+    })();
+    </script>
     <?php endif; ?>
 
     <!-- -- Stats strip (always visible) ------------------------ -->

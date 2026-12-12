@@ -42,6 +42,10 @@ $assetBadge = static fn(string $status): string => match ($status) {
     <a href="<?= e($assetUrl(['export' => 'pdf'])) ?>" class="btn btn-gray"><i class="fas fa-file-pdf" aria-hidden="true"></i> Export PDF</a>
 </form>
 
+<?php if ($assetData['review'] > 0): ?>
+    <p class="note">Showing one request. <a href="manage_procurement?tab=assets">Show all asset requests</a></p>
+<?php endif; ?>
+
 <div class="table-responsive">
     <table class="table table-stack">
         <thead>
@@ -60,7 +64,7 @@ $assetBadge = static fn(string $status): string => match ($status) {
         <?php if (!$assetData['requests']): ?>
             <tr><td colspan="<?= $canAssets ? 8 : 7 ?>">
                 <div class="empty-state"><i class="fas fa-laptop" aria-hidden="true"></i>
-                    <p><?= $assetData['search'] !== '' ? 'No asset requests match your search.' : ($canAssets && !$assetData['mine'] ? 'No asset requests yet.' : 'You have not requested any assets yet.') ?></p>
+                    <p><?= $assetData['review'] > 0 ? 'This request no longer exists.' : ($assetData['search'] !== '' ? 'No asset requests match your search.' : ($canAssets && !$assetData['mine'] ? 'No asset requests yet.' : 'You have not requested any assets yet.')) ?></p>
                 </div>
             </td></tr>
         <?php endif; ?>
@@ -281,5 +285,11 @@ $assetBadge = static fn(string $status): string => match ($status) {
             openModal('assetReviewModal');
         }
     });
+    <?php if ($assetData['review'] > 0): ?>
+    document.addEventListener('DOMContentLoaded', function () {
+        const btn = document.querySelector('[data-asset-review="<?= (int)$assetData['review'] ?>"]');
+        if (btn) btn.click();   // already decided: no button, the row shows the answer
+    });
+    <?php endif; ?>
 })();
 </script>

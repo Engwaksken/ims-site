@@ -1397,6 +1397,7 @@ body > .modal-backdrop.show { opacity: .55; }
                         <td>
                             <button type="button" class="btn btn-sm btn-primary"
                                     data-bs-toggle="modal" data-bs-target="#approvalModal"
+                                    data-approve-voucher="<?= (int)$pending['id'] ?>"
                                     onclick="openApproval(<?= (int)$pending['id'] ?>)">
                                 <i class="fas fa-file-signature" aria-hidden="true"></i> Review &amp; sign
                             </button>
@@ -3227,6 +3228,13 @@ function submitBulkUpload() {
 }
 
 updateVoucherSelection();
+
+/* ?approve=ID (dashboard): open the approval box for that voucher. */
+window.addEventListener('load', function () {
+    const id = parseInt(new URLSearchParams(window.location.search).get('approve') || '', 10);
+    const button = id > 0 ? document.querySelector('[data-approve-voucher="' + id + '"]') : null;
+    if (button) button.click();
+});
 </script>
 
 </div><!-- /.page-payment-voucher -->

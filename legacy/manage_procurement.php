@@ -467,7 +467,7 @@ $onAssets = $tab === 'assets';
                             $canDeleteRow = ($isManager && in_array($req['status'],['Draft','Submitted','Rejected'],true))
                                          || ($isOwn   && in_array($req['status'],['Draft','Rejected'],true));
                         ?>
-                            <tr<?= $canDeleteRow ? ' data-row-id="' . $pid . '"' : '' ?>>
+                            <tr id="pr-<?= $pid ?>"<?= $canDeleteRow ? ' data-row-id="' . $pid . '"' : '' ?>>
                                 <!-- Ref -->
                                 <td>
                                     <span class="mono" style="font-size:11px;"><?= $ref ?></span>
