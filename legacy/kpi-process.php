@@ -319,6 +319,17 @@ if ($action === 'create' || $action === 'update') {
         : 'Draft saved. Submit it for review when it is ready.', 'success');
 }
 
+// Progress and comments can be sent from the My KPIs modals (return=my-kpis) or
+// from the KPI page. $modal reopens that modal on My KPIs.
+function kpi_owner_back(array $kpi, string $modal = ''): string
+{
+    $id = (int) $kpi['kpi_id'];
+    if (($_POST['return'] ?? '') !== 'my-kpis') {
+        return "view-kpi?id=$id";
+    }
+    return 'my-kpis?year=' . (int) $kpi['fiscal_year'] . ($modal !== '' ? "&$modal=$id" : '');
+}
+
 // ======================
 // UPDATE PROGRESS
 // ======================
@@ -329,13 +340,16 @@ if ($action === 'update_progress') {
     $kpi_data = kpi_owned_or_redirect($conn, $kpi_id, $current_user_id, 'update');
 
     if ($kpi_data['status'] !== 'Approved') {
-        kpi_redirect("view-kpi?id=$kpi_id", 'Only approved KPIs can be updated', 'danger');
+        kpi_redirect(kpi_owner_back($kpi_data), 'Only approved KPIs can be updated', 'danger');
     }
 
     // Quarter is used as a column prefix: strict whitelist (was SQL injectable).
     $quarter_columns = ['Q1' => 'q1', 'Q2' => 'q2', 'Q3' => 'q3', 'Q4' => 'q4'];
     if (!isset($quarter_columns[$quarter])) {
-        kpi_redirect("view-kpi?id=$kpi_id", 'Invalid quarter selected', 'danger');
+        kpi_redirect(kpi_owner_back($kpi_data, 'progress'), 'Invalid quarter selected', 'danger');
+    }
+    if (!is_numeric($_POST['actual'] ?? null)) {
+        kpi_redirect(kpi_owner_back($kpi_data, 'progress'), 'Enter the actual value as a number', 'danger');
     }
     $q_lower = $quarter_columns[$quarter];
 
@@ -378,7 +392,7 @@ if ($action === 'update_progress') {
     }
     $stmt->close();
 
-    kpi_redirect("view-kpi?id=$kpi_id");
+    kpi_redirect(kpi_owner_back($kpi_data));
 }
 
 // ======================
@@ -539,7 +553,7 @@ if ($action === 'add_comment') {
         $comment_type = 'Progress Update';
     }
     if ($comment_text === '') {
-        kpi_redirect("view-kpi?id=$kpi_id", 'Comment cannot be empty', 'danger');
+        kpi_redirect(kpi_owner_back($kpi_data, 'view'), 'Comment cannot be empty', 'danger');
     }
 
     $stmt = $conn->prepare("INSERT INTO kpi_comments (kpi_id, user_id, quarter, comment_type, comment_text)
@@ -555,7 +569,7 @@ if ($action === 'add_comment') {
     }
     $stmt->close();
 
-    kpi_redirect("view-kpi?id=$kpi_id");
+    kpi_redirect(kpi_owner_back($kpi_data, 'view'));
 }
 
 // If no valid action, redirect
