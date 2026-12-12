@@ -138,18 +138,36 @@ $stmt->close();
 
 /*
 |--------------------------------------------------------------------------
+| EXPORTS: district / location, gender, PWD, stage and sector columns
+|--------------------------------------------------------------------------
+*/
+if ($export === 'csv' || $export === 'pdf') {
+    require_once __DIR__ . '/includes/application-export.php';
+    $profiles = apx_profiles($conn, $opportunity_id);
+    foreach ($applications as $i => $a) {
+        $applications[$i]['profile'] = $profiles[(int)$a['application_id']] ?? apx_profile($a);
+    }
+}
+
+/*
+|--------------------------------------------------------------------------
 | CSV EXPORT
 |--------------------------------------------------------------------------
 */
 if ($export === 'csv') {
+    // Drop the page header HTML buffered by ob_start() so only the CSV is sent.
+    while (ob_get_level() > 0) ob_end_clean();
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename=applications_' . $opportunity_id . '_' . date('Ymd_His') . '.csv');
     $out = fopen('php://output', 'w');
-    ims_fputcsv($out, ['ID','Startup','Stage','Team Size','Status','Submitted','Contact','Email','Phone','Funding Sought','Applicant','Reviews','Avg Score']);
+    fwrite($out, "\xEF\xBB\xBF"); // lets Excel read the file as UTF-8
+    ims_fputcsv($out, ['ID','Startup','Contact','Applicant','Email','Phone','District / Location','Gender','PWDs',
+                   'Stage','Sector','Team Size','Funding Sought','Status','Submitted']);
     foreach ($applications as $a) {
-        ims_fputcsv($out, [$a['application_id'],$a['startup_name'],$a['business_stage'],$a['team_size'],$a['status'],
-                       $a['submitted_at'],$a['contact_person'],$a['email'],$a['phone'],$a['funding_sought'],
-                       $a['applicant_name'],$a['review_count'],$a['avg_score']]);
+        $p = $a['profile'];
+        ims_fputcsv($out, [$a['application_id'],$a['startup_name'],$a['contact_person'],$a['applicant_name'],$a['email'],$a['phone'],
+                       $p['location'],$p['gender'],$p['pwd'],$p['stage'],$p['sector'],$a['team_size'],$a['funding_sought'],
+                       $a['status'],$a['submitted_at']]);
     }
     fclose($out);
     exit();
@@ -194,22 +212,26 @@ if ($export === 'pdf') {
     $rows = '';
     foreach ($applications as $i => $a) {
         $submitted = !empty($a['submitted_at']) ? date('d M Y', strtotime((string)$a['submitted_at'])) : '-';
-        $avg = (float)($a['avg_score'] ?? 0) > 0 ? number_format((float)$a['avg_score'], 1) : '-';
+        $p = $a['profile'];
+        // Stage options read "Growth Stage - long description": the name is enough here.
+        $stageName = trim((string)preg_split('/\s+[\x{2013}\x{2014}-]\s+/u', $p['stage'], 2)[0]);
+        $contactLines = array_filter([(string)$a['email'], (string)$a['phone']], static fn($v) => trim($v) !== '');
         $rows .= '<tr>'
             . '<td class="num">' . ($i + 1) . '</td>'
             . '<td><strong>' . h($a['startup_name'] ?: '-') . '</strong></td>'
             . '<td>' . h($a['contact_person'] ?: ($a['applicant_name'] ?? '-')) . '</td>'
-            . '<td>' . h($a['email'] ?: '-') . '</td>'
-            . '<td>' . h($a['phone'] ?: '-') . '</td>'
-            . '<td>' . h($a['business_stage'] ?: '-') . '</td>'
+            . '<td>' . ($contactLines ? implode('<br>', array_map('h', $contactLines)) : '-') . '</td>'
+            . '<td>' . h($p['location'] ?: '-') . '</td>'
+            . '<td>' . h($p['gender'] ?: '-') . '</td>'
+            . '<td>' . h($p['pwd'] ?: '-') . '</td>'
+            . '<td>' . h($stageName ?: '-') . '</td>'
+            . '<td>' . h($p['sector'] ?: '-') . '</td>'
             . '<td>' . h($a['status'] ?: '-') . '</td>'
             . '<td>' . h($submitted) . '</td>'
-            . '<td class="num">' . (int)$a['review_count'] . '</td>'
-            . '<td class="num">' . h($avg) . '</td>'
             . '</tr>';
     }
     if ($rows === '') {
-        $rows = '<tr><td colspan="10" class="empty">No applications match the current filters.</td></tr>';
+        $rows = '<tr><td colspan="11" class="empty">No applications match the current filters.</td></tr>';
     }
 
     $summaryHtml = '';
@@ -225,9 +247,9 @@ if ($export === 'pdf') {
         table.sum { border-collapse: collapse; margin-bottom: 12px; }
         table.sum td { border: 1px solid #e5e7eb; padding: 4px 10px; text-align: center; }
         .lbl { color: #6b7280; font-size: 8px; } .val { font-size: 12px; font-weight: bold; }
-        table.list { width: 100%; border-collapse: collapse; }
+        table.list { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8px; }
         table.list th { background: #f3f4f6; text-align: left; padding: 5px 4px; border-bottom: 1px solid #d1d5db; }
-        table.list td { padding: 4px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+        table.list td { padding: 4px; border-bottom: 1px solid #e5e7eb; vertical-align: top; word-wrap: break-word; }
         table.list thead { display: table-header-group; }
         tr { page-break-inside: avoid; }
         .num { text-align: right; } .empty { text-align: center; color: #6b7280; padding: 12px; }
@@ -236,8 +258,10 @@ if ($export === 'pdf') {
         . '<p class="meta">' . h(ims_brand_name()) . ' &middot; Generated ' . h(date('d M Y H:i'))
         . ($filters ? ' &middot; ' . h(implode(', ', $filters)) : '') . '</p>'
         . '<table class="sum"><tr>' . $summaryHtml . '</tr></table>'
-        . '<table class="list"><thead><tr><th>#</th><th>Startup</th><th>Contact</th><th>Email</th><th>Phone</th>'
-        . '<th>Stage</th><th>Status</th><th>Submitted</th><th class="num">Reviews</th><th class="num">Avg</th></tr></thead>'
+        . '<table class="list"><thead><tr><th class="num" style="width:3%">#</th><th style="width:12%">Startup</th>'
+        . '<th style="width:9%">Contact</th><th style="width:18%">Email / Phone</th><th style="width:10%">District / Location</th>'
+        . '<th style="width:6%">Gender</th><th style="width:5%">PWDs</th><th style="width:8%">Stage</th><th style="width:15%">Sector</th>'
+        . '<th style="width:7%">Status</th><th style="width:7%">Submitted</th></tr></thead>'
         . '<tbody>' . $rows . '</tbody></table></body></html>';
 
     $pdf = new \Dompdf\Dompdf();
