@@ -7,7 +7,7 @@ declare(strict_types=1);
 |   POST push-api  action=subscribe   {endpoint}  (X-CSRF-Token header)
 |   POST push-api  action=unsubscribe {endpoint}
 |   GET  push-api?action=pending      queued alerts for the signed-in user (service worker)
-| Applicants and other non-staff roles cannot subscribe.
+| Applicants and other people outside the organisation cannot subscribe.
 */
 
 if (session_status() === PHP_SESSION_NONE) {
@@ -36,7 +36,7 @@ if ($action === 'pending') {
     pushapi_out(['signed_in' => $uid > 0, 'items' => ($uid > 0 && $conn instanceof mysqli) ? wp_take_pending($conn, $uid) : []]);
 }
 
-$nonStaff = ['Applicant', 'Member', 'Visitor', 'Event Attendee', 'Guest', 'Reviewer'];
+$nonStaff = ['Applicant', 'Member', 'Visitor', 'Event Attendee', 'Guest', 'Donor/Partner', 'Beneficiary'];
 if ($uid <= 0 || in_array($role, $nonStaff, true) || !$conn instanceof mysqli) {
     pushapi_out(['ok' => false, 'error' => 'Not available.'], 403);
 }

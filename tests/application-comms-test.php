@@ -184,7 +184,11 @@ check(acg_recipient_problem($rec, ['status' => 'Accepted'] + $live, 10, false) =
 
 require_once dirname(__DIR__) . '/legacy/includes/notification-links.php';
 check(ims_notification_link('app_comm_batch', 7) === ['application-communications?batch_id=7', 'Open communication'], 'Bell notifications link to the communication');
-check(ACG_PERMS['assign'][1] === ['Administrator', 'Programs Lead', 'Program Director'], 'Admin, Programs Lead and Program Director can assign people');
+check(ACG_PERMS['assign'][1] === ['Administrator', 'Programs Lead', 'Program Director', 'Chief of Operations'], 'Admin, Programs Lead, Program Director and Chief of Operations can assign people');
+$memX = [['kind' => 'communication', 'user_id' => 13]];
+check(acg_slot_ok($memX, 'communication', 13, false), 'Assigned person may act without the role permission');
+check(!acg_slot_ok($memX, 'communication', 4, true), 'Once people are assigned, others with the permission may not act');
+check(acg_slot_ok($memX, 'release', 5, true) && !acg_slot_ok($memX, 'release', 13, false), 'Unassigned step: the role permission decides');
 
 // Web Push: VAPID JWT is a valid ES256 signature by the site key.
 [$k, $kcfg] = wp_new_ec_key();
@@ -222,7 +226,8 @@ if (!$dbPort) {
         email VARCHAR(100), contact_person VARCHAR(100), submitted_by INT NULL, reviewer_notes TEXT NULL, rejection_reason TEXT NULL, score DECIMAL(5,2) NULL)");
     // Default-role mapping (no ims_permissions table): 2,3 select; 4 approves comms; 5 releases.
     $conn->query("INSERT INTO users (user_id, full_name, email, role) VALUES (1,'Preparer','p@x.org','Programs Lead'),(2,'Approver Two','a2@x.org','Programs Lead'),
-        (3,'Approver Three','a3@x.org','Program Director'),(4,'Comms','c@x.org','Program Director'),(5,'Release','r@x.org','Executive Director'),(6,'Officer Six','o6@x.org','Executive Director')");
+        (3,'Approver Three','a3@x.org','Program Director'),(4,'Comms','c@x.org','Program Director'),(5,'Release','r@x.org','Executive Director'),(6,'Officer Six','o6@x.org','Executive Director'),
+        (12,'Applicant User','ap@x.org','Applicant'),(13,'Reviewer Rae','rv@x.org','Reviewer'),(14,'Consultant Cy','cy@x.org','Consultant')");
     $yesterday = (new DateTimeImmutable('yesterday', new DateTimeZone('Africa/Kampala')))->format('Y-m-d');
     $future = (new DateTimeImmutable('+10 days', new DateTimeZone('Africa/Kampala')))->format('Y-m-d');
     $conn->query("INSERT INTO application_opportunities VALUES (10,'Cohort Programme A','{$yesterday}','Published'),(20,'Programme B','{$future}','Published'),
@@ -409,7 +414,13 @@ if (!$dbPort) {
     check(is_string(wp_subscribe($conn, 3, 'http://insecure.example/x')), 'Push: non-HTTPS endpoint refused');
     wp_subscribe($conn, 6, 'https://updates.push.services.mozilla.com/wpush/v2/dev6');
     wp_subscribe($conn, 6, 'https://updates.push.services.mozilla.com/wpush/v2/expired');
-    check(acg_save_members($conn, 20, ['release' => [1]], 99) !== true, 'Cannot assign someone without the permission (Programs Lead as release officer)');
+    check(acg_save_members($conn, 20, ['release' => [12]], 99) !== true, 'Applicants cannot be assigned');
+    $asg = array_column(acg_assignable_users($conn), 'role', 'user_id');
+    check(isset($asg[13], $asg[14], $asg[1]) && !isset($asg[12]), 'Assignable list: staff, reviewers and consultants, not applicants');
+    // Rolling call (30): a reviewer named as communications approver is the one notified and listed.
+    check(acg_save_members($conn, 30, ['communication' => [13]], 99) === true, 'Reviewer can be assigned as communications approver');
+    check(acg_users_with($conn, 'comms', 30, 'communication') === [13], 'Named reviewer replaces role holders for that step');
+    check(acg_named_opportunities($conn, 13) === [30], 'Assigned reviewer gets access to that opportunity only');
 
     // Named approvers per opportunity (scope B): only user 3 may approve selection.
     check(acg_save_policy($conn, 20, ['comms_enabled' => 1, 'required_selection_approvals' => 1, 'required_comms_approvals' => 1, 'timezone' => 'Africa/Kampala',

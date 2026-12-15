@@ -56,9 +56,9 @@ const ACG_GENERAL = 'General';
 
 /** what => [permission name, default roles, label]. One place for page, inbox and notifications. */
 const ACG_PERMS = [
-    'view'      => ['applications.comms_view', ['Administrator', 'Programs Lead', 'MEAL Lead', 'Program Director', 'Executive Director'], 'See application decision communications and their status'],
+    'view'      => ['applications.comms_view', ['Administrator', 'Programs Lead', 'MEAL Lead', 'Program Director', 'Executive Director', 'Chief of Operations'], 'See application decision communications and their status'],
     'policy'    => ['applications.comms_policy', ['Administrator'], 'Configure an opportunity\'s decision communication policy (cutoff, timezone, approval counts)'],
-    'assign'    => ['applications.comms_assign', ['Administrator', 'Programs Lead', 'Program Director'], 'Assign the named approvers and release officers for an opportunity\'s communications'],
+    'assign'    => ['applications.comms_assign', ['Administrator', 'Programs Lead', 'Program Director', 'Chief of Operations'], 'Assign the named approvers and release officers for an opportunity\'s communications'],
     'finalize'  => ['applications.screening_finalize', ['Administrator', 'Program Director', 'Programs Lead'], 'Confirm that screening of an opportunity is finished (or reopen it)'],
     'prepare'   => ['applications.comms_prepare', ['Administrator', 'Programs Lead'], 'Prepare applicant decision communications (content and recipients)'],
     'selection' => ['applications.selection_approve', ['Administrator', 'Program Director', 'Programs Lead', 'Executive Director'], 'Approve or return selection decisions before they are communicated'],
@@ -84,6 +84,35 @@ function acg_can(string $what): bool
  * Per-opportunity named people for a slot. No names for that kind = anyone
  * holding the permission; names = only them (they still need the permission).
  */
+/** Roles that can never be assigned (people outside the organisation). */
+const ACG_NOT_ASSIGNABLE = ['Applicant', 'Member', 'Visitor', 'Event Attendee', 'Guest', 'Donor/Partner', 'Beneficiary'];
+
+/**
+ * May $userId act in $slot (selection | communication | release) for an
+ * opportunity? People named for the slot may act even without the role
+ * permission (being assigned is the authorisation); when nobody is named,
+ * the role permission decides.
+ */
+function acg_slot_ok(array $members, string $slot, int $userId, bool $hasPermission): bool
+{
+    $named = array_map(static fn($m) => (int)$m['user_id'], array_filter($members, static fn($m) => ($m['kind'] ?? '') === $slot));
+    return $named ? in_array($userId, $named, true) : $hasPermission;
+}
+
+/** Opportunity ids where $userId is named in any slot. @return list<int> */
+function acg_named_opportunities(mysqli $conn, int $userId): array
+{
+    return array_map('intval', array_column(acg_fetch_all($conn, 'SELECT DISTINCT opportunity_id FROM app_comm_scope_members WHERE user_id = ?', 'i', [$userId]), 'opportunity_id'));
+}
+
+/** Active staff (incl. reviewers and consultants) who can be assigned. */
+function acg_assignable_users(mysqli $conn): array
+{
+    $in = implode(',', array_fill(0, count(ACG_NOT_ASSIGNABLE), '?'));
+    return acg_fetch_all($conn, "SELECT user_id, full_name, role FROM users WHERE is_active = 1 AND role NOT IN ({$in}) ORDER BY full_name",
+        str_repeat('s', count(ACG_NOT_ASSIGNABLE)), ACG_NOT_ASSIGNABLE);
+}
+
 function acg_scope_allows(array $members, string $kind, int $userId): bool
 {
     $named = array_map(static fn($m) => (int)$m['user_id'], array_filter($members, static fn($m) => ($m['kind'] ?? '') === $kind));
@@ -527,6 +556,7 @@ function acg_ensure_schema(mysqli $conn): bool
         require_once __DIR__ . '/application-status-emails.php';
         $ok = appstatus_ensure_schema($conn);
         if ($ok) {
+            acg_permission_defaults($conn);
             acg_align_collation($conn, ['app_comm_policies', 'app_comm_batches', 'app_comm_recipients', 'app_comm_approvals',
                 'app_comm_audit', 'app_comm_scope_members', 'application_status_emails']);
         }
@@ -535,6 +565,33 @@ function acg_ensure_schema(mysqli $conn): bool
         $ok = false;
     }
     return $ok;
+}
+
+/**
+ * Role defaults added after a permission was first registered are granted
+ * once (recorded in the audit trail), so later changes on the Role
+ * Permissions page are never overridden.
+ */
+function acg_permission_defaults(mysqli $conn): void
+{
+    $marker = 'permission_defaults_v2';
+    try {
+        if (!function_exists('ims_perm_grant_many') || !function_exists('ims_perm_registry')
+            || acg_fetch_one($conn, 'SELECT 1 AS x FROM app_comm_audit WHERE event = ? LIMIT 1', 's', [$marker])) {
+            return;
+        }
+        $granted = [];
+        foreach (['view', 'assign'] as $what) {
+            $key = ims_action_key(ACG_PERMS[$what][0]);
+            if (isset(ims_perm_registry($conn)[$key])) {
+                ims_perm_grant_many($conn, $key, ['Chief of Operations']);
+                $granted[$key] = ['Chief of Operations'];
+            }
+        }
+        acg_audit($conn, $marker, null, null, null, null, ['granted' => $granted]);
+    } catch (Throwable $e) {
+        error_log('[application-comms] permission defaults: ' . $e->getMessage());
+    }
 }
 
 /**
@@ -692,6 +749,14 @@ function acg_users_with(mysqli $conn, string $what, int $opportunityId = 0, ?str
     if (!isset(ACG_PERMS[$what])) {
         return [];
     }
+    if ($kind !== null && $opportunityId > 0) {
+        $named = array_map(static fn($m) => (int)$m['user_id'], array_filter(acg_members($conn, $opportunityId), static fn($m) => $m['kind'] === $kind));
+        if ($named) {
+            $in = implode(',', array_fill(0, count($named), '?'));
+            return array_map('intval', array_column(acg_fetch_all($conn, "SELECT user_id FROM users WHERE is_active = 1 AND user_id IN ({$in})",
+                str_repeat('i', count($named)), $named), 'user_id'));
+        }
+    }
     [$perm, $roles] = ACG_PERMS[$what];
     $key = function_exists('ims_action_key') ? ims_action_key($perm) : 'action:' . $perm;
     try {
@@ -774,19 +839,19 @@ function acg_waiting_for(mysqli $conn, int $uid, array $can): array
         $needs = null;
         if ($b['status'] === 'awaiting_approval' && !$decided && !$mine) {
             $selDone = count($count['selection']) >= acg_need_selection($policy, $b);
-            if (!$selDone && !empty($can['selection']) && acg_scope_allows($members, 'selection', $uid)) {
+            if (!$selDone && acg_slot_ok($members, 'selection', $uid, !empty($can['selection']))) {
                 $needs = 'Approve selection decisions';
-            } elseif ($selDone && !empty($can['comms']) && acg_scope_allows($members, 'communication', $uid)) {
+            } elseif ($selDone && acg_slot_ok($members, 'communication', $uid, !empty($can['comms']))) {
                 $needs = 'Approve content and audience';
             }
-        } elseif ($b['status'] === 'approved' && !empty($can['release']) && acg_scope_allows($members, 'release', $uid)) {
+        } elseif ($b['status'] === 'approved' && acg_slot_ok($members, 'release', $uid, !empty($can['release']))) {
             $independent = (int)($policy['release_independent'] ?? 1) === 1;
             if (!$independent || (!$mine && !in_array($uid, $count['selection'], true) && !in_array($uid, $count['comms'], true))) {
                 $needs = 'Ready to release';
             }
         } elseif ($b['status'] === 'returned' && $mine) {
             $needs = 'Returned to you for correction';
-        } elseif (in_array($b['status'], ['released', 'partially_sent'], true) && !empty($can['release']) && acg_scope_allows($members, 'release', $uid)) {
+        } elseif (in_array($b['status'], ['released', 'partially_sent'], true) && acg_slot_ok($members, 'release', $uid, !empty($can['release']))) {
             $needs = 'Delivery needs attention';
         }
         if ($needs !== null) {
@@ -1492,22 +1557,22 @@ function acg_save_policy(mysqli $conn, int $opportunityId, array $in, int $actor
 /**
  * Replace the named selection approvers, communications approvers and release
  * officers of an opportunity (empty list = anyone holding the permission).
- * Each named person must hold the matching permission. Newly named people get
- * a bell + push notification. Audited.
+ * Any active staff member can be named (reviewers and consultants included);
+ * being named lets them act in that slot for this opportunity. Newly named
+ * people get a bell + push notification. Audited.
  */
 function acg_save_members(mysqli $conn, int $opportunityId, array $members, int $actorId): bool|string
 {
     if (!acg_opportunity($conn, $opportunityId)) {
         return 'Opportunity not found.';
     }
-    $permFor = ['selection' => 'selection', 'communication' => 'comms', 'release' => 'release'];
+    $allowed = array_map(static fn($u) => (int)$u['user_id'], acg_assignable_users($conn));
     $clean = [];
     foreach (ACG_MEMBER_KINDS as $kind => $label) {
         $ids = array_values(array_unique(array_filter(array_map('intval', (array)($members[$kind] ?? [])), static fn($i) => $i > 0)));
-        $holders = acg_users_with($conn, $permFor[$kind]);
         foreach ($ids as $id) {
-            if (!in_array($id, $holders, true)) {
-                return "One of the people chosen as {$label} does not have that permission.";
+            if (!in_array($id, $allowed, true)) {
+                return "Only active staff members can be chosen as {$label}.";
             }
         }
         $clean[$kind] = $ids;

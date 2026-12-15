@@ -24,21 +24,32 @@ if (!function_exists('h')) {
     }
 }
 
-if (!acg_can('view')) {
-    $_SESSION['error'] = 'You do not have access to application communications.';
-    header('Location: dashboard');
-    exit();
-}
-
 $uid = (int)($_SESSION['user_id'] ?? 0);
+$ready = acg_ensure_schema($conn); // first: it may grant new role defaults
 $can = array_map('acg_can', array_combine(array_keys(ACG_PERMS), array_keys(ACG_PERMS)));
-
-$ready = acg_ensure_schema($conn);
 $opportunity_id = (int)($_GET['opportunity_id'] ?? $_POST['opportunity_id'] ?? 0);
 $batch_id = (int)($_GET['batch_id'] ?? $_POST['batch_id'] ?? 0);
 // Links from notifications and the dashboard carry only the batch.
 if ($ready && $batch_id > 0 && $opportunity_id <= 0 && ($acp_b = acg_batch($conn, $batch_id))) {
     $opportunity_id = (int)$acp_b['opportunity_id'];
+}
+
+// People assigned to an opportunity (reviewers, consultants, any staff) get in
+// for the opportunities they are assigned to, even without the view permission.
+$acp_named = $ready ? acg_named_opportunities($conn, $uid) : [];
+$acp_full_view = $can['view'];
+if (!$acp_full_view && (!$acp_named || ($opportunity_id > 0 && !in_array($opportunity_id, $acp_named, true)))) {
+    $_SESSION['error'] = 'You do not have access to application communications.';
+    header('Location: dashboard');
+    exit();
+}
+// Assigned people act in their slot for this opportunity; with nobody
+// assigned to a slot, the role permission decides.
+if ($ready && $opportunity_id > 0) {
+    $acp_members = acg_members($conn, $opportunity_id);
+    $can['selection'] = acg_slot_ok($acp_members, 'selection', $uid, $can['selection']);
+    $can['comms'] = acg_slot_ok($acp_members, 'communication', $uid, $can['comms']);
+    $can['release'] = acg_slot_ok($acp_members, 'release', $uid, $can['release']);
 }
 
 function acp_back(int $oppId, int $batchId = 0, string $anchor = ''): string
@@ -264,6 +275,9 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
     $opps = acg_fetch_all($conn, "SELECT o.opportunity_id, o.opportunity_title, o.deadline, o.status,
             (SELECT COUNT(*) FROM applications a WHERE a.opportunity_id = o.opportunity_id AND a.status <> 'Draft') AS apps
         FROM application_opportunities o ORDER BY o.deadline DESC, o.opportunity_id DESC LIMIT 200");
+    if (!$acp_full_view) {
+        $opps = array_values(array_filter($opps, static fn($o) => in_array((int)$o['opportunity_id'], $acp_named, true)));
+    }
 ?>
     <div class="card"><div class="card-body">
         <h3>Waiting for you</h3>
@@ -324,15 +338,8 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
     $unverified = acg_unverified($conn, $opportunity_id);
     $memberIds = [];
     foreach (acg_members($conn, $opportunity_id) as $m) $memberIds[$m['kind']][] = (int)$m['user_id'];
-    $eligibleMembers = ['selection' => [], 'communication' => [], 'release' => []];
-    if ($can['assign']) {
-        foreach (['selection' => 'selection', 'communication' => 'comms', 'release' => 'release'] as $mk => $permKey) {
-            $ids = acg_users_with($conn, $permKey);
-            if ($ids) {
-                $eligibleMembers[$mk] = acg_fetch_all($conn, 'SELECT user_id, full_name, role FROM users WHERE user_id IN (' . implode(',', array_map('intval', $ids)) . ') ORDER BY full_name');
-            }
-        }
-    }
+    $assignable = $can['assign'] ? acg_assignable_users($conn) : [];
+    $eligibleMembers = ['selection' => $assignable, 'communication' => $assignable, 'release' => $assignable];
     $batches = acg_fetch_all($conn, 'SELECT * FROM app_comm_batches WHERE opportunity_id = ? ORDER BY batch_id DESC', 'i', [$opportunity_id]);
     $delivery = ['sent' => 0, 'failed' => 0, 'pending' => 0];
     foreach (acg_fetch_all($conn, "SELECT r.delivery_status, COUNT(*) n FROM app_comm_recipients r JOIN app_comm_batches b ON b.batch_id = r.batch_id
@@ -706,8 +713,9 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
 
     <div class="card"><div class="card-body">
         <h3>Assigned people</h3>
-        <p class="acp-muted">Leave a list empty to let anyone with the permission act. When names are chosen, only they can act for this
-            opportunity. Only people who hold the permission are listed. Assigned people get a bell and push alert for each step.</p>
+        <p class="acp-muted">Choose from all staff, reviewers and consultants. When names are chosen for a step, only they can act on it for
+            this opportunity, even if their role would not normally allow it. Leave a list empty to let anyone whose role allows it act.
+            Assigned people get a bell and push alert for each step. The release officer still cannot be the preparer or an approver.</p>
         <?php if ($can['assign']): ?>
             <form method="POST">
                 <?= csrf_field() ?>
