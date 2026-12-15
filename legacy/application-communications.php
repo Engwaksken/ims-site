@@ -238,6 +238,14 @@ $userName = function (int $id) use ($conn, &$users): string {
 $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) : null;
 ?>
 <style>
+.acp-pick { border: 1px solid var(--border, #e5e7eb); border-radius: 8px; padding: 10px; min-width: 0; }
+.acp-pick legend { padding: 0 4px; }
+.acp-pick-search { margin-bottom: 8px; }
+.acp-pick-list { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.acp-pick-item { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; cursor: pointer; font-weight: normal; margin: 0; }
+.acp-pick-item:hover { background: var(--bg-soft, #f3f4f6); }
+.acp-pick-item input { margin: 0; flex: none; }
+.acp-pick-clear { padding-left: 0; margin-top: 4px; }
 .acp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .tab-panel > .card:last-child { margin-bottom: 0; }
 .acp-lock { border-left: 4px solid var(--red-fg, #b91c1c); }
@@ -723,15 +731,25 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
                 <input type="hidden" name="opportunity_id" value="<?= (int)$opportunity_id ?>">
                 <div class="acp-row">
                 <?php foreach (ACG_MEMBER_KINDS as $mk => $mlabel): ?>
-                    <div class="form-group">
-                        <label class="form-label" for="m_<?= h($mk) ?>"><?= h($mlabel) ?></label>
-                        <select id="m_<?= h($mk) ?>" class="form-control" name="members[<?= h($mk) ?>][]" multiple size="5">
-                            <?php foreach ($eligibleMembers[$mk] as $su): ?>
-                                <option value="<?= (int)$su['user_id'] ?>" <?= in_array((int)$su['user_id'], $memberIds[$mk] ?? [], true) ? 'selected' : '' ?>><?= h($su['full_name'] . ' (' . $su['role'] . ')') ?></option>
+                    <fieldset class="form-group acp-pick" data-acp-pick>
+                        <legend class="form-label"><?= h($mlabel) ?> <span class="badge badge-secondary" data-acp-count><?= count($memberIds[$mk] ?? []) ?></span></legend>
+                        <input type="search" class="form-control acp-pick-search" placeholder="Search names or roles" aria-label="Search <?= h($mlabel) ?>" data-acp-search>
+                        <div class="acp-pick-list">
+                            <?php
+                            // Chosen people first, then everyone else by name.
+                            $mkList = $eligibleMembers[$mk];
+                            usort($mkList, static fn($a, $b) => [!in_array((int)$a['user_id'], $memberIds[$mk] ?? [], true), $a['full_name']]
+                                <=> [!in_array((int)$b['user_id'], $memberIds[$mk] ?? [], true), $b['full_name']]);
+                            foreach ($mkList as $su): $on = in_array((int)$su['user_id'], $memberIds[$mk] ?? [], true); ?>
+                                <label class="acp-pick-item" data-acp-text="<?= h(strtolower($su['full_name'] . ' ' . $su['role'])) ?>">
+                                    <input type="checkbox" name="members[<?= h($mk) ?>][]" value="<?= (int)$su['user_id'] ?>" <?= $on ? 'checked' : '' ?>>
+                                    <span><?= h($su['full_name']) ?> <small class="acp-muted"><?= h($su['role']) ?></small></span>
+                                </label>
                             <?php endforeach; ?>
-                        </select>
-                        <p class="acp-muted">Hold Ctrl (Cmd on Mac) to pick several.</p>
-                    </div>
+                            <p class="acp-muted acp-pick-none" hidden>No matches.</p>
+                        </div>
+                        <button type="button" class="btn btn-link btn-sm acp-pick-clear" data-acp-clear>Clear</button>
+                    </fieldset>
                 <?php endforeach; ?>
                 </div>
                 <button class="btn btn-primary btn-sm">Save assignments</button>
@@ -810,5 +828,24 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
 </div>
 
 <script src="../js/push.js" defer></script>
+<script>
+/* Assigned people: checkbox lists with search, count and clear */
+document.querySelectorAll('[data-acp-pick]').forEach(function (box) {
+    var items = Array.prototype.slice.call(box.querySelectorAll('.acp-pick-item'));
+    var count = box.querySelector('[data-acp-count]');
+    var none = box.querySelector('.acp-pick-none');
+    function recount() { count.textContent = box.querySelectorAll('input[type=checkbox]:checked').length; }
+    box.addEventListener('change', recount);
+    box.querySelector('[data-acp-search]').addEventListener('input', function () {
+        var q = this.value.trim().toLowerCase(), shown = 0;
+        items.forEach(function (it) { var ok = !q || it.dataset.acpText.indexOf(q) !== -1; it.hidden = !ok; if (ok) shown++; });
+        none.hidden = shown > 0;
+    });
+    box.querySelector('[data-acp-clear]').addEventListener('click', function () {
+        items.forEach(function (it) { it.querySelector('input').checked = false; });
+        recount();
+    });
+});
+</script>
 <?php include 'includes/page-tabs.php'; ?>
 <?php include 'includes/footer.php'; ?>
