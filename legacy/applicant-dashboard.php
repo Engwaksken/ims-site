@@ -154,6 +154,11 @@ if ($stmt) {
     $stmt->close();
 }
 
+// Applicants see an outcome only once it has been released to them, and never
+// internal scores, notes or reviewer details (application-comms.php).
+require_once __DIR__ . '/includes/application-comms.php';
+$applications = acg_applicant_rows($conn, $applications);
+
 $stats = [
     'total'       => count($applications),
     'draft'       => 0,

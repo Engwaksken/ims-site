@@ -191,6 +191,10 @@ if (!$stmt) {
     $stmt->close();
 }
 
+// Released outcomes only; no internal scores, notes or reviewer details.
+require_once __DIR__ . '/includes/application-comms.php';
+$applications = acg_applicant_rows($conn, $applications);
+
 /*
 |--------------------------------------------------------------------------
 | PARTITION APPLICATIONS

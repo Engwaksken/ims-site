@@ -51,8 +51,12 @@ if (!function_exists('appstatus_fetch')) {
 if (!function_exists('appstatus_ensure_schema')) {
     /**
      * Creates the sent-email ledger. On first creation, applications already in
-     * an email status are recorded as sent: before this ledger existed they were
-     * emailed the moment their status changed, so they must not get it again.
+     * an outcome status are recorded as UNVERIFIED (verified = 0): they may have
+     * been emailed under the old behaviour, so they are never sent again
+     * automatically, but there is no evidence either, so applicants do not see
+     * them until staff confirm on Application Communications. A ledger created
+     * before the verified column existed keeps its rows as verified (they were
+     * real outcome emails).
      */
     function appstatus_ensure_schema(mysqli $conn): bool
     {
@@ -68,14 +72,21 @@ if (!function_exists('appstatus_ensure_schema')) {
                     application_id INT NOT NULL PRIMARY KEY,
                     status VARCHAR(50) NOT NULL,
                     sent_at DATETIME NOT NULL,
-                    sent_by INT NULL
+                    sent_by INT NULL,
+                    verified TINYINT(1) NOT NULL DEFAULT 1
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             ");
+            if ($ok && !$isNew) {
+                $col = $conn->query("SHOW COLUMNS FROM application_status_emails LIKE 'verified'");
+                if ($col && $col->num_rows === 0) {
+                    $ok = (bool)$conn->query('ALTER TABLE application_status_emails ADD COLUMN verified TINYINT(1) NOT NULL DEFAULT 1');
+                }
+            }
             if ($ok && $isNew) {
                 $list = "'" . implode("','", APPSTATUS_EMAIL_STATUSES) . "'";
                 $conn->query("
-                    INSERT IGNORE INTO application_status_emails (application_id, status, sent_at, sent_by)
-                    SELECT application_id, status, NOW(), NULL
+                    INSERT IGNORE INTO application_status_emails (application_id, status, sent_at, sent_by, verified)
+                    SELECT application_id, status, NOW(), NULL, 0
                     FROM applications WHERE status IN ({$list})
                 ");
             }
@@ -132,9 +143,9 @@ if (!function_exists('appstatus_mark_sent')) {
     function appstatus_mark_sent(mysqli $conn, int $applicationId, string $status, int $userId): void
     {
         $stmt = $conn->prepare("
-            INSERT INTO application_status_emails (application_id, status, sent_at, sent_by)
-            VALUES (?, ?, NOW(), ?)
-            ON DUPLICATE KEY UPDATE status = VALUES(status), sent_at = VALUES(sent_at), sent_by = VALUES(sent_by)
+            INSERT INTO application_status_emails (application_id, status, sent_at, sent_by, verified)
+            VALUES (?, ?, NOW(), ?, 1)
+            ON DUPLICATE KEY UPDATE status = VALUES(status), sent_at = VALUES(sent_at), sent_by = VALUES(sent_by), verified = 1
         ");
         if (!$stmt) {
             error_log('[application-status-emails] mark: ' . $conn->error);

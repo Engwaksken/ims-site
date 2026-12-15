@@ -1292,7 +1292,7 @@ $slRecBadge = [
         <div class="batch-bar" id="batch-bar" role="region" aria-label="Bulk actions">
             <span class="batch-count" id="batch-count" aria-live="polite">0 selected</span>
             <div class="batch-sep" aria-hidden="true"></div>
-            <span class="batch-label">Move to:</span>
+            <span class="batch-label" title="Internal recommendations: applicants are not notified until an approved communication is released">Move to (internal, applicants not notified):</span>
 
             <div class="batch-actions">
                 <button type="submit" form="batch-form" name="batch_status" value="Shortlisted" class="btn btn-primary btn-sm">
@@ -1301,8 +1301,8 @@ $slRecBadge = [
                 <button type="submit" form="batch-form" name="batch_status" value="Accepted" class="btn btn-green btn-sm">
                     <i class="fas fa-check-circle" aria-hidden="true"></i> Accept
                 </button>
-                <button type="submit" form="batch-form" name="batch_status" value="Rejected" class="btn btn-danger btn-sm">
-                    <i class="fas fa-times-circle" aria-hidden="true"></i> Reject
+                <button type="submit" form="batch-form" name="batch_status" value="Rejected" class="btn btn-danger btn-sm" title="Internal recommendation only: the applicant is not notified">
+                    <i class="fas fa-times-circle" aria-hidden="true"></i> Not recommended
                 </button>
                 <button type="submit" form="batch-form" name="batch_status" value="Pending" class="btn btn-secondary btn-sm batch-reset-btn">
                     <i class="fas fa-undo" aria-hidden="true"></i> Reset
@@ -1384,7 +1384,7 @@ function toggleNotes(entryKey, btn) {
 function confirmStatus(form) {
     const select = form.querySelector('select[name="new_status"]');
     if (!select) return true;
-    return confirm('Save application status as "' + select.value + '"?');
+    return confirm('Save application status as "' + select.value + '"?\n\nInternal recommendation only: the applicant is not notified until an approved communication is released.');
 }
 
 document.addEventListener('DOMContentLoaded', function () {

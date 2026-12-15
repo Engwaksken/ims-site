@@ -318,6 +318,26 @@ $canShortlist = app_status_can('shortlist', (string)$status);
 $canWaitlist  = app_status_can('waitlist', (string)$status);
 $canSelect    = app_status_can('accept', (string)$status);   // "Accept" button
 $canReject    = app_status_can('reject', (string)$status);
+
+// Skip / Next: move on without changing anything on this application.
+$va_next_id = 0;
+$va_opp_id = (int)($app['opportunity_id'] ?? 0);
+if ($va_opp_id > 0) {
+    $va_next = $conn->prepare("SELECT application_id FROM applications
+        WHERE opportunity_id = ? AND application_id > ? AND status <> 'Draft'
+        ORDER BY application_id ASC LIMIT 1");
+    if ($va_next) {
+        $va_next->bind_param('ii', $va_opp_id, $application_id);
+        $va_next->execute();
+        $va_next_id = (int)($va_next->get_result()->fetch_assoc()['application_id'] ?? 0);
+        $va_next->close();
+    }
+}
+
+// Whether the applicant has been told this outcome (application-comms.php).
+require_once __DIR__ . '/includes/application-comms.php';
+$va_delivered = acg_delivered_statuses($conn, [$application_id])[$application_id] ?? null;
+$va_internal_only = acg_is_decision_status((string)$status) && $va_delivered !== (string)$status;
 ?>
 
 <style>
@@ -487,6 +507,11 @@ $canReject    = app_status_can('reject', (string)$status);
             <i class="fas fa-<?= h($statusIcon) ?>" aria-hidden="true"></i>
             <?= h($status) ?>
         </span>
+        <?php if ($va_internal_only): ?>
+            <span class="badge badge-secondary va-badge-lg" title="Internal recommendation. The applicant sees: <?= h(acg_public_status((string)$status, $va_delivered)) ?>">
+                <i class="fas fa-lock" aria-hidden="true"></i> Internal, not communicated
+            </span>
+        <?php endif; ?>
 
         <?php if ($reviewCount > 0): ?>
             <span class="badge badge-success va-badge-lg">
@@ -499,6 +524,11 @@ $canReject    = app_status_can('reject', (string)$status);
         <?php endif; ?>
 
         <div class="va-status-actions">
+            <?php if ($va_next_id > 0): ?>
+                <a href="view-application?id=<?= $va_next_id ?>" class="btn btn-secondary btn-sm" title="Go to the next application without changing this one">
+                    <i class="fas fa-forward" aria-hidden="true"></i> Skip / Next
+                </a>
+            <?php endif; ?>
             <?php if ($canReview): ?>
                 <button type="button" onclick="openModal('reviewModal')" class="btn btn-primary btn-sm">
                     <i class="fas fa-star" aria-hidden="true"></i> Add Review
@@ -524,8 +554,8 @@ $canReject    = app_status_can('reject', (string)$status);
             <?php endif; ?>
 
             <?php if ($canReject): ?>
-                <button type="button" onclick="openModal('rejectModal')" class="btn btn-danger btn-sm">
-                    <i class="fas fa-times-circle" aria-hidden="true"></i> Reject
+                <button type="button" onclick="openModal('rejectModal')" class="btn btn-danger btn-sm" title="Internal recommendation only: the applicant is not notified">
+                    <i class="fas fa-times-circle" aria-hidden="true"></i> Not recommended
                 </button>
             <?php endif; ?>
         </div>
@@ -737,8 +767,8 @@ $canReject    = app_status_can('reject', (string)$status);
                             <?php endif; ?>
 
                             <?php if ($canReject): ?>
-                                <button type="button" onclick="openModal('rejectModal')" class="btn btn-danger">
-                                    <i class="fas fa-times-circle" aria-hidden="true"></i> Reject
+                                <button type="button" onclick="openModal('rejectModal')" class="btn btn-danger" title="Internal recommendation only: the applicant is not notified">
+                                    <i class="fas fa-times-circle" aria-hidden="true"></i> Not recommended
                                 </button>
                             <?php endif; ?>
                         </div>
@@ -1456,7 +1486,7 @@ $canReject    = app_status_can('reject', (string)$status);
 <div id="rejectModal" class="modal">
     <div class="modal-card va-modal-sm">
         <div class="modal-head">
-            <h3><i class="fas fa-times-circle va-icon-danger" aria-hidden="true"></i> Reject Application</h3>
+            <h3><i class="fas fa-times-circle va-icon-danger" aria-hidden="true"></i> Mark as not recommended</h3>
             <button type="button" class="modal-close" onclick="closeModal('rejectModal')" aria-label="Close">&times;</button>
         </div>
 
@@ -1465,22 +1495,29 @@ $canReject    = app_status_can('reject', (string)$status);
             <input type="hidden" name="application_id" value="<?= $application_id ?>">
 
             <div class="modal-body">
+                <div class="alert alert-info">
+                    <i class="fas fa-lock" aria-hidden="true"></i>
+                    This is an internal screening record. <strong>No notification will be sent to the applicant</strong>,
+                    and they will keep seeing "Under Review". The outcome is only communicated after the deadline,
+                    once screening is confirmed finished, approved and released from Application Communications.
+                    The reason below stays internal.
+                </div>
                 <div class="form-group">
-                    <label class="form-label required" for="rejection_reason">Reason for Rejection</label>
+                    <label class="form-label required" for="rejection_reason">Internal reason (not shared with the applicant)</label>
                     <textarea
                         id="rejection_reason"
                         name="rejection_reason"
                         class="form-control"
                         rows="4"
                         required
-                        placeholder="Please provide a clear reason for rejection..."
+                        placeholder="Why is this application not recommended?"
                     ></textarea>
                 </div>
 
                 <div class="modal-actions">
                     <button type="button" onclick="closeModal('rejectModal')" class="btn btn-secondary">Cancel</button>
                     <button type="submit" class="btn btn-danger">
-                        <i class="fas fa-times-circle" aria-hidden="true"></i> Reject Application
+                        <i class="fas fa-times-circle" aria-hidden="true"></i> Record as not recommended
                     </button>
                 </div>
             </div>
@@ -1572,7 +1609,7 @@ ob_end_flush();
     window.changeStatus = function (status) {
         var emails = ['Shortlisted', 'Waitlisted', 'Accepted', 'Rejected'].indexOf(status) !== -1;
         if (!window.confirm('Change application status to "' + status + '"?'
-                + (emails ? '\n\nThe applicant is not emailed now. Send status emails from Manage Applications when the review is complete.' : ''))) {
+                + (emails ? '\n\nInternal recommendation only: the applicant is not notified and keeps seeing "Under Review" until an approved communication is released.' : ''))) {
             return;
         }
 

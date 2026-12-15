@@ -193,6 +193,10 @@ if (!$application) {
     exit;
 }
 
+// Released outcomes only; no internal scores, notes or reviewer details.
+require_once __DIR__ . '/includes/application-comms.php';
+$application = acg_applicant_rows($conn, [$application])[0];
+
 /*
 |--------------------------------------------------------------------------
 | DERIVED VALUES
