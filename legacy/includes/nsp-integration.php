@@ -50,6 +50,9 @@ const NSP_EVENT_DATA_WHITELIST = [
     'ims.program.enrolled.v1' => ['application_id', 'program_title', 'cohort_name', 'start_date', 'end_date'],
 ];
 
+/** Outcome statuses: only shared with NSP once released to the applicant. */
+const NSP_DECISION_STATUSES = ['shortlisted', 'waitlisted', 'accepted', 'selected', 'rejected'];
+
 /** IMS status => contract status. IMS statuses not listed (Draft, Pending...) are not sent. */
 const NSP_STATUS_MAP = [
     'submitted' => 'Submitted',
@@ -944,10 +947,15 @@ function nsp_contract_status(string $imsStatus): ?string
  * consent is not revoked. Call after the status UPDATE, on the same
  * connection (inside the transaction where there is one). Never throws.
  */
-function nsp_on_application_status_change(mysqli $conn, int $applicationId, string $newStatus): void
+function nsp_on_application_status_change(mysqli $conn, int $applicationId, string $newStatus, bool $released = false): void
 {
     try {
         if (!nsp_enabled() || $applicationId < 1) {
+            return;
+        }
+        // Outcomes are internal until an approved communication is delivered
+        // (application-comms.php calls this with $released = true then).
+        if (!$released && in_array(strtolower(trim($newStatus)), NSP_DECISION_STATUSES, true)) {
             return;
         }
         $status = nsp_contract_status($newStatus);

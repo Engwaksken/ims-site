@@ -10,13 +10,13 @@ require_once __DIR__ . '/includes/application-statuses.php';
 // not be created after a new, un-emailed decision has been made.
 appstatus_ensure_schema($conn);
 
-// Changing a status never emails the applicant. Staff send the outcome emails
-// from Manage Applications (action=send_status_emails) once the review is done.
+// Changing a status never emails or shows the outcome to the applicant. Outcomes
+// reach applicants only through Application Communications (application-comms.php).
 /** Success-message suffix reminding staff that applicants were not emailed. */
 function appstatus_deferred_note(string $new_status, bool $plural = false): string {
     if (!in_array($new_status, APPSTATUS_EMAIL_STATUSES, true)) return '';
-    return ($plural ? ' Applicants have' : ' The applicant has')
-         . ' not been emailed; send status emails from Manage Applications when the review is complete.';
+    return ' This is an internal recommendation: ' . ($plural ? 'applicants have' : 'the applicant has')
+         . ' not been notified and will keep seeing "Under Review" until an approved communication is released.';
 }
 
 /**
@@ -342,7 +342,7 @@ switch ($action) {
         log_status_change($conn, $application_id, $old_status, $new_status, $user_id, "Rejection reason: {$rejection_reason}");
         log_activity($conn, $user_id, 'Reject Application', "Rejected application #{$application_id} (" . ($application['startup_name'] ?? 'N/A') . ")");
 
-        okTo($back, "Application rejected." . appstatus_deferred_note($new_status));
+        okTo($back, "Marked as not recommended." . appstatus_deferred_note($new_status));
     }
 
     /* ------------------------------------------------------------
@@ -521,41 +521,13 @@ switch ($action) {
        their current Shortlisted / Waitlisted / Accepted / Rejected status.
     ------------------------------------------------------------ */
     case 'send_status_emails': {
+        // Disabled: decision emails now go only through Application
+        // Communications (policy, deadline, independent approvals, explicit
+        // release). See includes/application-comms.php.
         $opportunity_id = (int)($_POST['opportunity_id'] ?? 0);
-        $back = $opportunity_id > 0 ? "manage-applications?opportunity_id={$opportunity_id}" : 'application-opportunities';
-        if ($opportunity_id <= 0) failTo($back, 'Invalid opportunity.');
-
-        $statuses = array_values(array_intersect((array)($_POST['statuses'] ?? []), APPSTATUS_EMAIL_STATUSES));
-        if (!$statuses) failTo($back, 'Choose at least one status to email.');
-        if (!appstatus_ensure_schema($conn)) failTo($back, 'Could not prepare the status email log. Check the database.');
-
-        $pending = appstatus_pending($conn, $opportunity_id, $statuses);
-        if (!$pending) failTo($back, 'There are no applicants waiting for a status email.');
-
-        @set_time_limit(0);
-        $sent = 0;
-        $failed = [];
-        foreach ($pending as $p) {
-            $result = appstatus_notify($conn, (int)$p['application_id'], (string)$p['status']);
-            if ($result === true) {
-                appstatus_mark_sent($conn, (int)$p['application_id'], (string)$p['status'], $user_id);
-                $sent++;
-            } else {
-                $failed[] = (string)($p['startup_name'] ?: '#' . $p['application_id']);
-                error_log("[application-status-emails] #{$p['application_id']} {$p['status']}: {$result}");
-            }
-        }
-
-        log_activity($conn, $user_id, 'Send Application Status Emails',
-            "Opportunity #{$opportunity_id}: {$sent} sent, " . count($failed) . ' failed (' . implode(', ', $statuses) . ')');
-
-        if ($failed) {
-            $msg = ($sent ? "{$sent} applicant(s) emailed. " : '')
-                 . count($failed) . ' email(s) could not be sent (' . implode(', ', array_slice($failed, 0, 5))
-                 . (count($failed) > 5 ? ', ...' : '') . '); check the email addresses and email settings, then send again.';
-            failTo($back, $msg);
-        }
-        okTo($back, "{$sent} applicant(s) emailed about their application status.");
+        $back = $opportunity_id > 0 ? "application-communications?opportunity_id={$opportunity_id}" : 'application-communications';
+        log_activity($conn, $user_id, 'Blocked Status Emails', "Direct status emails refused for opportunity #{$opportunity_id}");
+        failTo($back, 'Outcome emails are now prepared, approved and released from Application Communications. Nothing was sent.');
     }
 
     case 'bulk_delete_applications': {
@@ -683,23 +655,11 @@ switch ($action) {
        action=send_email, application_id, subject, message
     ------------------------------------------------------------ */
     case 'send_email': {
+        // Free-form applicant emails could carry an outcome without any
+        // approval. Refused (this action never had a working sender anyway).
         if ($application_id <= 0) failTo('application-opportunities', "Invalid application.");
-
-        $subject = sanitize_input($_POST['subject'] ?? '');
-        $message = sanitize_input($_POST['message'] ?? '');
-
-        if ($subject === '' || $message === '') {
-            failTo("view-application?id={$application_id}", "Subject and message are required.");
-        }
-
-        $recipient = $application['email'] ?? $application['applicant_email'] ?? '';
-
-        if (function_exists('send_email')) {
-            @send_email($recipient, $subject, $message);
-        }
-
-        log_activity($conn, $user_id, 'Email Sent', "Sent email to applicant of application #{$application_id}: {$subject}");
-        okTo("view-application?id={$application_id}", "Email sent successfully to {$recipient}");
+        log_activity($conn, $user_id, 'Blocked Applicant Email', "Direct email to applicant of application #{$application_id} refused");
+        failTo("view-application?id={$application_id}", 'Emails to applicants about their application go through Application Communications. Nothing was sent.');
     }
 
     /* ------------------------------------------------------------
