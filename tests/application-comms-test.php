@@ -40,7 +40,7 @@ $dbPort = getenv('ACG_TEST_DB_PORT');
 if ($dbPort) {
     // Point config.php at the throwaway server before anything loads it.
     define('DB_HOST', getenv('ACG_TEST_DB_HOST') ?: '127.0.0.1');
-    define('DB_PORT', $dbPort);
+    define('DB_PORT', (int)$dbPort);
     define('DB_USER', getenv('ACG_TEST_DB_USER') ?: 'root');
     define('DB_PASS', getenv('ACG_TEST_DB_PASS') ?: '');
     define('DB_NAME', getenv('ACG_TEST_DB_NAME') ?: 'acgtest');
@@ -160,6 +160,31 @@ $html = acg_fill("Dear {name},\n\nHello", ['name' => '<script>x</script>'], true
 check(!str_contains($html, '<script>') && str_contains($html, '&lt;script&gt;'), 'Placeholders are HTML-escaped');
 check(str_contains(acg_fill('{name} <b>', ['name' => 'A'], true), '&lt;b&gt;'), 'Template markup is escaped');
 
+// Independent release (policy default) and named people.
+$relIn = $base + ['mode' => 'release', 'actor_can_release' => true];
+check(has_reason(acg_evaluate(['actor_id' => 2] + $relIn), 'did not prepare or approve'), 'An approver cannot also release (independent release)');
+check(has_reason(acg_evaluate(['actor_id' => 7] + $relIn), 'did not prepare or approve'), 'The preparer cannot release (independent release)');
+check(acg_evaluate(['actor_id' => 5] + $relIn) === [], 'Someone outside the approval chain can release');
+check(acg_evaluate(['actor_id' => 2, 'policy' => ['release_independent' => 0] + $fin] + $relIn) === [], 'Policy can relax independent release (audited)');
+$mem = [['kind' => 'release', 'user_id' => 6], ['kind' => 'selection', 'user_id' => 2]];
+check(acg_scope_allows($mem, 'release', 6) && !acg_scope_allows($mem, 'release', 5), 'Named release officers: only they may release');
+check(acg_scope_allows($mem, 'communication', 99), 'No names for a slot: anyone with the permission');
+check(has_reason(acg_evaluate(['actor_id' => 5, 'members' => $mem] + $relIn), 'release officers named'), 'T25 release by someone not named for this opportunity: denied');
+
+// General (non-decision) messages.
+$gen = ['outcome_status' => ACG_GENERAL] + $batch;
+check(acg_need_selection($fin, $gen) === 0 && acg_need_selection($fin, $batch) === 2, 'General message needs no selection approvals');
+$genIn = ['batch' => $gen, 'policy' => null, 'opp' => ['deadline' => '2030-01-01', 'status' => 'Published'],
+          'approvals' => [['content_hash' => $H, 'kind' => 'communication', 'approver_id' => 4, 'decision' => 'approved']],
+          'now' => $at('2026-12-15'), 'mode' => 'release', 'actor_can_release' => true, 'actor_id' => 5, 'current_hash' => $H];
+check(acg_evaluate($genIn) === [], 'General message: releasable while the window is open and without a policy');
+check(has_reason(acg_evaluate(['approvals' => []] + $genIn), 'Communications approvals'), 'General message still needs independent approval');
+check(has_reason(acg_evaluate(['actor_can_release' => false] + $genIn), 'not authorised'), 'General message still needs an authorised release');
+check(acg_recipient_problem($rec, ['status' => 'Accepted'] + $live, 10, false) === null, 'General message ignores status changes but not scope/email');
+
+require_once dirname(__DIR__) . '/legacy/includes/notification-links.php';
+check(ims_notification_link('app_comm_batch', 7) === ['application-communications?batch_id=7', 'Open communication'], 'Bell notifications link to the communication');
+
 /* ==================================================================
    DATABASE SCENARIO (throwaway DB only)
 ================================================================== */
@@ -172,20 +197,27 @@ if (!$dbPort) {
     $conn->select_db(DB_NAME);
     $conn->query("SET time_zone = '+03:00'");
     foreach (['app_comm_policies', 'app_comm_batches', 'app_comm_recipients', 'app_comm_approvals', 'app_comm_audit',
-              'application_status_emails', 'applications', 'application_opportunities', 'users'] as $t) {
+              'app_comm_scope_members', 'notifications', 'application_status_emails', 'applications', 'application_opportunities', 'users'] as $t) {
         $conn->query("DROP TABLE IF EXISTS `{$t}`");
     }
-    $conn->query('CREATE TABLE users (user_id INT PRIMARY KEY, full_name VARCHAR(100), email VARCHAR(100))');
+    $conn->query('CREATE TABLE users (user_id INT PRIMARY KEY, full_name VARCHAR(100), email VARCHAR(100), role VARCHAR(50), is_active TINYINT DEFAULT 1)');
+    $conn->query('CREATE TABLE notifications (notification_id INT AUTO_INCREMENT PRIMARY KEY, user_id INT, title VARCHAR(255), message TEXT, type VARCHAR(20),
+        reference_id INT, reference_type VARCHAR(50), is_read TINYINT DEFAULT 0, created_at DATETIME DEFAULT CURRENT_TIMESTAMP)');
     $conn->query("CREATE TABLE application_opportunities (opportunity_id INT PRIMARY KEY, opportunity_title VARCHAR(200), deadline DATE NULL, status VARCHAR(20))");
     $conn->query("CREATE TABLE applications (application_id INT PRIMARY KEY, opportunity_id INT, status VARCHAR(30), startup_name VARCHAR(100),
         email VARCHAR(100), contact_person VARCHAR(100), submitted_by INT NULL, reviewer_notes TEXT NULL, rejection_reason TEXT NULL, score DECIMAL(5,2) NULL)");
-    $conn->query("INSERT INTO users VALUES (1,'Preparer','p@x.org'),(2,'Approver Two','a2@x.org'),(3,'Approver Three','a3@x.org'),(4,'Comms','c@x.org'),(5,'Release','r@x.org')");
+    // Default-role mapping (no ims_permissions table): 2,3 select; 4 approves comms; 5 releases.
+    $conn->query("INSERT INTO users (user_id, full_name, email, role) VALUES (1,'Preparer','p@x.org','Programs Lead'),(2,'Approver Two','a2@x.org','Programs Lead'),
+        (3,'Approver Three','a3@x.org','Program Director'),(4,'Comms','c@x.org','Program Director'),(5,'Release','r@x.org','Executive Director'),(6,'Officer Six','o6@x.org','Executive Director')");
     $yesterday = (new DateTimeImmutable('yesterday', new DateTimeZone('Africa/Kampala')))->format('Y-m-d');
     $future = (new DateTimeImmutable('+10 days', new DateTimeZone('Africa/Kampala')))->format('Y-m-d');
     $conn->query("INSERT INTO application_opportunities VALUES (10,'Cohort Programme A','{$yesterday}','Published'),(20,'Programme B','{$future}','Published'),
         (30,'Rolling Call',NULL,'Published'),(40,'Brand New Call','{$future}','Draft')");
-    // T18: an outcome emailed under the old system before the ledger existed.
+    // T18: an outcome emailed under the old system, recorded in the ledger as it exists in
+    // production today (no verified column yet).
     $conn->query("INSERT INTO applications VALUES (5,10,'Rejected','Historic Co','h@x.org','Hist',NULL,NULL,'old reason',NULL)");
+    $conn->query('CREATE TABLE application_status_emails (application_id INT NOT NULL PRIMARY KEY, status VARCHAR(50) NOT NULL, sent_at DATETIME NOT NULL, sent_by INT NULL)');
+    $conn->query("INSERT INTO application_status_emails VALUES (5, 'Rejected', NOW(), NULL)");
 
     check(acg_ensure_schema($conn), 'Schema created (additive)');
     $conn->query("INSERT INTO applications VALUES
@@ -194,7 +226,11 @@ if (!$dbPort) {
         (3,10,'Accepted','Gamma','gamma@x.org','Gina',NULL,NULL,NULL,NULL),
         (4,10,'Rejected','Delta','','Dan',NULL,NULL,'x',NULL),
         (6,20,'Rejected','Epsilon','eps@x.org','Eve',NULL,NULL,'x',NULL),
-        (7,30,'Accepted','Zeta','zeta@x.org','Zed',NULL,NULL,NULL,NULL)");
+        (7,30,'Accepted','Zeta','zeta@x.org','Zed',NULL,NULL,NULL,NULL),
+        (9,10,'Shortlisted','Iota','iota@x.org','Ivy',NULL,NULL,NULL,NULL)");
+    // An outcome seeded without evidence of delivery (what a fresh ledger records).
+    $conn->query("INSERT INTO application_status_emails (application_id, status, sent_at, sent_by, verified) VALUES (9, 'Shortlisted', NOW(), NULL, 0)");
+    $notes = fn(int $uid): int => (int)acg_fetch_one($conn, "SELECT COUNT(*) n FROM notifications WHERE user_id = ? AND reference_type = 'app_comm_batch'", 'i', [$uid])['n'];
 
     $sent = [];
     $failOnce = ['beta@x.org' => true];
@@ -210,6 +246,9 @@ if (!$dbPort) {
     // T18 historical records preserved and not re-sent; T01/T02/T16 internal only.
     $del = acg_delivered_statuses($conn, [1, 5]);
     check(($del[5] ?? null) === 'Rejected' && !isset($del[1]), 'T18 historical outcome kept as delivered; new decision is not');
+    check(!isset(acg_delivered_statuses($conn, [9])[9]), 'Unverified seeded outcome hidden from the applicant');
+    check(acg_eligible_applications($conn, 10, 'Shortlisted') === [], 'Unverified seeded outcome is never offered for sending');
+    check(array_column(acg_unverified($conn, 10), 'application_id') == [9], 'Unverified outcome listed for staff review');
     $rows = acg_applicant_rows($conn, [['application_id' => 1, 'status' => 'Rejected', 'reviewer_notes' => 'internal note', 'score' => 41],
                                         ['application_id' => 5, 'status' => 'Rejected']]);
     check($rows[0]['status'] === 'Under Review' && $rows[0]['reviewer_notes'] === null && $rows[1]['status'] === 'Rejected', 'T01/T16 applicant sees Under Review; historic outcome still visible');
@@ -227,7 +266,7 @@ if (!$dbPort) {
     $r = acg_release($conn, (int)$b, 5, true);
     check(!$r['ok'] && has_reason($r['errors'], 'No communication policy') && $sent === [], 'T04/T05 release without policy blocked');
 
-    check(acg_save_policy($conn, 10, ['comms_enabled' => 1, 'required_selection_approvals' => 2, 'required_comms_approvals' => 1, 'timezone' => 'Africa/Kampala'], 99) === true, 'Policy saved');
+    check(acg_save_policy($conn, 10, ['comms_enabled' => 1, 'required_selection_approvals' => 2, 'required_comms_approvals' => 1, 'timezone' => 'Africa/Kampala', 'release_independent' => 1], 99) === true, 'Policy saved');
     check(acg_save_policy($conn, 20, ['comms_enabled' => 1, 'required_selection_approvals' => 2, 'required_comms_approvals' => 1, 'timezone' => 'Africa/Kampala'], 99) === true, 'Policy saved for scope B');
     check(is_string(acg_finalize_screening($conn, 20, 99)), 'T19 scope B screening cannot be confirmed while its window is open');
     $r = acg_release($conn, (int)$b, 5, true);
@@ -235,6 +274,10 @@ if (!$dbPort) {
     check(acg_finalize_screening($conn, 10, 99) === true, 'Screening confirmed for scope A');
 
     check(acg_submit($conn, (int)$b, 1) === true, 'Submitted for approval');
+    check($notes(2) === 1 && $notes(3) === 1 && $notes(1) === 0 && $notes(4) === 1, 'Selection approvers notified on submit (not the preparer)');
+    $w2 = acg_waiting_for($conn, 2, ['selection' => true, 'comms' => false, 'release' => false]);
+    check(count($w2) === 1 && $w2[0]['needs'] === 'Approve selection decisions', 'Waiting list: selection approver sees the draft');
+    check(acg_waiting_for($conn, 1, ['selection' => true, 'comms' => true, 'release' => true]) === [], 'Waiting list: preparer is not asked to approve own draft');
     $bt = acg_batch($conn, (int)$b);
     $H = (string)$bt['content_hash'];
     check(is_string(acg_decide($conn, (int)$b, 'selection', 'approved', 1, $H)), 'T08 preparer cannot approve');
@@ -245,8 +288,15 @@ if (!$dbPort) {
     check(acg_decide($conn, (int)$b, 'selection', 'approved', 3, $H) === true, 'Second distinct selection approval');
     $r = acg_release($conn, (int)$b, 5, true);
     check(!$r['ok'] && has_reason($r['errors'], 'Communications approvals'), 'T07 approvals incomplete: blocked');
+    $n5 = $notes(5); $n3 = $notes(3);
     check(acg_decide($conn, (int)$b, 'communication', 'approved', 4, $H) === true, 'Independent communications approval');
     check(acg_batch($conn, (int)$b)['status'] === 'approved', 'Batch approved');
+    check($notes(5) === $n5 + 1 && $notes(3) === $n3, 'Release officers notified when fully approved (approvers are not)');
+    $w5 = acg_waiting_for($conn, 5, ['selection' => false, 'comms' => false, 'release' => true]);
+    check(count($w5) === 1 && $w5[0]['needs'] === 'Ready to release', 'Waiting list: release officer sees it');
+    check(acg_waiting_for($conn, 3, ['selection' => true, 'comms' => true, 'release' => true]) === [], 'Waiting list: an approver is not offered the release');
+    $r = acg_release($conn, (int)$b, 3, true);
+    check(!$r['ok'] && has_reason($r['errors'], 'did not prepare or approve'), 'Approver cannot release (independent release)');
     check($sent === [], 'T10 fully approved, not released: nothing sent');
 
     $r = acg_release($conn, (int)$b, 5, false);
@@ -335,6 +385,35 @@ if (!$dbPort) {
     check(acg_finalize_screening($conn, 30, 99) === true && acg_scope_lock($conn, 30) === [], 'T26 authorised cutoff set: scope can be unlocked');
     check(has_reason(acg_scope_lock($conn, 20), 'still open'), 'T19 scope B still locked while A and C are released');
 
+    // Named approvers per opportunity (scope B): only user 3 may approve selection.
+    check(acg_save_policy($conn, 20, ['comms_enabled' => 1, 'required_selection_approvals' => 1, 'required_comms_approvals' => 1, 'timezone' => 'Africa/Kampala',
+        'release_independent' => 1, 'members' => ['selection' => [3], 'release' => [6]]], 99) === true, 'Named approvers saved for scope B');
+    $conn->query("INSERT INTO applications VALUES (11,20,'Accepted','Kappa','kappa@x.org','Kim',NULL,NULL,NULL,NULL)");
+    $bB = acg_create_batch($conn, 20, 'Accepted', 's', 'b {name}', 1);
+    acg_submit($conn, (int)$bB, 1);
+    $HB = (string)acg_batch($conn, (int)$bB)['content_hash'];
+    check(is_string(acg_decide($conn, (int)$bB, 'selection', 'approved', 2, $HB)), 'T25 approver not named for this opportunity is refused');
+    check(acg_decide($conn, (int)$bB, 'selection', 'approved', 3, $HB) === true, 'Named approver accepted');
+
+    // General message: reveals no outcome; allowed while scope B is still open.
+    $before = count($sent);
+    check(!is_int(acg_create_batch($conn, 20, ACG_GENERAL, 'Documents needed', 'Please send your certificate.', 1)), 'General message needs chosen recipients');
+    $g = acg_create_batch($conn, 20, ACG_GENERAL, 'Documents needed: {opportunity}', "Dear {name},\n\nPlease send your certificate.", 1, [6]);
+    check(is_int($g), 'General message drafted');
+    acg_submit($conn, (int)$g, 1);
+    $HG = (string)acg_batch($conn, (int)$g)['content_hash'];
+    check(is_string(acg_decide($conn, (int)$g, 'selection', 'approved', 3, $HG)), 'General message has no selection step');
+    check(acg_decide($conn, (int)$g, 'communication', 'approved', 4, $HG) === true && acg_batch($conn, (int)$g)['status'] === 'approved', 'General message approved by communications approver');
+    $r = acg_release($conn, (int)$g, 5, true);
+    check(!$r['ok'] && has_reason($r['errors'], 'release officers named'), 'Scope B release only by its named officer');
+    $r = acg_release($conn, (int)$g, 6, true);
+    check($r['sent'] === 1 && count($sent) === $before + 1 && end($sent) === 'eps@x.org', 'General message delivered while the window is open');
+    check(!isset(acg_delivered_statuses($conn, [6])[6]) && acg_applicant_rows($conn, [['application_id' => 6, 'status' => 'Rejected']])[0]['status'] === 'Under Review',
+        'General message changes nothing the applicant sees (outcome still hidden)');
+
+    // Resolve the unverified outcome.
+    check(acg_resolve_unverified($conn, 10, [9], 'told', 6) === true && (acg_delivered_statuses($conn, [9])[9] ?? null) === 'Shortlisted', 'Confirmed as told: applicant now sees it');
+
     // Cancel stops unsent messages.
     $conn->query("INSERT INTO applications VALUES (8,10,'Waitlisted','Eta','eta@x.org','Ed',NULL,NULL,NULL,NULL)");
     $b3 = acg_create_batch($conn, 10, 'Waitlisted', 's {name}', 'b', 1);
@@ -343,7 +422,7 @@ if (!$dbPort) {
     // Audit trail.
     $events = array_column(acg_fetch_all($conn, 'SELECT DISTINCT event FROM app_comm_audit'), 'event');
     foreach (['policy_saved', 'screening_finalized', 'batch_created', 'approval_recorded', 'batch_revised', 'release_denied', 'batch_released',
-              'recipient_sent', 'recipient_failed', 'dispatch_blocked', 'recipient_reconciled', 'batch_cancelled'] as $ev) {
+              'recipient_sent', 'recipient_failed', 'dispatch_blocked', 'recipient_reconciled', 'batch_cancelled', 'legacy_outcome_confirmed'] as $ev) {
         check(in_array($ev, $events, true), "Audit records {$ev}");
     }
     $pii = acg_fetch_one($conn, "SELECT COUNT(*) n FROM app_comm_audit WHERE details LIKE '%@%'", '', []);

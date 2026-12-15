@@ -659,7 +659,7 @@ switch ($action) {
         // approval. Refused (this action never had a working sender anyway).
         if ($application_id <= 0) failTo('application-opportunities', "Invalid application.");
         log_activity($conn, $user_id, 'Blocked Applicant Email', "Direct email to applicant of application #{$application_id} refused");
-        failTo("view-application?id={$application_id}", 'Emails to applicants about their application go through Application Communications. Nothing was sent.');
+        failTo("view-application?id={$application_id}", 'Emails to applicants go through Application Communications (use a General message for anything that is not an outcome). Nothing was sent.');
     }
 
     /* ------------------------------------------------------------

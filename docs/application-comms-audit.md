@@ -123,9 +123,8 @@ Run: `php tests/application-comms-test.php` (pure) and, with a throwaway DB only
 1. Back up the database (`mysqldump --single-transaction`), and the code.
 2. Deploy the branch. Run `database/migrations/2026_12_15_application_comms_safeguards.sql` (additive, idempotent; the code
    also self-creates the tables). Rollback: redeploy the previous commit; the new tables can stay (unused) or be dropped.
-3. **Check that `application_status_emails` already exists in production** before anyone opens Manage Applications. If it does
-   not, its first creation records every current outcome as already delivered (behaviour inherited from cb029ba), which would
-   then show those outcomes to applicants. If missing, create it empty by hand first.
+3. `application_status_emails` gets a `verified` column automatically. If the table did not exist yet, existing outcomes are
+   recorded as unverified (hidden, never auto-sent) and listed on Application Communications for a release officer to confirm.
 4. With authorisation, run `docs/ops/2026_12_15_quarantine_nsp_decision_events.sql`: preview query first, then the UPDATE.
    It marks unsent NSP outcome events dead; it deletes nothing.
 5. Per opportunity whose outcomes must go out: Administrator sets the policy; after the deadline an authorised person confirms
@@ -133,13 +132,32 @@ Run: `php tests/application-comms-test.php` (pure) and, with a throwaway DB only
 6. Staff guide: status buttons are internal recommendations; applicants see outcomes only after release. Use
    Application Communications (sidebar) to prepare, approve and release; follow the lock reasons shown there.
 
-## 6. Open decisions (defaults applied, all configurable)
-- Approval counts and role mapping (defaults above; 2 selection + 1 communications).
-- Release officer may be one of the approvers (not forbidden); the preparer may release. Tighten if required.
+## 6. Follow-up: recommendations implemented (2026-12-15, second pass)
+- **Waiting list + bell**: approval, release and returned drafts appear in the dashboard "Waiting for your response"
+  (`waiting-for-me.php`, `acg_waiting_for()`), and holders of the next step get a bell notification (`notify_user`,
+  type `app_comm_batch`, linked in `notification-links.php`): selection approvers on submit, communications approvers when
+  selection is complete, release officers when fully approved, the preparer on return and after release.
+- **Safe ledger creation**: `application_status_emails` gains `verified`. Existing rows stay verified. A ledger created from
+  scratch records existing outcomes as `verified = 0`: hidden from applicants and never offered for sending until a release
+  officer marks them "They were told" or "They were not told" on Application Communications (audited). This removes the
+  deployment risk noted in section 5, step 3.
+- **Independent release**: per-opportunity policy option (default on). The release officer cannot be the preparer or an approver
+  of the current revision. Switching it off is recorded in the audit trail.
+- **Named people per opportunity**: optional lists of selection approvers, communications approvers and release officers
+  (`app_comm_scope_members`). Empty list = anyone with the permission; names = only them (they still need the permission).
+- **General messages**: an approved channel for non-decision messages (e.g. requests for information) to chosen applicants.
+  No deadline or screening condition, no selection step, but independent communications approval and explicit release are
+  still required. It never changes what applicants see, the ledger or NSP. The free-form email action stays disabled.
+- **Permissions in one place**: `ACG_PERMS` in `application-comms.php` (page, inbox, notifications use the same keys).
+
+Tests after this pass: **142 passed, 0 failed** (56 pure + 86 database). Added checks: independence, named people (T25 for
+approvers and releasers), general messages, unverified ledger rows, notifications, waiting list, bell link.
+
+## 7. Remaining open decisions
+- Approval counts and the role defaults in `ACG_PERMS`.
 - Which statuses count as decisions: Shortlisted, Waitlisted, Accepted, Rejected (and NSP "Selected"). Under Review is not.
-- Portal publication: an outcome becomes visible to the applicant **when their message is delivered** (not at release).
-- If staff change an outcome after a different one was delivered, the applicant keeps seeing the delivered one until a new communication is released.
-- Approvers are authorised globally, not per program; per-scope approver lists (T25 for approvers) are not implemented.
-- Free-form emails to applicants are refused; if staff need non-decision messages (requests for information), a separate approved channel is needed.
+- Portal publication: an outcome becomes visible **when the applicant's message is delivered** (not at release).
+- If staff change an outcome after a different one was delivered, the applicant keeps seeing the delivered one until a new
+  communication is released.
 - SMS/push channels do not exist in this codebase; only email is implemented.
 - `sendEmail()` has no idempotency key; a provider-accepted message cannot be recalled. Timeouts are reconciled manually.

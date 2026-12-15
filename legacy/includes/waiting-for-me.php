@@ -219,6 +219,24 @@ function wfm_items(mysqli $conn, int $uid): array
         }
     }
 
+    // Applicant decision communications: approvals, release, returned drafts.
+    if (isset($tables['app_comm_batches'])) {
+        try {
+            require_once __DIR__ . '/application-comms.php';
+            $can = array_map('acg_can', array_combine(array_keys(ACG_PERMS), array_keys(ACG_PERMS)));
+            foreach (array_slice(acg_waiting_for($conn, $uid, $can), 0, WFM_LIMIT) as $b) {
+                $returned = $b['status'] === 'returned';
+                $add('Applicant communication', $returned ? 'fa-rotate-left' : 'fa-envelope-open-text',
+                    (acg_is_general($b) ? 'General message' : $b['outcome_status'] . ' outcome') . ': ' . $b['opportunity_title'],
+                    [$b['needs'], 'Revision ' . (int)$b['revision']],
+                    $b['updated_at'], null, 'application-communications?batch_id=' . (int)$b['batch_id'] . '#batch',
+                    $returned ? 'Open & fix' : ($b['status'] === 'approved' ? 'Release' : 'Review'));
+            }
+        } catch (Throwable $e) {
+            error_log('[waiting-for-me] application comms: ' . $e->getMessage());
+        }
+    }
+
     usort($items, static fn(array $a, array $b): int => [$a['due'] ?? PHP_INT_MAX, $a['since'] ?? PHP_INT_MAX] <=> [$b['due'] ?? PHP_INT_MAX, $b['since'] ?? PHP_INT_MAX]);
 
     return $items;

@@ -44,6 +44,53 @@ const ACG_DEFAULT_COMMS_APPROVALS = 1;
 const ACG_DEFAULT_TIMEZONE = 'Africa/Kampala';
 /** A recipient row in 'sending' longer than this needs reconciliation. */
 const ACG_STALE_SENDING_SECONDS = 600;
+/**
+ * Outcome value of a general (non-decision) message, e.g. a request for
+ * information. It reveals no outcome, so it needs no deadline or screening
+ * confirmation, but still needs independent communications approval and an
+ * explicit release, and never changes what the applicant sees.
+ */
+const ACG_GENERAL = 'General';
+
+/** what => [permission name, default roles, label]. One place for page, inbox and notifications. */
+const ACG_PERMS = [
+    'view'      => ['applications.comms_view', ['Administrator', 'Programs Lead', 'MEAL Lead', 'Program Director', 'Executive Director'], 'See application decision communications and their status'],
+    'policy'    => ['applications.comms_policy', ['Administrator'], 'Configure an opportunity\'s decision communication policy (cutoff, timezone, approval counts, approvers)'],
+    'finalize'  => ['applications.screening_finalize', ['Administrator', 'Program Director', 'Programs Lead'], 'Confirm that screening of an opportunity is finished (or reopen it)'],
+    'prepare'   => ['applications.comms_prepare', ['Administrator', 'Programs Lead'], 'Prepare applicant decision communications (content and recipients)'],
+    'selection' => ['applications.selection_approve', ['Administrator', 'Program Director', 'Programs Lead', 'Executive Director'], 'Approve or return selection decisions before they are communicated'],
+    'comms'     => ['applications.comms_approve', ['Administrator', 'Executive Director', 'Program Director'], 'Independently approve the content and audience of decision communications'],
+    'release'   => ['applications.comms_release', ['Administrator', 'Executive Director'], 'Release approved decision communications to applicants'],
+    'export'    => ['applications.comms_audit_export', ['Administrator', 'Executive Director'], 'Export the decision communication audit trail'],
+];
+
+/** Approval slot kinds that can be limited to named people per opportunity. */
+const ACG_MEMBER_KINDS = ['selection' => 'Selection approvers', 'communication' => 'Communications approvers', 'release' => 'Release officers'];
+
+/** Can the signed-in user do $what (key of ACG_PERMS)? */
+function acg_can(string $what): bool
+{
+    if (!isset(ACG_PERMS[$what]) || !function_exists('ims_allowed')) {
+        return false;
+    }
+    [$perm, $roles, $label] = ACG_PERMS[$what];
+    return ims_allowed($perm, $roles, $label);
+}
+
+/**
+ * Per-opportunity named people for a slot. No names for that kind = anyone
+ * holding the permission; names = only them (they still need the permission).
+ */
+function acg_scope_allows(array $members, string $kind, int $userId): bool
+{
+    $named = array_map(static fn($m) => (int)$m['user_id'], array_filter($members, static fn($m) => ($m['kind'] ?? '') === $kind));
+    return !$named || in_array($userId, $named, true);
+}
+
+function acg_is_general(?array $batch): bool
+{
+    return $batch !== null && (string)($batch['outcome_status'] ?? '') === ACG_GENERAL;
+}
 
 /* ============================================================
    PURE HELPERS (no database; unit-tested)
@@ -182,7 +229,7 @@ function acg_count_approvals(array $approvals, string $currentHash, int $prepare
  * $current is the live application row (application_id, opportunity_id,
  * status, email) or null when it no longer exists.
  */
-function acg_recipient_problem(array $recipient, ?array $current, int $opportunityId): ?string
+function acg_recipient_problem(array $recipient, ?array $current, int $opportunityId, bool $checkStatus = true): ?string
 {
     if ($current === null) {
         return 'Application no longer exists.';
@@ -190,7 +237,7 @@ function acg_recipient_problem(array $recipient, ?array $current, int $opportuni
     if ((int)$current['opportunity_id'] !== $opportunityId) {
         return 'Application belongs to another opportunity.';
     }
-    if ((string)$current['status'] !== (string)$recipient['snapshot_status']) {
+    if ($checkStatus && (string)$current['status'] !== (string)$recipient['snapshot_status']) {
         return 'Status changed to "' . (string)$current['status'] . '" after approval.';
     }
     $email = trim((string)$recipient['email']);
@@ -209,7 +256,10 @@ function acg_recipient_problem(array $recipient, ?array $current, int $opportuni
  *
  * $in keys: policy (?array), opp (array), batch (?array), current_hash
  * (string), approvals (array), now (DateTimeImmutable), actor_can_release
- * (bool, release mode), mode ('release'|'dispatch'|'status').
+ * (bool, release mode), actor_id (int, release mode), members (scope
+ * member rows), mode ('release'|'dispatch'|'status').
+ * A general message (ACG_GENERAL) reveals no outcome: the scope checks
+ * (policy, window, screening) do not apply to it; everything else does.
  *
  * @return string[]
  */
@@ -259,6 +309,9 @@ function acg_evaluate(array $in): array
         $reasons[] = 'Communication not found.';
         return $reasons;
     }
+    if (acg_is_general($batch)) {
+        $reasons = [];
+    }
 
     $status = (string)$batch['status'];
     $hash = (string)($in['current_hash'] ?? '');
@@ -274,20 +327,30 @@ function acg_evaluate(array $in): array
     }
 
     $count = acg_count_approvals((array)($in['approvals'] ?? []), $hash, (int)$batch['prepared_by']);
-    $needSel = max(1, (int)($policy['required_selection_approvals'] ?? ACG_DEFAULT_SELECTION_APPROVALS));
+    $needSel = acg_need_selection($policy, $batch);
     $needCom = max(1, (int)($policy['required_comms_approvals'] ?? ACG_DEFAULT_COMMS_APPROVALS));
     if ($count['returned']) {
         $reasons[] = 'An approver returned this revision for correction.';
     }
-    if (count($count['selection']) < $needSel) {
+    if ($needSel > 0 && count($count['selection']) < $needSel) {
         $reasons[] = 'Selection approvals: ' . count($count['selection']) . " of {$needSel} distinct approvers.";
     }
     if (count($count['comms']) < $needCom) {
         $reasons[] = 'Communications approvals: ' . count($count['comms']) . " of {$needCom} independent approvers.";
     }
 
-    if ($mode === 'release' && empty($in['actor_can_release'])) {
-        $reasons[] = 'You are not authorised to release decision communications.';
+    if ($mode === 'release') {
+        $actor = (int)($in['actor_id'] ?? 0);
+        if (empty($in['actor_can_release'])) {
+            $reasons[] = 'You are not authorised to release decision communications.';
+        } elseif (!acg_scope_allows((array)($in['members'] ?? []), 'release', $actor)) {
+            $reasons[] = 'You are not one of the release officers named for this opportunity.';
+        }
+        // Independent release: policy default on, and always on without a policy.
+        if ((int)($policy['release_independent'] ?? 1) === 1 && $actor > 0
+            && ($actor === (int)$batch['prepared_by'] || in_array($actor, $count['selection'], true) || in_array($actor, $count['comms'], true))) {
+            $reasons[] = 'The release must be made by someone who did not prepare or approve this communication.';
+        }
     }
     if ($mode === 'dispatch') {
         if ((int)($batch['released_by'] ?? 0) <= 0 || (string)($batch['released_hash'] ?? '') !== $hash) {
@@ -296,6 +359,12 @@ function acg_evaluate(array $in): array
     }
 
     return $reasons;
+}
+
+/** Selection approvals a batch needs: none for a general message. */
+function acg_need_selection(?array $policy, ?array $batch): int
+{
+    return acg_is_general($batch) ? 0 : max(1, (int)($policy['required_selection_approvals'] ?? ACG_DEFAULT_SELECTION_APPROVALS));
 }
 
 /** Plain-text template -> safe HTML paragraphs with placeholders filled. */
@@ -335,6 +404,10 @@ function acg_default_template(string $outcome): array
             'Update on your application: {opportunity}',
             "Dear {name},\n\nThank you for applying for {opportunity} and for the time and effort you put into your application.\n\nWe received many strong applications and, after careful consideration, we are sorry to tell you that we are unable to offer you a place on this occasion. We encourage you to apply for future opportunities.",
         ],
+        ACG_GENERAL => [
+            'Your application for {opportunity}',
+            "Dear {name},\n\nThank you for your application for {opportunity}.\n\n[Your message. Do not mention any selection outcome here.]",
+        ],
         default => ['Update on your application: {opportunity}', "Dear {name},\n\n"],
     };
 }
@@ -356,6 +429,7 @@ function acg_ensure_schema(mysqli $conn): bool
             required_selection_approvals TINYINT UNSIGNED NOT NULL DEFAULT 2,
             required_comms_approvals TINYINT UNSIGNED NOT NULL DEFAULT 1,
             timezone VARCHAR(64) NOT NULL DEFAULT 'Africa/Kampala',
+            release_independent TINYINT(1) NOT NULL DEFAULT 1,
             closing_at DATETIME NULL COMMENT 'UTC release cutoff; required for undated/rolling intakes',
             screening_finalized_at DATETIME NULL COMMENT 'UTC',
             screening_finalized_by INT NULL,
@@ -425,6 +499,14 @@ function acg_ensure_schema(mysqli $conn): bool
             KEY idx_acau_opp (opportunity_id, created_at),
             KEY idx_acau_batch (batch_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS app_comm_scope_members (
+            opportunity_id INT NOT NULL,
+            kind VARCHAR(20) NOT NULL,
+            user_id INT NOT NULL,
+            added_by INT NULL,
+            added_at DATETIME NOT NULL,
+            PRIMARY KEY (opportunity_id, kind, user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ];
     try {
         foreach ($sql as $q) {
@@ -432,6 +514,11 @@ function acg_ensure_schema(mysqli $conn): bool
                 error_log('[application-comms] schema: ' . $conn->error);
                 return $ok = false;
             }
+        }
+        // Policies created before release_independent existed.
+        $col = $conn->query("SHOW COLUMNS FROM app_comm_policies LIKE 'release_independent'");
+        if ($col && $col->num_rows === 0) {
+            $conn->query('ALTER TABLE app_comm_policies ADD COLUMN release_independent TINYINT(1) NOT NULL DEFAULT 1 AFTER timezone');
         }
         // The delivered-outcome ledger (also used by acg_public_status).
         require_once __DIR__ . '/application-status-emails.php';
@@ -551,6 +638,122 @@ function acg_approvals(mysqli $conn, int $batchId): array
     return acg_fetch_all($conn, 'SELECT * FROM app_comm_approvals WHERE batch_id = ? ORDER BY created_at', 'i', [$batchId]);
 }
 
+function acg_members(mysqli $conn, int $opportunityId): array
+{
+    return acg_fetch_all($conn, 'SELECT kind, user_id FROM app_comm_scope_members WHERE opportunity_id = ?', 'i', [$opportunityId]);
+}
+
+/**
+ * Active users who hold permission $what (key of ACG_PERMS): from the Role
+ * Permissions grants, or the default roles while the permission is not yet
+ * registered. Limited to the opportunity's named people for $kind.
+ *
+ * @return int[]
+ */
+function acg_users_with(mysqli $conn, string $what, int $opportunityId = 0, ?string $kind = null): array
+{
+    if (!isset(ACG_PERMS[$what])) {
+        return [];
+    }
+    [$perm, $roles] = ACG_PERMS[$what];
+    $key = function_exists('ims_action_key') ? ims_action_key($perm) : 'action:' . $perm;
+    try {
+        $reg = $conn->query("SHOW TABLES LIKE 'ims_permissions'");
+        if ($reg && $reg->num_rows > 0 && acg_fetch_one($conn, 'SELECT 1 AS x FROM ims_permissions WHERE perm_key = ?', 's', [$key])) {
+            $roles = array_column(acg_fetch_all($conn, 'SELECT role_name FROM ims_role_permissions WHERE perm_key = ?', 's', [$key]), 'role_name');
+        }
+    } catch (Throwable) {
+        // keep the default roles
+    }
+    if (!$roles) {
+        return [];
+    }
+    $in = implode(',', array_fill(0, count($roles), '?'));
+    $ids = array_map('intval', array_column(acg_fetch_all($conn, "SELECT user_id FROM users WHERE is_active = 1 AND role IN ({$in})", str_repeat('s', count($roles)), array_values($roles)), 'user_id'));
+    if ($kind !== null && $opportunityId > 0) {
+        $members = acg_members($conn, $opportunityId);
+        $ids = array_values(array_filter($ids, static fn($id) => acg_scope_allows($members, $kind, $id)));
+    }
+    return $ids;
+}
+
+/** Bell notification (notify_user) to each user, skipping $exclude. Never throws. */
+function acg_notify(array $userIds, string $title, string $message, int $batchId, array $exclude = []): void
+{
+    if (!function_exists('notify_user')) {
+        return;
+    }
+    $exclude = array_map('intval', $exclude);
+    foreach (array_unique(array_map('intval', $userIds)) as $uid) {
+        if ($uid > 0 && !in_array($uid, $exclude, true)) {
+            try {
+                notify_user($uid, $title, $message, 'info', $batchId, 'app_comm_batch');
+            } catch (Throwable $e) {
+                error_log('[application-comms] notify: ' . $e->getMessage());
+            }
+        }
+    }
+}
+
+/** "Rejected communication for <opportunity>" for messages. */
+function acg_batch_label(mysqli $conn, array $batch): string
+{
+    $opp = acg_opportunity($conn, (int)$batch['opportunity_id']);
+    $what = acg_is_general($batch) ? 'General message' : (string)$batch['outcome_status'] . ' communication';
+    return $what . ' for ' . (string)($opp['opportunity_title'] ?? 'an opportunity');
+}
+
+/**
+ * Communications waiting for $uid to act, each with 'needs'. $can = the
+ * user's permissions (keys of ACG_PERMS => bool). Used by the page inbox and
+ * the dashboard "Waiting for your response" list.
+ */
+function acg_waiting_for(mysqli $conn, int $uid, array $can): array
+{
+    $out = [];
+    $rows = acg_fetch_all($conn, "SELECT b.*, o.opportunity_title FROM app_comm_batches b
+        JOIN application_opportunities o ON o.opportunity_id = b.opportunity_id
+        WHERE b.status IN ('awaiting_approval', 'approved', 'returned', 'released', 'partially_sent')
+        ORDER BY b.updated_at");
+    foreach ($rows as $b) {
+        $oppId = (int)$b['opportunity_id'];
+        $members = acg_members($conn, $oppId);
+        $hash = (string)$b['content_hash'];
+        $approvals = acg_approvals($conn, (int)$b['batch_id']);
+        $decided = false;
+        foreach ($approvals as $a) {
+            if ($a['content_hash'] === $hash && (int)$a['approver_id'] === $uid) {
+                $decided = true;
+            }
+        }
+        $mine = (int)$b['prepared_by'] === $uid;
+        $policy = acg_policy($conn, $oppId);
+        $count = acg_count_approvals($approvals, $hash, (int)$b['prepared_by']);
+        $needs = null;
+        if ($b['status'] === 'awaiting_approval' && !$decided && !$mine) {
+            $selDone = count($count['selection']) >= acg_need_selection($policy, $b);
+            if (!$selDone && !empty($can['selection']) && acg_scope_allows($members, 'selection', $uid)) {
+                $needs = 'Approve selection decisions';
+            } elseif ($selDone && !empty($can['comms']) && acg_scope_allows($members, 'communication', $uid)) {
+                $needs = 'Approve content and audience';
+            }
+        } elseif ($b['status'] === 'approved' && !empty($can['release']) && acg_scope_allows($members, 'release', $uid)) {
+            $independent = (int)($policy['release_independent'] ?? 1) === 1;
+            if (!$independent || (!$mine && !in_array($uid, $count['selection'], true) && !in_array($uid, $count['comms'], true))) {
+                $needs = 'Ready to release';
+            }
+        } elseif ($b['status'] === 'returned' && $mine) {
+            $needs = 'Returned to you for correction';
+        } elseif (in_array($b['status'], ['released', 'partially_sent'], true) && !empty($can['release']) && acg_scope_allows($members, 'release', $uid)) {
+            $needs = 'Delivery needs attention';
+        }
+        if ($needs !== null) {
+            $out[] = $b + ['needs' => $needs];
+        }
+    }
+    return $out;
+}
+
 /** Live applicant contact + status for the given application ids. */
 function acg_live_applications(mysqli $conn, array $ids): array
 {
@@ -583,7 +786,7 @@ function acg_current_hash(mysqli $conn, array $batch): string
  * Gate check for a stored batch. mode: release | dispatch.
  * @return string[] blocking reasons
  */
-function acg_gate(mysqli $conn, int $batchId, string $mode, bool $actorCanRelease = false): array
+function acg_gate(mysqli $conn, int $batchId, string $mode, bool $actorCanRelease = false, int $actorId = 0): array
 {
     $batch = acg_batch($conn, $batchId);
     if (!$batch) {
@@ -602,6 +805,8 @@ function acg_gate(mysqli $conn, int $batchId, string $mode, bool $actorCanReleas
         'approvals' => acg_approvals($conn, $batchId),
         'now' => acg_now_utc(),
         'actor_can_release' => $actorCanRelease,
+        'actor_id' => $actorId,
+        'members' => acg_members($conn, $oppId),
         'mode' => $mode,
     ]);
 }
@@ -652,9 +857,22 @@ function acg_delivered_statuses(mysqli $conn, array $ids): array
     } catch (Throwable) {
         return [];
     }
+    // Rows seeded without evidence of delivery (verified = 0) stay hidden from
+    // applicants until staff confirm them. A ledger without the column
+    // predates that rule: its rows all record real outcome emails.
+    static $hasVerified = null;
+    if ($hasVerified === null) {
+        try {
+            $c = $conn->query("SHOW COLUMNS FROM application_status_emails LIKE 'verified'");
+            $hasVerified = $c && $c->num_rows > 0;
+        } catch (Throwable) {
+            $hasVerified = false;
+        }
+    }
     $in = implode(',', array_fill(0, count($ids), '?'));
     $out = [];
-    foreach (acg_fetch_all($conn, "SELECT application_id, status FROM application_status_emails WHERE application_id IN ({$in})", str_repeat('i', count($ids)), $ids) as $r) {
+    $sql = "SELECT application_id, status FROM application_status_emails WHERE application_id IN ({$in})" . ($hasVerified ? ' AND verified = 1' : '');
+    foreach (acg_fetch_all($conn, $sql, str_repeat('i', count($ids)), $ids) as $r) {
         $out[(int)$r['application_id']] = (string)$r['status'];
     }
     return $out;
@@ -684,6 +902,49 @@ function acg_applicant_row(array $row, ?string $delivered): array
         }
     }
     return $row;
+}
+
+/**
+ * Outcomes recorded as sent without evidence (the ledger was created after
+ * outcomes already existed). Hidden from applicants and never sent
+ * automatically until an authorised person says whether the applicant was told.
+ */
+function acg_unverified(mysqli $conn, int $opportunityId): array
+{
+    try {
+        $c = $conn->query("SHOW COLUMNS FROM application_status_emails LIKE 'verified'");
+        if (!$c || $c->num_rows === 0) {
+            return [];
+        }
+    } catch (Throwable) {
+        return [];
+    }
+    return acg_fetch_all($conn, "SELECT e.application_id, e.status, a.startup_name, a.status AS current_status
+        FROM application_status_emails e JOIN applications a ON a.application_id = e.application_id
+        WHERE e.verified = 0 AND a.opportunity_id = ? ORDER BY a.startup_name", 'i', [$opportunityId]);
+}
+
+/** $as 'told' = confirm delivered (the applicant then sees it); 'not_told' = remove, so it can be communicated. */
+function acg_resolve_unverified(mysqli $conn, int $opportunityId, array $ids, string $as, int $actorId): bool|string
+{
+    if (!in_array($as, ['told', 'not_told'], true)) {
+        return 'Invalid choice.';
+    }
+    $want = array_map('intval', $ids);
+    $rows = array_filter(acg_unverified($conn, $opportunityId), static fn($r) => in_array((int)$r['application_id'], $want, true));
+    if (!$rows) {
+        return 'Select at least one application.';
+    }
+    foreach ($rows as $r) {
+        $aid = (int)$r['application_id'];
+        if ($as === 'told') {
+            acg_exec($conn, 'UPDATE application_status_emails SET verified = 1, sent_by = COALESCE(sent_by, ?) WHERE application_id = ? AND verified = 0', 'ii', [$actorId, $aid]);
+        } else {
+            acg_exec($conn, 'DELETE FROM application_status_emails WHERE application_id = ? AND verified = 0', 'i', [$aid]);
+        }
+        acg_audit($conn, $as === 'told' ? 'legacy_outcome_confirmed' : 'legacy_outcome_not_told', $actorId, $opportunityId, null, $aid, ['status' => $r['status']]);
+    }
+    return true;
 }
 
 /* ============================================================
@@ -735,7 +996,8 @@ function acg_rehash(mysqli $conn, int $batchId, int $actorId, string $why): void
 /** @return int|string new batch id or error */
 function acg_create_batch(mysqli $conn, int $opportunityId, string $outcome, string $subject, string $body, int $actorId, array $onlyIds = []): int|string
 {
-    if (!acg_is_decision_status($outcome)) {
+    $general = $outcome === ACG_GENERAL;
+    if (!$general && !acg_is_decision_status($outcome)) {
         return 'Choose an outcome.';
     }
     if (!acg_opportunity($conn, $opportunityId)) {
@@ -746,13 +1008,16 @@ function acg_create_batch(mysqli $conn, int $opportunityId, string $outcome, str
     if ($subject === '' || $body === '') {
         return 'Subject and message are required.';
     }
-    $eligible = acg_eligible_applications($conn, $opportunityId, $outcome);
+    if ($general && !$onlyIds) {
+        return 'Choose the applicants who should receive this message.';
+    }
+    $eligible = $general ? acg_general_candidates($conn, $opportunityId) : acg_eligible_applications($conn, $opportunityId, $outcome);
     if ($onlyIds) {
         $want = array_flip(array_map('intval', $onlyIds));
         $eligible = array_values(array_filter($eligible, static fn($r) => isset($want[(int)$r['application_id']])));
     }
     if (!$eligible) {
-        return "No {$outcome} applicants are waiting for this communication.";
+        return $general ? 'None of the chosen applicants can receive a message.' : "No {$outcome} applicants are waiting for this communication.";
     }
 
     $now = acg_utc_sql();
@@ -775,6 +1040,19 @@ function acg_create_batch(mysqli $conn, int $opportunityId, string $outcome, str
     }
     acg_audit($conn, 'batch_created', $actorId, $opportunityId, $batchId, null, ['outcome' => $outcome, 'recipients' => count($eligible)]);
     return $batchId;
+}
+
+/** Applicants of the opportunity who can receive a general message (submitted, any status). */
+function acg_general_candidates(mysqli $conn, int $opportunityId): array
+{
+    return acg_fetch_all($conn, "
+        SELECT a.application_id, a.startup_name, a.status,
+               COALESCE(NULLIF(TRIM(a.email), ''), u.email, '') AS email,
+               COALESCE(NULLIF(TRIM(a.contact_person), ''), u.full_name, a.startup_name) AS contact_name
+        FROM applications a
+        LEFT JOIN users u ON u.user_id = a.submitted_by
+        WHERE a.opportunity_id = ? AND a.status NOT IN ('Draft', '')
+        ORDER BY a.startup_name", 'i', [$opportunityId]);
 }
 
 function acg_editable(array $batch): bool
@@ -826,6 +1104,9 @@ function acg_submit(mysqli $conn, int $batchId, int $actorId): bool|string
     }
     acg_exec($conn, "UPDATE app_comm_batches SET status = 'awaiting_approval', return_reason = NULL, updated_at = ? WHERE batch_id = ?", 'si', [acg_utc_sql(), $batchId]);
     acg_audit($conn, 'batch_submitted', $actorId, (int)$batch['opportunity_id'], $batchId, null, ['revision' => (int)$batch['revision']]);
+    $oppId = (int)$batch['opportunity_id'];
+    $who = acg_is_general($batch) ? acg_users_with($conn, 'comms', $oppId, 'communication') : acg_users_with($conn, 'selection', $oppId, 'selection');
+    acg_notify($who, 'Approval needed', acg_batch_label($conn, $batch) . ' is waiting for your approval.', $batchId, [$actorId]);
     return true;
 }
 
@@ -841,6 +1122,12 @@ function acg_decide(mysqli $conn, int $batchId, string $kind, string $decision, 
     $batch = acg_batch($conn, $batchId);
     if (!$batch) {
         return 'Communication not found.';
+    }
+    if ($kind === 'selection' && acg_is_general($batch)) {
+        return 'A general message has no selection decisions to approve.';
+    }
+    if (!acg_scope_allows(acg_members($conn, (int)$batch['opportunity_id']), $kind, $actorId)) {
+        return 'You are not one of the ' . strtolower(ACG_MEMBER_KINDS[$kind]) . ' named for this opportunity.';
     }
     if (!in_array((string)$batch['status'], ['awaiting_approval', 'approved'], true)) {
         return 'This communication is not awaiting approval.';
@@ -861,7 +1148,8 @@ function acg_decide(mysqli $conn, int $batchId, string $kind, string $decision, 
         return 'Give a reason for returning it.';
     }
     $policy = acg_policy($conn, (int)$batch['opportunity_id']);
-    $needSel = max(1, (int)($policy['required_selection_approvals'] ?? ACG_DEFAULT_SELECTION_APPROVALS));
+    $needSel = acg_need_selection($policy, $batch);
+    $selBefore = count(acg_count_approvals(acg_approvals($conn, $batchId), $hash, (int)$batch['prepared_by'])['selection']);
     if ($kind === 'communication' && $decision === 'approved') {
         $count = acg_count_approvals(acg_approvals($conn, $batchId), $hash, (int)$batch['prepared_by']);
         if (count($count['selection']) < $needSel) {
@@ -874,13 +1162,21 @@ function acg_decide(mysqli $conn, int $batchId, string $kind, string $decision, 
     } catch (Throwable $e) {
         return 'You have already recorded a decision on this revision.';
     }
+    $oppId = (int)$batch['opportunity_id'];
+    $label = acg_batch_label($conn, $batch);
     if ($decision === 'returned') {
         acg_exec($conn, "UPDATE app_comm_batches SET status = 'returned', return_reason = ?, updated_at = ? WHERE batch_id = ?", 'ssi', [mb_substr(trim($reason), 0, 2000), acg_utc_sql(), $batchId]);
+        acg_notify([(int)$batch['prepared_by']], 'Returned for correction', $label . ' was returned: ' . mb_substr(trim($reason), 0, 200), $batchId, [$actorId]);
     } else {
         $count = acg_count_approvals(acg_approvals($conn, $batchId), $hash, (int)$batch['prepared_by']);
         $needCom = max(1, (int)($policy['required_comms_approvals'] ?? ACG_DEFAULT_COMMS_APPROVALS));
+        $involved = array_merge($count['selection'], $count['comms'], [(int)$batch['prepared_by']]);
         if (count($count['selection']) >= $needSel && count($count['comms']) >= $needCom) {
             acg_exec($conn, "UPDATE app_comm_batches SET status = 'approved', updated_at = ? WHERE batch_id = ? AND content_hash = ?", 'sis', [acg_utc_sql(), $batchId, $hash]);
+            $exclude = (int)($policy['release_independent'] ?? 1) === 1 ? $involved : [$actorId];
+            acg_notify(acg_users_with($conn, 'release', $oppId, 'release'), 'Ready to release', $label . ' is fully approved and waiting for release.', $batchId, $exclude);
+        } elseif ($kind === 'selection' && $selBefore < $needSel && count($count['selection']) >= $needSel) {
+            acg_notify(acg_users_with($conn, 'comms', $oppId, 'communication'), 'Approval needed', $label . ' needs communications approval.', $batchId, $involved);
         }
     }
     acg_audit($conn, $decision === 'approved' ? 'approval_recorded' : 'batch_returned', $actorId, (int)$batch['opportunity_id'], $batchId, null,
@@ -891,7 +1187,7 @@ function acg_decide(mysqli $conn, int $batchId, string $kind, string $decision, 
 /** Explicit release, then immediate dispatch. @return array{ok:bool, errors:string[], sent:int, failed:int, blocked:int} */
 function acg_release(mysqli $conn, int $batchId, int $actorId, bool $actorCanRelease): array
 {
-    $reasons = acg_gate($conn, $batchId, 'release', $actorCanRelease);
+    $reasons = acg_gate($conn, $batchId, 'release', $actorCanRelease, $actorId);
     $batch = acg_batch($conn, $batchId);
     if (!$reasons && $batch) {
         // Every recipient must be valid at release: no silent skipping.
@@ -900,7 +1196,7 @@ function acg_release(mysqli $conn, int $batchId, int $actorId, bool $actorCanRel
             if ((int)$r['excluded']) {
                 continue;
             }
-            $p = acg_recipient_problem($r, $live[(int)$r['application_id']] ?? null, (int)$batch['opportunity_id']);
+            $p = acg_recipient_problem($r, $live[(int)$r['application_id']] ?? null, (int)$batch['opportunity_id'], !acg_is_general($batch));
             if ($p !== null) {
                 $reasons[] = ($r['contact_name'] ?: '#' . $r['application_id']) . ': ' . $p . ' Exclude it or prepare a new communication.';
             }
@@ -917,7 +1213,11 @@ function acg_release(mysqli $conn, int $batchId, int $actorId, bool $actorCanRel
         return ['ok' => false, 'errors' => ['This communication was already released or changed by someone else.'], 'sent' => 0, 'failed' => 0, 'blocked' => 0];
     }
     acg_audit($conn, 'batch_released', $actorId, (int)$batch['opportunity_id'], $batchId, null, ['revision' => (int)$batch['revision']]);
-    return acg_dispatch($conn, $batchId, $actorId);
+    $result = acg_dispatch($conn, $batchId, $actorId);
+    acg_notify([(int)$batch['prepared_by']], 'Communication released',
+        acg_batch_label($conn, $batch) . ": {$result['sent']} sent" . ($result['failed'] ? ", {$result['failed']} failed" : '') . ($result['blocked'] ? ", {$result['blocked']} blocked" : '') . '.',
+        $batchId, [$actorId]);
+    return $result;
 }
 
 /**
@@ -958,10 +1258,10 @@ function acg_dispatch(mysqli $conn, int $batchId, int $actorId): array
         if ($claimed !== 1) {
             continue; // another worker has it
         }
+        $general = acg_is_general($batch);
         $live = acg_live_applications($conn, [(int)$r['application_id']])[(int)$r['application_id']] ?? null;
-        $problem = acg_recipient_problem($r, $live, (int)$batch['opportunity_id']);
-        $delivered = acg_delivered_statuses($conn, [(int)$r['application_id']])[(int)$r['application_id']] ?? null;
-        if ($problem === null && $delivered === (string)$r['snapshot_status']) {
+        $problem = acg_recipient_problem($r, $live, (int)$batch['opportunity_id'], !$general);
+        if (!$general && $problem === null && acg_ledger_status($conn, (int)$r['application_id']) === (string)$r['snapshot_status']) {
             $problem = 'Already told this outcome.';
         }
         if ($problem !== null) {
@@ -974,8 +1274,10 @@ function acg_dispatch(mysqli $conn, int $batchId, int $actorId): array
         $result = acg_send_one($batch, $r, $opp);
         if ($result === true) {
             acg_exec($conn, "UPDATE app_comm_recipients SET delivery_status = 'sent', sent_at = ?, last_error = NULL WHERE recipient_id = ?", 'si', [acg_utc_sql(), $rid]);
-            appstatus_mark_sent($conn, (int)$r['application_id'], (string)$r['snapshot_status'], $actorId);
-            if (function_exists('nsp_on_application_status_change')) {
+            if (!$general) {
+                appstatus_mark_sent($conn, (int)$r['application_id'], (string)$r['snapshot_status'], $actorId);
+            }
+            if (!$general && function_exists('nsp_on_application_status_change')) {
                 nsp_on_application_status_change($conn, (int)$r['application_id'], (string)$r['snapshot_status'], true);
             }
             acg_audit($conn, 'recipient_sent', $actorId, (int)$batch['opportunity_id'], $batchId, (int)$r['application_id']);
@@ -988,6 +1290,13 @@ function acg_dispatch(mysqli $conn, int $batchId, int $actorId): array
     }
     acg_refresh_batch_status($conn, $batchId);
     return $out;
+}
+
+/** Ledger status for one application, verified or not (stops re-sending). */
+function acg_ledger_status(mysqli $conn, int $applicationId): ?string
+{
+    $row = acg_fetch_one($conn, 'SELECT status FROM application_status_emails WHERE application_id = ?', 'i', [$applicationId]);
+    return $row ? (string)$row['status'] : null;
 }
 
 function acg_refresh_batch_status(mysqli $conn, int $batchId): void
@@ -1044,7 +1353,9 @@ function acg_reconcile(mysqli $conn, int $recipientId, string $as, int $actorId)
     $batch = acg_batch($conn, (int)$r['batch_id']);
     if ($as === 'sent') {
         acg_exec($conn, "UPDATE app_comm_recipients SET delivery_status = 'sent', sent_at = ?, last_error = 'Reconciled as sent' WHERE recipient_id = ? AND delivery_status = 'sending'", 'si', [acg_utc_sql(), $recipientId]);
-        appstatus_mark_sent($conn, (int)$r['application_id'], (string)$r['snapshot_status'], $actorId);
+        if (!acg_is_general($batch)) {
+            appstatus_mark_sent($conn, (int)$r['application_id'], (string)$r['snapshot_status'], $actorId);
+        }
     } else {
         acg_exec($conn, "UPDATE app_comm_recipients SET delivery_status = 'failed', last_error = 'Reconciled as not sent' WHERE recipient_id = ? AND delivery_status = 'sending'", 'i', [$recipientId]);
     }
@@ -1102,19 +1413,41 @@ function acg_save_policy(mysqli $conn, int $opportunityId, array $in, int $actor
         $closingUtc = $dt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
     }
     $enabled = !empty($in['comms_enabled']) ? 1 : 0;
+    $independent = !empty($in['release_independent']) ? 1 : 0;
     $now = acg_utc_sql();
-    acg_exec($conn, 'INSERT INTO app_comm_policies (opportunity_id, comms_enabled, required_selection_approvals, required_comms_approvals, timezone, closing_at, updated_by, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    acg_exec($conn, 'INSERT INTO app_comm_policies (opportunity_id, comms_enabled, required_selection_approvals, required_comms_approvals, timezone, release_independent, closing_at, updated_by, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE comms_enabled = VALUES(comms_enabled), required_selection_approvals = VALUES(required_selection_approvals),
-            required_comms_approvals = VALUES(required_comms_approvals), timezone = VALUES(timezone), closing_at = VALUES(closing_at),
-            updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)',
-        'iiiissis', [$opportunityId, $enabled, $sel, $com, $tzName, $closingUtc, $actorId, $now]);
-    $details = ['comms_enabled' => $enabled, 'selection' => $sel, 'comms' => $com, 'timezone' => $tzName, 'closing_at_utc' => $closingUtc];
+            required_comms_approvals = VALUES(required_comms_approvals), timezone = VALUES(timezone), release_independent = VALUES(release_independent),
+            closing_at = VALUES(closing_at), updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)',
+        'iiiisisis', [$opportunityId, $enabled, $sel, $com, $tzName, $independent, $closingUtc, $actorId, $now]);
+    $details = ['comms_enabled' => $enabled, 'selection' => $sel, 'comms' => $com, 'timezone' => $tzName, 'release_independent' => $independent, 'closing_at_utc' => $closingUtc];
+
+    // Named people per slot (optional). Only replaced when the form sent the lists.
+    if (array_key_exists('members', $in)) {
+        $members = (array)$in['members'];
+        $oldMembers = acg_members($conn, $opportunityId);
+        acg_exec($conn, 'DELETE FROM app_comm_scope_members WHERE opportunity_id = ?', 'i', [$opportunityId]);
+        foreach (ACG_MEMBER_KINDS as $kind => $_) {
+            foreach (array_unique(array_map('intval', (array)($members[$kind] ?? []))) as $uid) {
+                if ($uid > 0) {
+                    acg_exec($conn, 'INSERT INTO app_comm_scope_members (opportunity_id, kind, user_id, added_by, added_at) VALUES (?, ?, ?, ?, ?)',
+                        'isiis', [$opportunityId, $kind, $uid, $actorId, $now]);
+                }
+            }
+        }
+        $details['members'] = array_map(static fn($k) => array_map('intval', array_values(array_unique((array)($members[$k] ?? [])))), array_combine(array_keys(ACG_MEMBER_KINDS), array_keys(ACG_MEMBER_KINDS)));
+        $details['previous_members'] = $oldMembers;
+    }
     if ($old) {
         $details['previous'] = [
             'comms_enabled' => (int)$old['comms_enabled'], 'selection' => (int)$old['required_selection_approvals'],
             'comms' => (int)$old['required_comms_approvals'], 'timezone' => $old['timezone'], 'closing_at_utc' => $old['closing_at'],
+            'release_independent' => (int)($old['release_independent'] ?? 1),
         ];
+        if ($independent < (int)($old['release_independent'] ?? 1)) {
+            $details['release_independence_relaxed'] = true;
+        }
         if ($sel < (int)$old['required_selection_approvals'] || $com < (int)$old['required_comms_approvals']) {
             $details['approvals_lowered'] = true;
         }

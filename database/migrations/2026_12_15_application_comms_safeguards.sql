@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS app_comm_policies (
     required_selection_approvals TINYINT UNSIGNED NOT NULL DEFAULT 2,
     required_comms_approvals TINYINT UNSIGNED NOT NULL DEFAULT 1,
     timezone VARCHAR(64) NOT NULL DEFAULT 'Africa/Kampala',
+    release_independent TINYINT(1) NOT NULL DEFAULT 1,
     closing_at DATETIME NULL COMMENT 'UTC release cutoff; required for undated/rolling intakes',
     screening_finalized_at DATETIME NULL COMMENT 'UTC',
     screening_finalized_by INT NULL,
@@ -83,6 +84,22 @@ CREATE TABLE IF NOT EXISTS app_comm_audit (
     KEY idx_acau_opp (opportunity_id, created_at),
     KEY idx_acau_batch (batch_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Optional named approvers / release officers per opportunity (kind: selection, communication, release).
+CREATE TABLE IF NOT EXISTS app_comm_scope_members (
+    opportunity_id INT NOT NULL,
+    kind VARCHAR(20) NOT NULL,
+    user_id INT NOT NULL,
+    added_by INT NULL,
+    added_at DATETIME NOT NULL,
+    PRIMARY KEY (opportunity_id, kind, user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- application_status_emails gains `verified TINYINT(1) NOT NULL DEFAULT 1` the first time the code
+-- loads (appstatus_ensure_schema): existing rows stay verified (they record real emails); a ledger
+-- created from scratch seeds existing outcomes as verified = 0 (hidden, never auto-sent, staff confirm).
+-- To add it now instead (MySQL has no ADD COLUMN IF NOT EXISTS; skip if the column is already there):
+-- ALTER TABLE application_status_emails ADD COLUMN verified TINYINT(1) NOT NULL DEFAULT 1;
 
 -- Sidebar entry next to the other application pages.
 INSERT INTO menu_items (page, icon, label, category, sort_order, is_active)

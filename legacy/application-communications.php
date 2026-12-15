@@ -24,26 +24,22 @@ if (!function_exists('h')) {
     }
 }
 
-$STAFF_ROLES = ['Administrator', 'Programs Lead', 'MEAL Lead', 'Program Director', 'Executive Director'];
-if (!ims_allowed('applications.comms_view', $STAFF_ROLES, 'See application decision communications and their status')) {
+if (!acg_can('view')) {
     $_SESSION['error'] = 'You do not have access to application communications.';
     header('Location: dashboard');
     exit();
 }
 
 $uid = (int)($_SESSION['user_id'] ?? 0);
-$can = [
-    'policy'    => ims_allowed('applications.comms_policy', ['Administrator'], 'Configure an opportunity\'s decision communication policy (cutoff, timezone, approval counts)'),
-    'finalize'  => ims_allowed('applications.screening_finalize', ['Administrator', 'Program Director', 'Programs Lead'], 'Confirm that screening of an opportunity is finished (or reopen it)'),
-    'prepare'   => ims_allowed('applications.comms_prepare', ['Administrator', 'Programs Lead'], 'Prepare applicant decision communications (content and recipients)'),
-    'selection' => ims_allowed('applications.selection_approve', ['Administrator', 'Program Director', 'Programs Lead', 'Executive Director'], 'Approve or return selection decisions before they are communicated'),
-    'comms'     => ims_allowed('applications.comms_approve', ['Administrator', 'Executive Director', 'Program Director'], 'Independently approve the content and audience of decision communications'),
-    'release'   => ims_allowed('applications.comms_release', ['Administrator', 'Executive Director'], 'Release approved decision communications to applicants'),
-];
+$can = array_map('acg_can', array_combine(array_keys(ACG_PERMS), array_keys(ACG_PERMS)));
 
 $ready = acg_ensure_schema($conn);
 $opportunity_id = (int)($_GET['opportunity_id'] ?? $_POST['opportunity_id'] ?? 0);
 $batch_id = (int)($_GET['batch_id'] ?? $_POST['batch_id'] ?? 0);
+// Links from notifications and the dashboard carry only the batch.
+if ($ready && $batch_id > 0 && $opportunity_id <= 0 && ($acp_b = acg_batch($conn, $batch_id))) {
+    $opportunity_id = (int)$acp_b['opportunity_id'];
+}
 
 function acp_back(int $oppId, int $batchId = 0, string $anchor = ''): string
 {
@@ -106,9 +102,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ready) {
             if (!$can['finalize']) acp_finish($back, 'You cannot reopen screening.', '');
             acp_finish(acp_back($opportunity_id), acg_reopen_screening($conn, $opportunity_id, $uid), 'Screening reopened. Releases are blocked until it is confirmed finished again.');
 
+        case 'resolve_unverified':
+            if (!$can['release']) acp_finish($back, 'Only a release officer can confirm earlier outcomes.', '');
+            $as = (string)($_POST['as'] ?? '');
+            acp_finish(acp_back($opportunity_id), acg_resolve_unverified($conn, $opportunity_id, (array)($_POST['app_ids'] ?? []), $as, $uid),
+                $as === 'told' ? 'Recorded as already told. Those applicants now see that outcome.' : 'Recorded as not told. Those outcomes can now be communicated.');
+
         case 'create_batch':
             if (!$can['prepare']) acp_finish($back, 'You cannot prepare communications.', '');
-            $r = acg_create_batch($conn, $opportunity_id, (string)($_POST['outcome_status'] ?? ''), (string)($_POST['subject'] ?? ''), (string)($_POST['body'] ?? ''), $uid);
+            $outcome = (string)($_POST['outcome_status'] ?? '');
+            $r = acg_create_batch($conn, $opportunity_id, $outcome, (string)($_POST['subject'] ?? ''), (string)($_POST['body'] ?? ''), $uid,
+                $outcome === ACG_GENERAL ? (array)($_POST['general_ids'] ?? []) : []);
             if (is_int($r)) acp_finish(acp_back($opportunity_id, $r), true, 'Draft communication created. Check the preview and recipients, then submit it for approval.');
             acp_finish($back, $r, '');
 
@@ -162,7 +166,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ready) {
 
 /* Audit export (CSV) */
 if (($_GET['export'] ?? '') === 'audit' && $ready && $opportunity_id > 0) {
-    if (!ims_allowed('applications.comms_audit_export', ['Administrator', 'Executive Director'], 'Export the decision communication audit trail')) {
+    if (!$can['export']) {
         acp_finish(acp_back($opportunity_id), 'You cannot export the audit trail.', '');
     }
     $rows = acg_fetch_all($conn, 'SELECT x.created_at, x.event, x.batch_id, x.application_id, u.full_name, x.details
@@ -252,26 +256,7 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
 <?php elseif (!$opp): ?>
 <?php
     // Inbox: work waiting for this user, then every opportunity with its lock state.
-    $open = acg_fetch_all($conn, "SELECT b.*, o.opportunity_title FROM app_comm_batches b
-        JOIN application_opportunities o ON o.opportunity_id = b.opportunity_id
-        WHERE b.status IN ('awaiting_approval', 'approved', 'returned', 'released', 'partially_sent')
-        ORDER BY b.updated_at DESC");
-    $mine = [];
-    foreach ($open as $b) {
-        $hash = acg_current_hash($conn, $b);
-        $done = false;
-        foreach (acg_approvals($conn, (int)$b['batch_id']) as $a) {
-            if ($a['content_hash'] === $hash && (int)$a['approver_id'] === $uid) $done = true;
-        }
-        $needs = match ((string)$b['status']) {
-            'awaiting_approval' => (!$done && (int)$b['prepared_by'] !== $uid && ($can['selection'] || $can['comms'])) ? 'Your approval' : null,
-            'approved' => $can['release'] ? 'Ready to release' : null,
-            'returned' => ((int)$b['prepared_by'] === $uid) ? 'Returned to you' : null,
-            'released', 'partially_sent' => $can['release'] ? 'Delivery needs attention' : null,
-            default => null,
-        };
-        if ($needs) $mine[] = $b + ['needs' => $needs];
-    }
+    $mine = acg_waiting_for($conn, $uid, $can);
     $opps = acg_fetch_all($conn, "SELECT o.opportunity_id, o.opportunity_title, o.deadline, o.status,
             (SELECT COUNT(*) FROM applications a WHERE a.opportunity_id = o.opportunity_id AND a.status <> 'Draft') AS apps
         FROM application_opportunities o ORDER BY o.deadline DESC, o.opportunity_id DESC LIMIT 200");
@@ -331,6 +316,12 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
     foreach ($pendingOutcomes as $p) $pendingBy[$p['status']] = ($pendingBy[$p['status']] ?? 0) + 1;
     $eligibleBy = [];
     foreach (ACG_DECISION_STATUSES as $st) $eligibleBy[$st] = count(acg_eligible_applications($conn, $opportunity_id, $st));
+    $generalCandidates = acg_general_candidates($conn, $opportunity_id);
+    $unverified = acg_unverified($conn, $opportunity_id);
+    $memberIds = [];
+    foreach (acg_members($conn, $opportunity_id) as $m) $memberIds[$m['kind']][] = (int)$m['user_id'];
+    $staffUsers = $can['policy'] ? acg_fetch_all($conn, "SELECT user_id, full_name, role FROM users WHERE is_active = 1
+        AND role NOT IN ('Applicant', 'Member', 'Visitor', 'Event Attendee', 'Guest', 'Reviewer') ORDER BY full_name") : [];
     $batches = acg_fetch_all($conn, 'SELECT * FROM app_comm_batches WHERE opportunity_id = ? ORDER BY batch_id DESC', 'i', [$opportunity_id]);
     $delivery = ['sent' => 0, 'failed' => 0, 'pending' => 0];
     foreach (acg_fetch_all($conn, "SELECT r.delivery_status, COUNT(*) n FROM app_comm_recipients r JOIN app_comm_batches b ON b.batch_id = r.batch_id
@@ -419,14 +410,64 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
                 </div>
                 <p class="acp-muted">The cutoff can only delay communication past the deadline, never bring it forward. Changing the deadline or cutoff
                     requires screening to be confirmed again. Lowering approval counts is recorded in the audit trail.</p>
+                <label><input type="checkbox" name="release_independent" value="1" <?= (int)($policy['release_independent'] ?? 1) === 1 ? 'checked' : '' ?>>
+                    The release officer must not be the preparer or one of the approvers (recommended)</label>
+                <h4 style="margin-top:12px">Named people (optional)</h4>
+                <p class="acp-muted">Leave a list empty to let anyone with the permission act. When names are chosen, only they can act for this
+                    opportunity (they still need the permission). Hold Ctrl to pick several.</p>
+                <input type="hidden" name="members[_]" value="">
+                <div class="acp-row">
+                <?php foreach (ACG_MEMBER_KINDS as $mk => $mlabel): ?>
+                    <div class="form-group">
+                        <label class="form-label" for="m_<?= h($mk) ?>"><?= h($mlabel) ?></label>
+                        <select id="m_<?= h($mk) ?>" class="form-control" name="members[<?= h($mk) ?>][]" multiple size="5">
+                            <?php foreach ($staffUsers as $su): ?>
+                                <option value="<?= (int)$su['user_id'] ?>" <?= in_array((int)$su['user_id'], $memberIds[$mk] ?? [], true) ? 'selected' : '' ?>><?= h($su['full_name'] . ' (' . $su['role'] . ')') ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                <?php endforeach; ?>
+                </div>
                 <label><input type="checkbox" name="comms_enabled" value="1" <?= !empty($policy['comms_enabled']) ? 'checked' : '' ?>> Allow decision communication for this opportunity</label>
                 <div><button class="btn btn-primary btn-sm">Save policy</button></div>
             </form>
         <?php elseif ($policy): ?>
             <p>Selection approvers: <?= (int)$policy['required_selection_approvals'] ?> &middot; Communications approvers: <?= (int)$policy['required_comms_approvals'] ?>
-               &middot; Timezone: <?= h($tz) ?> &middot; Cutoff: <?= h($fmt($policy['closing_at'], $tz)) ?> &middot; <?= $policy['comms_enabled'] ? 'Enabled' : 'Disabled' ?></p>
+               &middot; Timezone: <?= h($tz) ?> &middot; Cutoff: <?= h($fmt($policy['closing_at'], $tz)) ?> &middot; <?= $policy['comms_enabled'] ? 'Enabled' : 'Disabled' ?>
+               &middot; Independent release: <?= (int)($policy['release_independent'] ?? 1) === 1 ? 'yes' : 'no' ?></p>
+            <?php foreach (ACG_MEMBER_KINDS as $mk => $mlabel): if (!empty($memberIds[$mk])): ?>
+                <p class="acp-muted"><?= h($mlabel) ?>: <?= h(implode(', ', array_map($userName, $memberIds[$mk]))) ?></p>
+            <?php endif; endforeach; ?>
         <?php endif; ?>
     </div></div>
+
+<?php if ($unverified): ?>
+    <div class="card acp-lock"><div class="card-body">
+        <h3><i class="fas fa-question-circle" aria-hidden="true"></i> <?= count($unverified) ?> earlier outcome(s) need checking</h3>
+        <p class="acp-muted">These outcomes were recorded before this system tracked delivery. They may or may not have been emailed, so
+            applicants do not see them and they are not offered for a new communication until someone confirms.</p>
+        <?php if ($can['release']): ?>
+        <form method="POST">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="resolve_unverified"><input type="hidden" name="opportunity_id" value="<?= (int)$opportunity_id ?>">
+            <div class="table-responsive"><table class="table">
+                <thead><tr><th></th><th>Applicant</th><th>Recorded outcome</th><th>Current status</th></tr></thead>
+                <tbody>
+                <?php foreach ($unverified as $u): ?>
+                    <tr><td><input type="checkbox" name="app_ids[]" value="<?= (int)$u['application_id'] ?>"></td>
+                        <td><a href="view-application?id=<?= (int)$u['application_id'] ?>"><?= h($u['startup_name'] ?: '#' . $u['application_id']) ?></a></td>
+                        <td><?= h($u['status']) ?></td><td><?= h($u['current_status']) ?></td></tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table></div>
+            <div class="acp-actions">
+                <button class="btn btn-secondary btn-sm" name="as" value="told" onclick="return confirm('Confirm these applicants were already told this outcome? They will then see it.');">They were told</button>
+                <button class="btn btn-secondary btn-sm" name="as" value="not_told" onclick="return confirm('Record that these applicants were NOT told? Their outcome can then be communicated.');">They were not told</button>
+            </div>
+        </form>
+        <?php endif; ?>
+    </div></div>
+<?php endif; ?>
 
 <?php if ($batch_id && ($batch = acg_batch($conn, $batch_id)) && (int)$batch['opportunity_id'] === $opportunity_id): ?>
 <?php
@@ -434,21 +475,23 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
     $approvals = acg_approvals($conn, $batch_id);
     $hash = acg_current_hash($conn, $batch);
     $count = acg_count_approvals($approvals, $hash, (int)$batch['prepared_by']);
-    $needSel = max(1, (int)($policy['required_selection_approvals'] ?? ACG_DEFAULT_SELECTION_APPROVALS));
+    $isGeneral = acg_is_general($batch);
+    $needSel = acg_need_selection($policy, $batch);
     $needCom = max(1, (int)($policy['required_comms_approvals'] ?? ACG_DEFAULT_COMMS_APPROVALS));
+    $batchMembers = acg_members($conn, $opportunity_id);
     $iDecided = false;
     foreach ($approvals as $a) if ($a['content_hash'] === $hash && (int)$a['approver_id'] === $uid) $iDecided = true;
     $isPreparer = (int)$batch['prepared_by'] === $uid;
     $editable = acg_editable($batch);
     $active = array_values(array_filter($recips, fn($r) => !(int)$r['excluded']));
-    $releaseReasons = acg_gate($conn, $batch_id, 'release', $can['release']);
+    $releaseReasons = acg_gate($conn, $batch_id, 'release', $can['release'], $uid);
     $sample = $active[0] ?? $recips[0] ?? null;
     [$pvSubject, $pvHtml] = $sample ? acg_render($batch, $sample, $opp) : ['', ''];
     $stuck = array_filter($recips, fn($r) => $r['delivery_status'] === 'sending');
 ?>
     <div class="card" id="batch"><div class="card-body">
         <div class="acp-actions" style="justify-content:space-between">
-            <h3 style="margin:0">Communication #<?= (int)$batch_id ?>: <?= h($batch['outcome_status']) ?> &middot; revision <?= (int)$batch['revision'] ?></h3>
+            <h3 style="margin:0">Communication #<?= (int)$batch_id ?>: <?= h($isGeneral ? 'General message (no outcome)' : $batch['outcome_status']) ?> &middot; revision <?= (int)$batch['revision'] ?></h3>
             <span class="badge <?= h($STATUS_LABELS[$batch['status']][1] ?? 'badge-secondary') ?>"><?= h($STATUS_LABELS[$batch['status']][0] ?? $batch['status']) ?></span>
         </div>
         <p class="acp-muted">Prepared by <?= h($userName((int)$batch['prepared_by'])) ?> &middot; <?= count($active) ?> recipient(s) &middot; revision code <span class="acp-mono"><?= h(substr($hash, 0, 12)) ?></span>
@@ -462,7 +505,9 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
         <div class="acp-preview"><?= $pvHtml /* rendered from escaped template */ ?></div>
 
         <h4 style="margin-top:16px">Approvals</h4>
-        <p>Selection: <?= count($count['selection']) ?> of <?= $needSel ?> &middot; Communications: <?= count($count['comms']) ?> of <?= $needCom ?></p>
+        <p><?php if (!$isGeneral): ?>Selection: <?= count($count['selection']) ?> of <?= $needSel ?> &middot; <?php endif; ?>Communications: <?= count($count['comms']) ?> of <?= $needCom ?></p>
+        <?php if ($isGeneral): ?><p class="acp-muted">A general message reveals no outcome: it needs no deadline or screening confirmation, but still needs
+            independent approval and an explicit release. It does not change what applicants see.</p><?php endif; ?>
         <?php if ($approvals): ?>
             <ul>
             <?php foreach ($approvals as $a): ?>
@@ -477,13 +522,14 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
 
         <div class="acp-actions">
         <?php if (in_array($batch['status'], ['awaiting_approval', 'approved'], true)): ?>
-            <?php foreach (['selection' => 'selection decisions', 'communication' => 'content and audience'] as $kind => $what): ?>
+            <?php foreach (($isGeneral ? ['communication' => 'content and audience'] : ['selection' => 'selection decisions', 'communication' => 'content and audience']) as $kind => $what): ?>
                 <?php
                     $permitted = $kind === 'selection' ? $can['selection'] : $can['comms'];
                     $why = !$permitted ? 'You are not an approver for this step'
+                        : (!acg_scope_allows($batchMembers, $kind, $uid) ? 'You are not named as an approver for this opportunity'
                         : ($isPreparer ? 'You prepared this communication'
                         : ($iDecided ? 'You already decided on this revision'
-                        : ($kind === 'communication' && count($count['selection']) < $needSel ? 'Selection approvals come first' : '')));
+                        : ($kind === 'communication' && count($count['selection']) < $needSel ? 'Selection approvals come first' : ''))));
                 ?>
                 <form method="POST" onsubmit="return confirm('Approve the <?= h($what) ?> of revision <?= h(substr($hash, 0, 12)) ?> for <?= count($active) ?> recipient(s)?');">
                     <?= csrf_field() ?>
@@ -497,7 +543,7 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
                 <form method="POST">
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="decide"><input type="hidden" name="decision" value="returned">
-                    <input type="hidden" name="kind" value="<?= $can['selection'] ? 'selection' : 'communication' ?>">
+                    <input type="hidden" name="kind" value="<?= ($can['selection'] && !$isGeneral) ? 'selection' : 'communication' ?>">
                     <input type="hidden" name="batch_id" value="<?= (int)$batch_id ?>"><input type="hidden" name="seen_hash" value="<?= h($hash) ?>">
                     <input class="form-control" style="display:inline-block;width:auto" name="reason" placeholder="Reason for returning" required>
                     <button class="btn btn-warning btn-sm">Return for correction</button>
@@ -628,7 +674,19 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
                         <?php foreach ($eligibleBy as $st => $n): ?>
                             <option value="<?= h($st) ?>" <?= $n ? '' : 'disabled' ?>><?= h($st) ?> (<?= (int)$n ?> waiting)</option>
                         <?php endforeach; ?>
+                        <option value="<?= h(ACG_GENERAL) ?>" <?= $generalCandidates ? '' : 'disabled' ?>>General message, no outcome (e.g. request for information)</option>
                     </select></div>
+                <div class="form-group" id="c_general" hidden>
+                    <label class="form-label">Recipients of the general message</label>
+                    <p class="acp-muted">Never use this to hint at a decision; an independent approver checks the wording.</p>
+                    <div style="max-height:220px;overflow:auto;border:1px solid var(--line,#e2e8f0);border-radius:8px;padding:8px">
+                    <?php foreach ($generalCandidates as $gc): ?>
+                        <label style="display:block;font-weight:normal"><input type="checkbox" name="general_ids[]" value="<?= (int)$gc['application_id'] ?>">
+                            <?= h(($gc['contact_name'] ?: $gc['startup_name']) . ($gc['startup_name'] && $gc['contact_name'] !== $gc['startup_name'] ? ' - ' . $gc['startup_name'] : '')) ?>
+                            <?= trim((string)$gc['email']) === '' ? '<em class="acp-muted">(no email)</em>' : '' ?></label>
+                    <?php endforeach; ?>
+                    </div>
+                </div>
                 <div class="form-group"><label class="form-label" for="c_subject">Subject</label>
                     <input id="c_subject" class="form-control" name="subject" maxlength="255" required></div>
                 <div class="form-group"><label class="form-label" for="c_body">Message</label>
@@ -637,8 +695,10 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
                 <button class="btn btn-primary btn-sm">Create draft</button>
             </form>
             <script>
-            const ACP_TEMPLATES = <?= json_encode(array_combine(ACG_DECISION_STATUSES, array_map('acg_default_template', ACG_DECISION_STATUSES)), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+            <?php $acpKinds = array_merge(ACG_DECISION_STATUSES, [ACG_GENERAL]); ?>
+            const ACP_TEMPLATES = <?= json_encode(array_combine($acpKinds, array_map('acg_default_template', $acpKinds)), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
             function acpTemplate(outcome) {
+                document.getElementById('c_general').hidden = outcome !== <?= json_encode(ACG_GENERAL) ?>;
                 const t = ACP_TEMPLATES[outcome];
                 if (!t) return;
                 const s = document.getElementById('c_subject'), b = document.getElementById('c_body');
