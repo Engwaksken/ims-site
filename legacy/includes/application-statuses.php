@@ -21,10 +21,31 @@ const APP_STATUSES_SETTABLE = ['Submitted', 'Under Review', 'Shortlisted', 'Wait
 /** No decision yet: these can still be shortlisted, waitlisted, accepted or rejected. */
 const APP_STATUSES_UNDECIDED = ['Submitted', 'Under Review', 'Shortlisted', 'Waitlisted'];
 
+if (!function_exists('app_status_canonical')) {
+    /**
+     * The standard spelling of a status, whatever its capitalisation or
+     * spacing in the database (production holds e.g. 'shortlisted').
+     * Unknown statuses are returned trimmed, in title case.
+     */
+    function app_status_canonical(string $status): string
+    {
+        static $known = ['Draft', 'Submitted', 'Under Review', 'Pending', 'Shortlisted', 'Waitlisted', 'Accepted', 'Selected',
+            'Rejected', 'Approved', 'Withdrawn'];
+        $key = strtolower(preg_replace('/\s+/', ' ', trim($status)) ?? '');
+        foreach ($known as $k) {
+            if (strtolower($k) === $key) {
+                return $k;
+            }
+        }
+        return $key === '' ? '' : ucwords($key);
+    }
+}
+
 if (!function_exists('app_status_can')) {
     /** Which quick action applies to an application in $status. */
     function app_status_can(string $action, string $status): bool
     {
+        $status = app_status_canonical($status);
         return match ($action) {
             'shortlist' => in_array($status, ['Submitted', 'Under Review', 'Waitlisted'], true),
             'waitlist'  => in_array($status, ['Submitted', 'Under Review', 'Shortlisted'], true),

@@ -258,7 +258,8 @@ $other_team_members = va_json_array($app['other_team_members'] ?? null);
 $incubation_programmes = va_json_array($app['incubation_programmes'] ?? null);
 $external_funding_details = va_json_array($app['external_funding_details'] ?? null);
 
-$status = trim((string)($app['status'] ?? 'Draft'));
+// Standard spelling: the database may hold 'shortlisted', 'under review', ...
+$status = app_status_canonical((string)($app['status'] ?? 'Draft')) ?: 'Draft';
 $badgeClass = va_status_badge($status);
 $statusIcon = va_status_icon($status);
 
@@ -337,7 +338,7 @@ if ($va_opp_id > 0) {
 // Whether the applicant has been told this outcome (application-comms.php).
 require_once __DIR__ . '/includes/application-comms.php';
 $va_delivered = acg_delivered_statuses($conn, [$application_id])[$application_id] ?? null;
-$va_internal_only = acg_is_decision_status((string)$status) && $va_delivered !== (string)$status;
+$va_internal_only = acg_is_decision_status((string)$status) && app_status_canonical((string)$va_delivered) !== (string)$status;
 
 // Reviewers card: who is assigned, whether they reviewed, assign more.
 require_once __DIR__ . '/includes/reviewer-pool.php';
