@@ -149,9 +149,11 @@ function criteriaRedirectParams(array $extra = []): array
         $params['criteria_review_type_id'] = (int)$criteria_review_type_id_raw;
     }
 
-    $criteria_scope_raw = (string)($_POST['criteria_scope'] ?? $_GET['criteria_scope'] ?? '');
-    if ($criteria_scope_raw !== '' && $criteria_scope_raw !== 'any') {
-        $params['criteria_scope'] = $criteria_scope_raw;
+    foreach (['criteria_opp', 'criteria_cohort'] as $fk) {
+        $fv = (string)($_POST[$fk] ?? $_GET[$fk] ?? '');
+        if ($fv === 'none' || (int)$fv > 0) {
+            $params[$fk] = $fv === 'none' ? 'none' : (int)$fv;
+        }
     }
 
     $criteria_page_raw = (string)($_POST['criteria_page'] ?? $_GET['criteria_page'] ?? '');
@@ -713,7 +715,7 @@ try {
         $is_active         = normalizeBoolFlag('is_active', 1);
         $review_type_id    = normalizeNullableReviewTypeId('review_type_id');
         rcs_ensure_schema($conn);
-        [$scope_opp, $scope_cohort] = rcs_parse_scope((string)($_POST['scope'] ?? 'all'));
+        [$scope_opp, $scope_cohort] = rcs_pair_from($_POST, 'scope_opportunity_id', 'scope_cohort_id');
 
         if ($category === '' || $question === '') {
             $_SESSION['error'] = 'Category and Question are required.';
@@ -803,7 +805,7 @@ try {
         $bundle_is_active      = normalizeBoolFlag('bundle_is_active', 1);
         $categories            = $_POST['categories'] ?? [];
         rcs_ensure_schema($conn);
-        [$bundle_opp, $bundle_cohort] = rcs_parse_scope((string)($_POST['bundle_scope'] ?? 'all'));
+        [$bundle_opp, $bundle_cohort] = rcs_pair_from($_POST, 'bundle_opportunity_id', 'bundle_cohort_id');
 
         if (!is_array($categories) || empty($categories)) {
             $_SESSION['error'] = 'Please add at least one category with one question.';
@@ -906,24 +908,18 @@ try {
     if ($action === 'copy_criteria') {
         $criteriaRedirect = criteriaRedirectParams();
         $rt = (int)($_POST['copy_review_type_id'] ?? 0);
-        $from = (string)($_POST['copy_from'] ?? 'all');
-        $to = (string)($_POST['copy_to'] ?? '');
+        [$fromOpp, $fromCohort] = rcs_pair_from($_POST, 'from_opportunity_id', 'from_cohort_id');
+        [$toOpp, $toCohort] = rcs_pair_from($_POST, 'to_opportunity_id', 'to_cohort_id');
         if ($rt <= 0 || !isValidReviewType($conn, $rt, false)) {
             $_SESSION['error'] = 'Choose the review type to copy.';
             redirectTo('criteria', $criteriaRedirect);
         }
-        if ($to === '' || $to === $from || rcs_parse_scope($to) === [null, null] && $to !== 'all') {
+        if ([$toOpp, $toCohort] === [$fromOpp, $fromCohort]) {
             $_SESSION['error'] = 'Choose where to copy the criteria to (different from the source).';
             redirectTo('criteria', $criteriaRedirect);
         }
         rcs_ensure_schema($conn);
-        $scopeWhere = static function (string $scope): array {
-            [$o, $c] = rcs_parse_scope($scope);
-            if ($o) return ['opportunity_id = ?', 'i', [$o]];
-            if ($c) return ['opportunity_id IS NULL AND cohort_id = ?', 'i', [$c]];
-            return ['opportunity_id IS NULL AND cohort_id IS NULL', '', []];
-        };
-        [$tw, $tt, $tp] = $scopeWhere($to);
+        [$tw, $tt, $tp] = rcs_exact_where($toOpp, $toCohort);
         $chk = $conn->prepare("SELECT COUNT(*) n FROM review_criteria WHERE review_type_id = ? AND {$tw}");
         $chk->bind_param('i' . $tt, ...array_merge([$rt], $tp));
         $chk->execute();
@@ -933,8 +929,7 @@ try {
             redirectTo('criteria', $criteriaRedirect);
         }
         $chk->close();
-        [$fw, $ft, $fp] = $scopeWhere($from);
-        [$toOpp, $toCohort] = rcs_parse_scope($to);
+        [$fw, $ft, $fp] = rcs_exact_where($fromOpp, $fromCohort);
         $ins = $conn->prepare("INSERT INTO review_criteria
                 (review_type_id, opportunity_id, cohort_id, category, question, description, max_score, weight, is_active, created_by, created_at, updated_at)
             SELECT review_type_id, ?, ?, category, question, description, max_score, weight, is_active, ?, NOW(), NOW()
@@ -949,7 +944,7 @@ try {
         $_SESSION[$copied > 0 ? 'success' : 'error'] = $copied > 0
             ? $copied . ' criteria copied. Edit them to fit this programme.'
             : 'The source has no criteria for this review type.';
-        redirectTo('criteria', ['criteria_review_type_id' => $rt, 'criteria_scope' => $to]);
+        redirectTo('criteria', ['criteria_review_type_id' => $rt, 'criteria_opp' => $toOpp ?? 'none', 'criteria_cohort' => $toCohort ?? 'none']);
     }
 
     /* ────────────────────────────────────────────────────────────────────── */

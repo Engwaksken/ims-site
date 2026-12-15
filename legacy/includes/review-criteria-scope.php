@@ -5,11 +5,11 @@ declare(strict_types=1);
 |--------------------------------------------------------------------------
 | Scoring criteria per opportunity / cohort
 |--------------------------------------------------------------------------
-| review_criteria rows can be limited to one opportunity (opportunity_id) or
-| one cohort (cohort_id); both NULL = every application. For a review type,
-| an application is scored with the most specific set that exists:
-|   1. criteria for its opportunity, else
-|   2. criteria for its cohort, else
+| review_criteria rows can be limited to an opportunity (opportunity_id)
+| and/or a cohort (cohort_id); both NULL = every application. For a review
+| type, an application is scored with the most specific set that exists:
+|   1. criteria for its opportunity (with no cohort, or its own cohort), else
+|   2. criteria for its cohort (no opportunity), else
 |   3. the general criteria.
 | Sets are never mixed, so totals and weights stay consistent per programme.
 */
@@ -36,30 +36,22 @@ function rcs_ensure_schema(mysqli $conn): bool
     return $ok;
 }
 
-/** "all" | "opp:N" | "cohort:N" -> [opportunity_id|null, cohort_id|null]. */
-function rcs_parse_scope(string $value): array
+/** Opportunity id and cohort id from two form fields ('' or 0 = not limited). @return array{0: ?int, 1: ?int} */
+function rcs_pair_from(array $src, string $oppKey, string $cohortKey): array
 {
-    if (preg_match('/^opp:(\d+)$/', $value, $m) && (int)$m[1] > 0) {
-        return [(int)$m[1], null];
-    }
-    if (preg_match('/^cohort:(\d+)$/', $value, $m) && (int)$m[1] > 0) {
-        return [null, (int)$m[1]];
-    }
-    return [null, null];
+    $o = (int)($src[$oppKey] ?? 0);
+    $c = (int)($src[$cohortKey] ?? 0);
+    return [$o > 0 ? $o : null, $c > 0 ? $c : null];
 }
 
-function rcs_scope_value(?array $row): string
+/** NULL-safe "exactly this scope" condition over review_criteria. */
+function rcs_exact_where(?int $opp, ?int $cohort, string $alias = ''): array
 {
-    if (!empty($row['opportunity_id'])) {
-        return 'opp:' . (int)$row['opportunity_id'];
-    }
-    if (!empty($row['cohort_id'])) {
-        return 'cohort:' . (int)$row['cohort_id'];
-    }
-    return 'all';
+    $a = $alias !== '' ? $alias . '.' : '';
+    return ["{$a}opportunity_id <=> ? AND {$a}cohort_id <=> ?", 'ii', [$opp, $cohort]];
 }
 
-/** Opportunities and cohorts for the "Applies to" pickers. */
+/** Opportunities and cohorts for the pickers. */
 function rcs_scope_options(mysqli $conn): array
 {
     $opps = [];
@@ -84,35 +76,29 @@ function rcs_scope_options(mysqli $conn): array
 
 function rcs_scope_label(?array $row, array $options): string
 {
+    $parts = [];
     if (!empty($row['opportunity_id'])) {
-        return 'Opportunity: ' . ($options['opps'][(int)$row['opportunity_id']] ?? '#' . (int)$row['opportunity_id']);
+        $parts[] = 'Opportunity: ' . ($options['opps'][(int)$row['opportunity_id']] ?? '#' . (int)$row['opportunity_id']);
     }
     if (!empty($row['cohort_id'])) {
-        return 'Cohort: ' . ($options['cohorts'][(int)$row['cohort_id']] ?? '#' . (int)$row['cohort_id']);
+        $parts[] = 'Cohort: ' . ($options['cohorts'][(int)$row['cohort_id']] ?? '#' . (int)$row['cohort_id']);
     }
-    return 'All applications';
+    return $parts ? implode(' · ', $parts) : 'All applications';
 }
 
-/** <option>s for an "Applies to" select. */
-function rcs_scope_select_options(array $options, string $selected = 'all', string $allLabel = 'All applications'): string
+/**
+ * <option>s for an Opportunity or Cohort select. $kind 'opps' | 'cohorts'.
+ * $first: [value, label] pairs placed before the list (e.g. ['', 'All']).
+ */
+function rcs_options_html(array $options, string $kind, string $selected, array $first): string
 {
     $e = static fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
-    $html = '<option value="all"' . ($selected === 'all' ? ' selected' : '') . '>' . $e($allLabel) . '</option>';
-    if ($options['opps']) {
-        $html .= '<optgroup label="Opportunity">';
-        foreach ($options['opps'] as $id => $title) {
-            $v = 'opp:' . $id;
-            $html .= '<option value="' . $v . '"' . ($selected === $v ? ' selected' : '') . '>' . $e($title) . '</option>';
-        }
-        $html .= '</optgroup>';
+    $html = '';
+    foreach ($first as [$v, $l]) {
+        $html .= '<option value="' . $e($v) . '"' . ((string)$v === $selected ? ' selected' : '') . '>' . $e($l) . '</option>';
     }
-    if ($options['cohorts']) {
-        $html .= '<optgroup label="Cohort">';
-        foreach ($options['cohorts'] as $id => $name) {
-            $v = 'cohort:' . $id;
-            $html .= '<option value="' . $v . '"' . ($selected === $v ? ' selected' : '') . '>' . $e($name) . '</option>';
-        }
-        $html .= '</optgroup>';
+    foreach ($options[$kind] ?? [] as $id => $label) {
+        $html .= '<option value="' . (int)$id . '"' . ((string)$id === $selected ? ' selected' : '') . '>' . $e($label) . '</option>';
     }
     return $html;
 }
@@ -167,7 +153,7 @@ function rcs_criteria_for(mysqli $conn, int $reviewTypeId, int $applicationId, s
         return $fetch('1 = 1', '', []);
     }
     [$opp, $cohort] = rcs_application_scope($conn, $applicationId);
-    if ($opp > 0 && ($rows = $fetch('opportunity_id = ?', 'i', [$opp]))) {
+    if ($opp > 0 && ($rows = $fetch('opportunity_id = ? AND (cohort_id IS NULL OR cohort_id = ?)', 'ii', [$opp, $cohort]))) {
         return $rows;
     }
     if ($cohort > 0 && ($rows = $fetch('opportunity_id IS NULL AND cohort_id = ?', 'i', [$cohort]))) {
