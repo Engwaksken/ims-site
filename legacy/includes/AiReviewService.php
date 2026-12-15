@@ -143,13 +143,9 @@ $this->insertPending(
         $stmt->close();
         if (!$app) throw new RuntimeException('Application not found.');
 
-        $stmt = $this->conn->prepare("SELECT criteria_id, category, question, description, max_score, weight FROM review_criteria WHERE review_type_id=? AND is_active=1 ORDER BY category, criteria_id");
-        $stmt->bind_param('i', $reviewTypeId);
-        $stmt->execute();
-        $res = $stmt->get_result();
-        $criteria = [];
-        while ($row = $res->fetch_assoc()) $criteria[] = $row;
-        $stmt->close();
+        // This application's own criteria (opportunity, else cohort, else general).
+        require_once __DIR__ . '/review-criteria-scope.php';
+        $criteria = rcs_criteria_for($this->conn, $reviewTypeId, $applicationId, 'criteria_id, category, question, description, max_score, weight');
         if (!$criteria) throw new RuntimeException('No active review criteria found for this review type.');
 
         return ['application' => $app, 'criteria' => $criteria];

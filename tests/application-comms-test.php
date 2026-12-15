@@ -184,6 +184,8 @@ check(acg_recipient_problem($rec, ['status' => 'Accepted'] + $live, 10, false) =
 
 require_once dirname(__DIR__) . '/legacy/includes/notification-links.php';
 check(ims_notification_link('app_comm_batch', 7) === ['application-communications?batch_id=7', 'Open communication'], 'Bell notifications link to the communication');
+check(acg_public_status('shortlisted', null) === 'Under Review' && acg_public_status('REJECTED', null) === 'Under Review', 'Lowercase/uppercase decision statuses are hidden too (production data)');
+check(acg_is_decision_status(' accepted ') && !acg_is_decision_status('under review'), 'Decision status check ignores case');
 check(ACG_PERMS['assign'][1] === ['Administrator', 'Programs Lead', 'Program Director', 'Chief of Operations'], 'Admin, Programs Lead, Program Director and Chief of Operations can assign people');
 $memX = [['kind' => 'communication', 'user_id' => 13]];
 check(acg_slot_ok($memX, 'communication', 13, false), 'Assigned person may act without the role permission');

@@ -8,6 +8,7 @@ require_once 'config.php';
 require_once __DIR__ . '/reviewer-pool.php';
 require_once __DIR__ . '/nsp-integration.php';
 require_once __DIR__ . '/web-push.php';
+require_once __DIR__ . '/review-criteria-scope.php';
 
 if (!ims_allowed('reviewers.manage', ['Administrator', 'MEAL Lead', 'Programs Lead', 'Program Director'], 'Manage reviewers, review types and assignments')) {
     $_SESSION['error'] = 'Access denied.';
@@ -146,6 +147,11 @@ function criteriaRedirectParams(array $extra = []): array
     $criteria_review_type_id_raw = (string)($_POST['criteria_review_type_id'] ?? $_GET['criteria_review_type_id'] ?? '');
     if ($criteria_review_type_id_raw !== '' && (int)$criteria_review_type_id_raw > 0) {
         $params['criteria_review_type_id'] = (int)$criteria_review_type_id_raw;
+    }
+
+    $criteria_scope_raw = (string)($_POST['criteria_scope'] ?? $_GET['criteria_scope'] ?? '');
+    if ($criteria_scope_raw !== '' && $criteria_scope_raw !== 'any') {
+        $params['criteria_scope'] = $criteria_scope_raw;
     }
 
     $criteria_page_raw = (string)($_POST['criteria_page'] ?? $_GET['criteria_page'] ?? '');
@@ -706,6 +712,8 @@ try {
         $weight            = clampFloat((float)($_POST['weight'] ?? 1), 0.1, 100);
         $is_active         = normalizeBoolFlag('is_active', 1);
         $review_type_id    = normalizeNullableReviewTypeId('review_type_id');
+        rcs_ensure_schema($conn);
+        [$scope_opp, $scope_cohort] = rcs_parse_scope((string)($_POST['scope'] ?? 'all'));
 
         if ($category === '' || $question === '') {
             $_SESSION['error'] = 'Category and Question are required.';
@@ -727,6 +735,8 @@ try {
                     weight = ?,
                     is_active = ?,
                     review_type_id = ?,
+                    opportunity_id = ?,
+                    cohort_id = ?,
                     updated_at = NOW()
                 WHERE criteria_id = ?
                 LIMIT 1
@@ -736,7 +746,7 @@ try {
             }
 
             $stmt->bind_param(
-                'sssddiii',
+                'sssddiiiii',
                 $category,
                 $question,
                 $description,
@@ -744,6 +754,8 @@ try {
                 $weight,
                 $is_active,
                 $review_type_id,
+                $scope_opp,
+                $scope_cohort,
                 $criteria_id
             );
             $stmt->execute();
@@ -753,16 +765,18 @@ try {
         } else {
             $stmt = $conn->prepare("
                 INSERT INTO review_criteria
-                    (review_type_id, category, question, description, max_score, weight, is_active, created_by, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+                    (review_type_id, opportunity_id, cohort_id, category, question, description, max_score, weight, is_active, created_by, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
             ");
             if (!$stmt) {
                 throw new RuntimeException('Prepare failed (criteria insert): ' . $conn->error);
             }
 
             $stmt->bind_param(
-                'isssddii',
+                'iiisssddii',
                 $review_type_id,
+                $scope_opp,
+                $scope_cohort,
                 $category,
                 $question,
                 $description,
@@ -788,6 +802,8 @@ try {
         $bundle_review_type_id = normalizeNullableReviewTypeId('bundle_review_type_id');
         $bundle_is_active      = normalizeBoolFlag('bundle_is_active', 1);
         $categories            = $_POST['categories'] ?? [];
+        rcs_ensure_schema($conn);
+        [$bundle_opp, $bundle_cohort] = rcs_parse_scope((string)($_POST['bundle_scope'] ?? 'all'));
 
         if (!is_array($categories) || empty($categories)) {
             $_SESSION['error'] = 'Please add at least one category with one question.';
@@ -804,8 +820,8 @@ try {
         try {
             $insert = $conn->prepare("
                 INSERT INTO review_criteria
-                    (review_type_id, category, question, description, max_score, weight, is_active, created_by, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+                    (review_type_id, opportunity_id, cohort_id, category, question, description, max_score, weight, is_active, created_by, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
             ");
             if (!$insert) {
                 throw new RuntimeException('Prepare failed (criteria bundle insert): ' . $conn->error);
@@ -845,8 +861,10 @@ try {
                     }
 
                     $insert->bind_param(
-                        'isssddii',
+                        'iiisssddii',
                         $bundle_review_type_id,
+                        $bundle_opp,
+                        $bundle_cohort,
                         $categoryName,
                         $question,
                         $description,
@@ -880,6 +898,58 @@ try {
         }
 
         redirectTo('criteria', $criteriaRedirect);
+    }
+
+    /* ────────────────────────────────────────────────────────────────────── */
+    /* 5b) COPY A CRITERIA SET TO ANOTHER OPPORTUNITY / COHORT               */
+    /* ────────────────────────────────────────────────────────────────────── */
+    if ($action === 'copy_criteria') {
+        $criteriaRedirect = criteriaRedirectParams();
+        $rt = (int)($_POST['copy_review_type_id'] ?? 0);
+        $from = (string)($_POST['copy_from'] ?? 'all');
+        $to = (string)($_POST['copy_to'] ?? '');
+        if ($rt <= 0 || !isValidReviewType($conn, $rt, false)) {
+            $_SESSION['error'] = 'Choose the review type to copy.';
+            redirectTo('criteria', $criteriaRedirect);
+        }
+        if ($to === '' || $to === $from || rcs_parse_scope($to) === [null, null] && $to !== 'all') {
+            $_SESSION['error'] = 'Choose where to copy the criteria to (different from the source).';
+            redirectTo('criteria', $criteriaRedirect);
+        }
+        rcs_ensure_schema($conn);
+        $scopeWhere = static function (string $scope): array {
+            [$o, $c] = rcs_parse_scope($scope);
+            if ($o) return ['opportunity_id = ?', 'i', [$o]];
+            if ($c) return ['opportunity_id IS NULL AND cohort_id = ?', 'i', [$c]];
+            return ['opportunity_id IS NULL AND cohort_id IS NULL', '', []];
+        };
+        [$tw, $tt, $tp] = $scopeWhere($to);
+        $chk = $conn->prepare("SELECT COUNT(*) n FROM review_criteria WHERE review_type_id = ? AND {$tw}");
+        $chk->bind_param('i' . $tt, ...array_merge([$rt], $tp));
+        $chk->execute();
+        if ((int)($chk->get_result()->fetch_assoc()['n'] ?? 0) > 0) {
+            $chk->close();
+            $_SESSION['error'] = 'The destination already has criteria for this review type. Edit those instead, or delete them first.';
+            redirectTo('criteria', $criteriaRedirect);
+        }
+        $chk->close();
+        [$fw, $ft, $fp] = $scopeWhere($from);
+        [$toOpp, $toCohort] = rcs_parse_scope($to);
+        $ins = $conn->prepare("INSERT INTO review_criteria
+                (review_type_id, opportunity_id, cohort_id, category, question, description, max_score, weight, is_active, created_by, created_at, updated_at)
+            SELECT review_type_id, ?, ?, category, question, description, max_score, weight, is_active, ?, NOW(), NOW()
+            FROM review_criteria WHERE review_type_id = ? AND {$fw} ORDER BY criteria_id");
+        if (!$ins) {
+            throw new RuntimeException('Prepare failed (copy criteria): ' . $conn->error);
+        }
+        $ins->bind_param('iiii' . $ft, ...array_merge([$toOpp, $toCohort, $current_user_id, $rt], $fp));
+        $ins->execute();
+        $copied = $ins->affected_rows;
+        $ins->close();
+        $_SESSION[$copied > 0 ? 'success' : 'error'] = $copied > 0
+            ? $copied . ' criteria copied. Edit them to fit this programme.'
+            : 'The source has no criteria for this review type.';
+        redirectTo('criteria', ['criteria_review_type_id' => $rt, 'criteria_scope' => $to]);
     }
 
     /* ────────────────────────────────────────────────────────────────────── */

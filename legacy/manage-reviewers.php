@@ -211,6 +211,17 @@ if ($criteria_search !== '') {
 if ($criteria_rt_id > 0) {
     $cW .= " AND rc.review_type_id = ? "; $cT .= 'i'; $cP[] = $criteria_rt_id;
 }
+// Which applications a criterion applies to (all / one opportunity / one cohort).
+require_once __DIR__ . '/includes/review-criteria-scope.php';
+$rcs_ready   = rcs_ensure_schema($conn);
+$rcs_options = rcs_scope_options($conn);
+$criteria_scope = (string)($_GET['criteria_scope'] ?? 'any');
+if ($rcs_ready && $criteria_scope !== 'any') {
+    [$fsO, $fsC] = rcs_parse_scope($criteria_scope);
+    if ($fsO) { $cW .= ' AND rc.opportunity_id = ? '; $cT .= 'i'; $cP[] = $fsO; }
+    elseif ($fsC) { $cW .= ' AND rc.opportunity_id IS NULL AND rc.cohort_id = ? '; $cT .= 'i'; $cP[] = $fsC; }
+    else { $cW .= ' AND rc.opportunity_id IS NULL AND rc.cohort_id IS NULL '; }
+}
 
 $cJoin = "FROM review_criteria rc
           INNER JOIN users u ON u.user_id = rc.created_by
@@ -268,6 +279,7 @@ $active_max_total = array_sum(array_map(fn($c) => (float)$c['max_score'], $activ
 $crit_base = ['tab' => 'criteria'];
 if ($criteria_search !== '')  $crit_base['criteria_search'] = $criteria_search;
 if ($criteria_rt_id > 0)      $crit_base['criteria_review_type_id'] = $criteria_rt_id;
+if ($criteria_scope !== 'any') $crit_base['criteria_scope'] = $criteria_scope;
 ?>
 
 <style>
@@ -1384,6 +1396,11 @@ if ($criteria_rt_id > 0)      $crit_base['criteria_review_type_id'] = $criteria_
                     </select>
                 </div>
                 <div class="form-group full">
+                    <label class="form-label">Applies to</label>
+                    <select name="scope" class="form-control"><?= rcs_scope_select_options($rcs_options, rcs_scope_value($edit_criteria)) ?></select>
+                    <span class="form-hint">An application uses its opportunity's own criteria if there are any, else its cohort's, else the ones for all applications.</span>
+                </div>
+                <div class="form-group full">
                     <label class="form-label">Question / Criterion <span class="required-mark"></span></label>
                     <textarea name="question" class="form-control" rows="2" required><?= h($edit_criteria['question'] ?? '') ?></textarea>
                 </div>
@@ -1429,6 +1446,11 @@ if ($criteria_rt_id > 0)      $crit_base['criteria_review_type_id'] = $criteria_
                     <span class="form-hint">Leave blank to apply to all review types.</span>
                 </div>
                 <div class="form-group">
+                    <label class="form-label">Applies to</label>
+                    <select name="bundle_scope" class="form-control"><?= rcs_scope_select_options($rcs_options, $criteria_scope !== 'any' ? $criteria_scope : 'all') ?></select>
+                    <span class="form-hint">Pick an opportunity or cohort to give it its own criteria.</span>
+                </div>
+                <div class="form-group">
                     <label class="form-label">Default Status</label>
                     <select name="bundle_is_active" class="form-control">
                         <option value="1" selected>Active</option>
@@ -1461,6 +1483,40 @@ if ($criteria_rt_id > 0)      $crit_base['criteria_review_type_id'] = $criteria_
         </div>
     </div>
 
+    <!-- Copy a set to an opportunity / cohort -->
+    <div class="panel">
+        <div class="panel-head">
+            <h3><i class="fas fa-copy"></i> Give an opportunity or cohort its own criteria</h3>
+        </div>
+        <div class="panel-body">
+            <p class="note">Copy an existing set as a starting point, then edit the copies. Applications in that opportunity (or cohort) are then
+                scored with these instead of the general criteria.</p>
+            <form method="POST" action="includes/process_manage_reviewers.php" class="form-grid">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="copy_criteria">
+                <div class="form-group">
+                    <label class="form-label">Review type</label>
+                    <select name="copy_review_type_id" class="form-control" required>
+                        <?php foreach ($review_types as $rt): ?>
+                            <option value="<?= (int)$rt['review_type_id'] ?>" <?= $criteria_rt_id === (int)$rt['review_type_id'] ? 'selected' : '' ?>><?= h($rt['name']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Copy from</label>
+                    <select name="copy_from" class="form-control"><?= rcs_scope_select_options($rcs_options, 'all') ?></select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Copy to</label>
+                    <select name="copy_to" class="form-control" required><option value="">Choose...</option><?= rcs_scope_select_options($rcs_options, '') ?></select>
+                </div>
+                <div class="form-group" style="align-self:end">
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-copy"></i> Copy criteria</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- Criteria table -->
     <div class="panel">
         <div class="panel-head">
@@ -1486,6 +1542,10 @@ if ($criteria_rt_id > 0)      $crit_base['criteria_review_type_id'] = $criteria_
                         </option>
                     <?php endforeach; ?>
                 </select>
+                <select name="criteria_scope" class="form-control" aria-label="Applies to">
+                    <option value="any" <?= $criteria_scope === 'any' ? 'selected' : '' ?>>Any opportunity / cohort</option>
+                    <?= rcs_scope_select_options($rcs_options, $criteria_scope, 'All applications (general)') ?>
+                </select>
                 <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-filter"></i> Filter</button>
                 <a href="manage-reviewers?tab=criteria" class="btn btn-sm btn-secondary"><i class="fas fa-undo"></i> Reset</a>
             </form>
@@ -1503,6 +1563,7 @@ if ($criteria_rt_id > 0)      $crit_base['criteria_review_type_id'] = $criteria_
                 <tr>
                     <th>#</th><th>Category</th><th>Question</th><th>Scoring Guide</th>
                     <th>Review Type</th>
+                    <th>Applies to</th>
                     <th class="text-center">Max</th>
                     <th class="text-center">Wt</th>
                     <th class="text-center">Status</th>
@@ -1516,13 +1577,13 @@ if ($criteria_rt_id > 0)      $crit_base['criteria_review_type_id'] = $criteria_
                     $gk = !empty($c['review_type_name']) ? $c['review_type_name'] : 'All Types';
                     $ck = $gk.'||'.$c['category'];
                     if ($gk !== $prev_g): $prev_g=$gk; $prev_c=null; ?>
-                        <tr class="group-header"><td colspan="9">
+                        <tr class="group-header"><td colspan="10">
                             <i class="fas fa-layer-group"></i> <?= h($gk) ?>
                             <span class="group-sub">(<?= count($criteria_grouped[$gk]??[]) ?> on page)</span>
                         </td></tr>
                     <?php endif;
                     if ((string)$c['category'] !== (string)$prev_c): $prev_c=$c['category']; ?>
-                        <tr class="cat-header"><td colspan="9">
+                        <tr class="cat-header"><td colspan="10">
                             <i class="fas fa-folder-open"></i> <?= h($c['category']) ?>
                             <span class="group-sub">
                                 Total max: <strong><?= number_format($category_totals[$ck]??0,2) ?></strong>
@@ -1548,6 +1609,8 @@ if ($criteria_rt_id > 0)      $crit_base['criteria_review_type_id'] = $criteria_
                                 <span class="badge badge-purple"><i class="fas fa-layer-group"></i> <?= h($c['review_type_name']) ?></span>
                             <?php else: ?><span class="note">All types</span><?php endif; ?>
                         </td>
+                        <td><?php $scLbl = rcs_scope_label($c, $rcs_options); ?>
+                            <?= $scLbl === 'All applications' ? '<span class="note">All applications</span>' : '<span class="badge badge-info">' . h($scLbl) . '</span>' ?></td>
                         <td class="text-center"><span class="badge badge-info"><?= number_format((float)$c['max_score'],2) ?></span></td>
                         <td class="text-center"><span class="badge badge-secondary">×<?= number_format((float)$c['weight'],1) ?></span></td>
                         <td class="text-center">

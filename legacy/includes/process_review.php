@@ -207,16 +207,10 @@ try {
         throw new RuntimeException('You are not assigned to review this application for the selected review type.');
     }
 
-    $criteria_rows = fetchAllAssoc(
-        $conn,
-        "SELECT criteria_id, category, question, max_score, weight
-         FROM review_criteria
-         WHERE is_active = 1
-           AND review_type_id = ?
-         ORDER BY category ASC, criteria_id ASC",
-        'i',
-        [$review_type_id]
-    );
+    // This application's own criteria (opportunity, else cohort, else general).
+    require_once __DIR__ . '/review-criteria-scope.php';
+    $criteria_rows = rcs_criteria_for($conn, (int)$review_type_id, (int)$application_id,
+        'criteria_id, category, question, max_score, weight');
 
     if (empty($criteria_rows)) {
         throw new RuntimeException('No active criteria found for the selected review type.');

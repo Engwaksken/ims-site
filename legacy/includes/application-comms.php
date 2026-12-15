@@ -130,7 +130,8 @@ function acg_is_general(?array $batch): bool
 
 function acg_is_decision_status(string $status): bool
 {
-    return in_array($status, ACG_DECISION_STATUSES, true);
+    // Case-insensitive: production data holds e.g. 'shortlisted' as well as 'Shortlisted'.
+    return in_array(strtolower(trim($status)), array_map('strtolower', ACG_DECISION_STATUSES), true);
 }
 
 function acg_tz(?string $name): DateTimeZone

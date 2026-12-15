@@ -551,29 +551,62 @@ try {
     </div>
 </div>
 
-<!-- Status + actions -->
+<!-- Stats -->
+<?php
+    $va_waiting = count(array_filter($va_assignments, static fn($a) => empty($a['review_id'])));
+    $va_since = $app['submitted_at'] ?? null;
+    $va_days = $va_since ? max(0, (int)floor((time() - strtotime((string)$va_since)) / 86400)) : null;
+    $va_open_reviews = "document.querySelector('.va-tab-btn[data-tab=\\'reviews\\']').click(); document.querySelector('.detail-tabs').scrollIntoView({behavior:'smooth'});";
+?>
+<div class="stats-grid reports-stats">
+    <div class="stat-card" data-stat-filter="none">
+        <div class="stat-icon <?= $va_internal_only ? 'bg-slate' : 'bg-primary' ?>"><i class="fas fa-<?= h($statusIcon) ?>" aria-hidden="true"></i></div>
+        <div class="stat-info">
+            <span class="stat-label">Status</span>
+            <span class="stat-value" style="font-size:1.15rem"><?= h(ucwords(strtolower((string)$status))) ?></span>
+            <?php if ($va_internal_only): ?>
+                <span class="stat-sub" title="Internal recommendation. The applicant sees: <?= h(acg_public_status((string)$status, $va_delivered)) ?>"><i class="fas fa-lock" aria-hidden="true"></i> Internal, not communicated</span>
+            <?php elseif ($va_delivered !== null): ?>
+                <span class="stat-sub">Communicated to the applicant</span>
+            <?php endif; ?>
+        </div>
+    </div>
+    <div class="stat-card" data-stat-filter="none" onclick="<?= h($va_open_reviews) ?>">
+        <div class="stat-icon bg-green"><i class="fas fa-chart-line" aria-hidden="true"></i></div>
+        <div class="stat-info">
+            <span class="stat-label">Average score</span>
+            <span class="stat-value"><?= $reviewCount > 0 ? number_format($avgScore, 1) : '-' ?></span>
+            <span class="stat-sub">out of 100</span>
+        </div>
+    </div>
+    <div class="stat-card" data-stat-filter="none" onclick="<?= h($va_open_reviews) ?>">
+        <div class="stat-icon bg-purple"><i class="fas fa-star" aria-hidden="true"></i></div>
+        <div class="stat-info">
+            <span class="stat-label">Reviews</span>
+            <span class="stat-value"><?= (int)$reviewCount ?></span>
+            <span class="stat-sub"><?= count($va_assignments) ?> reviewer<?= count($va_assignments) === 1 ? '' : 's' ?> assigned</span>
+        </div>
+    </div>
+    <div class="stat-card" data-stat-filter="none" onclick="<?= h($va_open_reviews) ?>">
+        <div class="stat-icon <?= $va_waiting ? 'bg-amber' : 'bg-teal' ?>"><i class="fas fa-hourglass-half" aria-hidden="true"></i></div>
+        <div class="stat-info">
+            <span class="stat-label">Reviews waiting</span>
+            <span class="stat-value"><?= (int)$va_waiting ?></span>
+        </div>
+    </div>
+    <div class="stat-card" data-stat-filter="none">
+        <div class="stat-icon bg-blue"><i class="fas fa-calendar" aria-hidden="true"></i></div>
+        <div class="stat-info">
+            <span class="stat-label">Days since submitted</span>
+            <span class="stat-value"><?= $va_days === null ? '-' : (int)$va_days ?></span>
+        </div>
+    </div>
+</div>
+
+<!-- Actions -->
+<?php if ($va_next_id > 0 || $canReview || $canShortlist || $canWaitlist || $canSelect || $canReject): ?>
 <div class="card">
     <div class="card-body va-status-bar">
-        <span class="badge va-badge-lg <?= h($badgeClass) ?>">
-            <i class="fas fa-<?= h($statusIcon) ?>" aria-hidden="true"></i>
-            <?= h($status) ?>
-        </span>
-        <?php if ($va_internal_only): ?>
-            <span class="badge badge-secondary va-badge-lg" title="Internal recommendation. The applicant sees: <?= h(acg_public_status((string)$status, $va_delivered)) ?>">
-                <i class="fas fa-lock" aria-hidden="true"></i> Internal, not communicated
-            </span>
-        <?php endif; ?>
-
-        <?php if ($reviewCount > 0): ?>
-            <span class="badge badge-success va-badge-lg">
-                <i class="fas fa-chart-line" aria-hidden="true"></i>
-                Avg Score: <?= number_format($avgScore, 1) ?>/100
-                <span class="va-badge-note">
-                    (<?= $reviewCount ?> review<?= $reviewCount === 1 ? '' : 's' ?>)
-                </span>
-            </span>
-        <?php endif; ?>
-
         <div class="va-status-actions">
             <?php if ($va_next_id > 0): ?>
                 <a href="view-application?id=<?= $va_next_id ?>" class="btn btn-secondary btn-sm" title="Go to the next application without changing this one">
@@ -612,6 +645,7 @@ try {
         </div>
     </div>
 </div>
+<?php endif; ?>
 
 <!-- Tabs -->
 <div class="detail-tabs">

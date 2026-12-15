@@ -363,26 +363,10 @@ $criteria_grouped = [];
 $total_possible_weighted = 0.0;
 
 if ($active_review_type_id > 0) {
-    $criteria = fetch_all_assoc(
-        $conn,
-        "
-            SELECT
-                criteria_id,
-                review_type_id,
-                category,
-                question,
-                description,
-                max_score,
-                weight,
-                is_active
-            FROM review_criteria
-            WHERE is_active = 1
-              AND review_type_id = ?
-            ORDER BY category ASC, criteria_id ASC
-        ",
-        'i',
-        [$active_review_type_id]
-    );
+    // This application's own criteria (opportunity, else cohort, else general).
+    require_once __DIR__ . '/includes/review-criteria-scope.php';
+    $criteria = rcs_criteria_for($conn, (int)$active_review_type_id, (int)$application_id,
+        'criteria_id, review_type_id, category, question, description, max_score, weight, is_active');
 }
 
 foreach ($criteria as $criterion) {
