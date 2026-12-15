@@ -227,10 +227,8 @@ $userName = function (int $id) use ($conn, &$users): string {
 $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) : null;
 ?>
 <style>
-.acp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-.acp-stat { background: var(--surface-2, #f8fafc); border-radius: 8px; padding: 10px 12px; }
-.acp-stat strong { display: block; font-size: 20px; }
-.acp-stat span { font-size: 12px; color: var(--ink-500, #64748b); }
+.acp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.tab-panel > .card:last-child { margin-bottom: 0; }
 .acp-lock { border-left: 4px solid var(--red-fg, #b91c1c); }
 .acp-open { border-left: 4px solid var(--green-fg, #15803d); }
 .acp-lock ul, .acp-open ul { margin: 6px 0 0; padding-left: 18px; }
@@ -345,22 +343,26 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
     $screened = ($statusCounts['Under Review'] ?? 0) + array_sum(array_intersect_key($statusCounts, array_flip(ACG_DECISION_STATUSES)));
     $total = array_sum($statusCounts);
 ?>
-    <div class="card"><div class="card-body">
-        <h2><?= h($opp['opportunity_title']) ?></h2>
-        <p class="acp-muted">
-            Opportunity status: <?= h($opp['status']) ?> &middot;
-            Deadline: <?= h($opp['deadline'] ?: 'none (rolling)') ?> &middot;
-            Communication may open: <?= $close ? h($close->setTimezone(acg_tz($tz))->format('d M Y, H:i T')) : 'not determined' ?>
-        </p>
-        <div class="acp-grid">
-            <div class="acp-stat"><strong><?= (int)$total ?></strong><span>Submitted applications</span></div>
-            <div class="acp-stat"><strong><?= (int)$screened ?> / <?= (int)$total ?></strong><span>Reviewed or recommended</span></div>
-            <div class="acp-stat"><strong><?= count($pendingOutcomes) ?></strong><span>Outcomes not yet communicated</span></div>
-            <div class="acp-stat"><strong><?= (int)$awaiting ?></strong><span>Communications awaiting approval</span></div>
-            <div class="acp-stat"><strong><?= (int)$delivery['pending'] ?></strong><span>Messages waiting</span></div>
-            <div class="acp-stat"><strong><?= (int)$delivery['sent'] ?> / <?= (int)$delivery['failed'] ?></strong><span>Sent / failed</span></div>
+    <div class="card"><div class="card-body acp-head">
+        <div>
+            <h2 style="margin:0"><?= h($opp['opportunity_title']) ?></h2>
+            <p class="acp-muted" style="margin:4px 0 0">
+                Opportunity status: <?= h($opp['status']) ?> &middot;
+                Deadline: <?= h($opp['deadline'] ?: 'none (rolling)') ?> &middot;
+                Communication may open: <?= $close ? h($close->setTimezone(acg_tz($tz))->format('d M Y, H:i T')) : 'not determined' ?>
+            </p>
         </div>
+        <span class="badge <?= $lock ? 'badge-danger' : 'badge-success' ?>"><i class="fas <?= $lock ? 'fa-lock' : 'fa-lock-open' ?>" aria-hidden="true"></i> <?= $lock ? 'Locked' : 'Open for release' ?></span>
     </div></div>
+
+    <div class="stats-grid reports-stats">
+        <div class="stat-card"><div class="stat-icon bg-primary"><i class="fas fa-file-lines" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Submitted applications</span><span class="stat-value"><?= (int)$total ?></span></div></div>
+        <div class="stat-card"><div class="stat-icon bg-blue"><i class="fas fa-clipboard-check" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Reviewed or recommended</span><span class="stat-value"><?= (int)$screened ?></span><span class="stat-sub">of <?= (int)$total ?></span></div></div>
+        <div class="stat-card"><div class="stat-icon bg-amber"><i class="fas fa-envelope" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Outcomes not yet communicated</span><span class="stat-value"><?= count($pendingOutcomes) ?></span></div></div>
+        <div class="stat-card"><div class="stat-icon bg-purple"><i class="fas fa-user-check" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Awaiting approval</span><span class="stat-value"><?= (int)$awaiting ?></span></div></div>
+        <div class="stat-card"><div class="stat-icon bg-slate"><i class="fas fa-hourglass-half" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Messages waiting</span><span class="stat-value"><?= (int)$delivery['pending'] ?></span></div></div>
+        <div class="stat-card"><div class="stat-icon <?= $delivery['failed'] ? 'bg-red' : 'bg-green' ?>"><i class="fas fa-paper-plane" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Sent</span><span class="stat-value"><?= (int)$delivery['sent'] ?></span><span class="stat-sub"><?= (int)$delivery['failed'] ?> failed</span></div></div>
+    </div>
 
     <div class="card <?= $lock ? 'acp-lock' : 'acp-open' ?>"><div class="card-body">
         <h3><i class="fas <?= $lock ? 'fa-lock' : 'fa-lock-open' ?>" aria-hidden="true"></i>
@@ -392,109 +394,28 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
         <?php endif; ?>
     </div></div>
 
-    <div class="card"><div class="card-body">
-        <h3>Communication policy</h3>
-        <?php if (!$policy): ?>
-            <p class="acp-muted">No policy yet: decision communication is blocked for this opportunity until an administrator sets one up.</p>
-        <?php endif; ?>
-        <?php if ($can['policy']): ?>
-            <form method="POST">
-                <?= csrf_field() ?>
-                <input type="hidden" name="action" value="save_policy">
-                <input type="hidden" name="opportunity_id" value="<?= (int)$opportunity_id ?>">
-                <div class="acp-row">
-                    <div class="form-group">
-                        <label class="form-label" for="p_sel">Distinct selection approvers</label>
-                        <input id="p_sel" class="form-control" type="number" min="1" max="5" name="required_selection_approvals" value="<?= (int)($policy['required_selection_approvals'] ?? ACG_DEFAULT_SELECTION_APPROVALS) ?>">
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label" for="p_com">Independent communications approvers</label>
-                        <input id="p_com" class="form-control" type="number" min="1" max="5" name="required_comms_approvals" value="<?= (int)($policy['required_comms_approvals'] ?? ACG_DEFAULT_COMMS_APPROVALS) ?>">
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label" for="p_tz">Timezone</label>
-                        <input id="p_tz" class="form-control" type="text" name="timezone" value="<?= h($tz) ?>">
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label" for="p_close">Release cutoff (optional; required if there is no deadline)</label>
-                        <input id="p_close" class="form-control" type="datetime-local" name="closing_local"
-                               value="<?= !empty($policy['closing_at']) ? h((new DateTimeImmutable($policy['closing_at'], new DateTimeZone('UTC')))->setTimezone(acg_tz($tz))->format('Y-m-d\TH:i')) : '' ?>">
-                    </div>
-                </div>
-                <p class="acp-muted">The cutoff can only delay communication past the deadline, never bring it forward. Changing the deadline or cutoff
-                    requires screening to be confirmed again. Lowering approval counts is recorded in the audit trail.</p>
-                <label><input type="checkbox" name="release_independent" value="1" <?= (int)($policy['release_independent'] ?? 1) === 1 ? 'checked' : '' ?>>
-                    The release officer must not be the preparer or one of the approvers (recommended)</label>
-                <label><input type="checkbox" name="comms_enabled" value="1" <?= !empty($policy['comms_enabled']) ? 'checked' : '' ?>> Allow decision communication for this opportunity</label>
-                <div><button class="btn btn-primary btn-sm">Save policy</button></div>
-            </form>
-        <?php elseif ($policy): ?>
-            <p>Selection approvers: <?= (int)$policy['required_selection_approvals'] ?> &middot; Communications approvers: <?= (int)$policy['required_comms_approvals'] ?>
-               &middot; Timezone: <?= h($tz) ?> &middot; Cutoff: <?= h($fmt($policy['closing_at'], $tz)) ?> &middot; <?= $policy['comms_enabled'] ? 'Enabled' : 'Disabled' ?>
-               &middot; Independent release: <?= (int)($policy['release_independent'] ?? 1) === 1 ? 'yes' : 'no' ?></p>
-        <?php endif; ?>
-    </div></div>
-
-    <div class="card"><div class="card-body">
-        <h3>Assigned people</h3>
-        <p class="acp-muted">Leave a list empty to let anyone with the permission act. When names are chosen, only they can act for this
-            opportunity. Only people who hold the permission are listed. Assigned people get a bell and push alert for each step.</p>
-        <?php if ($can['assign']): ?>
-            <form method="POST">
-                <?= csrf_field() ?>
-                <input type="hidden" name="action" value="save_members">
-                <input type="hidden" name="opportunity_id" value="<?= (int)$opportunity_id ?>">
-                <div class="acp-row">
-                <?php foreach (ACG_MEMBER_KINDS as $mk => $mlabel): ?>
-                    <div class="form-group">
-                        <label class="form-label" for="m_<?= h($mk) ?>"><?= h($mlabel) ?></label>
-                        <select id="m_<?= h($mk) ?>" class="form-control" name="members[<?= h($mk) ?>][]" multiple size="5">
-                            <?php foreach ($eligibleMembers[$mk] as $su): ?>
-                                <option value="<?= (int)$su['user_id'] ?>" <?= in_array((int)$su['user_id'], $memberIds[$mk] ?? [], true) ? 'selected' : '' ?>><?= h($su['full_name'] . ' (' . $su['role'] . ')') ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                        <p class="acp-muted">Hold Ctrl (Cmd on Mac) to pick several.</p>
-                    </div>
-                <?php endforeach; ?>
-                </div>
-                <button class="btn btn-primary btn-sm">Save assignments</button>
-            </form>
-        <?php else: ?>
-            <?php $anyNamed = false; foreach (ACG_MEMBER_KINDS as $mk => $mlabel): if (!empty($memberIds[$mk])): $anyNamed = true; ?>
-                <p><?= h($mlabel) ?>: <?= h(implode(', ', array_map($userName, $memberIds[$mk]))) ?></p>
-            <?php endif; endforeach; ?>
-            <?php if (!$anyNamed): ?><p class="acp-muted">Nobody assigned: anyone with the permission can act.</p><?php endif; ?>
-        <?php endif; ?>
-    </div></div>
-
+<?php
+    // Tabs (includes/page-tabs.php). A link to one communication always opens its tab.
+    $acpTabs = ['acpTabComms' => ['Communications', 'fa-envelope-open-text', count($batches)]];
+    if ($can['prepare']) $acpTabs['acpTabPrepare'] = ['Prepare', 'fa-pen', null];
+    $acpTabs['acpTabSetup'] = ['Policy & people', 'fa-sliders', null];
+    if ($unverified) $acpTabs['acpTabEarlier'] = ['Earlier outcomes', 'fa-question-circle', count($unverified)];
+    $acpTabs['acpTabAudit'] = ['Audit trail', 'fa-clock-rotate-left', null];
+    $acpFirst = true;
+?>
 <?php if ($unverified): ?>
-    <div class="card acp-lock"><div class="card-body">
-        <h3><i class="fas fa-question-circle" aria-hidden="true"></i> <?= count($unverified) ?> earlier outcome(s) need checking</h3>
-        <p class="acp-muted">These outcomes were recorded before this system tracked delivery. They may or may not have been emailed, so
-            applicants do not see them and they are not offered for a new communication until someone confirms.</p>
-        <?php if ($can['release']): ?>
-        <form method="POST">
-            <?= csrf_field() ?>
-            <input type="hidden" name="action" value="resolve_unverified"><input type="hidden" name="opportunity_id" value="<?= (int)$opportunity_id ?>">
-            <div class="table-responsive"><table class="table">
-                <thead><tr><th></th><th>Applicant</th><th>Recorded outcome</th><th>Current status</th></tr></thead>
-                <tbody>
-                <?php foreach ($unverified as $u): ?>
-                    <tr><td><input type="checkbox" name="app_ids[]" value="<?= (int)$u['application_id'] ?>"></td>
-                        <td><a href="view-application?id=<?= (int)$u['application_id'] ?>"><?= h($u['startup_name'] ?: '#' . $u['application_id']) ?></a></td>
-                        <td><?= h($u['status']) ?></td><td><?= h($u['current_status']) ?></td></tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table></div>
-            <div class="acp-actions">
-                <button class="btn btn-secondary btn-sm" name="as" value="told" onclick="return confirm('Confirm these applicants were already told this outcome? They will then see it.');">They were told</button>
-                <button class="btn btn-secondary btn-sm" name="as" value="not_told" onclick="return confirm('Record that these applicants were NOT told? Their outcome can then be communicated.');">They were not told</button>
-            </div>
-        </form>
-        <?php endif; ?>
-    </div></div>
+    <div class="alert alert-warning"><?= count($unverified) ?> earlier outcome(s) need checking before they can be shown or sent: see the <strong>Earlier outcomes</strong> tab.</div>
 <?php endif; ?>
-
+    <div class="tab-shell" data-page-tabs="acp-<?= (int)$opportunity_id ?>"<?= $batch_id ? ' data-page-tabs-fixed' : '' ?>>
+        <div class="tab-nav" role="tablist" aria-label="Communication views">
+        <?php foreach ($acpTabs as $tid => [$tl, $ti, $tn]): ?>
+            <button type="button" role="tab" id="<?= $tid ?>-btn" class="tab-btn<?= $acpFirst ? ' active' : '' ?>" aria-controls="<?= $tid ?>" aria-selected="<?= $acpFirst ? 'true' : 'false' ?>">
+                <i class="fas <?= $ti ?>" aria-hidden="true"></i> <?= h($tl) ?><?php if ($tn): ?> <span class="badge"><?= (int)$tn ?></span><?php endif; ?>
+            </button>
+        <?php $acpFirst = false; endforeach; ?>
+        </div>
+        <div class="tab-panels">
+        <section class="tab-panel active" id="acpTabComms" role="tabpanel" aria-labelledby="acpTabComms-btn">
 <?php if ($batch_id && ($batch = acg_batch($conn, $batch_id)) && (int)$batch['opportunity_id'] === $opportunity_id): ?>
 <?php
     $recips = acg_recipients($conn, $batch_id);
@@ -685,9 +606,13 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
         <?php else: ?>
             <p class="acp-muted">No communications prepared yet.</p>
         <?php endif; ?>
-
+    </div></div>
+        </section>
+<?php if ($can['prepare']): ?>
+        <section class="tab-panel" id="acpTabPrepare" role="tabpanel" aria-labelledby="acpTabPrepare-btn">
         <?php if ($can['prepare']): ?>
-            <h4 style="margin-top:16px">Prepare a communication</h4>
+    <div class="card"><div class="card-body">
+            <h3>Prepare a communication</h3>
             <p class="acp-muted">Drafts can be prepared at any time; they cannot be released until the lock above is lifted.
                 Recipients are every applicant with the chosen outcome who has not been told it yet and is not in another live communication.</p>
             <form method="POST">
@@ -731,9 +656,116 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
                 if (!s.value || confirm('Replace the subject and message with the standard wording?')) { s.value = t[0]; b.value = t[1]; }
             }
             </script>
+    </div></div>
+        <?php endif; ?>
+        </section>
+<?php endif; ?>
+        <section class="tab-panel" id="acpTabSetup" role="tabpanel" aria-labelledby="acpTabSetup-btn">
+    <div class="card"><div class="card-body">
+        <h3>Communication policy</h3>
+        <?php if (!$policy): ?>
+            <p class="acp-muted">No policy yet: decision communication is blocked for this opportunity until an administrator sets one up.</p>
+        <?php endif; ?>
+        <?php if ($can['policy']): ?>
+            <form method="POST">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="save_policy">
+                <input type="hidden" name="opportunity_id" value="<?= (int)$opportunity_id ?>">
+                <div class="acp-row">
+                    <div class="form-group">
+                        <label class="form-label" for="p_sel">Distinct selection approvers</label>
+                        <input id="p_sel" class="form-control" type="number" min="1" max="5" name="required_selection_approvals" value="<?= (int)($policy['required_selection_approvals'] ?? ACG_DEFAULT_SELECTION_APPROVALS) ?>">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="p_com">Independent communications approvers</label>
+                        <input id="p_com" class="form-control" type="number" min="1" max="5" name="required_comms_approvals" value="<?= (int)($policy['required_comms_approvals'] ?? ACG_DEFAULT_COMMS_APPROVALS) ?>">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="p_tz">Timezone</label>
+                        <input id="p_tz" class="form-control" type="text" name="timezone" value="<?= h($tz) ?>">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="p_close">Release cutoff (optional; required if there is no deadline)</label>
+                        <input id="p_close" class="form-control" type="datetime-local" name="closing_local"
+                               value="<?= !empty($policy['closing_at']) ? h((new DateTimeImmutable($policy['closing_at'], new DateTimeZone('UTC')))->setTimezone(acg_tz($tz))->format('Y-m-d\TH:i')) : '' ?>">
+                    </div>
+                </div>
+                <p class="acp-muted">The cutoff can only delay communication past the deadline, never bring it forward. Changing the deadline or cutoff
+                    requires screening to be confirmed again. Lowering approval counts is recorded in the audit trail.</p>
+                <label><input type="checkbox" name="release_independent" value="1" <?= (int)($policy['release_independent'] ?? 1) === 1 ? 'checked' : '' ?>>
+                    The release officer must not be the preparer or one of the approvers (recommended)</label>
+                <label><input type="checkbox" name="comms_enabled" value="1" <?= !empty($policy['comms_enabled']) ? 'checked' : '' ?>> Allow decision communication for this opportunity</label>
+                <div><button class="btn btn-primary btn-sm">Save policy</button></div>
+            </form>
+        <?php elseif ($policy): ?>
+            <p>Selection approvers: <?= (int)$policy['required_selection_approvals'] ?> &middot; Communications approvers: <?= (int)$policy['required_comms_approvals'] ?>
+               &middot; Timezone: <?= h($tz) ?> &middot; Cutoff: <?= h($fmt($policy['closing_at'], $tz)) ?> &middot; <?= $policy['comms_enabled'] ? 'Enabled' : 'Disabled' ?>
+               &middot; Independent release: <?= (int)($policy['release_independent'] ?? 1) === 1 ? 'yes' : 'no' ?></p>
         <?php endif; ?>
     </div></div>
 
+    <div class="card"><div class="card-body">
+        <h3>Assigned people</h3>
+        <p class="acp-muted">Leave a list empty to let anyone with the permission act. When names are chosen, only they can act for this
+            opportunity. Only people who hold the permission are listed. Assigned people get a bell and push alert for each step.</p>
+        <?php if ($can['assign']): ?>
+            <form method="POST">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="save_members">
+                <input type="hidden" name="opportunity_id" value="<?= (int)$opportunity_id ?>">
+                <div class="acp-row">
+                <?php foreach (ACG_MEMBER_KINDS as $mk => $mlabel): ?>
+                    <div class="form-group">
+                        <label class="form-label" for="m_<?= h($mk) ?>"><?= h($mlabel) ?></label>
+                        <select id="m_<?= h($mk) ?>" class="form-control" name="members[<?= h($mk) ?>][]" multiple size="5">
+                            <?php foreach ($eligibleMembers[$mk] as $su): ?>
+                                <option value="<?= (int)$su['user_id'] ?>" <?= in_array((int)$su['user_id'], $memberIds[$mk] ?? [], true) ? 'selected' : '' ?>><?= h($su['full_name'] . ' (' . $su['role'] . ')') ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <p class="acp-muted">Hold Ctrl (Cmd on Mac) to pick several.</p>
+                    </div>
+                <?php endforeach; ?>
+                </div>
+                <button class="btn btn-primary btn-sm">Save assignments</button>
+            </form>
+        <?php else: ?>
+            <?php $anyNamed = false; foreach (ACG_MEMBER_KINDS as $mk => $mlabel): if (!empty($memberIds[$mk])): $anyNamed = true; ?>
+                <p><?= h($mlabel) ?>: <?= h(implode(', ', array_map($userName, $memberIds[$mk]))) ?></p>
+            <?php endif; endforeach; ?>
+            <?php if (!$anyNamed): ?><p class="acp-muted">Nobody assigned: anyone with the permission can act.</p><?php endif; ?>
+        <?php endif; ?>
+    </div></div>
+        </section>
+<?php if ($unverified): ?>
+        <section class="tab-panel" id="acpTabEarlier" role="tabpanel" aria-labelledby="acpTabEarlier-btn">
+    <div class="card acp-lock"><div class="card-body">
+        <h3><i class="fas fa-question-circle" aria-hidden="true"></i> <?= count($unverified) ?> earlier outcome(s) need checking</h3>
+        <p class="acp-muted">These outcomes were recorded before this system tracked delivery. They may or may not have been emailed, so
+            applicants do not see them and they are not offered for a new communication until someone confirms.</p>
+        <?php if ($can['release']): ?>
+        <form method="POST">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="resolve_unverified"><input type="hidden" name="opportunity_id" value="<?= (int)$opportunity_id ?>">
+            <div class="table-responsive"><table class="table">
+                <thead><tr><th></th><th>Applicant</th><th>Recorded outcome</th><th>Current status</th></tr></thead>
+                <tbody>
+                <?php foreach ($unverified as $u): ?>
+                    <tr><td><input type="checkbox" name="app_ids[]" value="<?= (int)$u['application_id'] ?>"></td>
+                        <td><a href="view-application?id=<?= (int)$u['application_id'] ?>"><?= h($u['startup_name'] ?: '#' . $u['application_id']) ?></a></td>
+                        <td><?= h($u['status']) ?></td><td><?= h($u['current_status']) ?></td></tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table></div>
+            <div class="acp-actions">
+                <button class="btn btn-secondary btn-sm" name="as" value="told" onclick="return confirm('Confirm these applicants were already told this outcome? They will then see it.');">They were told</button>
+                <button class="btn btn-secondary btn-sm" name="as" value="not_told" onclick="return confirm('Record that these applicants were NOT told? Their outcome can then be communicated.');">They were not told</button>
+            </div>
+        </form>
+        <?php endif; ?>
+    </div></div>
+        </section>
+<?php endif; ?>
+        <section class="tab-panel" id="acpTabAudit" role="tabpanel" aria-labelledby="acpTabAudit-btn">
 <?php
     $audit = acg_fetch_all($conn, 'SELECT x.*, u.full_name FROM app_comm_audit x LEFT JOIN users u ON u.user_id = x.actor_id
         WHERE x.opportunity_id = ? ORDER BY x.audit_id DESC LIMIT 50', 'i', [$opportunity_id]);
@@ -763,8 +795,12 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
             </table></div>
         <?php endif; ?>
     </div></div>
+        </section>
+        </div>
+    </div>
 <?php endif; ?>
 </div>
 
 <script src="../js/push.js" defer></script>
+<?php include 'includes/page-tabs.php'; ?>
 <?php include 'includes/footer.php'; ?>
