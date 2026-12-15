@@ -481,6 +481,10 @@ $rem_days_text = $rem_settings['days_before']
         <p><?= h($opportunity['opportunity_type'] ?? 'Opportunity') ?>: <?= h($opportunity['opportunity_title']) ?></p>
     </div>
     <div class="hero-actions">
+        <span class="badge <?= $acg_lock ? 'badge-danger' : 'badge-success' ?>" title="Decision communication">
+            <i class="fas <?= $acg_lock ? 'fa-lock' : 'fa-lock-open' ?>" aria-hidden="true"></i>
+            <?= $acg_lock ? 'Outcomes locked' : 'Outcomes can be released' ?>
+        </span>
         <a href="application-opportunities" class="btn">
             <i class="fas fa-arrow-left" aria-hidden="true"></i> Back
         </a>
@@ -543,6 +547,14 @@ $rem_days_text = $rem_settings['days_before']
             <span class="stat-value"><?= (int)$stats['rejected'] ?></span>
         </div>
     </div>
+    <div class="stat-card" data-stat-href="manage-applications?opportunity_id=<?= (int)$opportunity_id ?>&amp;tab=communication">
+        <div class="stat-icon <?= $se_pending ? 'bg-amber' : 'bg-slate' ?>"><i class="fas fa-envelope" aria-hidden="true"></i></div>
+        <div class="stat-info">
+            <span class="stat-label">Not yet communicated</span>
+            <span class="stat-value"><?= count($se_pending) ?></span>
+            <span class="stat-sub"><?= $acg_lock ? 'Locked' : 'Can be released' ?></span>
+        </div>
+    </div>
     <div class="stat-card">
         <div class="stat-icon bg-teal">
             <i class="fas fa-chart-line"></i>
@@ -554,43 +566,10 @@ $rem_days_text = $rem_settings['days_before']
     </div>
 </div>
 
-<!-- -- Decision communication lock ------------------------- -->
-<div class="card ma-status-emails">
-    <div class="card-body">
-        <div class="ma-se-head">
-            <i class="fas <?= $acg_lock ? 'fa-lock' : 'fa-lock-open' ?>" aria-hidden="true"></i>
-            <div>
-                <h3>
-                    Decision communication <?= $acg_lock ? 'locked' : 'can be released' ?>
-                    <?php if ($se_pending): ?>
-                        &middot; <?= count($se_pending) ?> outcome<?= count($se_pending) === 1 ? '' : 's' ?> not yet communicated
-                    <?php endif; ?>
-                </h3>
-                <p>Status changes here are internal recommendations. Applicants are not notified and keep seeing "Under Review"
-                   until an approved communication is released.</p>
-                <?php if ($acg_lock): ?>
-                    <ul class="ma-se-reasons">
-                        <?php foreach ($acg_lock as $reason): ?><li><?= h($reason) ?></li><?php endforeach; ?>
-                    </ul>
-                <?php endif; ?>
-                <?php if ($se_counts): ?>
-                    <p>
-                    <?php foreach ($se_counts as $se_status => $se_n): ?>
-                        <span class="badge badge-secondary"><?= h($se_status) ?>: <?= (int)$se_n ?></span>
-                    <?php endforeach; ?>
-                    </p>
-                <?php endif; ?>
-            </div>
-        </div>
-        <a class="btn btn-primary btn-sm" href="application-communications?opportunity_id=<?= $opportunity_id ?>">
-            <i class="fas fa-envelope-open-text" aria-hidden="true"></i> Application Communications
-        </a>
-    </div>
-</div>
-
 <!-- -- Tabs ---------------------------------------------------- -->
 <?php
-$ma_tabs = ['applications' => ['fa-list', 'Applications', (int)$stats['total']]];
+$ma_tabs = ['applications' => ['fa-list', 'Applications', (int)$stats['total']],
+            'communication' => ['fa-envelope-open-text', 'Decision communication', count($se_pending)]];
 if ($rem_ready) {
     $ma_tabs['reminders'] = ['fa-bell', 'Draft reminders', count($rem_open)];
     if ($rem_stats !== null) {
@@ -915,6 +894,42 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
 <?php endif; ?>
 
 </div><!-- /#ma-tab-applications -->
+
+<div id="ma-tab-communication" class="tab-panel ma-tab-panel<?= $ma_tab === 'communication' ? ' active' : '' ?>" role="tabpanel" aria-labelledby="ma-tabbtn-communication">
+<!-- -- Decision communication lock ------------------------- -->
+<div class="card ma-status-emails">
+    <div class="card-body">
+        <div class="ma-se-head">
+            <i class="fas <?= $acg_lock ? 'fa-lock' : 'fa-lock-open' ?>" aria-hidden="true"></i>
+            <div>
+                <h3>
+                    Decision communication <?= $acg_lock ? 'locked' : 'can be released' ?>
+                    <?php if ($se_pending): ?>
+                        &middot; <?= count($se_pending) ?> outcome<?= count($se_pending) === 1 ? '' : 's' ?> not yet communicated
+                    <?php endif; ?>
+                </h3>
+                <p>Status changes here are internal recommendations. Applicants are not notified and keep seeing "Under Review"
+                   until an approved communication is released.</p>
+                <?php if ($acg_lock): ?>
+                    <ul class="ma-se-reasons">
+                        <?php foreach ($acg_lock as $reason): ?><li><?= h($reason) ?></li><?php endforeach; ?>
+                    </ul>
+                <?php endif; ?>
+                <?php if ($se_counts): ?>
+                    <p>
+                    <?php foreach ($se_counts as $se_status => $se_n): ?>
+                        <span class="badge badge-secondary"><?= h($se_status) ?>: <?= (int)$se_n ?></span>
+                    <?php endforeach; ?>
+                    </p>
+                <?php endif; ?>
+            </div>
+        </div>
+        <a class="btn btn-primary btn-sm" href="application-communications?opportunity_id=<?= $opportunity_id ?>">
+            <i class="fas fa-envelope-open-text" aria-hidden="true"></i> Application Communications
+        </a>
+    </div>
+</div>
+</div><!-- /#ma-tab-communication -->
 
 <?php if ($rem_ready): ?>
 <div id="ma-tab-reminders" class="tab-panel ma-tab-panel<?= $ma_tab === 'reminders' ? ' active' : '' ?>" role="tabpanel" aria-labelledby="ma-tabbtn-reminders">
