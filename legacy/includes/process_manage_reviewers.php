@@ -7,6 +7,7 @@ session_start();
 require_once 'config.php';
 require_once __DIR__ . '/reviewer-pool.php';
 require_once __DIR__ . '/nsp-integration.php';
+require_once __DIR__ . '/web-push.php';
 
 if (!ims_allowed('reviewers.manage', ['Administrator', 'MEAL Lead', 'Programs Lead', 'Program Director'], 'Manage reviewers, review types and assignments')) {
     $_SESSION['error'] = 'Access denied.';
@@ -30,6 +31,12 @@ $action          = trim((string)($_POST['action'] ?? ''));
 /* ────────────────────────────────────────────────────────────────────────── */
 function redirectTo(string $tab = 'assign', array $params = []): never
 {
+    // Forms on an application page send return_app so staff land back there.
+    $returnApp = (int)($_POST['return_app'] ?? 0);
+    if ($returnApp > 0) {
+        header('Location: ../view-application?id=' . $returnApp . '#reviews');
+        exit();
+    }
     $params = array_merge(['tab' => $tab], $params);
 
     $clean = [];
@@ -478,6 +485,16 @@ try {
         $emailsFail = 0;
 
         foreach ($newAssignmentsByReviewer as $rev_id => $apps) {
+            // Bell notification (and push, where the reviewer turned it on).
+            $names = implode(', ', array_map(static fn($r) => (string)($r['startup_name'] ?? 'an application'), $apps));
+            $firstApp = (int)($apps[0]['application_id'] ?? 0);
+            if (function_exists('notify_user')) {
+                notify_user((int)$rev_id, 'New application to review', 'You were assigned: ' . $names . '.', 'info', $firstApp, 'application_review');
+            }
+            if (function_exists('wp_push_user')) {
+                wp_push_user($conn, (int)$rev_id, 'New application to review', 'You were assigned: ' . $names . '.', 'review-applicant?id=' . $firstApp);
+            }
+
             $reviewer = $reviewerInfo[$rev_id] ?? null;
             if (!$reviewer) {
                 $emailsFail++;

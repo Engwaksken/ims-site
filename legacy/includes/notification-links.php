@@ -31,6 +31,7 @@ function ims_notification_link(?string $type, int $id): ?array
         'payment_voucher'        => ['payment-voucher?approve=', 'Open payment vouchers'],
         'app_comm_batch'         => ['application-communications?batch_id=', 'Open communication'],
         'app_comm_scope'         => ['application-communications?opportunity_id=', 'Open opportunity'],
+        'application_review'     => ['review-applicant?id=', 'Open review'],
         'kpi'                    => ['view-kpi?id=', 'Open KPI'],
         'performance_appraisal'  => ['view-appraisal?id=', 'Open appraisal'],
     ];

@@ -338,6 +338,57 @@ if ($va_opp_id > 0) {
 require_once __DIR__ . '/includes/application-comms.php';
 $va_delivered = acg_delivered_statuses($conn, [$application_id])[$application_id] ?? null;
 $va_internal_only = acg_is_decision_status((string)$status) && $va_delivered !== (string)$status;
+
+// Reviewers card: who is assigned, whether they reviewed, assign more.
+require_once __DIR__ . '/includes/reviewer-pool.php';
+$va_can_assign = ims_allowed('reviewers.manage', ['Administrator', 'MEAL Lead', 'Programs Lead', 'Program Director'], 'Manage reviewers, review types and assignments');
+$va_assignable = in_array(strtolower(trim((string)$status)), ['submitted', 'under review', 'pending', 'shortlisted'], true);
+$va_assignments = [];
+$va_pool = [];
+$va_review_types = [];
+$va_cohort = 0;
+try {
+    $st = $conn->prepare("
+        SELECT ra.assignment_id, ra.reviewer_id, ra.assigned_at, u.full_name, rt.name AS review_type,
+               ab.full_name AS assigned_by_name,
+               (SELECT MAX(ar.review_id) FROM application_reviews ar
+                 WHERE ar.application_id = ra.application_id AND ar.reviewer_id = ra.reviewer_id) AS review_id
+        FROM reviewer_assignments ra
+        INNER JOIN users u ON u.user_id = ra.reviewer_id
+        LEFT JOIN users ab ON ab.user_id = ra.assigned_by
+        LEFT JOIN review_types rt ON rt.review_type_id = ra.review_type_id
+        WHERE ra.application_id = ?
+        ORDER BY ra.assigned_at ASC");
+    if ($st) {
+        $st->bind_param('i', $application_id);
+        $st->execute();
+        $va_assignments = $st->get_result()->fetch_all(MYSQLI_ASSOC);
+        $st->close();
+    }
+    if ($va_can_assign) {
+        $assignedIds = array_map(static fn($r) => (int)$r['reviewer_id'], $va_assignments);
+        foreach (ims_reviewer_pool_list($conn) as $r) {
+            if (!empty($r['in_pool']) || ($r['role'] ?? '') === 'Reviewer') {
+                $r['already'] = in_array((int)$r['user_id'], $assignedIds, true);
+                $va_pool[] = $r;
+            }
+        }
+        $res = $conn->query('SELECT review_type_id, name FROM review_types WHERE is_active = 1 ORDER BY sort_order ASC, name ASC');
+        while ($res && ($row = $res->fetch_assoc())) {
+            $va_review_types[] = $row;
+        }
+        $st = $conn->prepare('SELECT COALESCE(a.cohort_id, o.cohort_id, 0) AS c FROM applications a
+            INNER JOIN application_opportunities o ON o.opportunity_id = a.opportunity_id WHERE a.application_id = ?');
+        if ($st) {
+            $st->bind_param('i', $application_id);
+            $st->execute();
+            $va_cohort = (int)($st->get_result()->fetch_assoc()['c'] ?? 0);
+            $st->close();
+        }
+    }
+} catch (Throwable $e) {
+    error_log('[view-application] reviewers: ' . $e->getMessage());
+}
 ?>
 
 <style>
@@ -1219,6 +1270,84 @@ $va_internal_only = acg_is_decision_status((string)$status) && $va_delivered !==
 
 <!-- Reviews -->
 <div class="tab-panel va-tab-panel" id="tab-reviews">
+    <div class="card" id="reviewers">
+        <div class="card-header">
+            <h3><i class="fas fa-user-check" aria-hidden="true"></i> Reviewers</h3>
+            <?php if ($va_can_assign): ?>
+                <div class="va-head-actions"><a class="btn btn-secondary btn-sm" href="manage-reviewers?tab=assign">Assign many at once</a></div>
+            <?php endif; ?>
+        </div>
+        <div class="card-body">
+            <?php if (!$va_assignments): ?>
+                <p class="text-muted">No reviewer assigned yet.</p>
+            <?php else: ?>
+                <div class="table-responsive"><table class="table">
+                    <thead><tr><th>Reviewer</th><th>Review type</th><th>Assigned</th><th>Status</th><?php if ($va_can_assign): ?><th></th><?php endif; ?></tr></thead>
+                    <tbody>
+                    <?php foreach ($va_assignments as $as): ?>
+                        <tr>
+                            <td><?= h($as['full_name']) ?></td>
+                            <td><?= h($as['review_type'] ?: '-') ?></td>
+                            <td><?= h(date('M j, Y', strtotime((string)$as['assigned_at']))) ?><?= $as['assigned_by_name'] ? ' by ' . h($as['assigned_by_name']) : '' ?></td>
+                            <td><?= $as['review_id'] ? '<span class="badge badge-success">Reviewed</span>' : '<span class="badge badge-warning">Waiting</span>' ?></td>
+                            <?php if ($va_can_assign): ?>
+                                <td>
+                                    <?php if (!$as['review_id']): ?>
+                                        <form method="POST" action="includes/process_manage_reviewers.php" onsubmit="return confirm('Remove this reviewer from the application?');">
+                                            <?= csrf_field() ?>
+                                            <input type="hidden" name="action" value="remove_assignment">
+                                            <input type="hidden" name="assignment_id" value="<?= (int)$as['assignment_id'] ?>">
+                                            <input type="hidden" name="return_app" value="<?= (int)$application_id ?>">
+                                            <button class="btn btn-secondary btn-sm">Remove</button>
+                                        </form>
+                                    <?php endif; ?>
+                                </td>
+                            <?php endif; ?>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table></div>
+            <?php endif; ?>
+
+            <?php if ($va_can_assign && !$va_assignable): ?>
+                <p class="text-muted">Reviewers can be assigned while the application is Submitted, Pending, Under Review or Shortlisted.</p>
+            <?php elseif ($va_can_assign && !$va_pool): ?>
+                <p class="text-muted">Nobody is on the Reviewers list yet. <a href="manage-reviewers?tab=reviewers">Add reviewers</a> first.</p>
+            <?php elseif ($va_can_assign && !$va_review_types): ?>
+                <p class="text-muted">There is no active review type. <a href="manage-reviewers?tab=review_types">Create one</a> first.</p>
+            <?php elseif ($va_can_assign): ?>
+                <form method="POST" action="includes/process_manage_reviewers.php" style="margin-top:12px">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="assign_reviewers">
+                    <input type="hidden" name="application_ids[]" value="<?= (int)$application_id ?>">
+                    <input type="hidden" name="cohort_id" value="<?= (int)$va_cohort ?>">
+                    <input type="hidden" name="return_app" value="<?= (int)$application_id ?>">
+                    <div class="form-group">
+                        <label class="form-label" for="va_rt">Review type</label>
+                        <select id="va_rt" class="form-control" name="review_type_id" required>
+                            <?php foreach ($va_review_types as $rt): ?>
+                                <option value="<?= (int)$rt['review_type_id'] ?>"><?= h($rt['name']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <span class="form-label">Reviewers</span>
+                        <div style="max-height:220px;overflow:auto;border:1px solid var(--ink-100,#e2e8f0);border-radius:8px;padding:8px">
+                            <?php foreach ($va_pool as $rv): ?>
+                                <label style="display:block;font-weight:normal">
+                                    <input type="checkbox" name="reviewer_ids[]" value="<?= (int)$rv['user_id'] ?>">
+                                    <?= h($rv['full_name']) ?><?= $rv['already'] ? ' <em class="text-muted">(already assigned)</em>' : '' ?>
+                                </label>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                    <button class="btn btn-primary btn-sm"><i class="fas fa-user-plus" aria-hidden="true"></i> Assign</button>
+                    <p class="text-muted" style="margin-top:6px">Each reviewer gets an email and a bell notification. A Submitted or Pending application moves to Under Review.</p>
+                </form>
+            <?php endif; ?>
+        </div>
+    </div>
+
     <div class="card">
         <div class="card-header">
             <h3><i class="fas fa-star" aria-hidden="true"></i> Reviews &amp; Evaluations</h3>

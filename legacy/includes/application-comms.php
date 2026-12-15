@@ -526,11 +526,45 @@ function acg_ensure_schema(mysqli $conn): bool
         // The delivered-outcome ledger (also used by acg_public_status).
         require_once __DIR__ . '/application-status-emails.php';
         $ok = appstatus_ensure_schema($conn);
+        if ($ok) {
+            acg_align_collation($conn, ['app_comm_policies', 'app_comm_batches', 'app_comm_recipients', 'app_comm_approvals',
+                'app_comm_audit', 'app_comm_scope_members', 'application_status_emails']);
+        }
     } catch (Throwable $e) {
         error_log('[application-comms] schema: ' . $e->getMessage());
         $ok = false;
     }
     return $ok;
+}
+
+/**
+ * Give our tables the same text collation as `applications`. Tables created
+ * with the server default (e.g. utf8mb4_general_ci) next to utf8mb4_unicode_ci
+ * application tables make every join/compare on text fail with "Illegal mix
+ * of collations". Converts only tables whose collation differs; small tables.
+ */
+function acg_align_collation(mysqli $conn, array $tables): void
+{
+    try {
+        $row = acg_fetch_one($conn, "SELECT table_collation AS c FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'applications'", '', []);
+        $target = (string)($row['c'] ?? '');
+        if (!preg_match('/^(utf8mb4|utf8mb3|utf8)_[a-z0-9_]+$/', $target)) {
+            return;
+        }
+        $charset = explode('_', $target)[0];
+        $in = implode(',', array_fill(0, count($tables), '?'));
+        $rows = acg_fetch_all($conn, "SELECT table_name AS t, table_collation AS c FROM information_schema.tables
+            WHERE table_schema = DATABASE() AND table_name IN ({$in})", str_repeat('s', count($tables)), array_values($tables));
+        foreach ($rows as $r) {
+            if ((string)$r['c'] !== $target && in_array((string)$r['t'], $tables, true)) {
+                if (!$conn->query('ALTER TABLE `' . $r['t'] . "` CONVERT TO CHARACTER SET {$charset} COLLATE {$target}")) {
+                    error_log('[application-comms] collation ' . $r['t'] . ': ' . $conn->error);
+                }
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('[application-comms] collation: ' . $e->getMessage());
+    }
 }
 
 /* ============================================================

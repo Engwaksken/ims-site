@@ -667,34 +667,10 @@ switch ($action) {
        action=assign_reviewer, application_id, reviewer_id
     ------------------------------------------------------------ */
     case 'assign_reviewer': {
-        if ($application_id <= 0) failTo('application-opportunities', "Invalid application.");
-
-        $reviewer_to_assign = (int)($_POST['reviewer_id'] ?? 0);
-        if ($reviewer_to_assign <= 0) failTo("view-application?id={$application_id}", "Invalid reviewer.");
-
-        $st = $conn->prepare("SELECT user_id, full_name FROM users WHERE user_id = ? LIMIT 1");
-        if (!$st) failTo("view-application?id={$application_id}", "SQL error: " . $conn->error);
-        $st->bind_param("i", $reviewer_to_assign);
-        $st->execute();
-        $res = $st->get_result();
-        $reviewer = $res ? $res->fetch_assoc() : null;
-        $st->close();
-
-        if (!$reviewer) failTo("view-application?id={$application_id}", "Reviewer not found.");
-
-        $up = $conn->prepare("UPDATE applications SET reviewed_by = ? WHERE application_id = ?");
-        if (!$up) failTo("view-application?id={$application_id}", "SQL error: " . $conn->error);
-        $up->bind_param("ii", $reviewer_to_assign, $application_id);
-
-        if ($up->execute()) {
-            $up->close();
-            log_activity($conn, $user_id, 'Assign Reviewer', "Assigned {$reviewer['full_name']} to review application #{$application_id}");
-            okTo("view-application?id={$application_id}", "Reviewer assigned successfully!");
-        }
-
-        $err = $up->error;
-        $up->close();
-        failTo("view-application?id={$application_id}", "Error assigning reviewer: " . $err);
+        // Reviewers are assigned in reviewer_assignments (Reviewers card on the
+        // application page, or Manage Reviewers > Assign), so they see the work.
+        failTo($application_id > 0 ? "view-application?id={$application_id}#reviews" : 'manage-reviewers',
+            'Assign reviewers from the Reviewers card on the application (Reviews tab).');
     }
 
     /* ------------------------------------------------------------
