@@ -288,6 +288,8 @@ if ($criteria_cohort !== '')  $crit_base['criteria_cohort'] = $criteria_cohort;
 <style>
 /* -- manage-reviewers page-specific layout -- */
 .mr-tab-panel.active { display: flex; flex-direction: column; gap: 20px; }
+.mr-subtabs > .tab-nav { margin-bottom: 14px; }
+.mr-sub-panel.active { display: flex; flex-direction: column; gap: 20px; }
 .mr-tabs .tab-btn .badge { padding: 1px 7px; font-size: 10px; }
 
 .mr-field-icon { color: var(--brand-400); margin-right: 4px; }
@@ -608,21 +610,29 @@ if ($criteria_cohort !== '')  $crit_base['criteria_cohort'] = $criteria_cohort;
 
 <!-- -- Stats ---------------------------------------------------- -->
 <div class="stats-grid reports-stats">
-    <div class="stat-card">
+    <div class="stat-card" data-stat-href="manage-reviewers?tab=status">
         <div class="stat-icon bg-primary"><i class="fas fa-clipboard-list"></i></div>
         <div class="stat-info"><span class="stat-label">Assignments</span><span class="stat-value"><?= $total_assignments ?></span></div>
     </div>
-    <div class="stat-card">
+    <div class="stat-card" data-stat-href="manage-reviewers?tab=status">
         <div class="stat-icon bg-amber"><i class="fas fa-hourglass-half"></i></div>
         <div class="stat-info"><span class="stat-label">Pending</span><span class="stat-value"><?= $pending_count ?></span></div>
     </div>
-    <div class="stat-card">
+    <div class="stat-card" data-stat-href="manage-reviewers?tab=status">
         <div class="stat-icon bg-green"><i class="fas fa-check-circle"></i></div>
         <div class="stat-info"><span class="stat-label">Completed</span><span class="stat-value"><?= $reviewed_count ?></span></div>
     </div>
-    <div class="stat-card">
+    <div class="stat-card" data-stat-href="manage-reviewers?tab=status">
         <div class="stat-icon bg-red"><i class="fas fa-clock"></i></div>
         <div class="stat-info"><span class="stat-label">Overdue (5h+)</span><span class="stat-value"><?= $overdue_count ?></span></div>
+    </div>
+    <div class="stat-card" data-stat-href="manage-reviewers?tab=reviewers">
+        <div class="stat-icon bg-purple"><i class="fas fa-users"></i></div>
+        <div class="stat-info"><span class="stat-label">Reviewers</span><span class="stat-value"><?= count($reviewers) ?></span></div>
+    </div>
+    <div class="stat-card" data-stat-href="manage-reviewers?tab=criteria">
+        <div class="stat-icon bg-teal"><i class="fas fa-list-check"></i></div>
+        <div class="stat-info"><span class="stat-label">Scoring criteria</span><span class="stat-value"><?= (int)$total_criteria_records ?></span></div>
     </div>
 </div>
 
@@ -653,6 +663,13 @@ if ($criteria_cohort !== '')  $crit_base['criteria_cohort'] = $criteria_cohort;
 --------------------------------------------------------------- -->
 <div id="tab-assign" class="tab-panel mr-tab-panel<?= $active_tab==='assign'?' active':'' ?>">
 
+    <div class="tab-shell mr-subtabs" data-page-tabs="mr-assign">
+        <div class="tab-nav" role="tablist" aria-label="Sections">
+            <button type="button" role="tab" id="mrAssignForm-btn" class="tab-btn<?= (true) ? ' active' : '' ?>" aria-controls="mrAssignForm" aria-selected="<?= (true) ? 'true' : 'false' ?>"><i class="fas fa-user-plus" aria-hidden="true"></i> Assign</button>
+            <button type="button" role="tab" id="mrAssignWorkload-btn" class="tab-btn" aria-controls="mrAssignWorkload" aria-selected="false"><i class="fas fa-id-badge" aria-hidden="true"></i> Reviewer workload <span class="badge badge-secondary"><?= (int)(count(array_filter($assignments, fn($a) => empty($a['review_id'])))) ?></span></button>
+        </div>
+        <div class="tab-panels">
+        <section class="tab-panel mr-sub-panel<?= (true) ? ' active' : '' ?>" id="mrAssignForm" role="tabpanel" aria-labelledby="mrAssignForm-btn">
     <div class="panel">
         <div class="panel-head">
             <h3><i class="fas fa-user-plus"></i> Assign Reviewers to Applications</h3>
@@ -844,12 +861,13 @@ if ($criteria_cohort !== '')  $crit_base['criteria_cohort'] = $criteria_cohort;
             </form>
         </div>
     </div>
-
+        </section>
+        <section class="tab-panel mr-sub-panel" id="mrAssignWorkload" role="tabpanel" aria-labelledby="mrAssignWorkload-btn">
     <!-- Reviewer workload: collapsible panel, each card expands to its assignments -->
     <?php
         $wl_pending_total = count(array_filter($assignments, fn($a) => empty($a['review_id'])));
     ?>
-    <details class="panel wl-panel" id="workloadPanel">
+    <details class="panel wl-panel" id="workloadPanel" open>
         <summary class="panel-head wl-summary">
             <h3><i class="fas fa-id-badge"></i> Reviewer Workload</h3>
             <span class="note">
@@ -922,6 +940,9 @@ if ($criteria_cohort !== '')  $crit_base['criteria_cohort'] = $criteria_cohort;
             <?php endif; ?>
         </div>
     </details>
+        </section>
+        </div>
+    </div>
 </div><!-- /#tab-assign -->
 
 <!-- --------------------------------------------------------------
@@ -929,49 +950,13 @@ if ($criteria_cohort !== '')  $crit_base['criteria_cohort'] = $criteria_cohort;
 --------------------------------------------------------------- -->
 <div id="tab-reviewers" class="tab-panel mr-tab-panel<?= $active_tab==='reviewers'?' active':'' ?>">
 
-    <?php if ($can_manage_pool): ?>
-    <div class="panel">
-        <div class="panel-head">
-            <h3><i class="fas fa-user-plus"></i> Add Reviewers</h3>
-            <span class="note"><?= count($pool_candidates) ?> user<?= count($pool_candidates) !== 1 ? 's' : '' ?> available</span>
+    <div class="tab-shell mr-subtabs" data-page-tabs="mr-reviewers">
+        <div class="tab-nav" role="tablist" aria-label="Sections">
+            <button type="button" role="tab" id="mrRevList-btn" class="tab-btn<?= (true) ? ' active' : '' ?>" aria-controls="mrRevList" aria-selected="<?= (true) ? 'true' : 'false' ?>"><i class="fas fa-users" aria-hidden="true"></i> Reviewers list <span class="badge badge-secondary"><?= (int)(count($reviewers)) ?></span></button>
+            <button type="button" role="tab" id="mrRevAdd-btn" class="tab-btn" aria-controls="mrRevAdd" aria-selected="false"><i class="fas fa-user-plus" aria-hidden="true"></i> Add reviewers <span class="badge badge-secondary"><?= (int)(count($pool_candidates)) ?></span></button>
         </div>
-        <div class="panel-body">
-            <?php if (empty($pool_candidates)): ?>
-                <div class="empty-state">
-                    <i class="fas fa-users" aria-hidden="true"></i>
-                    <p>Every active user is already a reviewer.</p>
-                </div>
-            <?php else: ?>
-            <form method="POST" action="includes/process_manage_reviewers.php" id="poolAddForm">
-                <input type="hidden" name="action" value="add_pool_reviewers">
-                <div class="pool-toolbar">
-                    <input type="search" class="form-control" id="poolSearch" placeholder="Search by name, email or role" aria-label="Search users">
-                    <label class="pool-all"><input type="checkbox" class="mr-check" id="poolSelectAll"> Select all shown</label>
-                </div>
-                <div class="pool-list" id="poolList">
-                    <?php foreach ($pool_candidates as $u): ?>
-                    <label class="pool-item" data-search="<?= h(mb_strtolower($u['full_name'].' '.$u['email'].' '.$u['role'], 'UTF-8')) ?>">
-                        <input type="checkbox" class="mr-check pool-check" name="user_ids[]" value="<?= (int)$u['user_id'] ?>">
-                        <span class="pool-item-text">
-                            <span class="pool-item-name"><?= h($u['full_name']) ?></span>
-                            <span class="pool-item-meta"><?= h($u['role']) ?> &middot; <?= h($u['email']) ?></span>
-                        </span>
-                    </label>
-                    <?php endforeach; ?>
-                    <p class="form-hint pool-empty" id="poolNoMatch" hidden>No users match your search.</p>
-                </div>
-                <div class="mr-form-actions">
-                    <button type="submit" class="btn btn-primary" id="poolAddBtn" disabled>
-                        <i class="fas fa-user-check"></i> Add as Reviewer<span id="poolAddCount"></span>
-                    </button>
-                    <span class="form-hint"><i class="fas fa-info-circle"></i> Added users appear in the reviewer list and can be assigned applications.</span>
-                </div>
-            </form>
-            <?php endif; ?>
-        </div>
-    </div>
-    <?php endif; ?>
-
+        <div class="tab-panels">
+        <section class="tab-panel mr-sub-panel<?= (true) ? ' active' : '' ?>" id="mrRevList" role="tabpanel" aria-labelledby="mrRevList-btn">
     <div class="panel">
         <div class="panel-head">
             <h3><i class="fas fa-users"></i> Reviewers List</h3>
@@ -1045,6 +1030,53 @@ if ($criteria_cohort !== '')  $crit_base['criteria_cohort'] = $criteria_cohort;
             </table>
         </div>
         <?php endif; ?>
+    </div>
+        </section>
+        <section class="tab-panel mr-sub-panel" id="mrRevAdd" role="tabpanel" aria-labelledby="mrRevAdd-btn">
+    <?php if ($can_manage_pool): ?>
+    <div class="panel">
+        <div class="panel-head">
+            <h3><i class="fas fa-user-plus"></i> Add Reviewers</h3>
+            <span class="note"><?= count($pool_candidates) ?> user<?= count($pool_candidates) !== 1 ? 's' : '' ?> available</span>
+        </div>
+        <div class="panel-body">
+            <?php if (empty($pool_candidates)): ?>
+                <div class="empty-state">
+                    <i class="fas fa-users" aria-hidden="true"></i>
+                    <p>Every active user is already a reviewer.</p>
+                </div>
+            <?php else: ?>
+            <form method="POST" action="includes/process_manage_reviewers.php" id="poolAddForm">
+                <input type="hidden" name="action" value="add_pool_reviewers">
+                <div class="pool-toolbar">
+                    <input type="search" class="form-control" id="poolSearch" placeholder="Search by name, email or role" aria-label="Search users">
+                    <label class="pool-all"><input type="checkbox" class="mr-check" id="poolSelectAll"> Select all shown</label>
+                </div>
+                <div class="pool-list" id="poolList">
+                    <?php foreach ($pool_candidates as $u): ?>
+                    <label class="pool-item" data-search="<?= h(mb_strtolower($u['full_name'].' '.$u['email'].' '.$u['role'], 'UTF-8')) ?>">
+                        <input type="checkbox" class="mr-check pool-check" name="user_ids[]" value="<?= (int)$u['user_id'] ?>">
+                        <span class="pool-item-text">
+                            <span class="pool-item-name"><?= h($u['full_name']) ?></span>
+                            <span class="pool-item-meta"><?= h($u['role']) ?> &middot; <?= h($u['email']) ?></span>
+                        </span>
+                    </label>
+                    <?php endforeach; ?>
+                    <p class="form-hint pool-empty" id="poolNoMatch" hidden>No users match your search.</p>
+                </div>
+                <div class="mr-form-actions">
+                    <button type="submit" class="btn btn-primary" id="poolAddBtn" disabled>
+                        <i class="fas fa-user-check"></i> Add as Reviewer<span id="poolAddCount"></span>
+                    </button>
+                    <span class="form-hint"><i class="fas fa-info-circle"></i> Added users appear in the reviewer list and can be assigned applications.</span>
+                </div>
+            </form>
+            <?php endif; ?>
+        </div>
+    </div>
+    <?php endif; ?>
+        </section>
+        </div>
     </div>
 </div><!-- /#tab-reviewers -->
 
@@ -1229,65 +1261,18 @@ if ($criteria_cohort !== '')  $crit_base['criteria_cohort'] = $criteria_cohort;
 <div id="tab-review_types" class="tab-panel mr-tab-panel<?= $active_tab==='review_types'?' active':'' ?>">
 
     <div class="stats-grid reports-stats">
-        <div class="stat-card"><div class="stat-icon bg-primary"><i class="fas fa-layer-group"></i></div><div class="stat-info"><span class="stat-label">Total</span><span class="stat-value"><?= $rt_total ?></span></div></div>
+        <div class="stat-card" data-stat-filter="none"><div class="stat-icon bg-primary"><i class="fas fa-layer-group"></i></div><div class="stat-info"><span class="stat-label">Total</span><span class="stat-value"><?= $rt_total ?></span></div></div>
         <div class="stat-card"><div class="stat-icon bg-green"><i class="fas fa-toggle-on"></i></div><div class="stat-info"><span class="stat-label">Active</span><span class="stat-value"><?= $rt_active ?></span></div></div>
         <div class="stat-card"><div class="stat-icon bg-blue"><i class="fas fa-chart-bar"></i></div><div class="stat-info"><span class="stat-label">Total Uses</span><span class="stat-value"><?= number_format($rt_uses) ?></span></div></div>
     </div>
 
-    <!-- Add / edit form -->
-    <div class="panel">
-        <div class="panel-head">
-            <h3><i class="fas fa-<?= $edit_rt ? 'pen' : 'plus-circle' ?>"></i>
-                <?= $edit_rt ? 'Edit Review Type' : 'Add Review Type' ?>
-            </h3>
-            <?php if ($edit_rt): ?>
-                <a href="manage-reviewers?tab=review_types" class="btn btn-secondary btn-sm"><i class="fas fa-times"></i> Cancel</a>
-            <?php endif; ?>
+    <div class="tab-shell mr-subtabs" data-page-tabs="mr-types"<?= (!empty($edit_rt)) ? ' data-page-tabs-fixed' : '' ?>>
+        <div class="tab-nav" role="tablist" aria-label="Sections">
+            <button type="button" role="tab" id="mrTypesList-btn" class="tab-btn<?= (empty($edit_rt)) ? ' active' : '' ?>" aria-controls="mrTypesList" aria-selected="<?= (empty($edit_rt)) ? 'true' : 'false' ?>"><i class="fas fa-layer-group" aria-hidden="true"></i> All review types <span class="badge badge-secondary"><?= (int)($rt_total) ?></span></button>
+            <button type="button" role="tab" id="mrTypesForm-btn" class="tab-btn<?= (!empty($edit_rt)) ? ' active' : '' ?>" aria-controls="mrTypesForm" aria-selected="<?= (!empty($edit_rt)) ? 'true' : 'false' ?>"><i class="fas fa-pen" aria-hidden="true"></i> <?= $edit_rt ? 'Edit review type' : 'Add review type' ?></button>
         </div>
-        <div class="panel-body">
-            <form method="POST" action="includes/process_manage_reviewers.php">
-                <input type="hidden" name="action" value="save_review_type">
-                <?php if ($edit_rt): ?><input type="hidden" name="review_type_id" value="<?= (int)$edit_rt['review_type_id'] ?>"><?php endif; ?>
-                <div class="form-grid">
-                    <div class="form-group">
-                        <label class="form-label">Name <span class="required-mark"></span></label>
-                        <input type="text" name="name" class="form-control" required maxlength="120"
-                               placeholder="e.g. Technical Review, Financial Assessment"
-                               value="<?= h($edit_rt['name'] ?? '') ?>">
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Sort Order</label>
-                        <input type="number" name="sort_order" class="form-control" min="0" max="9999"
-                               value="<?= (int)($edit_rt['sort_order'] ?? 0) ?>">
-                        <span class="form-hint">Lower = first in lists.</span>
-                    </div>
-                    <div class="form-group full">
-                        <label class="form-label">Description <span class="mr-opt">(optional)</span></label>
-                        <textarea name="description" class="form-control" rows="2" maxlength="500"
-                                  placeholder="Briefly describe what this review type covers..."><?= h($edit_rt['description'] ?? '') ?></textarea>
-                    </div>
-                    <?php if ($edit_rt): ?>
-                    <div class="form-group">
-                        <label class="form-label">Status</label>
-                        <select name="is_active" class="form-control">
-                            <option value="1" <?= (int)$edit_rt['is_active']===1?'selected':'' ?>>Active</option>
-                            <option value="0" <?= (int)$edit_rt['is_active']===0?'selected':'' ?>>Inactive</option>
-                        </select>
-                    </div>
-                    <?php endif; ?>
-                </div>
-                <div class="mr-form-actions">
-                    <button type="submit" class="btn btn-primary">
-                        <i class="fas fa-save"></i> <?= $edit_rt ? 'Save Changes' : 'Add Review Type' ?>
-                    </button>
-                    <?php if ($edit_rt): ?>
-                        <a href="manage-reviewers?tab=review_types" class="btn btn-secondary"><i class="fas fa-times"></i> Cancel</a>
-                    <?php endif; ?>
-                </div>
-            </form>
-        </div>
-    </div>
-
+        <div class="tab-panels">
+        <section class="tab-panel mr-sub-panel<?= (empty($edit_rt)) ? ' active' : '' ?>" id="mrTypesList" role="tabpanel" aria-labelledby="mrTypesList-btn">
     <!-- Table -->
     <div class="panel">
         <div class="panel-head">
@@ -1350,6 +1335,64 @@ if ($criteria_cohort !== '')  $crit_base['criteria_cohort'] = $criteria_cohort;
         </div>
         <?php endif; ?>
     </div>
+        </section>
+        <section class="tab-panel mr-sub-panel<?= (!empty($edit_rt)) ? ' active' : '' ?>" id="mrTypesForm" role="tabpanel" aria-labelledby="mrTypesForm-btn">
+    <!-- Add / edit form -->
+    <div class="panel">
+        <div class="panel-head">
+            <h3><i class="fas fa-<?= $edit_rt ? 'pen' : 'plus-circle' ?>"></i>
+                <?= $edit_rt ? 'Edit Review Type' : 'Add Review Type' ?>
+            </h3>
+            <?php if ($edit_rt): ?>
+                <a href="manage-reviewers?tab=review_types" class="btn btn-secondary btn-sm"><i class="fas fa-times"></i> Cancel</a>
+            <?php endif; ?>
+        </div>
+        <div class="panel-body">
+            <form method="POST" action="includes/process_manage_reviewers.php">
+                <input type="hidden" name="action" value="save_review_type">
+                <?php if ($edit_rt): ?><input type="hidden" name="review_type_id" value="<?= (int)$edit_rt['review_type_id'] ?>"><?php endif; ?>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label class="form-label">Name <span class="required-mark"></span></label>
+                        <input type="text" name="name" class="form-control" required maxlength="120"
+                               placeholder="e.g. Technical Review, Financial Assessment"
+                               value="<?= h($edit_rt['name'] ?? '') ?>">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Sort Order</label>
+                        <input type="number" name="sort_order" class="form-control" min="0" max="9999"
+                               value="<?= (int)($edit_rt['sort_order'] ?? 0) ?>">
+                        <span class="form-hint">Lower = first in lists.</span>
+                    </div>
+                    <div class="form-group full">
+                        <label class="form-label">Description <span class="mr-opt">(optional)</span></label>
+                        <textarea name="description" class="form-control" rows="2" maxlength="500"
+                                  placeholder="Briefly describe what this review type covers..."><?= h($edit_rt['description'] ?? '') ?></textarea>
+                    </div>
+                    <?php if ($edit_rt): ?>
+                    <div class="form-group">
+                        <label class="form-label">Status</label>
+                        <select name="is_active" class="form-control">
+                            <option value="1" <?= (int)$edit_rt['is_active']===1?'selected':'' ?>>Active</option>
+                            <option value="0" <?= (int)$edit_rt['is_active']===0?'selected':'' ?>>Inactive</option>
+                        </select>
+                    </div>
+                    <?php endif; ?>
+                </div>
+                <div class="mr-form-actions">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save"></i> <?= $edit_rt ? 'Save Changes' : 'Add Review Type' ?>
+                    </button>
+                    <?php if ($edit_rt): ?>
+                        <a href="manage-reviewers?tab=review_types" class="btn btn-secondary"><i class="fas fa-times"></i> Cancel</a>
+                    <?php endif; ?>
+                </div>
+            </form>
+        </div>
+    </div>
+        </section>
+        </div>
+    </div>
 </div><!-- /#tab-review_types -->
 
 <!-- --------------------------------------------------------------
@@ -1357,187 +1400,14 @@ if ($criteria_cohort !== '')  $crit_base['criteria_cohort'] = $criteria_cohort;
 --------------------------------------------------------------- -->
 <div id="tab-criteria" class="tab-panel mr-tab-panel<?= $active_tab==='criteria'?' active':'' ?>">
 
-    <!-- Add / edit -->
-    <div class="panel">
-        <div class="panel-head">
-            <h3><i class="fas fa-<?= $edit_criteria ? 'pen' : 'plus-circle' ?>"></i>
-                <?= $edit_criteria ? 'Edit Criterion' : 'Add Scoring Criteria' ?>
-            </h3>
-            <?php if ($edit_criteria): ?>
-                <a href="manage-reviewers?tab=criteria" class="btn btn-secondary btn-sm"><i class="fas fa-times"></i> Cancel</a>
-            <?php endif; ?>
+    <div class="tab-shell mr-subtabs" data-page-tabs="mr-criteria"<?= (!empty($edit_criteria)) ? ' data-page-tabs-fixed' : '' ?>>
+        <div class="tab-nav" role="tablist" aria-label="Sections">
+            <button type="button" role="tab" id="mrCritList-btn" class="tab-btn<?= (empty($edit_criteria)) ? ' active' : '' ?>" aria-controls="mrCritList" aria-selected="<?= (empty($edit_criteria)) ? 'true' : 'false' ?>"><i class="fas fa-list-alt" aria-hidden="true"></i> Criteria list <span class="badge badge-secondary"><?= (int)($total_criteria_records) ?></span></button>
+            <button type="button" role="tab" id="mrCritForm-btn" class="tab-btn<?= (!empty($edit_criteria)) ? ' active' : '' ?>" aria-controls="mrCritForm" aria-selected="<?= (!empty($edit_criteria)) ? 'true' : 'false' ?>"><i class="fas fa-plus-circle" aria-hidden="true"></i> <?= $edit_criteria ? 'Edit criterion' : 'Add criteria' ?></button>
+            <button type="button" role="tab" id="mrCritCopy-btn" class="tab-btn" aria-controls="mrCritCopy" aria-selected="false"><i class="fas fa-copy" aria-hidden="true"></i> Copy to opportunity / cohort</button>
         </div>
-        <div class="panel-body">
-
-        <?php if ($edit_criteria): ?>
-        <!-- -- SINGLE EDIT FORM -- -->
-        <form method="POST" action="includes/process_manage_reviewers.php">
-            <input type="hidden" name="action" value="save_criteria">
-            <input type="hidden" name="criteria_id" value="<?= (int)$edit_criteria['criteria_id'] ?>">
-            <div class="form-grid">
-                <div class="form-group">
-                    <label class="form-label">Category <span class="required-mark"></span></label>
-                    <input type="text" name="category" class="form-control" required list="catSugg"
-                           value="<?= h($edit_criteria['category'] ?? '') ?>">
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Max Score <span class="required-mark"></span></label>
-                    <input type="number" name="max_score" class="form-control" min="0" step="0.01" required
-                           value="<?= h((string)($edit_criteria['max_score'] ?? '0')) ?>">
-                </div>
-                <div class="form-group full">
-                    <label class="form-label">Review Type</label>
-                    <select name="review_type_id" class="form-control">
-                        <option value="">Not assigned (all types)</option>
-                        <?php foreach ($review_types as $rt): ?>
-                            <option value="<?= (int)$rt['review_type_id'] ?>"
-                                <?= isset($edit_criteria['review_type_id'])&&(int)$edit_criteria['review_type_id']===(int)$rt['review_type_id']?'selected':'' ?>
-                                <?= (int)$rt['is_active']===0?'disabled':'' ?>>
-                                <?= h($rt['name']) ?><?= (int)$rt['is_active']===0?' (inactive)':'' ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Opportunity</label>
-                    <select name="scope_opportunity_id" class="form-control"><?= rcs_options_html($rcs_options, 'opps', (!empty($edit_criteria['opportunity_id']) ? (string)(int)$edit_criteria['opportunity_id'] : ''), [['', 'All opportunities']]) ?></select>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Cohort</label>
-                    <select name="scope_cohort_id" class="form-control"><?= rcs_options_html($rcs_options, 'cohorts', (!empty($edit_criteria['cohort_id']) ? (string)(int)$edit_criteria['cohort_id'] : ''), [['', 'All cohorts']]) ?></select>
-                </div>
-                <div class="form-group full"><span class="form-hint">An application uses its opportunity's own criteria if there are any, else its cohort's, else the general ones.
-                    Choosing both limits the criteria to that opportunity's applications in that cohort.</span></div>
-                <div class="form-group full">
-                    <label class="form-label">Question / Criterion <span class="required-mark"></span></label>
-                    <textarea name="question" class="form-control" rows="2" required><?= h($edit_criteria['question'] ?? '') ?></textarea>
-                </div>
-                <div class="form-group full">
-                    <label class="form-label">Scoring Guide <span class="mr-opt">(optional)</span></label>
-                    <textarea name="description" class="form-control" rows="3"
-                              placeholder="e.g. 1–3: Minimal; 4–6: Moderate; 7–10: Exceptional..."><?= h($edit_criteria['description'] ?? '') ?></textarea>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Weight</label>
-                    <input type="number" name="weight" class="form-control" min="0.1" max="100" step="0.1"
-                           value="<?= h((string)($edit_criteria['weight'] ?? '1.0')) ?>">
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Status</label>
-                    <select name="is_active" class="form-control">
-                        <option value="1" <?= (int)$edit_criteria['is_active']===1?'selected':'' ?>>Active</option>
-                        <option value="0" <?= (int)$edit_criteria['is_active']===0?'selected':'' ?>>Inactive</option>
-                    </select>
-                </div>
-            </div>
-            <div class="mr-form-actions">
-                <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Update Criterion</button>
-                <a href="manage-reviewers?tab=criteria" class="btn btn-secondary"><i class="fas fa-times"></i> Cancel</a>
-            </div>
-        </form>
-
-        <?php else: ?>
-        <!-- -- BUNDLE ADD FORM -- -->
-        <form method="POST" action="includes/process_manage_reviewers.php" id="bundleForm">
-            <input type="hidden" name="action" value="save_criteria_bundle">
-            <div class="form-grid">
-                <div class="form-group">
-                    <label class="form-label">Review Type</label>
-                    <select name="bundle_review_type_id" class="form-control">
-                        <option value="">Not assigned (all types)</option>
-                        <?php foreach ($review_types as $rt): ?>
-                            <option value="<?= (int)$rt['review_type_id'] ?>" <?= (int)$rt['is_active']===0?'disabled':'' ?>>
-                                <?= h($rt['name']) ?><?= (int)$rt['is_active']===0?' (inactive)':'' ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                    <span class="form-hint">Leave blank to apply to all review types.</span>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Opportunity</label>
-                    <select name="bundle_opportunity_id" class="form-control"><?= rcs_options_html($rcs_options, 'opps', (int)$criteria_opp > 0 ? $criteria_opp : '', [['', 'All opportunities']]) ?></select>
-                    <span class="form-hint">Pick one to give it its own criteria.</span>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Cohort</label>
-                    <select name="bundle_cohort_id" class="form-control"><?= rcs_options_html($rcs_options, 'cohorts', (int)$criteria_cohort > 0 ? $criteria_cohort : '', [['', 'All cohorts']]) ?></select>
-                    <span class="form-hint">Or a cohort (or both).</span>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Default Status</label>
-                    <select name="bundle_is_active" class="form-control">
-                        <option value="1" selected>Active</option>
-                        <option value="0">Inactive</option>
-                    </select>
-                </div>
-            </div>
-
-            <hr class="mr-divider">
-
-            <datalist id="catSugg">
-                <option value="Innovation"><option value="Market Potential">
-                <option value="Team"><option value="Financial Viability">
-                <option value="Impact"><option value="Scalability">
-            </datalist>
-
-            <div id="catBlocks"></div>
-
-            <div class="mr-form-actions">
-                <button type="button" class="btn btn-secondary" id="addCatBtn">
-                    <i class="fas fa-folder-plus"></i> Add Category
-                </button>
-                <button type="submit" class="btn btn-primary">
-                    <i class="fas fa-save"></i> Save All Criteria
-                </button>
-            </div>
-        </form>
-        <?php endif; ?>
-
-        </div>
-    </div>
-
-    <!-- Copy a set to an opportunity / cohort -->
-    <div class="panel">
-        <div class="panel-head">
-            <h3><i class="fas fa-copy"></i> Give an opportunity or cohort its own criteria</h3>
-        </div>
-        <div class="panel-body">
-            <p class="note">Copy an existing set as a starting point, then edit the copies. Applications in that opportunity (or cohort) are then
-                scored with these instead of the general criteria.</p>
-            <form method="POST" action="includes/process_manage_reviewers.php" class="form-grid">
-                <?= csrf_field() ?>
-                <input type="hidden" name="action" value="copy_criteria">
-                <div class="form-group">
-                    <label class="form-label">Review type</label>
-                    <select name="copy_review_type_id" class="form-control" required>
-                        <?php foreach ($review_types as $rt): ?>
-                            <option value="<?= (int)$rt['review_type_id'] ?>" <?= $criteria_rt_id === (int)$rt['review_type_id'] ? 'selected' : '' ?>><?= h($rt['name']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Copy from: opportunity</label>
-                    <select name="from_opportunity_id" class="form-control"><?= rcs_options_html($rcs_options, 'opps', '', [['', 'General (no opportunity)']]) ?></select>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Copy from: cohort</label>
-                    <select name="from_cohort_id" class="form-control"><?= rcs_options_html($rcs_options, 'cohorts', '', [['', 'General (no cohort)']]) ?></select>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Copy to: opportunity</label>
-                    <select name="to_opportunity_id" class="form-control"><?= rcs_options_html($rcs_options, 'opps', '', [['', 'No opportunity']]) ?></select>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Copy to: cohort</label>
-                    <select name="to_cohort_id" class="form-control"><?= rcs_options_html($rcs_options, 'cohorts', '', [['', 'No cohort']]) ?></select>
-                </div>
-                <div class="form-group" style="align-self:end">
-                    <button type="submit" class="btn btn-primary"><i class="fas fa-copy"></i> Copy criteria</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
+        <div class="tab-panels">
+        <section class="tab-panel mr-sub-panel<?= (empty($edit_criteria)) ? ' active' : '' ?>" id="mrCritList" role="tabpanel" aria-labelledby="mrCritList-btn">
     <!-- Criteria table -->
     <div class="panel">
         <div class="panel-head">
@@ -1683,18 +1553,204 @@ if ($criteria_cohort !== '')  $crit_base['criteria_cohort'] = $criteria_cohort;
         </div>
         <?php endif; ?>
     </div>
+        </section>
+        <section class="tab-panel mr-sub-panel<?= (!empty($edit_criteria)) ? ' active' : '' ?>" id="mrCritForm" role="tabpanel" aria-labelledby="mrCritForm-btn">
+    <!-- Add / edit -->
+    <div class="panel">
+        <div class="panel-head">
+            <h3><i class="fas fa-<?= $edit_criteria ? 'pen' : 'plus-circle' ?>"></i>
+                <?= $edit_criteria ? 'Edit Criterion' : 'Add Scoring Criteria' ?>
+            </h3>
+            <?php if ($edit_criteria): ?>
+                <a href="manage-reviewers?tab=criteria" class="btn btn-secondary btn-sm"><i class="fas fa-times"></i> Cancel</a>
+            <?php endif; ?>
+        </div>
+        <div class="panel-body">
 
+        <?php if ($edit_criteria): ?>
+        <!-- -- SINGLE EDIT FORM -- -->
+        <form method="POST" action="includes/process_manage_reviewers.php">
+            <input type="hidden" name="action" value="save_criteria">
+            <input type="hidden" name="criteria_id" value="<?= (int)$edit_criteria['criteria_id'] ?>">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Category <span class="required-mark"></span></label>
+                    <input type="text" name="category" class="form-control" required list="catSugg"
+                           value="<?= h($edit_criteria['category'] ?? '') ?>">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Max Score <span class="required-mark"></span></label>
+                    <input type="number" name="max_score" class="form-control" min="0" step="0.01" required
+                           value="<?= h((string)($edit_criteria['max_score'] ?? '0')) ?>">
+                </div>
+                <div class="form-group full">
+                    <label class="form-label">Review Type</label>
+                    <select name="review_type_id" class="form-control">
+                        <option value="">Not assigned (all types)</option>
+                        <?php foreach ($review_types as $rt): ?>
+                            <option value="<?= (int)$rt['review_type_id'] ?>"
+                                <?= isset($edit_criteria['review_type_id'])&&(int)$edit_criteria['review_type_id']===(int)$rt['review_type_id']?'selected':'' ?>
+                                <?= (int)$rt['is_active']===0?'disabled':'' ?>>
+                                <?= h($rt['name']) ?><?= (int)$rt['is_active']===0?' (inactive)':'' ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Opportunity</label>
+                    <select name="scope_opportunity_id" class="form-control"><?= rcs_options_html($rcs_options, 'opps', (!empty($edit_criteria['opportunity_id']) ? (string)(int)$edit_criteria['opportunity_id'] : ''), [['', 'All opportunities']]) ?></select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Cohort</label>
+                    <select name="scope_cohort_id" class="form-control"><?= rcs_options_html($rcs_options, 'cohorts', (!empty($edit_criteria['cohort_id']) ? (string)(int)$edit_criteria['cohort_id'] : ''), [['', 'All cohorts']]) ?></select>
+                </div>
+                <div class="form-group full"><span class="form-hint">An application uses its opportunity's own criteria if there are any, else its cohort's, else the general ones.
+                    Choosing both limits the criteria to that opportunity's applications in that cohort.</span></div>
+                <div class="form-group full">
+                    <label class="form-label">Question / Criterion <span class="required-mark"></span></label>
+                    <textarea name="question" class="form-control" rows="2" required><?= h($edit_criteria['question'] ?? '') ?></textarea>
+                </div>
+                <div class="form-group full">
+                    <label class="form-label">Scoring Guide <span class="mr-opt">(optional)</span></label>
+                    <textarea name="description" class="form-control" rows="3"
+                              placeholder="e.g. 1–3: Minimal; 4–6: Moderate; 7–10: Exceptional..."><?= h($edit_criteria['description'] ?? '') ?></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Weight</label>
+                    <input type="number" name="weight" class="form-control" min="0.1" max="100" step="0.1"
+                           value="<?= h((string)($edit_criteria['weight'] ?? '1.0')) ?>">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Status</label>
+                    <select name="is_active" class="form-control">
+                        <option value="1" <?= (int)$edit_criteria['is_active']===1?'selected':'' ?>>Active</option>
+                        <option value="0" <?= (int)$edit_criteria['is_active']===0?'selected':'' ?>>Inactive</option>
+                    </select>
+                </div>
+            </div>
+            <div class="mr-form-actions">
+                <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Update Criterion</button>
+                <a href="manage-reviewers?tab=criteria" class="btn btn-secondary"><i class="fas fa-times"></i> Cancel</a>
+            </div>
+        </form>
+
+        <?php else: ?>
+        <!-- -- BUNDLE ADD FORM -- -->
+        <form method="POST" action="includes/process_manage_reviewers.php" id="bundleForm">
+            <input type="hidden" name="action" value="save_criteria_bundle">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Review Type</label>
+                    <select name="bundle_review_type_id" class="form-control">
+                        <option value="">Not assigned (all types)</option>
+                        <?php foreach ($review_types as $rt): ?>
+                            <option value="<?= (int)$rt['review_type_id'] ?>" <?= (int)$rt['is_active']===0?'disabled':'' ?>>
+                                <?= h($rt['name']) ?><?= (int)$rt['is_active']===0?' (inactive)':'' ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                    <span class="form-hint">Leave blank to apply to all review types.</span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Opportunity</label>
+                    <select name="bundle_opportunity_id" class="form-control"><?= rcs_options_html($rcs_options, 'opps', (int)$criteria_opp > 0 ? $criteria_opp : '', [['', 'All opportunities']]) ?></select>
+                    <span class="form-hint">Pick one to give it its own criteria.</span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Cohort</label>
+                    <select name="bundle_cohort_id" class="form-control"><?= rcs_options_html($rcs_options, 'cohorts', (int)$criteria_cohort > 0 ? $criteria_cohort : '', [['', 'All cohorts']]) ?></select>
+                    <span class="form-hint">Or a cohort (or both).</span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Default Status</label>
+                    <select name="bundle_is_active" class="form-control">
+                        <option value="1" selected>Active</option>
+                        <option value="0">Inactive</option>
+                    </select>
+                </div>
+            </div>
+
+            <hr class="mr-divider">
+
+            <datalist id="catSugg">
+                <option value="Innovation"><option value="Market Potential">
+                <option value="Team"><option value="Financial Viability">
+                <option value="Impact"><option value="Scalability">
+            </datalist>
+
+            <div id="catBlocks"></div>
+
+            <div class="mr-form-actions">
+                <button type="button" class="btn btn-secondary" id="addCatBtn">
+                    <i class="fas fa-folder-plus"></i> Add Category
+                </button>
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-save"></i> Save All Criteria
+                </button>
+            </div>
+        </form>
+        <?php endif; ?>
+
+        </div>
+    </div>
+        </section>
+        <section class="tab-panel mr-sub-panel" id="mrCritCopy" role="tabpanel" aria-labelledby="mrCritCopy-btn">
+    <!-- Copy a set to an opportunity / cohort -->
+    <div class="panel">
+        <div class="panel-head">
+            <h3><i class="fas fa-copy"></i> Give an opportunity or cohort its own criteria</h3>
+        </div>
+        <div class="panel-body">
+            <p class="note">Copy an existing set as a starting point, then edit the copies. Applications in that opportunity (or cohort) are then
+                scored with these instead of the general criteria.</p>
+            <form method="POST" action="includes/process_manage_reviewers.php" class="form-grid">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="copy_criteria">
+                <div class="form-group">
+                    <label class="form-label">Review type</label>
+                    <select name="copy_review_type_id" class="form-control" required>
+                        <?php foreach ($review_types as $rt): ?>
+                            <option value="<?= (int)$rt['review_type_id'] ?>" <?= $criteria_rt_id === (int)$rt['review_type_id'] ? 'selected' : '' ?>><?= h($rt['name']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Copy from: opportunity</label>
+                    <select name="from_opportunity_id" class="form-control"><?= rcs_options_html($rcs_options, 'opps', '', [['', 'General (no opportunity)']]) ?></select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Copy from: cohort</label>
+                    <select name="from_cohort_id" class="form-control"><?= rcs_options_html($rcs_options, 'cohorts', '', [['', 'General (no cohort)']]) ?></select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Copy to: opportunity</label>
+                    <select name="to_opportunity_id" class="form-control"><?= rcs_options_html($rcs_options, 'opps', '', [['', 'No opportunity']]) ?></select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Copy to: cohort</label>
+                    <select name="to_cohort_id" class="form-control"><?= rcs_options_html($rcs_options, 'cohorts', '', [['', 'No cohort']]) ?></select>
+                </div>
+                <div class="form-group" style="align-self:end">
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-copy"></i> Copy criteria</button>
+                </div>
+            </form>
+        </div>
+    </div>
+        </section>
+        </div>
+    </div>
 </div><!-- /#tab-criteria -->
 
 </div><!-- /.page-stack -->
+<?php include 'includes/page-tabs.php'; ?>
 
 <script>
 /* -- Tab switching --------------------------------------------- */
-document.querySelectorAll('.tab-btn[data-tab]').forEach(btn => {
+document.querySelectorAll('.mr-tabs .tab-btn[data-tab]').forEach(btn => {
     btn.addEventListener('click', () => {
         const key = btn.dataset.tab;
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+        document.querySelectorAll('.mr-tabs .tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.mr-tab-panel').forEach(p => p.classList.remove('active'));
         btn.classList.add('active');
         const panel = document.getElementById('tab-' + key);
         if (panel) panel.classList.add('active');
