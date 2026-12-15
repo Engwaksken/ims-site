@@ -327,6 +327,27 @@ $rem_recent    = $rem_ready ? apprem_recent_ids($conn, $opportunity_id, 3600) : 
 $rem_scope_all = $rem_is_admin && (($_GET['rem_scope'] ?? '') === 'all');
 $rem_stats     = $rem_ready ? apprem_stats($conn, $rem_scope_all ? 0 : $opportunity_id) : null;
 
+// Assign reviewers to the ticked applications (same rules as Manage Reviewers).
+require_once __DIR__ . '/includes/reviewer-pool.php';
+$ma_can_assign = ims_allowed('reviewers.manage', ['Administrator', 'MEAL Lead', 'Programs Lead', 'Program Director'], 'Manage reviewers, review types and assignments');
+$ma_pool = [];
+$ma_review_types = [];
+if ($ma_can_assign) {
+    try {
+        foreach (ims_reviewer_pool_list($conn) as $r) {
+            if (!empty($r['in_pool']) || ($r['role'] ?? '') === 'Reviewer') {
+                $ma_pool[] = $r;
+            }
+        }
+        $res = $conn->query('SELECT review_type_id, name FROM review_types WHERE is_active = 1 ORDER BY sort_order ASC, name ASC');
+        while ($res && ($row = $res->fetch_assoc())) {
+            $ma_review_types[] = $row;
+        }
+    } catch (Throwable $e) {
+        error_log('[manage-applications] reviewers: ' . $e->getMessage());
+    }
+}
+
 // Outcomes are internal until released through Application Communications.
 require_once __DIR__ . '/includes/application-comms.php';
 $acg_ready  = acg_ensure_schema($conn);
@@ -449,6 +470,9 @@ $rem_days_text = $rem_settings['days_before']
 .ma-rem-box h4 { margin: 0 0 8px; font-size: 13.5px; }
 .ma-rem-box .form-group { margin-bottom: 10px; }
 .ma-rem-intro { margin: 0 0 12px; font-size: 13.5px; }
+.ma-rev-list { padding: 4px; }
+.ma-rev-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-weight: normal; margin: 0; }
+.ma-rev-item:hover { background: var(--ink-50, #f3f4f6); }
 .ma-rem-list { max-height: 260px; overflow-y: auto; border: 1px solid var(--ink-50); border-radius: 8px; margin-bottom: 14px; }
 .ma-rem-list table { width: 100%; margin: 0; font-size: 12.5px; }
 .ma-rs-meta { margin: 0; font-size: 12.5px; color: var(--ink-400); }
@@ -707,6 +731,11 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
             <button type="submit" class="btn btn-primary btn-sm" onclick="return confirmBulkAction()">
                 <i class="fas fa-check"></i> Apply
             </button>
+            <?php if ($ma_can_assign): ?>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="openAssignModal()">
+                    <i class="fas fa-user-plus" aria-hidden="true"></i> Assign reviewers
+                </button>
+            <?php endif; ?>
             <?php if ($rem_ready && $rem_opp_open && $rem_open): ?>
                 <button type="button" class="btn btn-secondary btn-sm" onclick="openRemindModal('selected')">
                     <i class="fas fa-bell" aria-hidden="true"></i> Remind selected drafts
@@ -1163,11 +1192,96 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
 <script type="application/json" id="remindDraftsData"><?= json_encode($rem_modal_data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?></script>
 <?php endif; ?>
 
+<?php if ($ma_can_assign): ?>
+<div id="assignRevModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="assignRevTitle" aria-hidden="true">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3 id="assignRevTitle"><i class="fas fa-user-plus" aria-hidden="true"></i> Assign reviewers</h3>
+            <button type="button" class="modal-close" onclick="closeModal('assignRevModal')" aria-label="Close">&times;</button>
+        </div>
+        <form method="POST" action="includes/process_manage_reviewers.php" id="assignRevForm">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="assign_reviewers">
+            <input type="hidden" name="cohort_id" value="any">
+            <input type="hidden" name="return_opportunity" value="<?= (int)$opportunity_id ?>">
+            <div id="assignRevIds"></div>
+            <div class="modal-body">
+                <p class="ma-rem-intro" id="assignRevIntro"></p>
+                <?php if (!$ma_pool): ?>
+                    <p class="text-muted">Nobody is on the Reviewers list yet. <a href="manage-reviewers?tab=reviewers">Add reviewers</a> first.</p>
+                <?php elseif (!$ma_review_types): ?>
+                    <p class="text-muted">There is no active review type. <a href="manage-reviewers?tab=review_types">Create one</a> first.</p>
+                <?php else: ?>
+                    <div class="form-group">
+                        <label class="form-label" for="ma_rt">Review type</label>
+                        <select id="ma_rt" class="form-control" name="review_type_id" required>
+                            <?php foreach ($ma_review_types as $rt): ?>
+                                <option value="<?= (int)$rt['review_type_id'] ?>"><?= h($rt['name']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <span class="form-label">Reviewers <span class="badge badge-secondary" id="assignRevCount">0</span></span>
+                        <input type="search" class="form-control" id="assignRevSearch" placeholder="Search names or emails" aria-label="Search reviewers" style="margin-bottom:8px">
+                        <div class="ma-rem-list ma-rev-list">
+                            <?php foreach ($ma_pool as $rv): ?>
+                                <label class="ma-rev-item" data-text="<?= h(mb_strtolower($rv['full_name'] . ' ' . ($rv['email'] ?? '') . ' ' . ($rv['role'] ?? ''), 'UTF-8')) ?>">
+                                    <input type="checkbox" class="ma-check" name="reviewer_ids[]" value="<?= (int)$rv['user_id'] ?>">
+                                    <span><?= h($rv['full_name']) ?> <small class="text-muted"><?= h($rv['role'] ?? '') ?></small></span>
+                                </label>
+                            <?php endforeach; ?>
+                            <p class="text-muted" id="assignRevNone" hidden style="padding:6px 10px">No matches.</p>
+                        </div>
+                        <p class="form-hint">Only Submitted, Under Review and Shortlisted applications take reviewers. Reviewers already assigned
+                            with this review type are skipped. Each reviewer gets an email, a bell and a push alert.</p>
+                    </div>
+                <?php endif; ?>
+            </div>
+            <div class="modal-footer">
+                <button type="button" onclick="closeModal('assignRevModal')" class="btn btn-secondary"><i class="fas fa-times" aria-hidden="true"></i> Cancel</button>
+                <?php if ($ma_pool && $ma_review_types): ?>
+                    <button type="submit" class="btn btn-primary" id="assignRevSubmit"><i class="fas fa-user-plus" aria-hidden="true"></i> Assign</button>
+                <?php endif; ?>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
+
 </div><!-- /.page-stack -->
 
 <?php include 'includes/footer.php'; ?>
 
 <script>
+/* -- Assign reviewers to the ticked applications ----------------- */
+function openAssignModal() {
+    const ids = Array.from(document.querySelectorAll('#bulkForm .app-checkbox:checked')).map(c => c.value);
+    if (!ids.length) { alert('Tick the applications to assign reviewers to first.'); return; }
+    document.getElementById('assignRevIds').innerHTML =
+        ids.map(id => '<input type="hidden" name="application_ids[]" value="' + parseInt(id, 10) + '">').join('');
+    document.getElementById('assignRevIntro').textContent =
+        ids.length + ' application' + (ids.length === 1 ? '' : 's') + ' selected. Tick the reviewers to assign.';
+    openModal('assignRevModal');
+}
+(function () {
+    const form = document.getElementById('assignRevForm');
+    if (!form) return;
+    const items = Array.from(form.querySelectorAll('.ma-rev-item'));
+    const count = document.getElementById('assignRevCount');
+    const none  = document.getElementById('assignRevNone');
+    const recount = () => { if (count) count.textContent = form.querySelectorAll('input[name="reviewer_ids[]"]:checked').length; };
+    form.addEventListener('change', recount);
+    const search = document.getElementById('assignRevSearch');
+    if (search) search.addEventListener('input', () => {
+        const q = search.value.trim().toLowerCase(); let shown = 0;
+        items.forEach(it => { const ok = !q || it.dataset.text.includes(q); it.hidden = !ok; if (ok) shown++; });
+        none.hidden = shown > 0;
+    });
+    form.addEventListener('submit', e => {
+        if (!form.querySelector('input[name="reviewer_ids[]"]:checked')) { e.preventDefault(); alert('Tick at least one reviewer.'); }
+    });
+})();
+
 /* -- Tabs: Applications / Draft reminders / Reminder statistics -- */
 (function () {
     const buttons = Array.from(document.querySelectorAll('[data-ma-tab]'));

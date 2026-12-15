@@ -38,6 +38,12 @@ function redirectTo(string $tab = 'assign', array $params = []): never
         header('Location: ../view-application?id=' . $returnApp . '#reviews');
         exit();
     }
+    // ...and Manage Applications sends return_opportunity.
+    $returnOpp = (int)($_POST['return_opportunity'] ?? 0);
+    if ($returnOpp > 0) {
+        header('Location: ../manage-applications?opportunity_id=' . $returnOpp);
+        exit();
+    }
     $params = array_merge(['tab' => $tab], $params);
 
     $clean = [];
@@ -330,13 +336,16 @@ try {
         }
 
         // Keep only Pending/Shortlisted applications in the chosen cohort
-        // (cohort 0 = applications with no cohort).
+        // (cohort 0 = applications with no cohort). 'any' = the applications
+        // were picked from one opportunity's list, so no cohort check.
         $cohort_raw = trim((string)($_POST['cohort_id'] ?? ''));
-        if ($cohort_raw === '' || !ctype_digit($cohort_raw)) {
+        if ($cohort_raw !== 'any' && ($cohort_raw === '' || !ctype_digit($cohort_raw))) {
             $_SESSION['error'] = 'Please choose a cohort.';
             redirectTo('assign');
         }
         $cohort_id = (int)$cohort_raw;
+        $cohort_sql = $cohort_raw === 'any' ? '' : "AND COALESCE(a.cohort_id, ao.cohort_id, 0) = {$cohort_id}";
+        $picked_count = count($application_ids);
         $ids = implode(',', array_map('intval', $application_ids));
         $res = $conn->query("
             SELECT a.application_id
@@ -344,14 +353,16 @@ try {
             INNER JOIN application_opportunities ao ON ao.opportunity_id = a.opportunity_id
             WHERE a.application_id IN ($ids)
               AND a.status IN ('Submitted','Under Review','Pending','Shortlisted')
-              AND COALESCE(a.cohort_id, ao.cohort_id, 0) = {$cohort_id}
+              {$cohort_sql}
         ");
         $application_ids = [];
         while ($res && ($row = $res->fetch_assoc())) {
             $application_ids[] = (int)$row['application_id'];
         }
         if (empty($application_ids)) {
-            $_SESSION['error'] = 'None of the selected applicants belong to that cohort.';
+            $_SESSION['error'] = $cohort_raw === 'any'
+                ? 'None of the selected applications can take reviewers (only Submitted, Under Review and Shortlisted can).'
+                : 'None of the selected applicants belong to that cohort.';
             redirectTo('assign');
         }
 
@@ -547,7 +558,9 @@ try {
             . ($skipped ? ' ' . $skipped . ' duplicate(s) skipped.' : '')
             . ($assigned ? ' ' . $emailsSent . ' notification email(s) sent.' : '')
             . ($emailsFail ? ' ' . $emailsFail . ' email(s) failed.' : '')
-            . ($movedToReview ? ' ' . $movedToReview . ' application(s) moved to Under Review.' : '');
+            . ($movedToReview ? ' ' . $movedToReview . ' application(s) moved to Under Review.' : '')
+            . ($picked_count > count($application_ids)
+                ? ' ' . ($picked_count - count($application_ids)) . ' selected application(s) left out: not Submitted, Under Review or Shortlisted.' : '');
 
         redirectTo('assign');
     }
