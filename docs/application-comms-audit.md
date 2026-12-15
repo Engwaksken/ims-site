@@ -153,11 +153,26 @@ Run: `php tests/application-comms-test.php` (pure) and, with a throwaway DB only
 Tests after this pass: **142 passed, 0 failed** (56 pure + 86 database). Added checks: independence, named people (T25 for
 approvers and releasers), general messages, unverified ledger rows, notifications, waiting list, bell link.
 
-## 7. Remaining open decisions
-- Approval counts and the role defaults in `ACG_PERMS`.
-- Which statuses count as decisions: Shortlisted, Waitlisted, Accepted, Rejected (and NSP "Selected"). Under Review is not.
-- Portal publication: an outcome becomes visible **when the applicant's message is delivered** (not at release).
+## 7. Owner decisions (2026-12-15) and push alerts
+- **Who assigns people**: new permission `applications.comms_assign` (default Administrator, Programs Lead, Program Director) on a
+  separate "Assigned people" card. Only users holding the matching permission can be assigned. Saved via `acg_save_members()`
+  and audited as `members_assigned`. The rest of the policy (approval counts, cutoff, timezone) stays Administrator-only.
+- **Decision statuses**: Shortlisted, Waitlisted, Accepted, Rejected (and NSP "Selected"). Under Review is not a decision.
+- **When applicants see an outcome**: only after the whole process (screening confirmed, approvals, release) and once their
+  email is delivered.
+- **SMS**: not implemented (left as is).
+- **Push alerts to staff** (`includes/web-push.php`, `push-api.php`, `public/push-sw.js`, `public/js/push.js`): staff turn them
+  on per device with the button at the top of Application Communications. Every bell notification of this workflow (assignment,
+  approval needed, returned, ready to release, released) also goes as a standard Web Push (VAPID, ES256, no library). The
+  push carries no text; the service worker fetches it with the staff member's own session (`push-api?action=pending`), so
+  no applicant or decision details pass through Google/Mozilla/Apple push services. Expired subscriptions (404/410) are
+  removed. The VAPID key is generated once and stored in `push_vapid`. Needs HTTPS. Applicants and reviewers cannot subscribe.
+
+Tests: **156 passed, 0 failed** (60 pure + 96 database), including VAPID signature verification and push delivery/expiry.
+
+## 8. Still open
+- Approval counts and role defaults in `ACG_PERMS` (current: 2 selection approvals, 1 communications approval).
 - If staff change an outcome after a different one was delivered, the applicant keeps seeing the delivered one until a new
   communication is released.
-- SMS/push channels do not exist in this codebase; only email is implemented.
 - `sendEmail()` has no idempotency key; a provider-accepted message cannot be recalled. Timeouts are reconciled manually.
+- Push has not been tried on a real browser/push service yet (needs the HTTPS site).

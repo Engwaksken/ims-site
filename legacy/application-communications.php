@@ -93,6 +93,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ready) {
             if (!$can['policy']) acp_finish($back, 'You cannot change the communication policy.', '');
             acp_finish(acp_back($opportunity_id), acg_save_policy($conn, $opportunity_id, $_POST, $uid), 'Communication policy saved.');
 
+        case 'save_members':
+            if (!$can['assign']) acp_finish($back, 'You cannot assign people for this opportunity.', '');
+            acp_finish(acp_back($opportunity_id), acg_save_members($conn, $opportunity_id, (array)($_POST['members'] ?? []), $uid), 'Assignments saved. Newly assigned people were notified.');
+
         case 'finalize_screening':
             if (!$can['finalize']) acp_finish($back, 'You cannot confirm screening.', '');
             if (empty($_POST['confirm'])) acp_finish($back, 'Tick the confirmation box first.', '');
@@ -245,6 +249,8 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
         <h1><i class="fas fa-envelope-open-text" aria-hidden="true"></i> Application Communications</h1>
         <p class="acp-muted">Applicants learn an outcome only from here: after the deadline, once screening is confirmed finished,
             independently approved and explicitly released.</p>
+        <p class="acp-muted" style="margin:6px 0 0"><button type="button" class="btn btn-secondary btn-sm" data-push-toggle data-csrf="<?= h(csrf_token()) ?>">Turn on push alerts on this device</button>
+            <span data-push-status></span></p>
     </div>
     <?php if ($opp): ?>
         <a class="btn btn-secondary btn-sm" href="manage-applications?opportunity_id=<?= (int)$opportunity_id ?>"><i class="fas fa-arrow-left" aria-hidden="true"></i> Manage Applications</a>
@@ -320,8 +326,15 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
     $unverified = acg_unverified($conn, $opportunity_id);
     $memberIds = [];
     foreach (acg_members($conn, $opportunity_id) as $m) $memberIds[$m['kind']][] = (int)$m['user_id'];
-    $staffUsers = $can['policy'] ? acg_fetch_all($conn, "SELECT user_id, full_name, role FROM users WHERE is_active = 1
-        AND role NOT IN ('Applicant', 'Member', 'Visitor', 'Event Attendee', 'Guest', 'Reviewer') ORDER BY full_name") : [];
+    $eligibleMembers = ['selection' => [], 'communication' => [], 'release' => []];
+    if ($can['assign']) {
+        foreach (['selection' => 'selection', 'communication' => 'comms', 'release' => 'release'] as $mk => $permKey) {
+            $ids = acg_users_with($conn, $permKey);
+            if ($ids) {
+                $eligibleMembers[$mk] = acg_fetch_all($conn, 'SELECT user_id, full_name, role FROM users WHERE user_id IN (' . implode(',', array_map('intval', $ids)) . ') ORDER BY full_name');
+            }
+        }
+    }
     $batches = acg_fetch_all($conn, 'SELECT * FROM app_comm_batches WHERE opportunity_id = ? ORDER BY batch_id DESC', 'i', [$opportunity_id]);
     $delivery = ['sent' => 0, 'failed' => 0, 'pending' => 0];
     foreach (acg_fetch_all($conn, "SELECT r.delivery_status, COUNT(*) n FROM app_comm_recipients r JOIN app_comm_batches b ON b.batch_id = r.batch_id
@@ -412,22 +425,6 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
                     requires screening to be confirmed again. Lowering approval counts is recorded in the audit trail.</p>
                 <label><input type="checkbox" name="release_independent" value="1" <?= (int)($policy['release_independent'] ?? 1) === 1 ? 'checked' : '' ?>>
                     The release officer must not be the preparer or one of the approvers (recommended)</label>
-                <h4 style="margin-top:12px">Named people (optional)</h4>
-                <p class="acp-muted">Leave a list empty to let anyone with the permission act. When names are chosen, only they can act for this
-                    opportunity (they still need the permission). Hold Ctrl to pick several.</p>
-                <input type="hidden" name="members[_]" value="">
-                <div class="acp-row">
-                <?php foreach (ACG_MEMBER_KINDS as $mk => $mlabel): ?>
-                    <div class="form-group">
-                        <label class="form-label" for="m_<?= h($mk) ?>"><?= h($mlabel) ?></label>
-                        <select id="m_<?= h($mk) ?>" class="form-control" name="members[<?= h($mk) ?>][]" multiple size="5">
-                            <?php foreach ($staffUsers as $su): ?>
-                                <option value="<?= (int)$su['user_id'] ?>" <?= in_array((int)$su['user_id'], $memberIds[$mk] ?? [], true) ? 'selected' : '' ?>><?= h($su['full_name'] . ' (' . $su['role'] . ')') ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                <?php endforeach; ?>
-                </div>
                 <label><input type="checkbox" name="comms_enabled" value="1" <?= !empty($policy['comms_enabled']) ? 'checked' : '' ?>> Allow decision communication for this opportunity</label>
                 <div><button class="btn btn-primary btn-sm">Save policy</button></div>
             </form>
@@ -435,9 +432,38 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
             <p>Selection approvers: <?= (int)$policy['required_selection_approvals'] ?> &middot; Communications approvers: <?= (int)$policy['required_comms_approvals'] ?>
                &middot; Timezone: <?= h($tz) ?> &middot; Cutoff: <?= h($fmt($policy['closing_at'], $tz)) ?> &middot; <?= $policy['comms_enabled'] ? 'Enabled' : 'Disabled' ?>
                &middot; Independent release: <?= (int)($policy['release_independent'] ?? 1) === 1 ? 'yes' : 'no' ?></p>
-            <?php foreach (ACG_MEMBER_KINDS as $mk => $mlabel): if (!empty($memberIds[$mk])): ?>
-                <p class="acp-muted"><?= h($mlabel) ?>: <?= h(implode(', ', array_map($userName, $memberIds[$mk]))) ?></p>
+        <?php endif; ?>
+    </div></div>
+
+    <div class="card"><div class="card-body">
+        <h3>Assigned people</h3>
+        <p class="acp-muted">Leave a list empty to let anyone with the permission act. When names are chosen, only they can act for this
+            opportunity. Only people who hold the permission are listed. Assigned people get a bell and push alert for each step.</p>
+        <?php if ($can['assign']): ?>
+            <form method="POST">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="save_members">
+                <input type="hidden" name="opportunity_id" value="<?= (int)$opportunity_id ?>">
+                <div class="acp-row">
+                <?php foreach (ACG_MEMBER_KINDS as $mk => $mlabel): ?>
+                    <div class="form-group">
+                        <label class="form-label" for="m_<?= h($mk) ?>"><?= h($mlabel) ?></label>
+                        <select id="m_<?= h($mk) ?>" class="form-control" name="members[<?= h($mk) ?>][]" multiple size="5">
+                            <?php foreach ($eligibleMembers[$mk] as $su): ?>
+                                <option value="<?= (int)$su['user_id'] ?>" <?= in_array((int)$su['user_id'], $memberIds[$mk] ?? [], true) ? 'selected' : '' ?>><?= h($su['full_name'] . ' (' . $su['role'] . ')') ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <p class="acp-muted">Hold Ctrl (Cmd on Mac) to pick several.</p>
+                    </div>
+                <?php endforeach; ?>
+                </div>
+                <button class="btn btn-primary btn-sm">Save assignments</button>
+            </form>
+        <?php else: ?>
+            <?php $anyNamed = false; foreach (ACG_MEMBER_KINDS as $mk => $mlabel): if (!empty($memberIds[$mk])): $anyNamed = true; ?>
+                <p><?= h($mlabel) ?>: <?= h(implode(', ', array_map($userName, $memberIds[$mk]))) ?></p>
             <?php endif; endforeach; ?>
+            <?php if (!$anyNamed): ?><p class="acp-muted">Nobody assigned: anyone with the permission can act.</p><?php endif; ?>
         <?php endif; ?>
     </div></div>
 
@@ -740,4 +766,5 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
 <?php endif; ?>
 </div>
 
+<script src="../js/push.js" defer></script>
 <?php include 'includes/footer.php'; ?>

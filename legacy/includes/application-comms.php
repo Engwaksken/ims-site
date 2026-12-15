@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/web-push.php';
+
 /*
 |--------------------------------------------------------------------------
 | Application decision communications: policy, approvals and release gate
@@ -55,7 +57,8 @@ const ACG_GENERAL = 'General';
 /** what => [permission name, default roles, label]. One place for page, inbox and notifications. */
 const ACG_PERMS = [
     'view'      => ['applications.comms_view', ['Administrator', 'Programs Lead', 'MEAL Lead', 'Program Director', 'Executive Director'], 'See application decision communications and their status'],
-    'policy'    => ['applications.comms_policy', ['Administrator'], 'Configure an opportunity\'s decision communication policy (cutoff, timezone, approval counts, approvers)'],
+    'policy'    => ['applications.comms_policy', ['Administrator'], 'Configure an opportunity\'s decision communication policy (cutoff, timezone, approval counts)'],
+    'assign'    => ['applications.comms_assign', ['Administrator', 'Programs Lead', 'Program Director'], 'Assign the named approvers and release officers for an opportunity\'s communications'],
     'finalize'  => ['applications.screening_finalize', ['Administrator', 'Program Director', 'Programs Lead'], 'Confirm that screening of an opportunity is finished (or reopen it)'],
     'prepare'   => ['applications.comms_prepare', ['Administrator', 'Programs Lead'], 'Prepare applicant decision communications (content and recipients)'],
     'selection' => ['applications.selection_approve', ['Administrator', 'Program Director', 'Programs Lead', 'Executive Director'], 'Approve or return selection decisions before they are communicated'],
@@ -678,16 +681,21 @@ function acg_users_with(mysqli $conn, string $what, int $opportunityId = 0, ?str
 }
 
 /** Bell notification (notify_user) to each user, skipping $exclude. Never throws. */
-function acg_notify(array $userIds, string $title, string $message, int $batchId, array $exclude = []): void
+function acg_notify(array $userIds, string $title, string $message, int $batchId, array $exclude = [], string $url = '', string $refType = 'app_comm_batch'): void
 {
-    if (!function_exists('notify_user')) {
-        return;
-    }
     $exclude = array_map('intval', $exclude);
+    $url = $url !== '' ? $url : 'application-communications?batch_id=' . $batchId . '#batch';
+    $conn = $GLOBALS['acg_push_conn'] ?? (function_exists('db_connect') ? db_connect() : ($GLOBALS['conn'] ?? null));
     foreach (array_unique(array_map('intval', $userIds)) as $uid) {
         if ($uid > 0 && !in_array($uid, $exclude, true)) {
             try {
-                notify_user($uid, $title, $message, 'info', $batchId, 'app_comm_batch');
+                if (function_exists('notify_user')) {
+                    notify_user($uid, $title, $message, 'info', $batchId, $refType);
+                }
+                // Browser push to the staff member's subscribed devices (if any).
+                if ($conn instanceof mysqli) {
+                    wp_push_user($conn, $uid, $title, $message, $url);
+                }
             } catch (Throwable $e) {
                 error_log('[application-comms] notify: ' . $e->getMessage());
             }
@@ -1423,22 +1431,6 @@ function acg_save_policy(mysqli $conn, int $opportunityId, array $in, int $actor
         'iiiisisis', [$opportunityId, $enabled, $sel, $com, $tzName, $independent, $closingUtc, $actorId, $now]);
     $details = ['comms_enabled' => $enabled, 'selection' => $sel, 'comms' => $com, 'timezone' => $tzName, 'release_independent' => $independent, 'closing_at_utc' => $closingUtc];
 
-    // Named people per slot (optional). Only replaced when the form sent the lists.
-    if (array_key_exists('members', $in)) {
-        $members = (array)$in['members'];
-        $oldMembers = acg_members($conn, $opportunityId);
-        acg_exec($conn, 'DELETE FROM app_comm_scope_members WHERE opportunity_id = ?', 'i', [$opportunityId]);
-        foreach (ACG_MEMBER_KINDS as $kind => $_) {
-            foreach (array_unique(array_map('intval', (array)($members[$kind] ?? []))) as $uid) {
-                if ($uid > 0) {
-                    acg_exec($conn, 'INSERT INTO app_comm_scope_members (opportunity_id, kind, user_id, added_by, added_at) VALUES (?, ?, ?, ?, ?)',
-                        'isiis', [$opportunityId, $kind, $uid, $actorId, $now]);
-                }
-            }
-        }
-        $details['members'] = array_map(static fn($k) => array_map('intval', array_values(array_unique((array)($members[$k] ?? [])))), array_combine(array_keys(ACG_MEMBER_KINDS), array_keys(ACG_MEMBER_KINDS)));
-        $details['previous_members'] = $oldMembers;
-    }
     if ($old) {
         $details['previous'] = [
             'comms_enabled' => (int)$old['comms_enabled'], 'selection' => (int)$old['required_selection_approvals'],
@@ -1453,6 +1445,62 @@ function acg_save_policy(mysqli $conn, int $opportunityId, array $in, int $actor
         }
     }
     acg_audit($conn, 'policy_saved', $actorId, $opportunityId, null, null, $details);
+    // Named people can also be passed here (tests, scripts); the page uses acg_save_members.
+    if (array_key_exists('members', $in)) {
+        $r = acg_save_members($conn, $opportunityId, (array)$in['members'], $actorId);
+        if ($r !== true) {
+            return $r;
+        }
+    }
+    return true;
+}
+
+/**
+ * Replace the named selection approvers, communications approvers and release
+ * officers of an opportunity (empty list = anyone holding the permission).
+ * Each named person must hold the matching permission. Newly named people get
+ * a bell + push notification. Audited.
+ */
+function acg_save_members(mysqli $conn, int $opportunityId, array $members, int $actorId): bool|string
+{
+    if (!acg_opportunity($conn, $opportunityId)) {
+        return 'Opportunity not found.';
+    }
+    $permFor = ['selection' => 'selection', 'communication' => 'comms', 'release' => 'release'];
+    $clean = [];
+    foreach (ACG_MEMBER_KINDS as $kind => $label) {
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array)($members[$kind] ?? [])), static fn($i) => $i > 0)));
+        $holders = acg_users_with($conn, $permFor[$kind]);
+        foreach ($ids as $id) {
+            if (!in_array($id, $holders, true)) {
+                return "One of the people chosen as {$label} does not have that permission.";
+            }
+        }
+        $clean[$kind] = $ids;
+    }
+    $old = acg_members($conn, $opportunityId);
+    $had = [];
+    foreach ($old as $m) {
+        $had[$m['kind']][] = (int)$m['user_id'];
+    }
+    $now = acg_utc_sql();
+    acg_exec($conn, 'DELETE FROM app_comm_scope_members WHERE opportunity_id = ?', 'i', [$opportunityId]);
+    foreach ($clean as $kind => $ids) {
+        foreach ($ids as $uid) {
+            acg_exec($conn, 'INSERT INTO app_comm_scope_members (opportunity_id, kind, user_id, added_by, added_at) VALUES (?, ?, ?, ?, ?)',
+                'isiis', [$opportunityId, $kind, $uid, $actorId, $now]);
+        }
+    }
+    acg_audit($conn, 'members_assigned', $actorId, $opportunityId, null, null, ['members' => $clean, 'previous_members' => $old]);
+    $title = (string)(acg_opportunity($conn, $opportunityId)['opportunity_title'] ?? 'an opportunity');
+    foreach ($clean as $kind => $ids) {
+        $new = array_diff($ids, $had[$kind] ?? []);
+        if ($new) {
+            acg_notify($new, 'You were assigned to applicant communications',
+                'You are one of the ' . strtolower(ACG_MEMBER_KINDS[$kind]) . ' for ' . $title . '.', $opportunityId, [$actorId],
+                'application-communications?opportunity_id=' . $opportunityId, 'app_comm_scope');
+        }
+    }
     return true;
 }
 

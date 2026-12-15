@@ -184,6 +184,20 @@ check(acg_recipient_problem($rec, ['status' => 'Accepted'] + $live, 10, false) =
 
 require_once dirname(__DIR__) . '/legacy/includes/notification-links.php';
 check(ims_notification_link('app_comm_batch', 7) === ['application-communications?batch_id=7', 'Open communication'], 'Bell notifications link to the communication');
+check(ACG_PERMS['assign'][1] === ['Administrator', 'Programs Lead', 'Program Director'], 'Admin, Programs Lead and Program Director can assign people');
+
+// Web Push: VAPID JWT is a valid ES256 signature by the site key.
+[$k, $kcfg] = wp_new_ec_key();
+check($k !== false, 'Push: P-256 key can be generated on this PHP');
+openssl_pkey_export($k, $pemT, null, $kcfg);
+$jwt = wp_jwt('https://fcm.googleapis.com', $pemT, 'mailto:a@b.c', 1000);
+[$jh, $jb, $js] = explode('.', (string)$jwt) + ['', '', ''];
+$raw = base64_decode(strtr($js, '-_', '+/'));
+$derInt = static function (string $i): string { $i = ltrim($i, "\0"); if ($i === '' || ord($i[0]) & 0x80) $i = "\0" . $i; return "\x02" . chr(strlen($i)) . $i; };
+$seq = $derInt(substr($raw, 0, 32)) . $derInt(substr($raw, 32));
+$pub = openssl_pkey_get_public(openssl_pkey_get_details($k)['key']);
+check(strlen($raw) === 64 && openssl_verify($jh . '.' . $jb, "\x30" . chr(strlen($seq)) . $seq, $pub, OPENSSL_ALGO_SHA256) === 1, 'Push: VAPID JWT signature verifies (ES256)');
+check(json_decode(base64_decode(strtr($jb, '-_', '+/')), true) === ['aud' => 'https://fcm.googleapis.com', 'exp' => 1000 + 43200, 'sub' => 'mailto:a@b.c'], 'Push: JWT claims (audience, 12h expiry, contact)');
 
 /* ==================================================================
    DATABASE SCENARIO (throwaway DB only)
@@ -197,7 +211,7 @@ if (!$dbPort) {
     $conn->select_db(DB_NAME);
     $conn->query("SET time_zone = '+03:00'");
     foreach (['app_comm_policies', 'app_comm_batches', 'app_comm_recipients', 'app_comm_approvals', 'app_comm_audit',
-              'app_comm_scope_members', 'notifications', 'application_status_emails', 'applications', 'application_opportunities', 'users'] as $t) {
+              'app_comm_scope_members', 'notifications', 'push_subscriptions', 'push_queue', 'push_vapid', 'application_status_emails', 'applications', 'application_opportunities', 'users'] as $t) {
         $conn->query("DROP TABLE IF EXISTS `{$t}`");
     }
     $conn->query('CREATE TABLE users (user_id INT PRIMARY KEY, full_name VARCHAR(100), email VARCHAR(100), role VARCHAR(50), is_active TINYINT DEFAULT 1)');
@@ -385,6 +399,18 @@ if (!$dbPort) {
     check(acg_finalize_screening($conn, 30, 99) === true && acg_scope_lock($conn, 30) === [], 'T26 authorised cutoff set: scope can be unlocked');
     check(has_reason(acg_scope_lock($conn, 20), 'still open'), 'T19 scope B still locked while A and C are released');
 
+    // Push alerts: user 3 and 6 have subscribed devices; user 6 has an expired one too.
+    $pushes = [];
+    $GLOBALS['wp_transport'] = function (string $endpoint, array $headers) use (&$pushes) {
+        $pushes[] = [$endpoint, $headers];
+        return str_contains($endpoint, 'expired') ? 410 : 201;
+    };
+    check(wp_subscribe($conn, 3, 'https://fcm.googleapis.com/fcm/send/dev3', 'UA') === true, 'Push: device subscribed');
+    check(is_string(wp_subscribe($conn, 3, 'http://insecure.example/x')), 'Push: non-HTTPS endpoint refused');
+    wp_subscribe($conn, 6, 'https://updates.push.services.mozilla.com/wpush/v2/dev6');
+    wp_subscribe($conn, 6, 'https://updates.push.services.mozilla.com/wpush/v2/expired');
+    check(acg_save_members($conn, 20, ['release' => [1]], 99) !== true, 'Cannot assign someone without the permission (Programs Lead as release officer)');
+
     // Named approvers per opportunity (scope B): only user 3 may approve selection.
     check(acg_save_policy($conn, 20, ['comms_enabled' => 1, 'required_selection_approvals' => 1, 'required_comms_approvals' => 1, 'timezone' => 'Africa/Kampala',
         'release_independent' => 1, 'members' => ['selection' => [3], 'release' => [6]]], 99) === true, 'Named approvers saved for scope B');
@@ -392,6 +418,16 @@ if (!$dbPort) {
     $bB = acg_create_batch($conn, 20, 'Accepted', 's', 'b {name}', 1);
     acg_submit($conn, (int)$bB, 1);
     $HB = (string)acg_batch($conn, (int)$bB)['content_hash'];
+    $to = array_map(fn($p) => $p[0], $pushes);
+    check(in_array('https://fcm.googleapis.com/fcm/send/dev3', $to, true) && count(array_keys($to, 'https://fcm.googleapis.com/fcm/send/dev3')) === 2,
+        'Push: user 3 alerted when assigned and when the draft needs approval');
+    check(str_starts_with(implode("\n", $pushes[0][1]), 'TTL: ') && preg_match('/Authorization: vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=[\w-]{87}/', implode("\n", $pushes[0][1])) === 1,
+        'Push: VAPID authorization header sent');
+    check((int)acg_fetch_one($conn, "SELECT COUNT(*) n FROM push_subscriptions WHERE endpoint LIKE '%expired'", '', [])['n'] === 0, 'Push: expired subscription (410) removed');
+    check(!in_array(2, array_map('intval', array_column(acg_fetch_all($conn, 'SELECT user_id FROM push_queue'), 'user_id')), true), 'Push: unassigned approver not alerted for scope B');
+    $pend = wp_take_pending($conn, 3);
+    check(count($pend) === 2 && $pend[1]['url'] === 'application-communications?batch_id=' . (int)$bB . '#batch', 'Push: service worker gets the alert text and link');
+    check(wp_take_pending($conn, 3) === [], 'Push: alerts are handed out once');
     check(is_string(acg_decide($conn, (int)$bB, 'selection', 'approved', 2, $HB)), 'T25 approver not named for this opportunity is refused');
     check(acg_decide($conn, (int)$bB, 'selection', 'approved', 3, $HB) === true, 'Named approver accepted');
 
@@ -422,7 +458,7 @@ if (!$dbPort) {
     // Audit trail.
     $events = array_column(acg_fetch_all($conn, 'SELECT DISTINCT event FROM app_comm_audit'), 'event');
     foreach (['policy_saved', 'screening_finalized', 'batch_created', 'approval_recorded', 'batch_revised', 'release_denied', 'batch_released',
-              'recipient_sent', 'recipient_failed', 'dispatch_blocked', 'recipient_reconciled', 'batch_cancelled', 'legacy_outcome_confirmed'] as $ev) {
+              'recipient_sent', 'recipient_failed', 'dispatch_blocked', 'recipient_reconciled', 'batch_cancelled', 'legacy_outcome_confirmed', 'members_assigned'] as $ev) {
         check(in_array($ev, $events, true), "Audit records {$ev}");
     }
     $pii = acg_fetch_one($conn, "SELECT COUNT(*) n FROM app_comm_audit WHERE details LIKE '%@%'", '', []);

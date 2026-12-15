@@ -355,6 +355,8 @@ final class ModuleRegistry
         'manage-ai-apis.php' => 'manage-ai-apis.php',
         'application-communications' => 'application-communications.php',
         'application-communications.php' => 'application-communications.php',
+        'push-api' => 'push-api.php',
+        'push-api.php' => 'push-api.php',
         'manage-applications' => 'manage-applications.php',
         'manage-applications.php' => 'manage-applications.php',
         'manage-bookings' => 'manage-bookings.php',
