@@ -353,6 +353,8 @@ final class ModuleRegistry
         'make-payment.php' => 'make-payment.php',
         'manage-ai-apis' => 'manage-ai-apis.php',
         'manage-ai-apis.php' => 'manage-ai-apis.php',
+        'application-communications' => 'application-communications.php',
+        'application-communications.php' => 'application-communications.php',
         'manage-applications' => 'manage-applications.php',
         'manage-applications.php' => 'manage-applications.php',
         'manage-bookings' => 'manage-bookings.php',
