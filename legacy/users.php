@@ -52,7 +52,42 @@ if (isset($_GET['edit'])) {
 $search       = trim((string)($_GET['q']           ?? ''));
 $filterRole   = trim((string)($_GET['role_filter'] ?? ''));
 $filterStatus = trim((string)($_GET['status']      ?? ''));
+$filterGroup  = trim((string)($_GET['group']       ?? ''));
 $perPage      = 15;
+
+// -- User types (stat cards): every role, admin-added ones by their base role
+$userGroups = [
+    'staff'      => ['Staff', 'fa-id-badge', 'bg-blue'],
+    'consultant' => ['Consultants', 'fa-briefcase', 'bg-amber'],
+    'applicant'  => ['Applicants', 'fa-file-signature', 'bg-teal'],
+    'member'     => ['Members', 'fa-building', 'bg-purple'],
+    'reviewer'   => ['Reviewers', 'fa-user-check', 'bg-slate'],
+];
+$userGroupOf = static function (string $role) use ($conn): string {
+    $base = function_exists('ims_effective_role') ? ims_effective_role($conn, $role) : $role;
+    return match (true) {
+        $base === 'Reviewer'                                              => 'reviewer',
+        $base === 'Applicant'                                             => 'applicant',
+        $base === 'Member'                                                => 'member',
+        $base === 'Donor/Partner'                                         => 'partner',
+        $base === 'Consultant' || preg_match('/consultant/i', $role) === 1 => 'consultant',
+        default                                                           => 'staff',
+    };
+};
+$groupCounts = array_fill_keys(array_keys($userGroups), ['total' => 0, 'active' => 0]);
+$groupRoles = [];
+$rc = $conn->query('SELECT role, COUNT(*) AS total, SUM(is_active = 1) AS active FROM users GROUP BY role');
+while ($rc && ($row = $rc->fetch_assoc())) {
+    $g = $userGroupOf((string)$row['role']);
+    $groupRoles[$g][] = (string)$row['role'];
+    if (isset($groupCounts[$g])) {
+        $groupCounts[$g]['total'] += (int)$row['total'];
+        $groupCounts[$g]['active'] += (int)$row['active'];
+    }
+}
+if (!isset($userGroups[$filterGroup])) {
+    $filterGroup = '';
+}
 $page         = max(1, (int)($_GET['p'] ?? 1));
 
 // -- Build WHERE clause (parameterised) -----------------------
@@ -70,6 +105,16 @@ if ($filterRole !== '') {
     $where[]  = "role = ?";
     $params[] = $filterRole;
     $types   .= 's';
+}
+if ($filterGroup !== '') {
+    $inRoles = $groupRoles[$filterGroup] ?? [];
+    if ($inRoles) {
+        $where[] = 'role IN (' . implode(',', array_fill(0, count($inRoles), '?')) . ')';
+        array_push($params, ...$inRoles);
+        $types .= str_repeat('s', count($inRoles));
+    } else {
+        $where[] = '0 = 1';
+    }
 }
 if ($filterStatus === 'active') {
     $where[] = "is_active = 1";
@@ -151,6 +196,11 @@ function pageRange(int $cur, int $total): array {
 
 <link rel="stylesheet" href="css/assets.css">
 <link rel="stylesheet" href="css/users.css">
+<style>
+.users-type-card { text-decoration: none; color: inherit; border: 2px solid transparent; }
+.users-type-card:hover, .users-type-card:focus-visible { text-decoration: none; color: inherit; }
+.users-type-card.is-active { border-color: var(--brand-600, #2563eb); }
+</style>
 
 <div class="assets-wrap">
 
@@ -202,6 +252,26 @@ function pageRange(int $cur, int $total): array {
         </div>
     </div>
 
+    <!-- -- Users by type (click to filter the list) ------------- -->
+    <div class="stats-grid reports-stats users-type-stats" aria-label="Users by type">
+        <?php foreach ($userGroups as $gKey => [$gLabel, $gIcon, $gBg]):
+            $gOn = $filterGroup === $gKey;
+            $gQs = $_GET;
+            unset($gQs['edit'], $gQs['p']);
+            if ($gOn) { unset($gQs['group']); } else { $gQs['group'] = $gKey; }
+            $gTotal = $groupCounts[$gKey]['total'];
+            $gActive = $groupCounts[$gKey]['active']; ?>
+            <a class="stat-card users-type-card<?= $gOn ? ' is-active' : '' ?>" href="users<?= $gQs ? '?' . e(http_build_query($gQs)) : '' ?>"
+               title="<?= $gOn ? 'Show all users' : 'Show only ' . e(strtolower($gLabel)) ?>"<?= $gOn ? ' aria-current="true"' : '' ?>>
+                <div class="stat-icon <?= $gBg ?>"><i class="fas <?= $gIcon ?>" aria-hidden="true"></i></div>
+                <div class="stat-info">
+                    <span class="stat-label"><?= e($gLabel) ?></span>
+                    <span class="stat-value"><?= number_format($gTotal) ?><span class="stat-sub"><?= number_format($gActive) ?> active</span></span>
+                </div>
+            </a>
+        <?php endforeach; ?>
+    </div>
+
     <!-- -- Users Panel ------------------------------------------ -->
     <div class="panel">
 
@@ -214,6 +284,9 @@ function pageRange(int $cur, int $total): array {
                     <input type="hidden" name="edit" value="<?= (int)$edit_user['user_id'] ?>">
                 <?php endif; ?>
                 <input type="hidden" name="p" value="1">
+                <?php if ($filterGroup !== ''): ?>
+                    <input type="hidden" name="group" value="<?= e($filterGroup) ?>">
+                <?php endif; ?>
 
                 <!-- Search -->
                 <div class="search-box filters-grow">
@@ -254,7 +327,7 @@ function pageRange(int $cur, int $total): array {
                     <i class="fas fa-search"></i><span class="btn-label"> Search</span>
                 </button>
 
-                <?php if ($search !== '' || $filterRole !== '' || $filterStatus !== ''): ?>
+                <?php if ($search !== '' || $filterRole !== '' || $filterStatus !== '' || $filterGroup !== ''): ?>
                     <a href="users" class="btn btn-sm btn-gray" title="Clear all filters">
                         <i class="fas fa-times"></i><span class="btn-label"> Clear</span>
                     </a>
@@ -267,9 +340,9 @@ function pageRange(int $cur, int $total): array {
         <!-- Results meta bar -->
         <div class="results-meta">
             <span class="results-count">
-                <?php if ($search !== '' || $filterRole !== '' || $filterStatus !== ''): ?>
+                <?php if ($search !== '' || $filterRole !== '' || $filterStatus !== '' || $filterGroup !== ''): ?>
                     <strong><?= number_format($filteredTotal) ?></strong> result<?= $filteredTotal !== 1 ? 's' : '' ?>
-                    <?php if ($search !== ''): ?> for <em>"<?= e($search) ?>"</em><?php endif; ?>
+                    <?php if ($search !== ''): ?> for <em>"<?= e($search) ?>"</em><?php endif; ?><?php if ($filterGroup !== ''): ?> in <em><?= e($userGroups[$filterGroup][0]) ?></em><?php endif; ?>
                     <span class="note">- <?= number_format($totalAll) ?> total</span>
                 <?php else: ?>
                     <strong><?= number_format($totalAll) ?></strong> user<?= $totalAll !== 1 ? 's' : '' ?>
@@ -305,7 +378,7 @@ function pageRange(int $cur, int $total): array {
                         <td colspan="10">
                             <i class="fas fa-user-slash"></i>
                             No users match your search.
-                            <?php if ($search !== '' || $filterRole !== '' || $filterStatus !== ''): ?>
+                            <?php if ($search !== '' || $filterRole !== '' || $filterStatus !== '' || $filterGroup !== ''): ?>
                                 <a href="users" style="color:var(--brand-500);margin-left:6px;">Clear filters</a>
                             <?php endif; ?>
                         </td>
@@ -360,7 +433,7 @@ function pageRange(int $cur, int $total): array {
                         <td>
                             <div class="tbl-actions">
                                 <a
-                                    href="?edit=<?= (int)$u['user_id'] ?>&q=<?= e($search) ?>&role_filter=<?= e($filterRole) ?>&status=<?= e($filterStatus) ?>&p=<?= $page ?>"
+                                    href="?edit=<?= (int)$u['user_id'] ?>&q=<?= e($search) ?>&role_filter=<?= e($filterRole) ?>&status=<?= e($filterStatus) ?>&group=<?= e($filterGroup) ?>&p=<?= $page ?>"
                                     class="btn btn-sm btn-soft" title="Edit"
                                 >
                                     <i class="fas fa-pencil-alt"></i>
