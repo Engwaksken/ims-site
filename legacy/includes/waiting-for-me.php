@@ -159,6 +159,23 @@ function wfm_items(mysqli $conn, int $uid): array
         }
     }
 
+    // Monthly reports sent to me as supervisor, and my own returned reports.
+    if (isset($tables['staff_monthly_reports'])) {
+        $month = static fn($p): string => ($t = strtotime((string)$p . '-01')) ? date('F Y', $t) : (string)$p;
+        foreach (wfm_rows($conn, "SELECT r.report_id, r.period, r.submitted_at, u.full_name
+               FROM staff_monthly_reports r JOIN users u ON u.user_id = r.user_id
+              WHERE r.status = 'Submitted' AND r.supervisor_id = ? AND r.user_id <> ? ORDER BY r.submitted_at", 'ii', [$uid, $uid]) as $r) {
+            $add('Monthly report', 'fa-file-pen', $r['full_name'] . ' - ' . $month($r['period']), [$from($r['full_name'])],
+                $r['submitted_at'], null, 'monthly-reports?view=report&id=' . (int)$r['report_id'], 'Approve or return');
+        }
+        foreach (wfm_rows($conn, "SELECT r.report_id, r.period, r.reviewed_at, r.review_comment, rv.full_name
+               FROM staff_monthly_reports r LEFT JOIN users rv ON rv.user_id = r.reviewed_by
+              WHERE r.status = 'Returned' AND r.user_id = ? ORDER BY r.reviewed_at", 'i', [$uid]) as $r) {
+            $add('Monthly report returned', 'fa-rotate-left', 'Your ' . $month($r['period']) . ' report', [$from($r['full_name']), $short($r['review_comment'])],
+                $r['reviewed_at'], null, 'monthly-reports?view=write&id=' . (int)$r['report_id'], 'Revise and resubmit');
+        }
+    }
+
     // Leave I decide (HR: everyone's).
     if (isset($tables['hr_leave_requests'], $tables['hr_leave_types'])) {
         $all = ims_allowed('leave.manage', ['Administrator', 'HR'], 'Manage leave: types, holidays, balances, decide any request') ? 1 : 0;

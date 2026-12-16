@@ -31,6 +31,7 @@ if (!function_exists('ims_default_menu_items')) {
             'my-hr' => ['icon' => 'fa-id-card-clip', 'label' => 'My HR Docs', 'category' => 'HR', 'sort_order' => 3],
             'leave' => ['icon' => 'fa-umbrella-beach', 'label' => 'Leave', 'category' => 'HR', 'sort_order' => 4],
             'my-kpis' => ['icon' => 'fa-bullseye', 'label' => 'My KPIs', 'category' => 'HR', 'sort_order' => 5],
+            'monthly-reports' => ['icon' => 'fa-file-pen', 'label' => 'Monthly Reports', 'category' => 'HR', 'sort_order' => 5],
             'my-appraisals' => ['icon' => 'fa-clipboard-check', 'label' => 'My Appraisals', 'category' => 'HR', 'sort_order' => 6],
             'kpi-management' => ['icon' => 'fa-list-check', 'label' => 'KPI Management', 'category' => 'HR', 'sort_order' => 20, 'roles' => ['Administrator', 'Programs Lead', 'MEAL Lead', 'Operations/Admin', 'HR']],
             'hr-operations' => ['icon' => 'fa-people-roof', 'label' => 'HR Operations', 'category' => 'HR', 'sort_order' => 21, 'roles' => ['Administrator', 'HR']],

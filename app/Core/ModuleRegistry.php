@@ -62,6 +62,8 @@ final class ModuleRegistry
         'leave' => 'leave.php',
         'leave.php' => 'leave.php',
         'management-report' => 'management-report.php',
+        'monthly-reports' => 'monthly-reports.php',
+        'monthly-reports.php' => 'monthly-reports.php',
         'management-report.php' => 'management-report.php',
         'portfolio' => 'portfolio.php',
         'portfolio.php' => 'portfolio.php',

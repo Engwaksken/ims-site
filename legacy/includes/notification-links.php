@@ -13,6 +13,8 @@ function ims_notification_link(?string $type, int $id): ?array
         'appointment'     => ['appointments', 'Open appointments'],
         'employee_task'   => ['my-tasks', 'Open my tasks'],
         'leave'           => ['leave', 'Open leave'],
+        'monthly_report_home' => ['monthly-reports', 'Open monthly reports'],
+        'monthly_report_team' => ['monthly-reports?view=team', 'Open my team'],
         'portfolio'       => ['portfolio', 'Open portfolio'],
         'hr_policy'       => ['my-hr', 'Open My HR Docs'],
         'hr_reminder'     => ['my-hr', 'Open My HR Docs'],
@@ -33,6 +35,7 @@ function ims_notification_link(?string $type, int $id): ?array
         'app_comm_scope'         => ['application-communications?opportunity_id=', 'Open opportunity'],
         'application_review'     => ['review-applicant?id=', 'Open review'],
         'kpi'                    => ['view-kpi?id=', 'Open KPI'],
+        'monthly_report'         => ['monthly-reports?view=report&id=', 'Open monthly report'],
         'performance_appraisal'  => ['view-appraisal?id=', 'Open appraisal'],
     ];
     $type = trim((string)$type);
