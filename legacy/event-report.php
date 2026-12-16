@@ -306,8 +306,6 @@ if ($export === 'daily') {
         table{width:100%;border-collapse:collapse} th,td{border:1px solid #ccc;padding:5px 6px;text-align:left;vertical-align:middle}
         th{background:#f2f2f2} .num,.yn{text-align:center;width:26px} .sig{width:120px;height:34px;text-align:center}
         .sig img{max-width:112px;max-height:30px} .totals{margin-top:8px}
-        .sign-off{margin-top:26px;width:100%} .sign-off td{border:none;padding:4px 10px 4px 0;width:33%}
-        .line{border-bottom:1px solid #555;height:18px}
         .footer{margin-top:12px;font-size:8.5px;color:#777;text-align:right}
     </style></head><body>
         <h1>' . $h($event['event_title']) . '</h1>
@@ -322,11 +320,6 @@ if ($export === 'daily') {
         <tbody>' . $listRows . '</tbody></table>
         <div class="totals"><strong>Total: ' . count($list) . '</strong> &nbsp; Male: ' . $male . ' &nbsp; Female: ' . $female
             . ' &nbsp; Other/not stated: ' . (count($list) - $male - $female) . ' &nbsp; PWD: ' . $pwd . '</div>
-        <table class="sign-off"><tr>
-            <td>Verified by (name)<div class="line"></div></td>
-            <td>Signature<div class="line"></div></td>
-            <td>Date<div class="line"></div></td>
-        </tr></table>
         <div class="footer">Generated ' . $h(date('j M Y, H:i')) . '</div>
     </body></html>';
 
