@@ -228,6 +228,17 @@ if (isset($_POST['add_user'])) {
     $stmt->close();
     ims_save_user_gender($conn, $new_user_id, (string)($_POST['gender'] ?? ''));
 
+    // Supervisor chosen on the form (staff roles only; saved on the employee profile).
+    $supervisor_note = '';
+    $supervisor_id = (int)($_POST['supervisor_id'] ?? 0);
+    if ($supervisor_id > 0) {
+        require_once __DIR__ . '/monthly-reports.php';
+        if (in_array($role, hr_staff_roles($conn), true)) {
+            $supervisor_result = mr_assign_supervisor($conn, [$new_user_id], $supervisor_id, (int)($_SESSION['user_id'] ?? 0));
+            $supervisor_note = $supervisor_result['ok'] ? '' : ' Supervisor not set: ' . $supervisor_result['message'];
+        }
+    }
+
     if (function_exists('log_action') && !empty($_SESSION['user_id'])) {
         log_action(
             (int)$_SESSION['user_id'],
@@ -247,11 +258,11 @@ if (isset($_POST['add_user'])) {
     );
 
     if ($emailResult === true) {
-        redirect_users('User added successfully and credentials email sent.', 'success');
+        redirect_users('User added successfully and credentials email sent.' . $supervisor_note, $supervisor_note === '' ? 'success' : 'warning');
     }
 
     $mailError = is_string($emailResult) ? $emailResult : 'Unknown mail error';
-    redirect_users('User added successfully, but email could not be sent: ' . $mailError, 'danger');
+    redirect_users('User added successfully, but email could not be sent: ' . $mailError . $supervisor_note, 'danger');
 }
 
 /* ============================================================
@@ -379,6 +390,17 @@ if (isset($_POST['edit_user'])) {
     // Event attendance sheets show the corrected name / email too.
     ev_sync_user_registrations($conn, $user_id, $previous_email);
 
+    // Supervisor (only sent for staff roles; saved on the employee profile).
+    $supervisor_note = '';
+    if (isset($_POST['supervisor_id'])) {
+        require_once __DIR__ . '/monthly-reports.php';
+        $supervisor_id = (int)$_POST['supervisor_id'];
+        if (in_array($role, hr_staff_roles($conn), true) && $supervisor_id !== mr_supervisor_id($conn, $user_id)) {
+            $supervisor_result = mr_assign_supervisor($conn, [$user_id], $supervisor_id, (int)($_SESSION['user_id'] ?? 0));
+            $supervisor_note = $supervisor_result['ok'] ? '' : ' Supervisor not changed: ' . $supervisor_result['message'];
+        }
+    }
+
     if (function_exists('log_action') && !empty($_SESSION['user_id'])) {
         log_action(
             (int)$_SESSION['user_id'],
@@ -389,7 +411,7 @@ if (isset($_POST['edit_user'])) {
         );
     }
 
-    redirect_users('User updated successfully.', 'success');
+    redirect_users('User updated successfully.' . $supervisor_note, $supervisor_note === '' ? 'success' : 'warning');
 }
 
 /* ============================================================

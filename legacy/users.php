@@ -19,6 +19,24 @@ require_once __DIR__ . '/includes/roles.php';
 $roles = ims_all_roles($conn);
 $hasGender = ims_users_ensure_gender($conn);
 
+// -- Supervisors (employee profile; used by Monthly Reports, Leave, Appraisals)
+require_once __DIR__ . '/includes/monthly-reports.php';
+$supervisorOptions = hr_staff_users($conn);
+$staffRoles = hr_staff_roles($conn);
+$supervisorField = static function (string $id, int $selected, int $exclude = 0) use ($supervisorOptions): string {
+    $html = '<div class="form-group full" data-supervisor-field>'
+        . '<label class="form-label" for="' . $id . '">Supervisor</label>'
+        . '<select id="' . $id . '" name="supervisor_id" class="form-control"><option value="0">No supervisor yet</option>';
+    foreach ($supervisorOptions as $s) {
+        if ((int)$s['user_id'] === $exclude) {
+            continue;
+        }
+        $html .= '<option value="' . (int)$s['user_id'] . '"' . ((int)$s['user_id'] === $selected ? ' selected' : '') . '>'
+            . e($s['full_name']) . ' (' . e($s['role']) . ')</option>';
+    }
+    return $html . '</select><span class="form-hint">Receives their monthly reports and approves their leave. Staff roles only.</span></div>';
+};
+
 // -- Get user for editing --------------------------------------
 $edit_user = null;
 if (isset($_GET['edit'])) {
@@ -447,6 +465,7 @@ function pageRange(int $cur, int $total): array {
                             <?php endforeach; ?>
                         </select>
                     </div>
+                    <?= $supervisorField('addSupervisor', 0) ?>
                     <div class="form-group full">
                         <label class="form-label">Password <sup style="color:var(--red-fg)">*</sup></label>
                         <input type="password" name="password" class="form-control" required minlength="6">
@@ -520,6 +539,7 @@ function pageRange(int $cur, int $total): array {
                             <?php endforeach; ?>
                         </select>
                     </div>
+                    <?= $supervisorField('editSupervisor', mr_supervisor_id($conn, (int)$edit_user['user_id']), (int)$edit_user['user_id']) ?>
                     <div class="form-group full">
                         <label class="form-label">New Password</label>
                         <input type="password" name="password" class="form-control" minlength="6">
@@ -590,6 +610,25 @@ function openDeleteModal(userId, username) {
     openModal('deleteModal');
 }
 
+
+// Supervisor applies to staff roles only: hide it (and send nothing) for others.
+(function () {
+    var staffRoles = <?= json_encode(array_values($staffRoles)) ?>;
+    document.querySelectorAll('[data-supervisor-field]').forEach(function (field) {
+        var form = field.closest('form');
+        var role = form ? form.querySelector('select[name="role"]') : null;
+        var select = field.querySelector('select');
+        if (!role || !select) return;
+        var sync = function () {
+            var staff = role.value === '' || staffRoles.indexOf(role.value) !== -1;
+            field.hidden = !staff;
+            field.style.display = staff ? '' : 'none';
+            select.disabled = !staff;
+        };
+        role.addEventListener('change', sync);
+        sync();
+    });
+})();
 
 <?php if ($edit_user): ?>
 window.addEventListener('DOMContentLoaded', function () { openModal('editUserModal'); });
