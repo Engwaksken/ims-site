@@ -15,6 +15,7 @@ require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/event-reminders.php';
 require_once __DIR__ . '/includes/event-links.php';
+require_once __DIR__ . '/includes/event-people-sync.php';
 
 const EVENT_REPORT_ROLES = ['Administrator', 'Programs Lead', 'MEAL Lead', 'Operations/Admin', 'Project Officer', 'Program Director', 'Program Manager', 'Program Officer'];
 check_role(EVENT_REPORT_ROLES);
@@ -73,6 +74,8 @@ $filters = [
 |--------------------------------------------------------------------------
 */
 ev_links_ensure_schema($conn);
+// Names as they are now on the user / participant records (admins fix them there).
+ev_refresh_event_names($conn, $eventId);
 // Beneficiary gender fills the gap for registrations made before gender was asked.
 $stmt = $conn->prepare('
     SELECT er.*, b.gender AS beneficiary_gender

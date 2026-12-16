@@ -313,6 +313,9 @@ if (isset($_POST['edit_user'])) {
     }
     $checkEmail->close();
 
+    require_once __DIR__ . '/event-people-sync.php';
+    $previous_email = ev_people_current_email($conn, 'users', 'user_id', $user_id);
+
     if ($password !== '') {
         if (strlen($password) < 6) {
             redirect_users('Password must be at least 6 characters.', 'danger', "../users?edit={$user_id}");
@@ -372,6 +375,9 @@ if (isset($_POST['edit_user'])) {
     ims_save_user_gender($conn, $user_id, (string)($_POST['gender'] ?? ''));
 
     $stmt->close();
+
+    // Event attendance sheets show the corrected name / email too.
+    ev_sync_user_registrations($conn, $user_id, $previous_email);
 
     if (function_exists('log_action') && !empty($_SESSION['user_id'])) {
         log_action(

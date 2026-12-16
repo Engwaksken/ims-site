@@ -87,6 +87,9 @@ if (!function_exists('ev_is_meeting_type')) {
             ['hub_events', 'registration_audience', 'VARCHAR(100) NULL'],
             ['hub_events', 'registration_mode', 'VARCHAR(20) NULL'],
             ['hub_events', 'attendance_confirm', 'VARCHAR(10) NULL'],
+            // Staff picked from the search: their name follows the user record
+            // (see includes/event-people-sync.php).
+            ['event_registrations', 'user_id', 'INT NULL'],
         ];
 
         $done = true;

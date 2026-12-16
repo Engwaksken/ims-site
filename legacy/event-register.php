@@ -11,6 +11,7 @@ $sigColumns = ev_has_column($conn, 'event_registrations', 'signature_path')
     && ev_has_column($conn, 'event_registrations', 'signed_at');
 $dgColumns = ev_has_column($conn, 'event_registrations', 'designation')
     && ev_has_column($conn, 'event_registrations', 'gender');
+$userIdColumn = ev_has_column($conn, 'event_registrations', 'user_id');
 
 if (!function_exists('e')) {
     function e($v): string
@@ -400,11 +401,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                 " . ($pwdColumns ? "is_pwd, pwd_type, photo_consent," : "") . "
                 " . ($sigColumns ? "signature_path, signature_method, signed_at," : "") . "
                 " . ($dgColumns ? "designation, gender," : "") . "
+                " . ($userIdColumn ? "user_id," : "") . "
                 registered_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
                 . ($pwdColumns ? "?, NULLIF(?, ''), ?, " : "")
                 . ($sigColumns ? "NULLIF(?, ''), NULLIF(?, ''), IF(? = '', NULL, NOW()), " : "")
                 . ($dgColumns ? "NULLIF(?, ''), NULLIF(?, ''), " : "")
+                . ($userIdColumn ? "NULLIF(?, 0), " : "")
                 . "NOW())
         ");
 
@@ -439,6 +442,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
             if ($dgColumns) {
                 array_push($params, $designation, $gender);
                 $types .= "ss";
+            }
+            if ($userIdColumn) {
+                $params[] = $staff_user_id;
+                $types .= "i";
             }
             $ins->bind_param($types, ...$params);
 

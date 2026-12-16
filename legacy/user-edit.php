@@ -118,6 +118,8 @@ if ($check->num_rows > 0) {
 }
 
 /* ---- Update user ---- */
+require_once __DIR__ . '/includes/event-people-sync.php';
+$previous_email = ev_people_current_email($conn, 'users', 'user_id', $user_id);
 $stmt = $conn->prepare(
     "UPDATE users 
      SET username=?, full_name=?, email=?, role=?, phone=?, is_active=?
@@ -135,6 +137,9 @@ $stmt->bind_param(
 );
 
 if ($stmt->execute()) {
+
+    // Event attendance sheets show the corrected name / email too.
+    ev_sync_user_registrations($conn, $user_id, $previous_email);
 
     /* Fetch updated row for JS table refresh */
     $fetch = $conn->prepare(

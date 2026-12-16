@@ -2,6 +2,7 @@
 $page_title = 'Event Attendance';
 include 'includes/header.php';
 require_once __DIR__ . '/includes/event-links.php';
+require_once __DIR__ . '/includes/event-people-sync.php';
 
 // Same roles as includes/event-attendance-process.php (page had no check).
 check_role(['Administrator', 'Programs Lead', 'MEAL Lead', 'Operations/Admin', 'Project Officer']);
@@ -55,6 +56,10 @@ $selected_day = trim((string)($_GET['day'] ?? ''));
 if ($selected_day === '' || !in_array($selected_day, $eventDays, true)) {
     $selected_day = $eventDays[0] ?? date('Y-m-d');
 }
+
+// Show names as they are now on the user / participant records.
+ev_links_ensure_schema($conn);
+ev_refresh_event_names($conn, (int)$event_id);
 
 $attendance_records = [];
 $stmt = $conn->prepare("\n    SELECT er.*, b.beneficiary_id AS is_beneficiary\n    FROM event_registrations er\n    LEFT JOIN beneficiaries b ON er.beneficiary_id = b.beneficiary_id\n    WHERE er.event_id = ?\n      AND (er.attendance_date = ? OR er.attendance_date IS NULL)\n    ORDER BY er.attendee_name ASC\n");

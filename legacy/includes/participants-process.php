@@ -170,10 +170,15 @@ if (isset($_POST['edit_beneficiary'])) {
         }
     }
     
+    require_once __DIR__ . '/event-people-sync.php';
+    $previous_email = ev_people_current_email($conn, 'beneficiaries', 'beneficiary_id', (int)$beneficiary_id);
+
     $stmt = $conn->prepare("UPDATE beneficiaries SET first_name = ?, last_name = ?, gender = ?, date_of_birth = ?, phone = ?, email = ?, district = ?, subcounty = ?, village = ?, education_level = ?, occupation = ?, is_pwd = ?, pwd_type = ? WHERE beneficiary_id = ?");
     $stmt->bind_param("sssssssssssisi", $first_name, $last_name, $gender, $date_of_birth, $phone, $email, $district, $subcounty, $village, $education_level, $occupation, $is_pwd, $disability_type, $beneficiary_id);
     
     if ($stmt->execute()) {
+        // Event attendance sheets show the corrected name / email too.
+        ev_sync_beneficiary_registrations($conn, (int)$beneficiary_id, $previous_email);
         log_action($_SESSION['user_id'], 'Edit Participant', 'participants', $beneficiary_id, "Updated participant: $first_name $last_name");
         send_notification($_SESSION['user_id'], 'Participant updated successfully', 'success');
     } else {
