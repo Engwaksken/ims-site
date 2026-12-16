@@ -126,6 +126,10 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
 .ea-pick-item { padding: var(--space-2) var(--space-3); margin-bottom: var(--space-2); background: var(--surface-hover); border-radius: var(--radius-sm); }
 .ea-pick-item label { display: flex; gap: var(--space-2); cursor: pointer; }
 .ea-modal-footer-gap { margin-top: var(--space-5); }
+.ea-edit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 var(--space-4); }
+.ea-edit-section { margin: var(--space-4) 0 var(--space-3); font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
+.ea-edit-note { font-size: 12px; color: var(--text-muted); margin: 0 0 var(--space-3); }
+.ea-check { display: flex; align-items: center; gap: var(--space-2); font-weight: normal; }
 .ea-attendee-box { margin-bottom: var(--space-5); padding: var(--space-4); background: var(--surface-hover); border-radius: var(--radius-sm); }
 </style>
 
@@ -283,7 +287,7 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
                                 </td>
                                 <td>
                                     <div class="table-actions">
-                                        <a href="?id=<?= (int)$event_id ?>&day=<?= e($selected_day) ?>&update=<?= (int)$record['registration_id'] ?>" class="btn btn-info btn-sm"><i class="fas fa-edit"></i></a>
+                                        <a href="?id=<?= (int)$event_id ?>&day=<?= e($selected_day) ?>&update=<?= (int)$record['registration_id'] ?>" class="btn btn-info btn-sm" title="Edit attendee details and attendance" aria-label="Edit attendee"><i class="fas fa-edit"></i></a>
                                         <?php if (ims_allowed('event_attendance.delete', ['Administrator', 'Operations/Admin'], 'Delete event attendance records')): ?>
                                             <a href="javascript:void(0)" onclick="confirmDelete(<?= htmlspecialchars(json_encode((string)($record['attendee_name'])), ENT_QUOTES, 'UTF-8') ?>, '<?= e($process_url) ?>&delete=<?= (int)$record['registration_id'] ?>&csrf_token=<?= e(urlencode(csrf_token())) ?>')" class="btn btn-danger btn-sm"><i class="fas fa-trash"></i></a>
                                         <?php endif; ?>
@@ -362,19 +366,50 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
 </div>
 
 <div id="updateStatusModal" class="modal">
-    <div class="modal-content">
-        <div class="modal-header"><h3>Update Attendance Status</h3><span class="close" onclick="closeModal('updateStatusModal')">&times;</span></div>
+    <div class="modal-content ea-modal-lg">
+        <div class="modal-header"><h3>Edit Attendee</h3><span class="close" onclick="closeModal('updateStatusModal')">&times;</span></div>
         <div class="modal-body">
-            <?php if ($update_attendee): ?>
+            <?php if ($update_attendee):
+                $ua = $update_attendee;
+                $uaHasDg = array_key_exists('designation', $ua) && array_key_exists('gender', $ua);
+                $uaHasPwd = array_key_exists('is_pwd', $ua);
+                $uaGender = (string)($ua['gender'] ?? '');
+            ?>
                 <form method="POST" action="<?= e($process_url) ?>">
                     <input type="hidden" name="event_id" value="<?= (int)$event_id ?>">
-                    <input type="hidden" name="registration_id" value="<?= (int)$update_attendee['registration_id'] ?>">
+                    <input type="hidden" name="registration_id" value="<?= (int)$ua['registration_id'] ?>">
                     <input type="hidden" name="attendance_date" value="<?= e($selected_day) ?>">
-                    <div class="ea-attendee-box"><h4><?= e($update_attendee['attendee_name']) ?></h4><p><i class="fas fa-calendar-day"></i> <?= e(date('d M Y', strtotime($selected_day))) ?></p></div>
-                    <div class="form-group"><label class="required">Attendance Status</label><select name="registration_status" class="form-control" required><?php foreach (['Registered','Attended','No Show'] as $status): ?><option value="<?= e($status) ?>" <?= ($update_attendee['registration_status'] ?? '') === $status ? 'selected' : '' ?>><?= e($status) ?></option><?php endforeach; ?></select></div>
-                    <div class="form-group"><label>Feedback Score</label><select name="feedback_score" class="form-control"><option value="">Not rated</option><?php for ($i = 5; $i >= 1; $i--): ?><option value="<?= $i ?>" <?= (int)($update_attendee['feedback_score'] ?? 0) === $i ? 'selected' : '' ?>><?= $i ?>/5</option><?php endfor; ?></select></div>
-                    <div class="form-group"><label>Feedback Comments</label><textarea name="feedback_comments" class="form-control" rows="3"><?= e($update_attendee['feedback_comments'] ?? '') ?></textarea></div>
-                    <div class="modal-footer"><button type="button" onclick="closeModal('updateStatusModal')" class="btn btn-secondary">Cancel</button><button type="submit" name="update_status" class="btn btn-primary"><i class="fas fa-save"></i> Update Status</button></div>
+                    <div class="ea-attendee-box"><h4><?= e($ua['attendee_name']) ?></h4><p><i class="fas fa-calendar-day"></i> <?= e(date('d M Y', strtotime($selected_day))) ?><?= !empty($ua['registered_at']) ? ' &middot; registered ' . e(date('d M Y H:i', strtotime((string)$ua['registered_at']))) : '' ?></p></div>
+
+                    <div class="ea-edit-section">Attendee details</div>
+                    <p class="ea-edit-note">Correct mistakes the attendee made when registering. These corrections stay on this sheet, the report and the PDFs, and are not overwritten from the user or participant record.<?php if (!empty($ua['beneficiary_id'])): ?> To change the participant's own record, edit them in Participants.<?php endif; ?></p>
+                    <div class="ea-edit-grid">
+                        <div class="form-group"><label class="required" for="ua_name">Full name</label><input type="text" id="ua_name" name="attendee_name" class="form-control" maxlength="255" required value="<?= e($ua['attendee_name'] ?? '') ?>"></div>
+                        <div class="form-group"><label for="ua_email">Email</label><input type="email" id="ua_email" name="email" class="form-control" maxlength="255" value="<?= e($ua['email'] ?? '') ?>"></div>
+                        <div class="form-group"><label for="ua_phone">Phone</label><input type="text" id="ua_phone" name="phone" class="form-control" maxlength="50" value="<?= e($ua['phone'] ?? '') ?>"></div>
+                        <div class="form-group"><label for="ua_org">Organisation</label><input type="text" id="ua_org" name="organization" class="form-control" maxlength="255" value="<?= e($ua['organization'] ?? '') ?>"></div>
+                        <?php if ($uaHasDg): ?>
+                            <div class="form-group"><label for="ua_designation">Designation</label><input type="text" id="ua_designation" name="designation" class="form-control" maxlength="150" value="<?= e($ua['designation'] ?? '') ?>"></div>
+                            <div class="form-group"><label for="ua_gender">Gender</label><select id="ua_gender" name="gender" class="form-control"><option value="">Not given</option><?php foreach (ev_genders() as $g): ?><option value="<?= e($g) ?>" <?= strcasecmp($uaGender, $g) === 0 ? 'selected' : '' ?>><?= e($g) ?></option><?php endforeach; ?></select></div>
+                        <?php endif; ?>
+                    </div>
+                    <?php if ($uaHasPwd): ?>
+                        <div class="ea-edit-grid">
+                            <div class="form-group"><label class="ea-check"><input type="checkbox" name="is_pwd" value="1" id="ua_is_pwd" <?= !empty($ua['is_pwd']) ? 'checked' : '' ?>> Person with a disability</label></div>
+                            <div class="form-group" id="ua_pwd_type_wrap"><label for="ua_pwd_type">Type of disability</label><select id="ua_pwd_type" name="pwd_type" class="form-control"><option value="">Select type</option><?php foreach (ev_pwd_types() as $t): ?><option value="<?= e($t) ?>" <?= ($ua['pwd_type'] ?? '') === $t ? 'selected' : '' ?>><?= e($t) ?></option><?php endforeach; ?></select></div>
+                        </div>
+                        <?php if (array_key_exists('photo_consent', $ua)): ?>
+                            <div class="form-group"><label class="ea-check"><input type="checkbox" name="photo_consent" value="1" <?= !empty($ua['photo_consent']) ? 'checked' : '' ?>> Agrees to be photographed</label></div>
+                        <?php endif; ?>
+                    <?php endif; ?>
+
+                    <div class="ea-edit-section">Attendance</div>
+                    <div class="ea-edit-grid">
+                        <div class="form-group"><label class="required">Attendance Status</label><select name="registration_status" class="form-control" required><?php foreach (['Registered','Attended','No Show'] as $status): ?><option value="<?= e($status) ?>" <?= ($ua['registration_status'] ?? '') === $status ? 'selected' : '' ?>><?= e($status) ?></option><?php endforeach; ?></select></div>
+                        <div class="form-group"><label>Feedback Score</label><select name="feedback_score" class="form-control"><option value="">Not rated</option><?php for ($i = 5; $i >= 1; $i--): ?><option value="<?= $i ?>" <?= (int)($ua['feedback_score'] ?? 0) === $i ? 'selected' : '' ?>><?= $i ?>/5</option><?php endfor; ?></select></div>
+                    </div>
+                    <div class="form-group"><label>Feedback Comments</label><textarea name="feedback_comments" class="form-control" rows="3"><?= e($ua['feedback_comments'] ?? '') ?></textarea></div>
+                    <div class="modal-footer"><button type="button" onclick="closeModal('updateStatusModal')" class="btn btn-secondary">Cancel</button><button type="submit" name="update_status" class="btn btn-primary"><i class="fas fa-save"></i> Save Changes</button></div>
                 </form>
             <?php endif; ?>
         </div>
@@ -399,7 +434,19 @@ function ensureSelectedAttendees() {
     return confirm('Mark selected attendee(s) as Attended?');
 }
 <?php if ($update_attendee): ?>
-window.addEventListener('DOMContentLoaded', function() { openModal('updateStatusModal'); });
+window.addEventListener('DOMContentLoaded', function() {
+    openModal('updateStatusModal');
+    const pwd = document.getElementById('ua_is_pwd');
+    const wrap = document.getElementById('ua_pwd_type_wrap');
+    if (pwd && wrap) {
+        const sync = () => {
+            wrap.style.display = pwd.checked ? '' : 'none';
+            document.getElementById('ua_pwd_type').required = pwd.checked;
+        };
+        pwd.addEventListener('change', sync);
+        sync();
+    }
+});
 <?php endif; ?>
 </script>
 

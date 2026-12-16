@@ -387,6 +387,105 @@ if (isset($_POST['bulk_register'])) {
     redirect_attendance($event_id, $attendance_date);
 }
 
+/**
+ * Save the attendee details from the Edit attendee form. Returns an error
+ * message, or '' when saved. Marks the row as corrected by staff so the
+ * automatic name refresh (event-people-sync.php) does not undo it.
+ */
+function update_attendee_details(mysqli $conn, int $event_id, int $registration_id, string $attendance_date): string
+{
+    require_once __DIR__ . '/event-links.php';
+    ev_links_ensure_schema($conn);
+
+    $name = clean_value($_POST['attendee_name'] ?? '');
+    $email = clean_value($_POST['email'] ?? '');
+    $phone = clean_value($_POST['phone'] ?? '');
+    $organization = clean_value($_POST['organization'] ?? '');
+    if ($name === '') {
+        return 'Attendee name is required.';
+    }
+    if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        return 'Please enter a valid email address.';
+    }
+    if (mb_strlen($name) > 255 || mb_strlen($email) > 255 || mb_strlen($phone) > 50 || mb_strlen($organization) > 255) {
+        return 'One of the details is too long.';
+    }
+
+    $current = $conn->prepare('SELECT * FROM event_registrations WHERE registration_id = ? AND event_id = ? LIMIT 1');
+    $current->bind_param('ii', $registration_id, $event_id);
+    $current->execute();
+    $row = $current->get_result()->fetch_assoc();
+    $current->close();
+    if (!$row) {
+        return 'Attendee not found.';
+    }
+
+    // One registration per email per day (the public form relies on this).
+    if ($email !== '') {
+        $day = (string)($row['attendance_date'] ?: $attendance_date);
+        $dup = $conn->prepare('SELECT registration_id FROM event_registrations
+                                WHERE event_id = ? AND email = ? AND attendance_date = ? AND registration_id <> ? LIMIT 1');
+        $dup->bind_param('issi', $event_id, $email, $day, $registration_id);
+        $dup->execute();
+        $taken = (bool)$dup->get_result()->fetch_row();
+        $dup->close();
+        if ($taken) {
+            return 'Another attendee on this day already uses that email.';
+        }
+    }
+
+    $sets = ['attendee_name = ?', 'email = ?', 'phone = ?', 'organization = ?'];
+    $types = 'ssss';
+    $params = [$name, $email, $phone, $organization];
+
+    if (array_key_exists('designation', $row) && array_key_exists('gender', $row)) {
+        $designation = clean_value($_POST['designation'] ?? '');
+        $gender = clean_value($_POST['gender'] ?? '');
+        if ($gender !== '' && !in_array($gender, ev_genders(), true)) {
+            return 'Please select a valid gender.';
+        }
+        $sets[] = "designation = NULLIF(?, '')";
+        $sets[] = "gender = NULLIF(?, '')";
+        $types .= 'ss';
+        array_push($params, mb_substr($designation, 0, 150), $gender);
+    }
+    if (array_key_exists('is_pwd', $row)) {
+        $isPwd = !empty($_POST['is_pwd']) ? 1 : 0;
+        $pwdType = $isPwd ? clean_value($_POST['pwd_type'] ?? '') : '';
+        if ($isPwd && !in_array($pwdType, ev_pwd_types(), true)) {
+            return 'Please select the type of disability.';
+        }
+        $consent = !empty($_POST['photo_consent']) ? 1 : 0;
+        $sets[] = 'is_pwd = ?';
+        $sets[] = "pwd_type = NULLIF(?, '')";
+        $sets[] = 'photo_consent = ?';
+        $types .= 'isi';
+        array_push($params, $isPwd, $pwdType, $consent);
+    }
+    if (array_key_exists('details_edited_at', $row)) {
+        $sets[] = 'details_edited_at = NOW()';
+    }
+
+    $types .= 'ii';
+    array_push($params, $registration_id, $event_id);
+    $stmt = $conn->prepare('UPDATE event_registrations SET ' . implode(', ', $sets) . ' WHERE registration_id = ? AND event_id = ?');
+    if (!$stmt) {
+        return 'Could not save the attendee details.';
+    }
+    $stmt->bind_param($types, ...$params);
+    $ok = $stmt->execute();
+    $err = $stmt->error;
+    $stmt->close();
+    if (!$ok) {
+        return 'Error saving attendee details: ' . $err;
+    }
+
+    $was = trim((string)($row['attendee_name'] ?? ''));
+    log_action($_SESSION['user_id'] ?? 0, 'Edit Attendee Details', 'event_registrations', $registration_id,
+        $was !== $name ? "Corrected attendee details: {$was} -> {$name}" : "Corrected attendee details for {$name}");
+    return '';
+}
+
 if (isset($_POST['update_status'])) {
     $registration_id = (int)($_POST['registration_id'] ?? 0);
     $registration_status = clean_value($_POST['registration_status'] ?? '');
@@ -407,13 +506,22 @@ if (isset($_POST['update_status'])) {
         redirect_attendance($event_id, $attendance_date, 'update=' . $registration_id);
     }
 
+    // Attendee details (name, contact, ...) corrected by staff.
+    if (isset($_POST['attendee_name'])) {
+        $detailsError = update_attendee_details($conn, $event_id, $registration_id, $attendance_date);
+        if ($detailsError !== '') {
+            send_notification($_SESSION['user_id'] ?? 0, $detailsError, 'danger');
+            redirect_attendance($event_id, $attendance_date, 'update=' . $registration_id);
+        }
+    }
+
     $stmt = $conn->prepare("\n        UPDATE event_registrations\n        SET registration_status = ?, feedback_score = ?, feedback_comments = ?, attendance_date = ?\n        WHERE registration_id = ? AND event_id = ?\n    ");
     $stmt->bind_param('sissii', $registration_status, $feedback_score, $feedback_comments, $attendance_date, $registration_id, $event_id);
 
     if ($stmt->execute()) {
         update_actual_participants($conn, $event_id);
         log_action($_SESSION['user_id'] ?? 0, 'Update Attendance', 'event_registrations', $registration_id, "Updated attendance status to {$registration_status} for {$attendance_date}");
-        send_notification($_SESSION['user_id'] ?? 0, 'Attendance status updated successfully.', 'success');
+        send_notification($_SESSION['user_id'] ?? 0, 'Attendee updated successfully.', 'success');
     } else {
         send_notification($_SESSION['user_id'] ?? 0, 'Error updating status: ' . $stmt->error, 'danger');
     }

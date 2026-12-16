@@ -90,6 +90,9 @@ if (!function_exists('ev_is_meeting_type')) {
             // Staff picked from the search: their name follows the user record
             // (see includes/event-people-sync.php).
             ['event_registrations', 'user_id', 'INT NULL'],
+            // Set when staff correct an attendee's details on the attendance
+            // sheet; those rows keep the corrected details on page refresh.
+            ['event_registrations', 'details_edited_at', 'DATETIME NULL'],
         ];
 
         $done = true;

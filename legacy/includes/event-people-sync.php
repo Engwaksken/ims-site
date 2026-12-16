@@ -24,6 +24,8 @@ declare(strict_types=1);
  *   4. the user it is linked to (event_registrations.user_id, staff picks)
  *   5. the participant it is linked to (event_registrations.beneficiary_id)
  * Email matches only count when exactly one record has that email.
+ * Rows staff corrected on the attendance sheet (details_edited_at set) are
+ * left alone by the refresh; a later save of the person record still applies.
  */
 
 require_once __DIR__ . '/event-links.php';
@@ -81,11 +83,14 @@ if (!function_exists('ev_refresh_event_names')) {
             return 0;
         }
         $hasUserId = ev_has_column($conn, 'event_registrations', 'user_id');
+        // Rows staff corrected on the attendance sheet keep their details.
+        $manual = ev_has_column($conn, 'event_registrations', 'details_edited_at')
+            ? ' AND er.details_edited_at IS NULL' : '';
         $erKey = ev_people_email_key('er.email');
         $unlinked = 'er.beneficiary_id IS NULL' . ($hasUserId ? ' AND er.user_id IS NULL' : '');
         // Only write when the name really changed (BINARY: case fixes count too).
         $changed = static fn(string $new): string =>
-            "TRIM({$new}) <> '' AND NOT (BINARY COALESCE(er.attendee_name, '') <=> BINARY TRIM({$new}))";
+            "TRIM({$new}) <> ''{$manual} AND NOT (BINARY COALESCE(er.attendee_name, '') <=> BINARY TRIM({$new}))";
         $n = 0;
 
         // 1. Participant with the same email.
