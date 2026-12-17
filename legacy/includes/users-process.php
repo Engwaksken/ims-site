@@ -228,6 +228,17 @@ if (isset($_POST['add_user'])) {
     $stmt->close();
     ims_save_user_gender($conn, $new_user_id, (string)($_POST['gender'] ?? ''));
 
+    // Department chosen on the form (staff roles only; saved on the employee profile).
+    $department_note = '';
+    $department_id = (int)($_POST['department_id'] ?? 0);
+    if ($department_id > 0) {
+        require_once __DIR__ . '/departments.php';
+        if (in_array($role, hr_staff_roles($conn), true)) {
+            $problem = dept_set_user($conn, $new_user_id, $full_name, $department_id, (int)($_SESSION['user_id'] ?? 0));
+            $department_note = $problem === '' ? '' : ' Department not set: ' . $problem;
+        }
+    }
+
     // Supervisor chosen on the form (staff roles only; saved on the employee profile).
     $supervisor_note = '';
     $supervisor_id = (int)($_POST['supervisor_id'] ?? 0);
@@ -238,6 +249,8 @@ if (isset($_POST['add_user'])) {
             $supervisor_note = $supervisor_result['ok'] ? '' : ' Supervisor not set: ' . $supervisor_result['message'];
         }
     }
+
+    $profile_note = $department_note . $supervisor_note;
 
     if (function_exists('log_action') && !empty($_SESSION['user_id'])) {
         log_action(
@@ -258,11 +271,11 @@ if (isset($_POST['add_user'])) {
     );
 
     if ($emailResult === true) {
-        redirect_users('User added successfully and credentials email sent.' . $supervisor_note, $supervisor_note === '' ? 'success' : 'warning');
+        redirect_users('User added successfully and credentials email sent.' . $profile_note, $profile_note === '' ? 'success' : 'warning');
     }
 
     $mailError = is_string($emailResult) ? $emailResult : 'Unknown mail error';
-    redirect_users('User added successfully, but email could not be sent: ' . $mailError . $supervisor_note, 'danger');
+    redirect_users('User added successfully, but email could not be sent: ' . $mailError . $profile_note, 'danger');
 }
 
 /* ============================================================
@@ -390,6 +403,16 @@ if (isset($_POST['edit_user'])) {
     // Event attendance sheets show the corrected name / email too.
     ev_sync_user_registrations($conn, $user_id, $previous_email);
 
+    // Department (only sent for staff roles; saved on the employee profile).
+    $department_note = '';
+    if (isset($_POST['department_id'])) {
+        require_once __DIR__ . '/departments.php';
+        if (in_array($role, hr_staff_roles($conn), true)) {
+            $problem = dept_set_user($conn, $user_id, $full_name, (int)$_POST['department_id'], (int)($_SESSION['user_id'] ?? 0));
+            $department_note = $problem === '' ? '' : ' Department not changed: ' . $problem;
+        }
+    }
+
     // Supervisor (only sent for staff roles; saved on the employee profile).
     $supervisor_note = '';
     if (isset($_POST['supervisor_id'])) {
@@ -401,6 +424,8 @@ if (isset($_POST['edit_user'])) {
         }
     }
 
+    $profile_note = $department_note . $supervisor_note;
+
     if (function_exists('log_action') && !empty($_SESSION['user_id'])) {
         log_action(
             (int)$_SESSION['user_id'],
@@ -411,7 +436,7 @@ if (isset($_POST['edit_user'])) {
         );
     }
 
-    redirect_users('User updated successfully.' . $supervisor_note, $supervisor_note === '' ? 'success' : 'warning');
+    redirect_users('User updated successfully.' . $profile_note, $profile_note === '' ? 'success' : 'warning');
 }
 
 /* ============================================================

@@ -128,6 +128,51 @@ function dept_get(mysqli $conn, int $id): ?array
     return $id > 0 ? hr_row($conn, 'SELECT * FROM departments WHERE department_id = ?', 'i', [$id]) : null;
 }
 
+/** The department on a user's employee profile, or 0. */
+function dept_of_user(mysqli $conn, int $userId): int
+{
+    $r = hr_row($conn, 'SELECT department_id FROM employee_directory WHERE user_id = ? ORDER BY employee_id DESC LIMIT 1', 'i', [$userId]);
+    return (int)($r['department_id'] ?? 0);
+}
+
+/**
+ * Set a user's department on their employee profile (0 = none). Someone with
+ * no profile yet gets a Draft one, which they complete on My Employee Profile.
+ * Returns '' or why it was not saved.
+ */
+function dept_set_user(mysqli $conn, int $userId, string $fullName, int $departmentId, int $actorId): string
+{
+    if ($departmentId > 0 && !dept_get($conn, $departmentId)) {
+        return 'that department no longer exists.';
+    }
+    $emp = hr_row($conn, 'SELECT employee_id, department_id FROM employee_directory WHERE user_id = ? ORDER BY employee_id DESC LIMIT 1', 'i', [$userId]);
+    $old = (int)($emp['department_id'] ?? 0);
+    if ($old === $departmentId) {
+        return '';
+    }
+    $value = $departmentId > 0 ? $departmentId : null;
+    try {
+        if ($emp) {
+            $employeeId = (int)$emp['employee_id'];
+            $ok = hr_exec($conn, 'UPDATE employee_directory SET department_id = ? WHERE employee_id = ?', 'ii', [$value, $employeeId]);
+        } else {
+            $ok = hr_exec($conn, "INSERT INTO employee_directory (user_id, full_name, department_id, status) VALUES (?, ?, ?, 'Draft')", 'isi', [$userId, $fullName, $value]);
+            $employeeId = (int)$ok;
+        }
+    } catch (Throwable $e) {
+        error_log('departments: department for user ' . $userId . ': ' . $e->getMessage());
+        $ok = false;
+    }
+    if ($ok === false) {
+        return $emp ? 'please try again.' : 'ask them to start My Employee Profile first.';
+    }
+    if ($employeeId > 0) {
+        hr_exec($conn, 'INSERT INTO employee_directory_history (employee_id, field_name, old_value, new_value, changed_by) VALUES (?, ?, ?, ?, ?)',
+            'isssi', [$employeeId, 'department_id', (string)($old ?: ''), (string)($departmentId ?: ''), $actorId]);
+    }
+    return '';
+}
+
 /** Staff of one department (for the "who is in it" list). */
 function dept_members(mysqli $conn, int $id): array
 {

@@ -24,7 +24,7 @@ require_once __DIR__ . '/includes/monthly-reports.php';
 $supervisorOptions = hr_staff_users($conn);
 $staffRoles = hr_staff_roles($conn);
 $supervisorField = static function (string $id, int $selected, int $exclude = 0) use ($supervisorOptions): string {
-    $html = '<div class="form-group full" data-supervisor-field>'
+    $html = '<div class="form-group full" data-staff-field>'
         . '<label class="form-label" for="' . $id . '">Supervisor</label>'
         . '<select id="' . $id . '" name="supervisor_id" class="form-control"><option value="0">No supervisor yet</option>';
     foreach ($supervisorOptions as $s) {
@@ -35,6 +35,21 @@ $supervisorField = static function (string $id, int $selected, int $exclude = 0)
             . e($s['full_name']) . ' (' . e($s['role']) . ')</option>';
     }
     return $html . '</select><span class="form-hint">Receives their monthly reports and approves their leave. Staff roles only.</span></div>';
+};
+
+// -- Departments (employee profile; list managed on the Departments page)
+require_once __DIR__ . '/includes/departments.php';
+$departmentOptions = dept_ensure_schema($conn) ? hr_rows($conn, 'SELECT department_id, department_name FROM departments ORDER BY department_name') : [];
+$departmentField = static function (string $id, int $selected) use ($departmentOptions): string {
+    $html = '<div class="form-group full" data-staff-field>'
+        . '<label class="form-label" for="' . $id . '">Department</label>'
+        . '<select id="' . $id . '" name="department_id" class="form-control"><option value="0">No department yet</option>';
+    foreach ($departmentOptions as $d) {
+        $html .= '<option value="' . (int)$d['department_id'] . '"' . ((int)$d['department_id'] === $selected ? ' selected' : '') . '>'
+            . e($d['department_name']) . '</option>';
+    }
+    return $html . '</select><span class="form-hint">Saved on their employee profile. Staff roles only. '
+        . '<a href="departments">' . ($departmentOptions ? 'Manage departments' : 'Add departments first') . '</a></span></div>';
 };
 
 // -- Get user for editing --------------------------------------
@@ -538,6 +553,7 @@ function pageRange(int $cur, int $total): array {
                             <?php endforeach; ?>
                         </select>
                     </div>
+                    <?= $departmentField('addDepartment', 0) ?>
                     <?= $supervisorField('addSupervisor', 0) ?>
                     <div class="form-group full">
                         <label class="form-label">Password <sup style="color:var(--red-fg)">*</sup></label>
@@ -612,6 +628,7 @@ function pageRange(int $cur, int $total): array {
                             <?php endforeach; ?>
                         </select>
                     </div>
+                    <?= $departmentField('editDepartment', dept_of_user($conn, (int)$edit_user['user_id'])) ?>
                     <?= $supervisorField('editSupervisor', mr_supervisor_id($conn, (int)$edit_user['user_id']), (int)$edit_user['user_id']) ?>
                     <div class="form-group full">
                         <label class="form-label">New Password</label>
@@ -684,10 +701,10 @@ function openDeleteModal(userId, username) {
 }
 
 
-// Supervisor applies to staff roles only: hide it (and send nothing) for others.
+// Department and supervisor apply to staff roles only: hide them (and send nothing) for others.
 (function () {
     var staffRoles = <?= json_encode(array_values($staffRoles)) ?>;
-    document.querySelectorAll('[data-supervisor-field]').forEach(function (field) {
+    document.querySelectorAll('[data-staff-field]').forEach(function (field) {
         var form = field.closest('form');
         var role = form ? form.querySelector('select[name="role"]') : null;
         var select = field.querySelector('select');
