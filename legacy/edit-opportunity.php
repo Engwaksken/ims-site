@@ -7,6 +7,7 @@ require_once 'includes/header.php';
 check_role(['Administrator', 'MEAL Lead', 'Programs Lead', 'Program Manager', 'Program Director']);
 
 require_once __DIR__ . '/includes/application-forms.php';
+require_once __DIR__ . '/includes/opportunity-guide.php';
 apf_ensure_schema($conn);
 $linkLists = apf_projects_and_programs($conn);
 
@@ -186,7 +187,7 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
         <button type="button" class="tab-btn eo-tab-btn active" data-tab="basic"><i class="fas fa-info-circle" aria-hidden="true"></i> Basic <span class="eo-dirty-dot"></span></button>
         <button type="button" class="tab-btn eo-tab-btn" data-tab="details"><i class="fas fa-layer-group" aria-hidden="true"></i> Application Details <span class="eo-dirty-dot"></span></button>
         <button type="button" class="tab-btn eo-tab-btn" data-tab="eligibility"><i class="fas fa-list-check" aria-hidden="true"></i> Eligibility <span class="eo-dirty-dot"></span></button>
-        <button type="button" class="tab-btn eo-tab-btn" data-tab="documents"><i class="fas fa-file-alt" aria-hidden="true"></i> Documents <span class="eo-dirty-dot"></span></button>
+        <button type="button" class="tab-btn eo-tab-btn" data-tab="documents"><i class="fas fa-file-alt" aria-hidden="true"></i> Documents &amp; Guide <span class="eo-dirty-dot"></span></button>
         <button type="button" class="tab-btn eo-tab-btn" data-tab="timeline"><i class="fas fa-calendar" aria-hidden="true"></i> Timeline <span class="eo-dirty-dot"></span></button>
         <button type="button" class="tab-btn eo-tab-btn" data-tab="capacity"><i class="fas fa-users" aria-hidden="true"></i> Capacity <span class="eo-dirty-dot"></span></button>
         <button type="button" class="tab-btn eo-tab-btn" data-tab="settings"><i class="fas fa-cog" aria-hidden="true"></i> Settings <span class="eo-dirty-dot"></span></button>
@@ -338,6 +339,17 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
                 <button type="button" class="btn btn-soft btn-sm" onclick="wrapHtml('required_documents','<ul><li>','</li></ul>')">• List</button>
             </div>
             <textarea id="required_documents" name="required_documents" class="form-control" rows="7" data-tab="documents"><?= h($opportunity['required_documents'] ?? '') ?></textarea>
+        </div>
+
+        <div class="eo-section-head"><h3><i class="fas fa-book-open" aria-hidden="true"></i> Guide</h3></div>
+        <div class="form-group">
+            <label class="form-label" for="guide_heading">Heading</label>
+            <input type="text" id="guide_heading" name="guide_heading" class="form-control" maxlength="255" value="<?= h(opp_guide_heading($opportunity)) ?>" data-tab="documents">
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="guide_url">Guide Link</label>
+            <input type="text" id="guide_url" name="guide_url" class="form-control" value="<?= h($opportunity['guide_url'] ?? '') ?>" pattern="\s*(https?://.+|[^\s:]+\.[^\s]+|<iframe.+)" title="Enter a full web address starting with https://, or paste an iframe embed code" placeholder="https://..." data-tab="documents">
+            <div class="form-hint">Shown inside the Details step of the application form, after Required Documents. Paste a link to a PDF, YouTube / Vimeo video, Google Doc, Slides or Drive file, Canva design or web page, or a full &lt;iframe&gt; embed code. Google files must be shared as &ldquo;Anyone with the link&rdquo;. Some websites do not allow embedding; applicants can always open the guide in a new tab.</div>
         </div>
     </section>
 
@@ -562,6 +574,17 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
     }
 
     renumberAll();
+
+    // Open the tab holding the first invalid field, otherwise the browser
+    // blocks the save without being able to show why.
+    let invalidShown=false;
+    form.addEventListener('invalid',function(e){
+        if(invalidShown) return;
+        invalidShown=true;
+        setTimeout(()=>{ invalidShown=false; },0);
+        const panel=e.target.closest('.eo-tab-panel');
+        if(panel) switchTab(panel.id.replace('tab-',''));
+    },true);
 
     form.addEventListener('submit',function(e){
         renumberAll();

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 $page_title = 'Opportunity Details';
 require_once 'includes/header.php';
+require_once __DIR__ . '/includes/opportunity-guide.php';
 
 check_role([
     'Administrator',
@@ -712,6 +713,16 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
                     </div>
                 <?php else: ?>
                     <div class="empty-state"><i class="fas fa-file-alt" aria-hidden="true"></i><p>No required documents have been added.</p></div>
+                <?php endif; ?>
+
+                <?php if (($guide_html = opp_guide_html($opportunity)) !== ''): ?>
+                    <div class="vo-section">
+                        <div class="vo-section-title">
+                            <i class="fas fa-book-open" aria-hidden="true"></i>
+                            <?= h(opp_guide_heading($opportunity)) ?>
+                        </div>
+                        <div class="vo-rich"><?= $guide_html ?></div>
+                    </div>
                 <?php endif; ?>
                 </div>
 

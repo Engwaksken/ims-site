@@ -13,6 +13,7 @@ declare(strict_types=1);
 // config.php starts the session with the hardened cookie settings.
 require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/application-forms.php';
+require_once __DIR__ . '/includes/opportunity-guide.php';
 
 $opportunityId = (int)($_GET['opportunity_id'] ?? $_POST['opportunity_id'] ?? 0);
 
@@ -708,6 +709,12 @@ $cssVersion = @filemtime(dirname(__DIR__) . '/public/css/apply-form.css') ?: 1;
                     <?= (string)$opportunity['eligibility_description_html'] ?>
                 <?php endif; ?>
             </div>
+        </details>
+    <?php endif; ?>
+    <?php if (!$done && ($guideHtml = opp_guide_html($opportunity)) !== ''): ?>
+        <details class="af-about" id="application-guide">
+            <summary><?= af_e(opp_guide_heading($opportunity)) ?></summary>
+            <div class="af-rich"><?= $guideHtml ?></div>
         </details>
     <?php endif; ?>
     <?php if (!$done): ?><p class="af-required-note"><span class="af-req">*</span> Indicates required question</p><?php endif; ?>

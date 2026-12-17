@@ -4,6 +4,7 @@ declare(strict_types=1);
 session_start();
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/application-forms.php';
+require_once __DIR__ . '/opportunity-guide.php';
 
 if (!ims_allowed('opportunities.manage', ['Administrator', 'MEAL Lead', 'Programs Lead', 'Program Manager', 'Program Director'], 'Create, edit, publish, close and delete opportunities')) {
     $_SESSION['error'] = 'Unauthorized access.';
@@ -260,6 +261,10 @@ if (in_array($action, ['create', 'update'], true)) {
     $documentsHeading = posted('documents_heading', 'Required Documents');
     $requiredDocuments = sanitize_rich_html(posted('required_documents'));
 
+    // Guide embedded on the Details step of /submit-application.
+    $guideHeading = posted('guide_heading', OPP_GUIDE_DEFAULT_HEADING);
+    $guideUrl = opp_guide_clean_url(posted('guide_url'));
+
     $startDate = posted('start_date');
     $deadline = posted('deadline');
     $announcementDate = posted('announcement_date') ?: null;
@@ -293,6 +298,10 @@ if (in_array($action, ['create', 'update'], true)) {
 
     if (!cohort_exists($conn, $cohortId)) {
         flash_redirect('error', 'The selected cohort does not exist.', $back);
+    }
+
+    if ($guideUrl === null) {
+        flash_redirect('error', 'The guide link is not a valid web address. Use a full link starting with https://.', $back);
     }
 
     if (!valid_date($startDate) || !valid_date($deadline)) {
@@ -411,6 +420,9 @@ if (in_array($action, ['create', 'update'], true)) {
         $stmt->close();
 
         apf_save_link($conn, $opportunityId, $linkProjectId, $linkProgramId);
+        if (!opp_guide_save($conn, $opportunityId, $guideHeading, $guideUrl) && $guideUrl !== '') {
+            $_SESSION['error'] = 'The opportunity was saved, but its guide link could not be saved.';
+        }
 
         // Own application form: start it from the chosen template and open the builder.
         $formChoice = posted('form_choice', 'standard');
@@ -527,6 +539,10 @@ if (in_array($action, ['create', 'update'], true)) {
 
     if (isset($_POST['project_link'])) {
         apf_save_link($conn, $opportunityId, $linkProjectId, $linkProgramId);
+    }
+
+    if (isset($_POST['guide_url']) && !opp_guide_save($conn, $opportunityId, $guideHeading, $guideUrl)) {
+        $_SESSION['error'] = 'The opportunity was saved, but its guide link could not be saved.';
     }
 
     log_activity(

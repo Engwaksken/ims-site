@@ -33,6 +33,7 @@ if (!$opportunity) {
 // Opportunities with their own form (built on /opportunity-form-builder)
 // are answered on /apply-form instead of this standard form.
 require_once __DIR__ . '/includes/application-forms.php';
+require_once __DIR__ . '/includes/opportunity-guide.php';
 // Drafts started on the custom form reopen there too (links from My
 // Applications and draft reminder emails point here).
 if ($draftId > 0 && apf_is_form_draft($conn, $draftId, $opportunityId)) {
@@ -575,6 +576,13 @@ body {
             <div class="detail-block">
                 <h3><?= e($opportunity['documents_heading'] ?: 'Required Documents') ?></h3>
                 <div class="rich-content"><?= safe_saved_html($opportunity['required_documents']) ?></div>
+            </div>
+        <?php endif; ?>
+
+        <?php if (($guideHtml = opp_guide_html($opportunity)) !== ''): ?>
+            <div class="detail-block" id="application-guide">
+                <h3><?= e(opp_guide_heading($opportunity)) ?></h3>
+                <div class="rich-content"><?= $guideHtml ?></div>
             </div>
         <?php endif; ?>
 

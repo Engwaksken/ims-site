@@ -443,6 +443,17 @@ function opp_link_label(array $opp, array $lists): string
                         <textarea name="required_documents" class="form-control" placeholder="<p>Prepare the following documents...</p>"></textarea>
                     </div>
 
+                    <div class="form-section-label">Guide</div>
+                    <div class="form-group full">
+                        <label class="form-label" for="guide_heading">Heading</label>
+                        <input type="text" id="guide_heading" name="guide_heading" class="form-control" maxlength="255" value="Application Guide">
+                    </div>
+                    <div class="form-group full">
+                        <label class="form-label" for="guide_url">Guide Link</label>
+                        <input type="text" id="guide_url" name="guide_url" class="form-control" pattern="\s*(https?://.+|[^\s:]+\.[^\s]+|<iframe.+)" title="Enter a full web address starting with https://, or paste an iframe embed code" placeholder="https://...">
+                        <div class="form-hint">Shown inside the Details step of the application form, after Required Documents. Paste a link to a PDF, YouTube / Vimeo video, Google Doc, Slides or Drive file, Canva design or web page, or a full &lt;iframe&gt; embed code. Google files must be shared as &ldquo;Anyone with the link&rdquo;. Some websites do not allow embedding; applicants can always open the guide in a new tab.</div>
+                    </div>
+
                     <div class="form-section-label">Dates &amp; Capacity</div>
 
                     <div class="form-group"><label class="form-label required">Start Date</label><input type="date" name="start_date" class="form-control" required></div>
