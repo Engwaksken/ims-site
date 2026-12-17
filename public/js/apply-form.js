@@ -16,6 +16,8 @@
     var key = form.getAttribute('data-key');
     var base = form.getAttribute('data-base') || '';
     var statusBox = document.getElementById('afAutosave');
+    // Staff edit page: all sections at once, checked on the server only.
+    var single = form.getAttribute('data-single') === '1';
     var current = Number(form.getAttribute('data-start-page') || 0);
 
     /* ---------- answers & conditions ---------- */
@@ -157,11 +159,15 @@
 
     function show(i) {
         current = i;
-        pages.forEach(function (p, idx) { p.hidden = idx !== i; });
+        if (!single) pages.forEach(function (p, idx) { p.hidden = idx !== i; });
         updateNav();
     }
 
     function updateNav() {
+        if (single) {
+            pages.forEach(function (p, i) { p.hidden = !pageUsable(i); });
+            return;
+        }
         var page = pages[current];
         if (!page) return;
         var prev = nextUsable(current, -1);
@@ -457,7 +463,7 @@
         if (submitting) { e.preventDefault(); return; }
         if (actionInput) actionInput.value = 'submit';
         // Every visible page must pass before sending.
-        for (var i = 0; i < pages.length; i++) {
+        for (var i = 0; i < pages.length && !single; i++) {
             if (!pageUsable(i)) continue;
             var ok = true;
             pages[i].querySelectorAll('.af-q').forEach(function (b) { if (!checkQuestion(b)) ok = false; });

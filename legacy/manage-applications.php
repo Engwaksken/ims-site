@@ -855,6 +855,13 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                                     <i class="fas fa-eye"></i>
                                 </a>
 
+                                <?php if ($st !== 'Draft' && apf_can_edit_applications()): ?>
+                                    <a href="edit-application?id=<?= (int)$app['application_id'] ?>"
+                                       class="btn btn-secondary btn-sm" title="Edit applicant details" aria-label="Edit applicant details">
+                                        <i class="fas fa-pen" aria-hidden="true"></i>
+                                    </a>
+                                <?php endif; ?>
+
                                 <?php if ($st === 'Draft' && isset($rem_open_ids[(int)$app['application_id']])): ?>
                                     <button type="button"
                                             onclick="openRemindModal('one', <?= (int)$app['application_id'] ?>)"

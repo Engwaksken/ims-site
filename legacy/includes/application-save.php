@@ -147,6 +147,22 @@ function aps_fit(mysqli $conn, array $fields, bool $isInsert, bool $copyKept, ar
     return $fields;
 }
 
+/** Update a submitted application. Fields must already have been through aps_fit(). */
+function aps_update_submitted(mysqli $conn, int $applicationId, array $fields): void
+{
+    if (!$fields) {
+        return;
+    }
+    $set = implode(', ', array_map(static fn(string $name): string => "`{$name}` = ?", array_keys($fields)));
+    $values = array_map(static fn(mixed $v): ?string => $v === null ? null : (string)$v, array_values($fields));
+    $values[] = (string)$applicationId;
+    $stmt = $conn->prepare("UPDATE applications SET {$set} WHERE application_id = ? AND status <> 'Draft' LIMIT 1");
+    if (!$stmt || !$stmt->bind_param(str_repeat('s', count($values)), ...$values) || !$stmt->execute()) {
+        throw new RuntimeException('application update: ' . ($stmt ? $stmt->error : $conn->error));
+    }
+    $stmt->close();
+}
+
 /**
  * Remove an applicant account made by this request when its application was
  * not saved. Otherwise their next try is refused with "account already

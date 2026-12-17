@@ -539,6 +539,12 @@ try {
             <i class="fas fa-arrow-left" aria-hidden="true"></i> Back
         </a>
 
+        <?php if ($status !== 'Draft' && apf_can_edit_applications()): ?>
+            <a href="edit-application?id=<?= $application_id ?>" class="btn">
+                <i class="fas fa-pen" aria-hidden="true"></i> Edit details
+            </a>
+        <?php endif; ?>
+
         <?php $contactEmail = trim((string)($app['email'] ?? $app['account_email'] ?? '')); ?>
         <?php if ($contactEmail !== ''): ?>
             <a href="mailto:<?= h($contactEmail) ?>" class="btn">

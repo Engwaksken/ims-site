@@ -516,6 +516,7 @@ if (!function_exists('apf_types')) {
                 ['application_opportunities', 'program_id', 'INT NULL DEFAULT NULL'],
                 ['applications', 'form_id', 'INT UNSIGNED NULL DEFAULT NULL'],
                 ['applications', 'form_answers', 'LONGTEXT NULL'],
+                ['application_forms', 'questions_rev', 'TINYINT NOT NULL DEFAULT 0'],
             ];
 
             foreach ($adds as [$table, $column, $definition]) {
@@ -709,6 +710,15 @@ if (!function_exists('apf_types')) {
         $row['questions'] = is_array($questions) ? $questions : [];
         $row['form_id'] = (int)$row['form_id'];
         $row['is_enabled'] = (int)$row['is_enabled'];
+
+        if (isset($row['questions_rev']) && (int)$row['questions_rev'] < 1 && $row['questions']) {
+            $row['questions'] = apf_upgrade_questions($row['questions'], (string)$row['title']);
+            $json = apf_json($row['questions']);
+            $stmt = $conn->prepare('UPDATE application_forms SET questions = ?, questions_rev = 1, updated_at = updated_at WHERE form_id = ? AND questions_rev = 0');
+            if (!$stmt || !$stmt->bind_param('si', $json, $row['form_id']) || !$stmt->execute()) {
+                error_log('application form upgrade: ' . ($stmt ? $stmt->error : $conn->error));
+            }
+        }
 
         return $row;
     }
@@ -1222,6 +1232,234 @@ if (!function_exists('apf_types')) {
 
     /*
     |----------------------------------------------------------------------
+    | Editing a submitted response (staff, edit-application.php)
+    |----------------------------------------------------------------------
+    */
+    function apf_can_edit_applications(): bool
+    {
+        return ims_allowed('applications.edit', ['Administrator'], 'Edit applicant details on submitted applications');
+    }
+
+    /** A question for a stored answer whose question is no longer on the form. */
+    function apf_question_from_item(array $item): array
+    {
+        $type = isset(apf_types()[$item['type'] ?? '']) ? (string)$item['type'] : 'short_text';
+        $value = $item['value'] ?? '';
+        $q = apf_q($type, (string)($item['label'] ?? ''), ['id' => (string)$item['id']]);
+        if ($type === 'group') {
+            $q['rows'] = array_map('strval', array_keys((array)$value));
+        } elseif ($type === 'scale') {
+            $q['scale_max'] = max(5, (int)(is_scalar($value) ? $value : 0));
+        } elseif (in_array($type, apf_choice_types(), true)) {
+            $q['options'] = in_array($value, ['Yes', 'No'], true) ? ['Yes', 'No'] : [];
+            $q['other'] = $q['options'] === [];
+        }
+
+        return $q;
+    }
+
+    /**
+     * Questions and raw values to edit stored answers with.
+     *
+     * The stored answers always fit: wording is kept as answered, choices since
+     * removed are added back, and questions no longer on the form are listed
+     * last. Only answers that were given stay required, so an old response can
+     * be corrected without answering questions added later.
+     *
+     * @return array{questions:array,raw:array,other:array,items:array<string,array>}
+     */
+    function apf_edit_state(array $questions, array $storedItems): array
+    {
+        $items = [];
+        foreach ($storedItems as $item) {
+            if (is_array($item) && is_scalar($item['id'] ?? null) && (string)$item['id'] !== '') {
+                $items[(string)$item['id']] = $item;
+            }
+        }
+
+        $family = static fn(string $type): string => match ($type) {
+            'dropdown' => 'single',
+            'paragraph' => 'short_text',
+            default => $type,
+        };
+        $onForm = array_column($questions, 'id', 'id');
+        foreach ($questions as &$q) {
+            $item = $items[$q['id']] ?? null;
+            if ($item) {
+                if ($family((string)($item['type'] ?? '')) !== $family($q['type'])) {
+                    $q = array_merge(apf_question_from_item($item), array_intersect_key($q, ['maps_to' => 1, 'show_if' => 1]));
+                }
+                $q['label'] = (string)($item['label'] ?? $q['label']);
+            }
+            $q['required'] = !empty($q['required']) && $item !== null;
+        }
+        unset($q);
+
+        $section = null;
+        foreach ($items as $id => $item) {
+            if (isset($onForm[$id])) {
+                continue;
+            }
+            $heading = $onForm ? 'Answers to earlier questions' : (string)($item['section'] ?? '');
+            if ($heading !== $section && $heading !== '') {
+                $questions[] = apf_q('section', $heading, ['id' => 'qearlier' . count($questions)]);
+            }
+            $section = $heading;
+            $questions[] = apf_question_from_item($item);
+        }
+
+        // An answer that is stored must not be hidden by a condition added later.
+        $values = array_map(static fn(array $item): mixed => $item['value'] ?? '', $items);
+        $sectionAt = null;
+        foreach ($questions as $i => $q) {
+            if ($q['type'] === 'section') {
+                $sectionAt = $i;
+            } elseif (isset($items[$q['id']]) && empty(apf_visibility($questions, $values)[$q['id']])) {
+                unset($questions[$i]['show_if']);
+                if ($sectionAt !== null && empty(apf_visibility($questions, $values)[$q['id']])) {
+                    unset($questions[$sectionAt]['show_if']);
+                }
+            }
+        }
+
+        $raw = [];
+        $other = [];
+        foreach ($questions as &$q) {
+            $id = $q['id'];
+            if (!isset($items[$id])) {
+                continue;
+            }
+            $value = $items[$id]['value'] ?? '';
+            switch ($q['type']) {
+                case 'file':
+                    break;
+
+                case 'consent':
+                    $raw[$id] = (string)$value !== '' ? '1' : '';
+                    break;
+
+                case 'group':
+                    $value = (array)$value;
+                    $q['rows'] = array_values(array_unique(array_merge($q['rows'] ?? [], array_map('strval', array_keys($value)))));
+                    $raw[$id] = array_map(static fn(string $row): string => (string)($value[$row] ?? ''), $q['rows']);
+                    break;
+
+                case 'multi':
+                    $value = (array)$value;
+                    $choices = array_key_exists('choices', $value) ? (array)$value['choices'] : $value;
+                    $raw[$id] = array_values(array_map('strval', array_filter($choices, 'is_scalar')));
+                    $q['options'] = array_values(array_unique(array_merge($q['options'] ?? [], $raw[$id])));
+                    if (array_key_exists('choices', $value) && (string)($value['other'] ?? '') !== '') {
+                        $q['other'] = true;
+                        $other[$id] = (string)$value['other'];
+                        $raw[$id][] = '__other__';
+                    }
+                    break;
+
+                case 'single':
+                case 'dropdown':
+                    $value = (string)$value;
+                    if (!empty($q['other']) && str_starts_with($value, 'Other: ')) {
+                        $raw[$id] = '__other__';
+                        $other[$id] = substr($value, 7);
+                    } else {
+                        $raw[$id] = $value;
+                        if ($value !== '' && !in_array($value, $q['options'] ?? [], true)) {
+                            $q['options'][] = $value;
+                        }
+                    }
+                    break;
+
+                default:
+                    $raw[$id] = is_array($value) ? apf_answer_text($q['type'], $value) : (string)$value;
+                    // Year and birth-date lists cannot show a value outside their range.
+                    if ($q['type'] === 'number' && apf_is_year($q)
+                        && (!preg_match('/^\d{4}$/', $raw[$id]) || (int)$raw[$id] < apf_year_min() || (int)$raw[$id] > (int)date('Y'))) {
+                        $q['format'] = 'number';
+                    }
+                    if ($q['type'] === 'date' && apf_is_dob($q) && (int)$raw[$id] < (int)date('Y') - 100) {
+                        $q['format'] = 'date';
+                    }
+            }
+        }
+        unset($q);
+
+        return ['questions' => $questions, 'raw' => $raw, 'other' => $other, 'items' => $items];
+    }
+
+    /**
+     * Check edited values against apf_edit_state().
+     *
+     * Consents and files are kept as the applicant gave them, and an answer
+     * that was not touched is never an error.
+     *
+     * @return array{items:list<array>,errors:array,changes:list<array{label:string,from:string,to:string}>}
+     */
+    function apf_edit_apply(array $state, array $raw, array $other): array
+    {
+        $questions = $state['questions'];
+        $items = $state['items'];
+        foreach ($questions as $q) {
+            if ($q['type'] === 'consent') {
+                $raw[$q['id']] = $state['raw'][$q['id']] ?? null;
+            }
+        }
+        $result = apf_collect($questions, ['f' => $raw, 'f_other' => $other], []);
+
+        // Newlines come back from a textarea as CRLF.
+        $norm = static fn(mixed $v): mixed => is_array($v) ? array_values($v) : str_replace("\r\n", "\n", trim((string)($v ?? '')));
+        $same = static fn(string $id): bool => $norm($raw[$id] ?? '') === $norm($state['raw'][$id] ?? '')
+            && trim((string)($other[$id] ?? '')) === trim((string)($state['other'][$id] ?? ''));
+
+        $errors = $result['errors'];
+        $out = [];
+        $changes = [];
+        $section = '';
+        foreach ($questions as $q) {
+            $id = $q['id'];
+            $old = $items[$id] ?? null;
+            if ($q['type'] === 'section') {
+                $section = $q['label'];
+                continue;
+            }
+            if ($q['type'] === 'info') {
+                continue;
+            }
+            if (in_array($q['type'], ['consent', 'file'], true)) {
+                if ($old) {
+                    $out[] = $old;
+                }
+                continue;
+            }
+
+            $visible = !empty($result['visible'][$id]);
+            if ($old && $visible && $same($id)) {
+                unset($errors[$id]);
+                $out[] = $old; // untouched: keep it exactly as stored
+                continue;
+            }
+            if (isset($errors[$id])) {
+                continue;
+            }
+            $has = $visible && array_key_exists($id, $result['answers']);
+            $item = $has
+                ? array_merge($old ?? ['id' => $id, 'type' => $q['type'], 'section' => $section, 'label' => $q['label']], ['value' => $result['answers'][$id]])
+                : null;
+            if ($item) {
+                $out[] = $item;
+            }
+            $from = $old ? apf_answer_text((string)($old['type'] ?? ''), $old['value'] ?? '') : '';
+            $to = $item ? apf_answer_text((string)$item['type'], $item['value']) : '';
+            if ($from !== $to) {
+                $changes[] = ['id' => $id, 'label' => (string)($old['label'] ?? $q['label']), 'from' => $from, 'to' => $to];
+            }
+        }
+
+        return ['items' => $out, 'errors' => $errors, 'changes' => $changes];
+    }
+
+    /*
+    |----------------------------------------------------------------------
     | Templates
     |----------------------------------------------------------------------
     */
@@ -1237,6 +1475,68 @@ if (!function_exists('apf_types')) {
     function apf_q(string $type, string $label, array $extra = []): array
     {
         return array_merge(['type' => $type, 'label' => $label, 'help' => '', 'required' => false], $extra);
+    }
+
+    /** Refugee and IDP status, asked separately so refugees can be counted. */
+    function apf_refugee_questions(): array
+    {
+        return [
+            apf_q('single', 'Are you a refugee?', ['id' => 'qrefugee01', 'required' => true, 'options' => ['Yes', 'No']]),
+            apf_q('single', 'Are you an internally displaced person (IDP)?', ['id' => 'qdisplaced01', 'required' => true, 'options' => ['Yes', 'No']]),
+        ];
+    }
+
+    /**
+     * Forms saved before 2026-12-17: the combined "refugee or internally
+     * displaced" question becomes two, and a CREATE Craft Sector form without
+     * any refugee question gets them. Runs once per form (questions_rev), so
+     * later changes made in the builder are kept.
+     */
+    function apf_upgrade_questions(array $questions, string $title): array
+    {
+        $new = apf_clean_questions(apf_refugee_questions());
+        $combined = null;
+        $asks = false;
+        $after = null;
+        $pwd = '';
+        foreach ($questions as $i => $q) {
+            $label = (string)($q['label'] ?? '');
+            $isQuestion = !in_array($q['type'] ?? '', apf_display_types(), true);
+            if ($isQuestion && preg_match('/^are you a refugee or an internally displaced person\s*\??$/i', trim($label))) {
+                $combined = $i;
+            } elseif ($isQuestion && stripos($label, 'refugee') !== false) {
+                $asks = true;
+            }
+            if ($isQuestion && stripos($label, 'person with disability') !== false) {
+                $pwd = (string)$q['id'];
+                $after = $i;
+            } elseif ($pwd !== '' && ($q['show_if']['q'] ?? '') === $pwd) {
+                $after = $i;
+            }
+        }
+
+        if ($combined !== null) {
+            $old = $questions[$combined];
+            foreach ($new as &$q) {
+                $q['required'] = !empty($old['required']);
+                if (isset($old['show_if'])) {
+                    $q['show_if'] = $old['show_if'];
+                }
+            }
+            unset($q);
+            array_splice($questions, $combined, 1, $new);
+            // Questions that depended on the old one follow the refugee answer.
+            foreach ($questions as &$q) {
+                if (($q['show_if']['q'] ?? '') === $old['id']) {
+                    $q['show_if']['q'] = $new[0]['id'];
+                }
+            }
+            unset($q);
+        } elseif (!$asks && stripos($title, 'CREATE Craft Sector') !== false) {
+            array_splice($questions, $after === null ? count($questions) : $after + 1, 0, $new);
+        }
+
+        return array_values($questions);
     }
 
     /** "YSA Cohort One" / CREATE Craft Sector registration form. */
@@ -1289,7 +1589,7 @@ if (!function_exists('apf_types')) {
         $q[] = $pwd;
         $q[] = apf_q('multi', 'Which of the following apply to you?', ['show_if' => ['q' => 'qysapwd01', 'value' => 'Yes'], 'other' => true,
             'options' => ['Physical/mobility difficulties', 'Vision impairment', 'Hearing or speech difficulties', 'Chronic pain', 'Mental health conditions (e.g. depression, anxiety)']]);
-        $q[] = apf_q('single', 'Are you a refugee or an internally displaced person?', ['required' => true, 'options' => $yesNo]);
+        array_push($q, ...apf_refugee_questions());
         $q[] = apf_q('single', 'Do you have one or more children that need daycare while you attend a program activity?', ['required' => true, 'options' => $yesNo]);
         $q[] = apf_q('single', 'How did you hear about this activity?', ['required' => true, 'other' => true, 'options' => [
             'University/Education Establishment', 'SMS or Text message', 'Radio Broadcast', 'Television advertisement and news',
