@@ -49,6 +49,8 @@ $opp_stmt->close();
 */
 $filter_status = isset($_GET['status']) ? sanitize_input($_GET['status']) : '';
 $filter_stage  = isset($_GET['stage'])  ? sanitize_input($_GET['stage'])  : '';
+// A district, or '-' for applications that give none.
+$filter_location = is_string($_GET['location'] ?? null) ? trim($_GET['location']) : '';
 $search        = isset($_GET['search']) ? sanitize_input($_GET['search']) : '';
 $sort          = isset($_GET['sort'])   ? sanitize_input($_GET['sort'])   : 'submitted_at';
 $order         = isset($_GET['order'])  ? strtoupper(sanitize_input($_GET['order'])) : 'DESC';
@@ -56,7 +58,7 @@ $export        = isset($_GET['export']) ? sanitize_input($_GET['export']) : '';
 
 if (!in_array($order, ['ASC', 'DESC'], true)) $order = 'DESC';
 
-$valid_sorts = ['submitted_at', 'startup_name', 'status', 'business_stage', 'avg_score', 'review_count'];
+$valid_sorts = ['submitted_at', 'startup_name', 'location', 'status', 'business_stage', 'avg_score', 'review_count'];
 if (!in_array($sort, $valid_sorts, true)) $sort = 'submitted_at';
 
 /*
@@ -143,13 +145,33 @@ $stmt->close();
 */
 require_once __DIR__ . '/includes/application-export.php';
 $export_columns = apx_columns();
+$cols = apx_selected_columns($_GET['cols'] ?? null);
 
-if ($export === 'csv' || $export === 'pdf') {
-    $cols = apx_selected_columns($_GET['cols'] ?? null);
-    $profiles = apx_profiles($conn, $opportunity_id);
-    foreach ($applications as $i => $a) {
-        $applications[$i]['profile'] = $profiles[(int)$a['application_id']] ?? apx_profile($a);
-    }
+// The district can be a column or a custom-form answer, so it is filtered here, not in SQL.
+$profiles = apx_profiles($conn, $opportunity_id);
+$locations = [];
+foreach ($applications as $i => $a) {
+    $profile = $profiles[(int)$a['application_id']] ?? apx_profile($a);
+    $applications[$i]['profile'] = $profile;
+    $place = $profile['place'] !== '' ? $profile['place'] : '-';
+    $locations[$place] = ($locations[$place] ?? 0) + 1;
+}
+ksort($locations, SORT_NATURAL | SORT_FLAG_CASE);
+if ($filter_location !== '') {
+    $locations += [$filter_location => 0]; // keep the choice visible when other filters empty it
+    $applications = array_values(array_filter(
+        $applications,
+        static fn($a) => ($a['profile']['place'] !== '' ? $a['profile']['place'] : '-') === $filter_location
+    ));
+}
+if ($sort === 'location') {
+    usort($applications, static function ($a, $b) use ($order) {
+        [$x, $y] = [$a['profile']['place'], $b['profile']['place']];
+        if ($x === '' || $y === '') {
+            return ($x === '') <=> ($y === ''); // not given: always last
+        }
+        return $order === 'ASC' ? strnatcasecmp($x, $y) : strnatcasecmp($y, $x);
+    });
 }
 
 /*
@@ -200,6 +222,7 @@ if ($export === 'pdf') {
     $filters = [];
     if ($filter_status !== '') $filters[] = 'Status: ' . $filter_status;
     if ($filter_stage  !== '') $filters[] = 'Stage: ' . $filter_stage;
+    if ($filter_location !== '') $filters[] = 'District / Location: ' . ($filter_location === '-' ? 'Not given' : $filter_location);
     if ($search        !== '') $filters[] = 'Search: "' . $search . '"';
 
     $summary = [
@@ -651,10 +674,23 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                 </select>
                 <?php endif; ?>
 
+                <!-- District / location -->
+                <?php if ($filter_location !== '' || array_diff_key($locations, ['-' => 0])): ?>
+                <select name="location" class="form-control" aria-label="District or location">
+                    <option value="">All Districts / Locations</option>
+                    <?php foreach ($locations as $place => $count): $place = (string)$place; if ($place === '-') continue; ?>
+                        <option value="<?= h($place) ?>" <?= $filter_location === $place ? 'selected' : '' ?>><?= h($place) ?> (<?= (int)$count ?>)</option>
+                    <?php endforeach; ?>
+                    <?php if (isset($locations['-'])): ?>
+                        <option value="-" <?= $filter_location === '-' ? 'selected' : '' ?>>Not given (<?= (int)$locations['-'] ?>)</option>
+                    <?php endif; ?>
+                </select>
+                <?php endif; ?>
+
                 <button type="submit" class="btn btn-primary btn-sm">
                     <i class="fas fa-filter"></i> Filter
                 </button>
-                <?php if ($filter_status !== '' || $filter_stage !== '' || $search !== ''): ?>
+                <?php if ($filter_status !== '' || $filter_stage !== '' || $filter_location !== '' || $search !== ''): ?>
                     <a href="manage-applications?opportunity_id=<?= $opportunity_id ?>" class="btn btn-secondary btn-sm">
                         <i class="fas fa-times"></i> Clear
                     </a>
@@ -760,6 +796,7 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                         <?php
                         $cols = [
                             'startup_name'   => 'Startup',
+                            'location'       => 'District / Location',
                             'business_stage' => 'Stage',
                             'avg_score'      => 'Score',
                             'review_count'   => 'Reviews',
@@ -812,6 +849,10 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                                 <span><i class="fas fa-user"></i> <?= h($app['contact_person']) ?></span>
                                 <span><i class="fas fa-envelope"></i> <?= h($app['email']) ?></span>
                             </div>
+                        </td>
+
+                        <td class="ma-cell-sm">
+                            <?= h($app['profile']['location'] !== '' ? $app['profile']['location'] : '-') ?>
                         </td>
 
                         <td class="ma-cell-sm">
@@ -912,13 +953,13 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
         <div class="empty-state">
             <i class="fas fa-inbox" aria-hidden="true"></i>
             <p>
-                <?php if ($filter_status !== '' || $filter_stage !== '' || $search !== ''): ?>
+                <?php if ($filter_status !== '' || $filter_stage !== '' || $filter_location !== '' || $search !== ''): ?>
                     No applications match your current filters. Try adjusting or clearing them.
                 <?php else: ?>
                     This opportunity hasn't received any applications yet.
                 <?php endif; ?>
             </p>
-            <?php if ($filter_status !== '' || $filter_stage !== '' || $search !== ''): ?>
+            <?php if ($filter_status !== '' || $filter_stage !== '' || $filter_location !== '' || $search !== ''): ?>
                 <a href="manage-applications?opportunity_id=<?= $opportunity_id ?>" class="btn btn-secondary btn-sm">
                     <i class="fas fa-times"></i> Clear Filters
                 </a>

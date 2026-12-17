@@ -68,7 +68,8 @@ if (!function_exists('apx_profiles')) {
         $people = array_merge($founders, apx_json_list($text('other_team_members')));
 
         // District, then town when it adds something.
-        $location = $text('district') ?: apx_find_answer($answers, '/\bdistrict\b/i');
+        $district = $text('district') ?: apx_find_answer($answers, '/\bdistrict\b/i');
+        $location = $district;
         $town = $text('city_town');
         if ($town !== '' && strcasecmp($town, $location) !== 0) {
             $location = $location === '' ? $town : $location . ', ' . $town;
@@ -90,12 +91,29 @@ if (!function_exists('apx_profiles')) {
 
         return [
             'location' => $location,
+            'place'    => apx_place($district ?: $town ?: $location),
             'gender'   => $gender,
             'pwd'      => apx_pwd($answers, $people),
             'refugee'  => apx_refugee($answers),
             'stage'    => $text('business_stage') ?: apx_find_answer($answers, '/\bstage\b/i') ?: $text('product_stage'),
             'sector'   => $sector,
         ];
+    }
+
+    /**
+     * District to filter by: "KAMPALA", "kampala district" and the address
+     * "Plot 45, Ntinda, Kampala" are all "Kampala"; '' when not given.
+     */
+    function apx_place(string $text): string
+    {
+        $parts = array_values(array_filter(
+            array_map(static fn(string $part): string => trim($part, " \t\r\n.-"), preg_split('/[,;\n]+/', $text) ?: []),
+            static fn(string $part): bool => $part !== '' && strcasecmp($part, 'Uganda') !== 0
+        ));
+        $place = (string)preg_replace('/\s+/u', ' ', (string)end($parts));
+        $place = (string)preg_replace('/^district( of)? | district$/i', '', $place);
+
+        return mb_convert_case($place, MB_CASE_TITLE, 'UTF-8');
     }
 
     /**
