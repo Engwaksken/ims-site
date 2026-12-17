@@ -137,6 +137,21 @@ try {
     error_log('Dashboard daily tasks: ' . $e->getMessage());
 }
 
+// -- Statistics cards and Overview panels for this person's role --
+$dash_areas = [];
+$role_dash = ['cards' => [], 'panels' => []];
+try {
+    require_once __DIR__ . '/includes/dashboard-roles.php';
+    $dash_areas = dsr_areas();
+    $role_dash = dsr_build($conn, (int)$user_id, $dash_areas, [
+        'stats' => $stats, 'pwd' => $pwd_stats ?: [], 'indicators' => $indicator_achievement, 'tasks' => $daily_tasks,
+    ]);
+} catch (Throwable $e) {
+    error_log('Dashboard role cards: ' . $e->getMessage());
+}
+// Program / project status and recent lists: only for people working with them.
+$show_programme_overview = (bool)array_intersect($dash_areas, ['programmes', 'meal', 'executive']);
+
 $visible_tabs = array_filter($tabs, fn($t) => $t['show']);
 $first_tab    = array_key_first($visible_tabs);
 $active_tab   = $_GET['tab'] ?? $first_tab;
@@ -363,54 +378,21 @@ if (!isset($visible_tabs[$active_tab])) $active_tab = $first_tab;
     </div>
     <?php endif; ?>
 
-    <!-- -- Stats strip (always visible) ------------------------ -->
+    <!-- -- Stats strip (by role, see includes/dashboard-roles.php) -- -->
+    <?php if ($role_dash['cards']): ?>
     <div class="stats-grid dash-stats">
-        <div class="stat-card">
-            <div class="stat-icon bg-primary"><i class="fas fa-sitemap"></i></div>
+        <?php foreach ($role_dash['cards'] as $c): $tag = $c['url'] !== '' ? 'a' : 'div'; ?>
+        <<?= $tag ?> class="stat-card"<?= $c['url'] !== '' ? ' href="' . htmlspecialchars($c['url'], ENT_QUOTES) . '"' : '' ?><?= $c['title'] !== '' ? ' title="' . htmlspecialchars($c['title'], ENT_QUOTES) . '"' : '' ?>>
+            <div class="stat-icon <?= $c['bg'] ?>"><i class="fas <?= $c['icon'] ?>" aria-hidden="true"></i></div>
             <div class="stat-info">
-                <span class="stat-label">Active Programs</span>
-                <span class="stat-value"><?= $stats['active_programs'] ?><span class="stat-denom"> / <?= $stats['total_programs'] ?></span></span>
+                <span class="stat-label"><?= htmlspecialchars($c['label']) ?></span>
+                <span class="stat-value"><?= htmlspecialchars($c['value']) ?></span>
+                <?php if ($c['sub'] !== ''): ?><span class="dash-stat-sub"><?= htmlspecialchars($c['sub']) ?></span><?php endif; ?>
             </div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon bg-blue"><i class="fas fa-project-diagram"></i></div>
-            <div class="stat-info">
-                <span class="stat-label">Ongoing Projects</span>
-                <span class="stat-value"><?= $stats['ongoing_projects'] ?><span class="stat-denom"> / <?= $stats['total_projects'] ?></span></span>
-            </div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon bg-green"><i class="fas fa-users"></i></div>
-            <div class="stat-info">
-                <span class="stat-label">Active Participants</span>
-                <span class="stat-value"><?= number_format($stats['total_participants']) ?></span>
-            </div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon bg-purple"><i class="fas fa-chart-line"></i></div>
-            <div class="stat-info">
-                <span class="stat-label">Indicators</span>
-                <span class="stat-value"><?= number_format($stats['total_indicators']) ?></span>
-            </div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon bg-red"><i class="fas fa-calendar"></i></div>
-            <div class="stat-info">
-                <span class="stat-label">Events This Month</span>
-                <span class="stat-value"><?= $stats['events_this_month'] ?></span>
-            </div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon bg-amber"><i class="fas fa-wheelchair"></i></div>
-            <div class="stat-info">
-                <span class="stat-label">PWD Participants</span>
-                <span class="stat-value">
-                    <?= number_format((int)$pwd_stats['pwd_count']) ?>
-                    <span class="stat-denom"> (<?= $pwd_stats['total_count'] > 0 ? round(($pwd_stats['pwd_count']/$pwd_stats['total_count'])*100,1) : 0 ?>%)</span>
-                </span>
-            </div>
-        </div>
+        </<?= $tag ?>>
+        <?php endforeach; ?>
     </div>
+    <?php endif; ?>
 
     <!-- -- Tab Navigation -------------------------------------- -->
     <nav class="tab-nav dash-tab-nav" role="tablist">
@@ -441,6 +423,42 @@ if (!isset($visible_tabs[$active_tab])) $active_tab = $first_tab;
         </button>
     </div>
 
+    <!-- -- Panels for this role ------------------------------ -->
+    <?php if ($role_dash['panels']): ?>
+    <div class="dash-grid-2">
+        <?php foreach ($role_dash['panels'] as $p): ?>
+        <div class="panel dash-collapsible is-collapsed" data-collapse-key="<?= $p['key'] ?>">
+            <div class="panel-head">
+                <h3>
+                    <button type="button" class="dash-collapse-btn" aria-expanded="false" aria-controls="dashBody-<?= $p['key'] ?>">
+                        <i class="fas <?= $p['icon'] ?>" style="color:var(--brand-500)" aria-hidden="true"></i> <?= htmlspecialchars($p['title']) ?>
+                        <i class="fas fa-chevron-down dash-collapse-icon" aria-hidden="true"></i>
+                    </button>
+                </h3>
+                <?php if ($p['url'] !== ''): ?><a href="<?= htmlspecialchars($p['url'], ENT_QUOTES) ?>" class="btn btn-sm btn-soft">View All</a><?php endif; ?>
+            </div>
+            <div class="panel-body no-pad" id="dashBody-<?= $p['key'] ?>" hidden>
+                <?php if (!$p['rows']): ?>
+                    <div class="dash-empty"><i class="fas <?= $p['icon'] ?>" aria-hidden="true"></i><p><?= htmlspecialchars($p['empty']) ?></p></div>
+                <?php endif; ?>
+                <?php foreach ($p['rows'] as $item): ?>
+                <div class="recent-item">
+                    <div class="recent-item-head">
+                        <a class="dash-sign-title" href="<?= htmlspecialchars($item['url'], ENT_QUOTES) ?>"><?= htmlspecialchars($item['title'], ENT_QUOTES | ENT_SUBSTITUTE) ?></a>
+                        <span class="badge <?= $item['tone'] ?>"><?= htmlspecialchars($item['badge'], ENT_QUOTES | ENT_SUBSTITUTE) ?></span>
+                    </div>
+                    <div class="recent-meta">
+                        <?php foreach ($item['meta'] as $bit): if (trim((string)$bit) === '') continue; ?><span><?= htmlspecialchars((string)$bit, ENT_QUOTES | ENT_SUBSTITUTE) ?></span><?php endforeach; ?>
+                    </div>
+                </div>
+                <?php endforeach; ?>
+            </div>
+        </div>
+        <?php endforeach; ?>
+    </div>
+    <?php endif; ?>
+
+    <?php if ($show_programme_overview): ?>
     <div class="dash-grid-2">
         <!-- Program status donut -->
         <div class="panel dash-collapsible is-collapsed" data-collapse-key="program-status">
@@ -553,6 +571,8 @@ if (!isset($visible_tabs[$active_tab])) $active_tab = $first_tab;
             </div>
         </div>
     </div>
+
+    <?php endif; // $show_programme_overview ?>
 
     <?php endif; ?>
 
@@ -890,10 +910,18 @@ if (!isset($visible_tabs[$active_tab])) $active_tab = $first_tab;
 
     panels.forEach(function (panel) {
         var collapsed = true;
-        try { collapsed = localStorage.getItem(storeKey(panel)) !== '0'; } catch (e) {}
+        // Today's tasks start collapsed on every visit, except right after
+        // Start / Done / Reopen, which come back to dashboard#dashTasks.
+        var remembers = panel.id !== 'dashTasks';
+        if (remembers) {
+            try { collapsed = localStorage.getItem(storeKey(panel)) !== '0'; } catch (e) {}
+        } else if (location.hash === '#dashTasks') {
+            collapsed = false;
+            history.replaceState(null, '', location.pathname + location.search);
+        }
         setOpen(panel, !collapsed, false);
         panel.querySelector('.dash-collapse-btn').addEventListener('click', function () {
-            setOpen(panel, this.getAttribute('aria-expanded') !== 'true', true);
+            setOpen(panel, this.getAttribute('aria-expanded') !== 'true', remembers);
         });
     });
 
