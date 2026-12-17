@@ -9,6 +9,7 @@ require_once __DIR__ . '/includes/applicant-participants.php';
 require_once __DIR__ . '/includes/participant-import.php';
 $has_company = pti_company_ready($conn);
 $applicant_sync = apt_sync($conn);
+apt_fill_companies($conn);
 $has_applicants = apt_ensure_schema($conn);
 
 // The Project / Program filter sends scope=project-3 or scope=program-2; links

@@ -8,6 +8,7 @@ check_role(['Administrator', 'Programs Lead', 'MEAL Lead', 'Project Officer']);
 // Applicants count as participants: add any new ones first.
 require_once __DIR__ . '/includes/applicant-participants.php';
 apt_sync($conn);
+apt_fill_companies($conn);
 
 // Get filters
 $project_filter = isset($_GET['project']) ? intval($_GET['project']) : 0;

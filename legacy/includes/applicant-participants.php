@@ -243,6 +243,86 @@ if (!function_exists('apt_sync')) {
     }
 
     /**
+     * The company an application names, or ''. Forms without a company question
+     * store the applicant's own name as the startup name, which is not one.
+     */
+    function apt_company(string $startup, array $personNames): string
+    {
+        $startup = trim((string)preg_replace('/\s+/u', ' ', $startup));
+        $key = apt_key($startup);
+        $words = static function (string $name): string {
+            $parts = array_filter(explode(' ', apt_key($name)), static fn(string $w): bool => $w !== '');
+            sort($parts);
+
+            return implode(' ', $parts);
+        };
+        if (!preg_match('/[\p{L}\p{N}]/u', $key) || in_array($key, ['n/a', 'na', 'none', 'nil', 'null', 'no', 'not applicable', 'applicant'], true)) {
+            return '';
+        }
+        foreach ($personNames as $name) {
+            if ($words((string)$name) === $words($startup)) {
+                return '';
+            }
+        }
+
+        return $startup;
+    }
+
+    /**
+     * Fill blank participant companies from the startup name on applications,
+     * newest first. Each application is used once, so what staff type, or
+     * clear, afterwards is kept.
+     */
+    function apt_fill_companies(mysqli $conn): int
+    {
+        require_once __DIR__ . '/participant-import.php';
+        $filled = 0;
+        try {
+            if (!apt_ensure_schema($conn) || !pti_company_ready($conn)) {
+                return 0;
+            }
+            if (!isset(apt_columns($conn, 'applicant_participants')['company_checked'])
+                && !$conn->query('ALTER TABLE applicant_participants ADD COLUMN company_checked TINYINT(1) NOT NULL DEFAULT 0')) {
+                throw new RuntimeException($conn->error);
+            }
+            $hasContact = isset(apt_columns($conn, 'applications')['contact_person']);
+            $res = $conn->query(
+                'SELECT x.application_id, x.beneficiary_id, a.startup_name,
+                        ' . ($hasContact ? 'a.contact_person' : "''") . " AS contact_person,
+                        b.first_name, b.last_name, u.full_name AS user_name
+                   FROM applicant_participants x
+                   JOIN applications a ON a.application_id = x.application_id
+                   JOIN beneficiaries b ON b.beneficiary_id = x.beneficiary_id
+                   LEFT JOIN users u ON u.user_id = a.submitted_by
+                  WHERE x.company_checked = 0
+                  ORDER BY x.application_id DESC"
+            );
+            $mark = $conn->prepare('UPDATE applicant_participants SET company_checked = 1 WHERE application_id = ?');
+            if (!$res || !$mark) {
+                throw new RuntimeException($conn->error);
+            }
+            foreach ($res->fetch_all(MYSQLI_ASSOC) as $row) {
+                $company = apt_company((string)$row['startup_name'], [
+                    $row['first_name'] . ' ' . $row['last_name'], $row['contact_person'], $row['user_name'],
+                ]);
+                if ($company !== '') {
+                    if (!pti_save_company($conn, (int)$row['beneficiary_id'], $company, true)) {
+                        continue; // tried again next time
+                    }
+                    $filled++;
+                }
+                $applicationId = (int)$row['application_id'];
+                $mark->bind_param('i', $applicationId);
+                $mark->execute();
+            }
+        } catch (Throwable $e) {
+            error_log('[applicant-participants] companies: ' . $e->getMessage());
+        }
+
+        return $filled;
+    }
+
+    /**
      * Opportunities participants applied to, with the project or program each
      * belongs to. Id => title, project_id, program_id, applicants.
      */
