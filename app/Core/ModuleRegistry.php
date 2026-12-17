@@ -177,6 +177,8 @@ final class ModuleRegistry
         'event-confirm.php' => 'event-confirm.php',
         'event-outreach' => 'event-outreach.php',
         'event-outreach.php' => 'event-outreach.php',
+        'event-comparison' => 'event-comparison.php',
+        'event-comparison.php' => 'event-comparison.php',
         'event-report' => 'event-report.php',
         'event-report.php' => 'event-report.php',
         'event-register' => 'event-register.php',

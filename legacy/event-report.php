@@ -514,6 +514,7 @@ if ($export === 'pdf') {
 |--------------------------------------------------------------------------
 */
 $page_title = 'Event Report';
+$canCompare = ims_allowed('events.compare_applicants', ['Administrator', 'Programs Lead', 'MEAL Lead'], 'Compare applicants with event attendance');
 $query = static fn(array $extra = []): string => 'event-report?' . http_build_query(['id' => $eventId] + array_filter($filters, static fn($v) => $v !== '') + $extra);
 
 // Tabs: "By day" (every day, all registrations) and "Registrations" (filtered list).
@@ -553,6 +554,7 @@ include 'includes/header.php';
             <a href="events" class="btn"><i class="fas fa-arrow-left" aria-hidden="true"></i> Events</a>
             <a href="event-attendance?id=<?= $eventId ?>" class="btn btn-secondary"><i class="fas fa-user-check" aria-hidden="true"></i> Mark attendance</a>
             <a href="event-outreach?id=<?= $eventId ?>" class="btn btn-secondary"><i class="fas fa-envelope-open-text" aria-hidden="true"></i> Invite &amp; thank</a>
+            <?php if ($canCompare): ?><a href="event-comparison?event=<?= $eventId ?>" class="btn btn-secondary"><i class="fas fa-people-arrows" aria-hidden="true"></i> Compare with applicants</a><?php endif; ?>
             <a href="<?= $h($query(['export' => 'csv'])) ?>" class="btn btn-secondary"><i class="fas fa-file-csv" aria-hidden="true"></i> CSV</a>
             <button type="button" class="btn btn-secondary" data-pdf-preview="<?= $h($query(['export' => 'pdf'])) ?>" data-pdf-title="Event report"><i class="fas fa-eye" aria-hidden="true"></i> Preview</button>
             <a href="<?= $h($query(['export' => 'pdf'])) ?>" class="btn btn-primary"><i class="fas fa-file-pdf" aria-hidden="true"></i> PDF</a>

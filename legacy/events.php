@@ -1563,6 +1563,7 @@ function ev_render_staff_picker(string $prefix, array $staffOptions): void
 }
 
 $canDeleteEvents = ims_allowed('events.delete', ['Administrator', 'Operations/Admin'], 'Delete events');
+$canCompareApplicants = ims_allowed('events.compare_applicants', ['Administrator', 'Programs Lead', 'MEAL Lead'], 'Compare applicants with event attendance');
 // Same roles as event-report.php.
 $canViewEventReports = in_array((string)($_SESSION['role'] ?? ''), ['Administrator', 'Programs Lead', 'MEAL Lead', 'Operations/Admin', 'Project Officer', 'Program Director', 'Program Manager', 'Program Officer'], true);
 
@@ -1735,6 +1736,9 @@ body.ev-modal-open { overflow: hidden; }
 
             </span>
 
+            <?php if ($canCompareApplicants): ?>
+            <a href="event-comparison" class="btn btn-secondary"><i class="fas fa-people-arrows" aria-hidden="true"></i> Applicants vs attendance</a>
+            <?php endif; ?>
 
             <button
                 type="button"
