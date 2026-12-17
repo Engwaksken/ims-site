@@ -344,3 +344,15 @@
 .dash-wait-filter { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 18px; }
 .dash-wait-filter [aria-pressed="true"] { background: var(--ink-900, #0f172a); color: #fff; }
 .dash-wait-more { padding: 12px 18px; border-top: 1px solid var(--border, #e5e7eb); text-align: center; }
+
+/* -- My tasks for today ------------------------------------------------ */
+.dash-tasks { border-left-color: var(--brand-500); scroll-margin-top: 90px; }
+.dash-tasks .dash-collapse-btn { flex-wrap: wrap; }
+.dash-tasks .dash-sign-icon { background: var(--brand-50, #fff7ed); color: var(--brand-700, #c2410c); }
+.dash-tasks .is-done .dash-sign-icon { background: #dcfce7; color: #15803d; }
+.dash-tasks .is-done .dash-sign-title { text-decoration: line-through; color: var(--ink-400); }
+.dash-task-actions { flex: none; display: flex; gap: 8px; margin: 0; }
+@media (max-width: 640px) {
+    .dash-task-actions { width: 100%; }
+    .dash-task-actions .btn { flex: 1; justify-content: center; }
+}

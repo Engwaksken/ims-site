@@ -324,6 +324,11 @@ if ($schemaReady && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $updateStatus = $conn->prepare('UPDATE employee_tasks SET status=?,completed_at=IF(?="Completed",NOW(),NULL),reminder_sent_at=IF(? IN ("Pending","In Progress"),NULL,reminder_sent_at) WHERE task_id=?');
             $updateStatus->bind_param('sssi', $status, $status, $status, $taskId); $updateStatus->execute(); $updateStatus->close();
         }
+        // Updated from "My tasks for today" on the dashboard.
+        if (($_POST['return_to'] ?? '') === 'dashboard') {
+            header('Location: dashboard#dashTasks');
+            exit;
+        }
         $backTo($returnQuery);
     }
 

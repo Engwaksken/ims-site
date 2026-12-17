@@ -128,6 +128,15 @@ try {
 $waiting_kinds = array_count_values(array_column($waiting_items, 'kind'));
 $waiting_first = 6; // the rest open with "Show all"
 
+// -- What I have to work on today (null: no access to My Tasks) --
+$daily_tasks = null;
+try {
+    require_once __DIR__ . '/includes/daily-tasks.php';
+    $daily_tasks = dtk_today($conn, (int)$user_id);
+} catch (Throwable $e) {
+    error_log('Dashboard daily tasks: ' . $e->getMessage());
+}
+
 $visible_tabs = array_filter($tabs, fn($t) => $t['show']);
 $first_tab    = array_key_first($visible_tabs);
 $active_tab   = $_GET['tab'] ?? $first_tab;
@@ -248,6 +257,85 @@ if (!isset($visible_tabs[$active_tab])) $active_tab = $first_tab;
         });
     })();
     </script>
+    <?php endif; ?>
+
+    <!-- -- My tasks for today -------------------------------------- -->
+    <?php if ($daily_tasks !== null):
+        $task_todo = count($daily_tasks['open']);
+        $task_done = count($daily_tasks['done']);
+        $task_rows = array_merge($daily_tasks['open'], $daily_tasks['overdue'], $daily_tasks['done']);
+        $task_today = date('Y-m-d');
+    ?>
+    <section class="panel dash-sign dash-tasks dash-collapsible is-collapsed" id="dashTasks" data-collapse-key="daily-tasks" aria-labelledby="dashTasksTitle">
+        <div class="panel-head">
+            <h3 id="dashTasksTitle">
+                <button type="button" class="dash-collapse-btn" aria-expanded="false" aria-controls="dashBody-daily-tasks">
+                    <i class="fas fa-list-check" style="color:var(--brand-500)" aria-hidden="true"></i>
+                    My tasks for today
+                    <span class="badge <?= $task_todo ? 'badge-pending' : 'badge-light' ?>"><?= $task_todo ?> to do</span>
+                    <?php if ($daily_tasks['overdue_total']): ?><span class="badge badge-rejected"><?= $daily_tasks['overdue_total'] ?> overdue</span><?php endif; ?>
+                    <?php if ($task_done): ?><span class="badge badge-approved"><?= $task_done ?> done</span><?php endif; ?>
+                    <i class="fas fa-chevron-down dash-collapse-icon" aria-hidden="true"></i>
+                </button>
+            </h3>
+        </div>
+        <div id="dashBody-daily-tasks" hidden>
+        <?php if (!$task_rows): ?>
+            <div class="dash-empty"><i class="fas fa-list-check" aria-hidden="true"></i><p>No tasks planned for today.</p></div>
+        <?php else: ?>
+        <ul class="dash-sign-list">
+            <?php foreach ($task_rows as $task):
+                $isDone = $task['status'] === 'Completed';
+                $isLate = !$isDone && $task['task_date'] < $task_today;
+                $inProgress = $task['status'] === 'In Progress';
+                $dueAt = $task['task_due_at'] ? strtotime((string)$task['task_due_at']) : false;
+                $timePassed = !$isDone && !$isLate && $dueAt && $dueAt < time();
+                $details = mb_strimwidth(trim((string)preg_replace('/\s+/u', ' ', (string)$task['details'])), 0, 140, '...', 'UTF-8');
+                $title = htmlspecialchars((string)$task['title'], ENT_QUOTES | ENT_SUBSTITUTE);
+                $taskUrl = 'my-tasks?view=' . ($isLate ? 'overdue' : 'today');
+            ?>
+            <li class="dash-sign-item<?= $isLate ? ' is-late' : '' ?><?= $isDone ? ' is-done' : '' ?>">
+                <span class="dash-sign-icon" aria-hidden="true"><i class="fas <?= $isDone ? 'fa-circle-check' : ($isLate ? 'fa-triangle-exclamation' : ($inProgress ? 'fa-spinner' : 'fa-list-check')) ?>"></i></span>
+                <div class="dash-sign-main">
+                    <a class="dash-sign-title" href="<?= $taskUrl ?>"><?= $title ?></a>
+                    <?php if ($details !== ''): ?><div class="dash-sign-meta"><span><?= htmlspecialchars($details, ENT_QUOTES | ENT_SUBSTITUTE) ?></span></div><?php endif; ?>
+                    <div class="dash-sign-meta">
+                        <strong><?= htmlspecialchars((string)$task['status']) ?></strong>
+                        <?php if ($isLate): ?>
+                            <span class="dash-sign-due is-late"><i class="fas fa-calendar-day" aria-hidden="true"></i> Overdue, was for <?= date('j M Y', strtotime((string)$task['task_date'])) ?></span>
+                        <?php elseif ($dueAt && !$isDone): ?>
+                            <span class="dash-sign-due<?= $timePassed ? ' is-late' : '' ?>"><i class="fas fa-clock" aria-hidden="true"></i> Due by <?= date('H:i', $dueAt) ?></span>
+                        <?php endif; ?>
+                        <?php if ($task['task_frequency'] === 'Weekly'): ?><span>Weekly priority</span><?php endif; ?>
+                        <?php if ((int)$task['assigned_to'] !== (int)$user_id): ?>
+                            <span>Working with <?= htmlspecialchars((string)$task['assignee_name'], ENT_QUOTES | ENT_SUBSTITUTE) ?></span>
+                        <?php elseif ((int)$task['created_by'] !== (int)$user_id && $task['creator_name']): ?>
+                            <span>From <?= htmlspecialchars((string)$task['creator_name'], ENT_QUOTES | ENT_SUBSTITUTE) ?></span>
+                        <?php endif; ?>
+                    </div>
+                </div>
+                <form method="post" action="my-tasks" class="dash-task-actions">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="status">
+                    <input type="hidden" name="return_to" value="dashboard">
+                    <input type="hidden" name="task_id" value="<?= (int)$task['task_id'] ?>">
+                    <?php if ($isDone): ?>
+                        <button type="submit" name="status" value="Pending" class="btn btn-sm btn-soft" aria-label="Reopen: <?= $title ?>">Reopen</button>
+                    <?php else: ?>
+                        <?php if (!$inProgress): ?><button type="submit" name="status" value="In Progress" class="btn btn-sm btn-soft" aria-label="Start: <?= $title ?>">Start</button><?php endif; ?>
+                        <button type="submit" name="status" value="Completed" class="btn btn-sm btn-primary" aria-label="Mark done: <?= $title ?>"><i class="fas fa-check" aria-hidden="true"></i> Done</button>
+                    <?php endif; ?>
+                </form>
+            </li>
+            <?php endforeach; ?>
+        </ul>
+        <?php endif; ?>
+        <div class="dash-wait-more">
+            <?php if ($daily_tasks['overdue_total'] > count($daily_tasks['overdue'])): ?><a href="my-tasks?view=overdue" class="btn btn-sm btn-soft">See all <?= $daily_tasks['overdue_total'] ?> overdue</a><?php endif; ?>
+            <a href="my-tasks?view=today" class="btn btn-sm btn-soft"><?= $task_rows ? 'Open My Tasks' : 'Plan my day' ?></a>
+        </div>
+        </div>
+    </section>
     <?php endif; ?>
 
     <!-- -- Stats strip (always visible) ------------------------ -->
@@ -787,8 +875,8 @@ if (!isset($visible_tabs[$active_tab])) $active_tab = $first_tab;
     document.querySelectorAll('[data-dash-collapse-all]').forEach(function (btn) {
         btn.addEventListener('click', function () {
             var open = btn.dataset.dashCollapseAll === 'expand';
-            // The waiting list at the top has its own button.
-            panels.forEach(function (panel) { if (panel.id !== 'dashWaiting') setOpen(panel, open, true); });
+            // The waiting list and today's tasks at the top have their own buttons.
+            panels.forEach(function (panel) { if (!panel.classList.contains('dash-sign')) setOpen(panel, open, true); });
         });
     });
 })();
