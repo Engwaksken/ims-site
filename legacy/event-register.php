@@ -11,6 +11,7 @@ $sigColumns = ev_has_column($conn, 'event_registrations', 'signature_path')
     && ev_has_column($conn, 'event_registrations', 'signed_at');
 $dgColumns = ev_has_column($conn, 'event_registrations', 'designation')
     && ev_has_column($conn, 'event_registrations', 'gender');
+$refugeeColumn = ev_has_column($conn, 'event_registrations', 'is_refugee');
 $userIdColumn = ev_has_column($conn, 'event_registrations', 'user_id');
 
 if (!function_exists('e')) {
@@ -237,8 +238,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
         }
     }
     $photo_consent = !empty($_POST['photo_consent']) ? 1 : 0;
+    $is_refugee = ev_yes_no($_POST['is_refugee'] ?? '');
 
-    // Optional hand-drawn signature (finger, stylus or mouse on the pad).
+    // Required hand-drawn signature (finger, stylus or mouse on the pad).
     $signature_data = $sigColumns ? (string)($_POST['signature_data'] ?? '') : '';
     $signature_method = (string)($_POST['signature_method'] ?? '');
     if (!array_key_exists($signature_method, ev_signature_methods())) {
@@ -372,6 +374,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
         }
     }
 
+    // Checked after the lookup above, so someone already registered who comes
+    // back to confirm attendance is not asked for these again.
+    if ($error === '') {
+        if ($organization === '') {
+            $error = 'Organisation / company is required. If you have none, write "Individual".';
+        } elseif ($refugeeColumn && $is_refugee === null) {
+            $error = 'Please tell us whether you are a refugee.';
+        } elseif ($sigColumns && trim($signature_data) === '') {
+            $error = 'Your signature is required. Please sign in the box before you submit.';
+        }
+    }
+
     // Store the signature only once everything else is valid.
     if ($error === '' && trim($signature_data) !== '') {
         $saved = ev_save_signature($signature_data, $event_id);
@@ -401,12 +415,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                 " . ($pwdColumns ? "is_pwd, pwd_type, photo_consent," : "") . "
                 " . ($sigColumns ? "signature_path, signature_method, signed_at," : "") . "
                 " . ($dgColumns ? "designation, gender," : "") . "
+                " . ($refugeeColumn ? "is_refugee," : "") . "
                 " . ($userIdColumn ? "user_id," : "") . "
                 registered_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
                 . ($pwdColumns ? "?, NULLIF(?, ''), ?, " : "")
                 . ($sigColumns ? "NULLIF(?, ''), NULLIF(?, ''), IF(? = '', NULL, NOW()), " : "")
                 . ($dgColumns ? "NULLIF(?, ''), NULLIF(?, ''), " : "")
+                . ($refugeeColumn ? "?, " : "")
                 . ($userIdColumn ? "NULLIF(?, 0), " : "")
                 . "NOW())
         ");
@@ -442,6 +458,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
             if ($dgColumns) {
                 array_push($params, $designation, $gender);
                 $types .= "ss";
+            }
+            if ($refugeeColumn) {
+                $params[] = $is_refugee;
+                $types .= "i";
             }
             if ($userIdColumn) {
                 $params[] = $staff_user_id;
@@ -828,18 +848,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
             </div>
 
             <div class="form-group">
-                <label class="form-label" for="organization">Organization / Company</label>
+                <label class="form-label" for="organization">Organisation / Company <sup style="color:#b91c1c">*</sup></label>
                 <input
                     type="text"
                     id="organization"
                     name="organization"
                     class="form-control"
+                    maxlength="255"
+                    required
                     value="<?= e($_POST['organization'] ?? '') ?>"
-                    placeholder="Optional"
+                    placeholder="Where you work, study or represent"
                 >
+                <small class="field-hint">If you have none, write "Individual".</small>
             </div>
 
             <div class="form-section">Additional information</div>
+
+            <?php if ($refugeeColumn): $postedRefugee = ev_yes_no($_POST['is_refugee'] ?? ''); ?>
+            <div class="form-group">
+                <label class="form-label" for="is_refugee">Are you a refugee? <sup style="color:#b91c1c">*</sup></label>
+                <select id="is_refugee" name="is_refugee" class="form-control" required>
+                    <option value="">Select...</option>
+                    <option value="Yes" <?= $postedRefugee === 1 ? 'selected' : '' ?>>Yes</option>
+                    <option value="No" <?= $postedRefugee === 0 ? 'selected' : '' ?>>No</option>
+                </select>
+            </div>
+            <?php endif; ?>
 
             <div class="form-group">
                 <label class="check-row" for="is_pwd">
@@ -896,7 +930,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
 
             <div class="form-group sig-group">
                 <div class="sig-head">
-                    <label class="form-label" for="sigCanvas" id="sigLabel">Sign below <span class="sig-optional">(optional)</span></label>
+                    <label class="form-label" for="sigCanvas" id="sigLabel">Sign below <sup style="color:#b91c1c">*</sup></label>
                     <span class="sig-method" id="sigMethod" hidden>
                         <i class="fas fa-hand-pointer" aria-hidden="true"></i> <span></span>
                     </span>
@@ -918,6 +952,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                         <button type="button" class="sig-btn" id="sigClear" disabled><i class="fas fa-eraser"></i> Clear</button>
                     </div>
                 </div>
+
+                <div class="sig-error" id="sigError" role="alert" hidden></div>
+                <noscript><div class="sig-error">Turn on JavaScript in your browser to sign and register.</div></noscript>
 
                 <?php $postedSig = (string)($_POST['signature_data'] ?? ''); ?>
                 <input type="hidden" name="signature_data" id="signature_data" value="<?= strncmp($postedSig, 'data:image/png;base64,', 22) === 0 && strlen($postedSig) < 1500000 ? e($postedSig) : '' ?>">
@@ -944,7 +981,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
 <?php endif; ?>
 
 <?php if (!$success && $sigColumns): ?>
-<script src="https://cdn.jsdelivr.net/npm/signature_pad@4.0.0/dist/signature_pad.umd.min.js" integrity="sha384-WlgD02h8MN9icrgEOX8hj4xb9fs/MgaMecdLh5G2cdgDLPn1DNJSm6o2/MMVPt7m" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<?php /* Own copy: signing is required, so it must not depend on another site. */ ?>
+<script src="js/signature_pad.umd.min.js"></script>
 <script>
 (function () {
     const canvas = document.getElementById('sigCanvas');
@@ -955,9 +993,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
     const methodBadge = document.getElementById('sigMethod');
     const undoBtn = document.getElementById('sigUndo');
     const clearBtn = document.getElementById('sigClear');
+    const sigError = document.getElementById('sigError');
+    function showSigError(message) {
+        if (!sigError) return;
+        sigError.textContent = message;
+        sigError.hidden = message === '';
+    }
     if (!canvas || !form || typeof SignaturePad === 'undefined') {
-        const group = document.querySelector('.sig-group');
-        if (group) group.hidden = true; // library blocked: register without signing
+        showSigError('The signature box did not load. Refresh the page to sign and register.');
         return;
     }
 
@@ -993,6 +1036,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
         undoBtn.disabled = empty;
         clearBtn.disabled = empty;
         canvas.parentElement.classList.toggle('has-ink', !empty);
+        if (!empty) showSigError('');
         if (empty) {
             method = '';
             methodBadge.hidden = true;
@@ -1061,10 +1105,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
         sync();
     });
 
-    form.addEventListener('submit', function () {
+    form.addEventListener('submit', function (ev) {
         if (pad.isEmpty()) {
             dataInput.value = '';
             methodInput.value = '';
+            // With every other answer in place, ask for the signature here; an
+            // email alone still goes through, to find an earlier registration.
+            if (form.checkValidity()) {
+                ev.preventDefault();
+                showSigError('Your signature is required. Please sign in the box.');
+                canvas.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
             return;
         }
         dataInput.value = trimmedPng();

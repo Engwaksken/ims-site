@@ -1468,7 +1468,7 @@ function ev_render_type_panels(string $prefix): void
     <div class="full ev-type-panel" id="<?= $p ?>RegisterPanel" hidden>
         <div class="ev-type-note">
             <i class="fas fa-qrcode" aria-hidden="true"></i>
-            <span>Participants register through a public registration link and QR code, ready to share once the event is saved. The form asks about disability (PWD) needs and photo consent.</span>
+            <span>Participants register through a public registration link and QR code, ready to share once the event is saved. The form asks for organisation, refugee status, disability (PWD) needs, photo consent and a signature.</span>
         </div>
 
         <fieldset class="ev-reg-settings">

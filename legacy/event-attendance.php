@@ -263,7 +263,7 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
                         <thead>
                         <tr>
                             <th><input type="checkbox" id="selectAllAttendance" onclick="toggleAttendanceSelectAll()"></th>
-                            <th>#</th><th>Name</th><th>Day</th><th>Contact</th><th>Organization</th><th>Status</th><th>Feedback</th><th>Actions</th>
+                            <th>#</th><th>Name</th><th>Day</th><th>Contact</th><th>Organisation</th><th>Refugee</th><th>Status</th><th>Feedback</th><th>Actions</th>
                         </tr>
                         </thead>
                         <tbody>
@@ -278,7 +278,8 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
                                     <?php if (!empty($record['email'])): ?><i class="fas fa-envelope"></i> <?= e($record['email']) ?><?php endif; ?>
                                     <?php if (empty($record['phone']) && empty($record['email'])): ?><span class="cell-muted">-</span><?php endif; ?>
                                 </td>
-                                <td><?= e($record['organization'] ?? '-') ?></td>
+                                <td><?= e(($record['organization'] ?? '') !== '' ? $record['organization'] : '-') ?></td>
+                                <td><?= isset($record['is_refugee']) ? ((int)$record['is_refugee'] === 1 ? 'Yes' : 'No') : '<span class="cell-muted" title="Not asked or not answered">-</span>' ?></td>
                                 <td><span class="badge badge-<?= e($badge) ?>"><?= e($record['registration_status']) ?></span><?php if (($record['attendance_status'] ?? '') === 'Checked In' && !empty($record['check_in_time'])): ?><br><span class="badge badge-info ea-tag-sm" title="Checked in with the emailed QR code (arrival only)"><i class="fas fa-door-open" aria-hidden="true"></i> Arrived <?= e(date('H:i', strtotime((string)$record['check_in_time']))) ?></span><?php endif; ?><?php if (!empty($record['attendance_confirmed_at'])): ?><br><span class="badge badge-success ea-tag-sm" title="Confirmed by scanning the event QR code again"><i class="fas fa-qrcode" aria-hidden="true"></i> Confirmed <?= e(date('H:i', strtotime((string)$record['attendance_confirmed_at']))) ?></span><?php endif; ?></td>
                                 <td>
                                     <?php if (!empty($record['feedback_score'])): ?>
@@ -314,7 +315,7 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
                 <div class="form-group"><label class="required">Attendance Day</label><input type="date" class="form-control" value="<?= e($selected_day) ?>" disabled></div>
                 <div class="form-group"><label class="required">Attendee Name</label><input type="text" name="attendee_name" class="form-control" required></div>
                 <div class="form-row"><div class="form-group"><label>Phone</label><input type="tel" name="phone" class="form-control"></div><div class="form-group"><label>Email</label><input type="email" name="email" class="form-control"></div></div>
-                <div class="form-group"><label>Organization</label><input type="text" name="organization" class="form-control"></div>
+                <div class="form-row"><div class="form-group"><label class="required">Organisation / Company</label><input type="text" name="organization" class="form-control" maxlength="255" required placeholder="Write &quot;Individual&quot; if none"></div><div class="form-group"><label>Refugee</label><select name="is_refugee" class="form-control"><option value="">Not given</option><option value="Yes">Yes</option><option value="No">No</option></select></div></div>
                 <div class="form-group"><label class="required">Status</label><select name="registration_status" class="form-control" required><option value="Registered">Registered</option><option value="Attended">Attended</option><option value="No Show">No Show</option></select></div>
                 <input type="hidden" name="beneficiary_id" value="">
                 <div class="modal-footer"><button type="button" onclick="closeModal('addAttendeeModal')" class="btn btn-secondary">Cancel</button><button type="submit" name="add_attendee" class="btn btn-primary"><i class="fas fa-save"></i> Add Attendee</button></div>
@@ -393,6 +394,11 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
                             <div class="form-group"><label for="ua_gender">Gender</label><select id="ua_gender" name="gender" class="form-control"><option value="">Not given</option><?php foreach (ev_genders() as $g): ?><option value="<?= e($g) ?>" <?= strcasecmp($uaGender, $g) === 0 ? 'selected' : '' ?>><?= e($g) ?></option><?php endforeach; ?></select></div>
                         <?php endif; ?>
                     </div>
+                    <?php if (array_key_exists('is_refugee', $ua)): $uaRefugee = ev_yes_no($ua['is_refugee']); ?>
+                        <div class="ea-edit-grid">
+                            <div class="form-group"><label for="ua_refugee">Refugee</label><select id="ua_refugee" name="is_refugee" class="form-control"><option value="">Not given</option><option value="Yes" <?= $uaRefugee === 1 ? 'selected' : '' ?>>Yes</option><option value="No" <?= $uaRefugee === 0 ? 'selected' : '' ?>>No</option></select></div>
+                        </div>
+                    <?php endif; ?>
                     <?php if ($uaHasPwd): ?>
                         <div class="ea-edit-grid">
                             <div class="form-group"><label class="ea-check"><input type="checkbox" name="is_pwd" value="1" id="ua_is_pwd" <?= !empty($ua['is_pwd']) ? 'checked' : '' ?>> Person with a disability</label></div>

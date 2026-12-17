@@ -469,7 +469,7 @@ a:visited {
 
 /* Participant signature pad (finger, stylus or mouse) */
 .sig-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-.sig-optional { font-weight: 400; color: #9ca3af; }
+.sig-error { margin-top: 8px; color: #b91c1c; font-size: 13px; font-weight: 600; }
 .sig-method { font-size: 12px; font-weight: 600; color: #15803d; background: #f0fdf4; border-radius: 999px; padding: 2px 10px; }
 .sig-pad { position: relative; height: 180px; border: 2px dashed #d1d5db; border-radius: 12px; background: #fafafa; overflow: hidden; transition: border-color .15s, background .15s; }
 .sig-pad:hover, .sig-pad:focus-within { border-color: var(--brand-400, #fb923c); }

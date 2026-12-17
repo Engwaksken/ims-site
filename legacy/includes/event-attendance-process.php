@@ -301,6 +301,11 @@ if (isset($_POST['add_attendee'])) {
         redirect_attendance($event_id, $attendance_date);
     }
 
+    if ($organization === '') {
+        send_notification($_SESSION['user_id'] ?? 0, 'Organisation / company is required. Write "Individual" if the attendee has none.', 'danger');
+        redirect_attendance($event_id, $attendance_date);
+    }
+
     if ($beneficiary_id !== null) {
         $stmt = $conn->prepare('SELECT registration_id FROM event_registrations WHERE event_id = ? AND beneficiary_id = ? AND attendance_date = ? LIMIT 1');
         $stmt->bind_param('iis', $event_id, $beneficiary_id, $attendance_date);
@@ -318,6 +323,7 @@ if (isset($_POST['add_attendee'])) {
 
     if ($stmt->execute()) {
         $new_id = (int)$stmt->insert_id;
+        save_refugee_status($conn, $new_id, $_POST['is_refugee'] ?? '');
         update_actual_participants($conn, $event_id);
         log_action($_SESSION['user_id'] ?? 0, 'Add Attendee', 'event_registrations', $new_id, "Added attendee to event {$event_id} on {$attendance_date}");
         send_notification($_SESSION['user_id'] ?? 0, 'Attendee added successfully.', 'success');
@@ -392,6 +398,21 @@ if (isset($_POST['bulk_register'])) {
  * message, or '' when saved. Marks the row as corrected by staff so the
  * automatic name refresh (event-people-sync.php) does not undo it.
  */
+/** Refugee Yes/No on a row staff just added; blank is left as "not given". */
+function save_refugee_status(mysqli $conn, int $registration_id, mixed $answer): void
+{
+    require_once __DIR__ . '/event-links.php';
+    ev_links_ensure_schema($conn);
+    $value = ev_yes_no($answer);
+    if ($value === null || !ev_has_column($conn, 'event_registrations', 'is_refugee')) {
+        return;
+    }
+    $stmt = $conn->prepare('UPDATE event_registrations SET is_refugee = ? WHERE registration_id = ?');
+    if (!$stmt || !$stmt->bind_param('ii', $value, $registration_id) || !$stmt->execute()) {
+        error_log('event attendance refugee status: ' . ($stmt ? $stmt->error : $conn->error));
+    }
+}
+
 function update_attendee_details(mysqli $conn, int $event_id, int $registration_id, string $attendance_date): string
 {
     require_once __DIR__ . '/event-links.php';
@@ -461,6 +482,11 @@ function update_attendee_details(mysqli $conn, int $event_id, int $registration_
         $sets[] = 'photo_consent = ?';
         $types .= 'isi';
         array_push($params, $isPwd, $pwdType, $consent);
+    }
+    if (array_key_exists('is_refugee', $row)) {
+        $sets[] = 'is_refugee = ?';
+        $types .= 'i';
+        $params[] = ev_yes_no($_POST['is_refugee'] ?? '');
     }
     if (array_key_exists('details_edited_at', $row)) {
         $sets[] = 'details_edited_at = NOW()';
@@ -575,6 +601,7 @@ if (isset($_POST['upload_csv'])) {
         $registration_status = isset($data[4]) ? clean_value($data[4]) : 'Registered';
         $feedback_score = isset($data[5]) && is_numeric(trim((string)$data[5])) ? (int)$data[5] : null;
         $feedback_comments = isset($data[6]) ? clean_value($data[6]) : '';
+        $refugee = isset($data[7]) ? clean_value($data[7]) : ''; // older templates have no such column
 
         if ($attendee_name === '') {
             $errors[] = "Row {$row_number}: Attendee name is required.";
@@ -596,6 +623,7 @@ if (isset($_POST['upload_csv'])) {
         $stmt->bind_param('issssssis', $event_id, $attendance_date, $attendee_name, $phone, $email, $organization, $registration_status, $feedback_score, $feedback_comments);
 
         if ($stmt->execute()) {
+            save_refugee_status($conn, (int)$stmt->insert_id, $refugee);
             $success_count++;
         } else {
             $errors[] = "Row {$row_number}: Database error - " . $stmt->error;

@@ -81,6 +81,8 @@ if (!function_exists('ev_is_meeting_type')) {
             // Attendance list details.
             ['event_registrations', 'designation', 'VARCHAR(150) NULL'],
             ['event_registrations', 'gender', 'VARCHAR(20) NULL'],
+            // 1 = yes, 0 = no, NULL = not asked (registered before this question).
+            ['event_registrations', 'is_refugee', 'TINYINT(1) NULL DEFAULT NULL'],
             // Second scan of the event QR code at the end of the event.
             ['event_registrations', 'attendance_confirmed_at', 'DATETIME NULL'],
             // Registration settings per event (see ev_event_audience() below).
@@ -112,6 +114,16 @@ if (!function_exists('ev_is_meeting_type')) {
         }
 
         return $done;
+    }
+
+    /** "Yes" / "No" answer => 1 / 0; null when not answered. */
+    function ev_yes_no(mixed $value): ?int
+    {
+        return match (is_scalar($value) ? strtolower(trim((string)$value)) : '') {
+            'yes', 'y', '1' => 1,
+            'no', 'n', '0' => 0,
+            default => null,
+        };
     }
 
     /** Public, shareable registration URL (also encoded in the QR code). */

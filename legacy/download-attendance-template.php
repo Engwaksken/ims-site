@@ -23,16 +23,17 @@ $headers = [
     'Organization',
     'Attendance Status*',
     'Feedback Score',
-    'Feedback Comments'
+    'Feedback Comments',
+    'Refugee (Yes/No)'
 ];
 
 fputcsv($output, $headers);
 
 // Add sample data rows
 $sample_rows = [
-    ['John Doe', '+256700000001', 'john@example.com', 'Company A', 'Registered', '', ''],
-    ['Jane Smith', '+256700000002', 'jane@example.com', 'Company B', 'Attended', '5', 'Great event!'],
-    ['Bob Johnson', '+256700000003', 'bob@example.com', 'Company C', 'No Show', '', ''],
+    ['John Doe', '+256700000001', 'john@example.com', 'Company A', 'Registered', '', '', 'No'],
+    ['Jane Smith', '+256700000002', 'jane@example.com', 'Company B', 'Attended', '5', 'Great event!', 'Yes'],
+    ['Bob Johnson', '+256700000003', 'bob@example.com', 'Company C', 'No Show', '', '', ''],
 ];
 
 foreach ($sample_rows as $row) {
@@ -51,6 +52,7 @@ $instructions = [
     ['- Attendance Status: Must be one of: Registered, Attended, No Show (required)'],
     ['- Feedback Score: Number from 1 to 5 (leave empty if not applicable)'],
     ['- Feedback Comments: Any feedback text'],
+    ['- Refugee: Yes or No (leave empty if not known)'],
     [''],
     ['DELETE THE SAMPLE ROWS AND INSTRUCTIONS BEFORE UPLOADING']
 ];

@@ -103,6 +103,7 @@ if ($filters['day'] !== '' && !in_array($filters['day'], $days, true)) {
 $typeOf = static fn(array $r): string => !empty($r['member_id']) ? 'Member' : (!empty($r['beneficiary_id']) ? 'Participant' : 'Guest');
 $fmt = static fn($dt, string $format = 'j M Y, H:i'): string => !empty($dt) && strtotime((string)$dt) ? date($format, strtotime((string)$dt)) : '';
 $genderOf = static fn(array $r): string => trim((string)(($r['gender'] ?? '') ?: ($r['beneficiary_gender'] ?? '')));
+$refYn = static fn(array $r): string => isset($r['is_refugee']) ? ((int)$r['is_refugee'] === 1 ? 'Y' : 'N') : ''; // '' = not asked
 $pwdYn = static fn(array $r): string => !empty($r['is_pwd']) ? 'Y' : 'N';
 
 /** How the attendance outcome was recorded. */
@@ -149,7 +150,7 @@ $rows = array_values(array_filter($all, static function (array $r) use ($filters
 
 /** Totals for a set of registrations. */
 $summarise = static function (array $set): array {
-    $s = ['registered' => 0, 'attended' => 0, 'no_show' => 0, 'pending' => 0, 'cancelled' => 0, 'checked_in' => 0, 'said_yes' => 0, 'said_no' => 0, 'no_answer' => 0, 'pwd' => 0, 'photo_consent' => 0];
+    $s = ['registered' => 0, 'attended' => 0, 'no_show' => 0, 'pending' => 0, 'cancelled' => 0, 'checked_in' => 0, 'said_yes' => 0, 'said_no' => 0, 'no_answer' => 0, 'pwd' => 0, 'refugee' => 0, 'photo_consent' => 0];
     foreach ($set as $r) {
         $status = (string)($r['registration_status'] ?? '');
         if ($status === 'Cancelled') {
@@ -166,6 +167,7 @@ $summarise = static function (array $set): array {
         elseif ($response === 'Not Attending') $s['said_no']++;
         else $s['no_answer']++;
         if (!empty($r['is_pwd'])) $s['pwd']++;
+        if (!empty($r['is_refugee'])) $s['refugee']++;
         if (!empty($r['photo_consent'])) $s['photo_consent']++;
     }
     $s['rate'] = $s['registered'] > 0 ? round($s['attended'] / $s['registered'] * 100, 1) : 0.0;
@@ -208,7 +210,7 @@ $fileName = $baseName . '-attendance-report-' . date('Y-m-d');
 | Daily attendance list (?export=daily&day=Y-m-d&who=attended|all&format=pdf|csv)
 |--------------------------------------------------------------------------
 | One event day, columns #, Name, Designation, Organisation, Gender,
-| PWD (Y/N), Contact, Signature. "attended" lists people marked Attended
+| PWD (Y/N), Refugee (Y/N), Contact, Signature. "attended" lists people marked Attended
 | (scan-again, QR check-in or staff); "all" lists everyone registered for
 | the day (not cancelled), e.g. to print as a sign-in sheet.
 */
@@ -253,9 +255,9 @@ if ($export === 'daily') {
         $put(['Day', $dayLabel]);
         $put(['Venue', (string)($event['venue'] ?? '')]);
         $put([]);
-        $put(['#', 'Name', 'Designation', 'Organisation', 'Gender', 'PWD (Y/N)', 'Phone', 'Email', 'Signed']);
+        $put(['#', 'Name', 'Designation', 'Organisation', 'Gender', 'PWD (Y/N)', 'Refugee (Y/N)', 'Phone', 'Email', 'Signed']);
         foreach ($list as $i => $r) {
-            $put([$i + 1, $r['attendee_name'] ?? '', $r['designation'] ?? '', $r['organization'] ?? '', $genderOf($r), $pwdYn($r),
+            $put([$i + 1, $r['attendee_name'] ?? '', $r['designation'] ?? '', $r['organization'] ?? '', $genderOf($r), $pwdYn($r), $refYn($r),
                 $r['phone'] ?? '', $r['email'] ?? '', !empty($r['signature_path']) ? 'Yes' : 'No']);
         }
         fclose($out);
@@ -274,13 +276,14 @@ if ($export === 'daily') {
         exit;
     }
 
-    $male = $female = $pwd = 0;
+    $male = $female = $pwd = $refugees = 0;
     $listRows = '';
     foreach ($list as $i => $r) {
         $g = strtolower($genderOf($r));
         $male += $g === 'male' ? 1 : 0;
         $female += $g === 'female' ? 1 : 0;
         $pwd += !empty($r['is_pwd']) ? 1 : 0;
+        $refugees += !empty($r['is_refugee']) ? 1 : 0;
         $contact = array_filter([trim((string)($r['phone'] ?? '')), trim((string)($r['email'] ?? ''))], 'strlen');
         $sigUri = ev_signature_data_uri($r['signature_path'] ?? '');
         $listRows .= '<tr>'
@@ -290,12 +293,13 @@ if ($export === 'daily') {
             . '<td>' . ($h($r['organization'] ?? '') ?: '-') . '</td>'
             . '<td>' . ($h($genderOf($r)) ?: '-') . '</td>'
             . '<td class="yn">' . $pwdYn($r) . '</td>'
+            . '<td class="yn">' . ($refYn($r) ?: '-') . '</td>'
             . '<td>' . ($contact ? implode('<br>', array_map($h, $contact)) : '-') . '</td>'
             . '<td class="sig">' . ($sigUri !== '' ? '<img src="' . $sigUri . '" alt="Signature">' : '') . '</td>'
             . '</tr>';
     }
     if ($listRows === '') {
-        $listRows = '<tr><td colspan="8" style="text-align:center;color:#777;padding:18px">'
+        $listRows = '<tr><td colspan="9" style="text-align:center;color:#777;padding:18px">'
             . ($who === 'all' ? 'Nobody is registered for this day.' : 'No attendance has been recorded for this day yet.') . '</td></tr>';
     }
 
@@ -316,10 +320,10 @@ if ($export === 'daily') {
             'Organiser' => ($event['organizer'] ?? '') ?: '-',
             'Project/Program' => $projectText,
         ]) . '
-        <table><thead><tr><th>#</th><th>Name</th><th>Designation</th><th>Organisation</th><th>Gender</th><th>PWD (Y/N)</th><th>Contact</th><th>Signature</th></tr></thead>
+        <table><thead><tr><th>#</th><th>Name</th><th>Designation</th><th>Organisation</th><th>Gender</th><th>PWD (Y/N)</th><th>Refugee (Y/N)</th><th>Contact</th><th>Signature</th></tr></thead>
         <tbody>' . $listRows . '</tbody></table>
         <div class="totals"><strong>Total: ' . count($list) . '</strong> &nbsp; Male: ' . $male . ' &nbsp; Female: ' . $female
-            . ' &nbsp; Other/not stated: ' . (count($list) - $male - $female) . ' &nbsp; PWD: ' . $pwd . '</div>
+            . ' &nbsp; Other/not stated: ' . (count($list) - $male - $female) . ' &nbsp; PWD: ' . $pwd . ' &nbsp; Refugees: ' . $refugees . '</div>
         <div class="footer">Generated ' . $h(date('j M Y, H:i')) . '</div>
     </body></html>';
 
@@ -365,8 +369,8 @@ if ($export === 'csv') {
     $put(['Generated', date('j M Y, H:i')]);
     $put([]);
     $put(['Summary']);
-    $put(['Registered', 'Attended', 'No show', 'Awaiting outcome', 'Cancelled', 'Attendance rate %', 'Arrived (QR check-in)', 'Said attending', 'Said not attending', 'No answer', 'PWD', 'Photo consent']);
-    $put([$totals['registered'], $totals['attended'], $totals['no_show'], $totals['pending'], $totals['cancelled'], $totals['rate'], $totals['checked_in'], $totals['said_yes'], $totals['said_no'], $totals['no_answer'], $totals['pwd'], $totals['photo_consent']]);
+    $put(['Registered', 'Attended', 'No show', 'Awaiting outcome', 'Cancelled', 'Attendance rate %', 'Arrived (QR check-in)', 'Said attending', 'Said not attending', 'No answer', 'PWD', 'Refugees', 'Photo consent']);
+    $put([$totals['registered'], $totals['attended'], $totals['no_show'], $totals['pending'], $totals['cancelled'], $totals['rate'], $totals['checked_in'], $totals['said_yes'], $totals['said_no'], $totals['no_answer'], $totals['pwd'], $totals['refugee'], $totals['photo_consent']]);
     $put([]);
     $put(['By day']);
     $put(['Day', 'Registered', 'Attended', 'No show', 'Awaiting outcome', 'Cancelled', 'Attendance rate %']);
@@ -375,7 +379,7 @@ if ($export === 'csv') {
     }
     $put([]);
     $put(['Registrations']);
-    $put(['#', 'Name', 'Designation', 'Organisation', 'Gender', 'PWD (Y/N)', 'Phone', 'Email', 'Signed', 'Type', 'Event day', 'Registered at', 'Status', 'How recorded', 'Check-in time', 'Self-confirmation', 'Confirmed at', 'Reminders sent', 'Disability type', 'Photo consent', 'Signed with', 'Signed at', 'Feedback score']);
+    $put(['#', 'Name', 'Designation', 'Organisation', 'Gender', 'PWD (Y/N)', 'Refugee (Y/N)', 'Phone', 'Email', 'Signed', 'Type', 'Event day', 'Registered at', 'Status', 'How recorded', 'Check-in time', 'Self-confirmation', 'Confirmed at', 'Reminders sent', 'Disability type', 'Photo consent', 'Signed with', 'Signed at', 'Feedback score']);
     foreach ($rows as $i => $r) {
         $put([
             $i + 1,
@@ -384,6 +388,7 @@ if ($export === 'csv') {
             $r['organization'] ?? '',
             $genderOf($r),
             $pwdYn($r),
+            $refYn($r),
             $r['phone'] ?? '',
             $r['email'] ?? '',
             !empty($r['signature_path']) ? 'Yes' : 'No',
@@ -444,12 +449,13 @@ if ($export === 'pdf') {
             . '<td>' . ($h($r['organization'] ?? '') ?: '-') . '</td>'
             . '<td>' . ($h($genderOf($r)) ?: '-') . '</td>'
             . '<td class="yn">' . $pwdYn($r) . '</td>'
+            . '<td class="yn">' . ($refYn($r) ?: '-') . '</td>'
             . '<td>' . ($contact ? implode('<br>', array_map($h, $contact)) : '-') . '</td>'
             . '<td class="sig">' . ($sigUri !== '' ? '<img src="' . $sigUri . '" alt="Signature">' : '') . '</td>'
             . '</tr>';
     }
     if ($listRows === '') {
-        $listRows = '<tr><td colspan="8" style="text-align:center;color:#777;padding:18px">No registrations match these filters.</td></tr>';
+        $listRows = '<tr><td colspan="9" style="text-align:center;color:#777;padding:18px">No registrations match these filters.</td></tr>';
     }
 
     $html = '<!doctype html><html><head><meta charset="utf-8"><style>
@@ -476,12 +482,12 @@ if ($export === 'pdf') {
             . $stat('Awaiting outcome', $totals['pending']) . $stat('Cancelled', $totals['cancelled']) . $stat('Attendance rate', $totals['rate'] . '%')
         . '</tr><tr>'
             . $stat('Arrived (QR check-in)', $totals['checked_in']) . $stat('Said attending', $totals['said_yes']) . $stat('Said not attending', $totals['said_no'])
-            . $stat('No answer', $totals['no_answer']) . $stat('PWD', $totals['pwd']) . $stat('Photo consent', $totals['photo_consent'])
+            . $stat('No answer', $totals['no_answer']) . $stat('PWD', $totals['pwd']) . $stat('Refugees', $totals['refugee']) . $stat('Photo consent', $totals['photo_consent'])
         . '</tr></table>
         <h2>By day</h2>
         <table><thead><tr><th>Day</th><th>Registered</th><th>Attended</th><th>No show</th><th>Awaiting</th><th>Cancelled</th><th>Rate</th></tr></thead><tbody>' . $dayRows . '</tbody></table>
         <h2>Attendance list (' . count($rows) . ')</h2>
-        <table class="att"><thead><tr><th>#</th><th>Name</th><th>Designation</th><th>Organisation</th><th>Gender</th><th>PWD (Y/N)</th><th>Contact</th><th>Signature</th></tr></thead><tbody>' . $listRows . '</tbody></table>
+        <table class="att"><thead><tr><th>#</th><th>Name</th><th>Designation</th><th>Organisation</th><th>Gender</th><th>PWD (Y/N)</th><th>Refugee (Y/N)</th><th>Contact</th><th>Signature</th></tr></thead><tbody>' . $listRows . '</tbody></table>
         <div class="footer">Generated ' . $h(date('j M Y, H:i')) . '</div>
     </body></html>';
 
@@ -639,6 +645,7 @@ include 'includes/header.php';
                                 <th scope="col">#</th>
                                 <th scope="col">Name</th>
                                 <th scope="col">Contact</th>
+                                <th scope="col">Refugee</th>
                                 <th scope="col">Day</th>
                                 <th scope="col">Registered</th>
                                 <th scope="col">Status</th>
@@ -655,6 +662,7 @@ include 'includes/header.php';
                                         <div class="cell-muted"><?= $h($typeOf($r)) ?><?= !empty($r['organization']) ? ' · ' . $h($r['organization']) : '' ?><?= !empty($r['is_pwd']) ? ' · <i class="fas fa-wheelchair" aria-hidden="true"></i> PWD' . (!empty($r['pwd_type']) ? ' (' . $h($r['pwd_type']) . ')' : '') : '' ?></div>
                                     </td>
                                     <td data-label="Contact"><?= $h($r['email'] ?? '') ?><?php if (!empty($r['phone'])): ?><div class="cell-muted"><?= $h($r['phone']) ?></div><?php endif; ?></td>
+                                    <td data-label="Refugee"><?= ['Y' => 'Yes', 'N' => 'No'][$refYn($r)] ?? '<span class="cell-muted">-</span>' ?></td>
                                     <td data-label="Day"><?= $h($fmt($r['attendance_date'] ?? '', 'j M Y')) ?></td>
                                     <td data-label="Registered" class="cell-muted"><?= $h($fmt($r['registered_at'] ?? '')) ?: '-' ?></td>
                                     <td data-label="Status"><span class="badge <?= $statusClass[$status] ?? 'badge-secondary' ?>"><?= $h($status ?: '-') ?></span></td>
