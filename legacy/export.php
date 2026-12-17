@@ -142,7 +142,7 @@ switch ($type) {
         ims_fputcsv($out, [
             'ID', 'First Name', 'Last Name', 'Gender', 'Date of Birth', 'Age',
             'Phone', 'Email', 'District', 'Subcounty', 'Village',
-            'PWD', 'PWD Type', 'Education Level', 'Occupation',
+            'PWD', 'PWD Type', 'Education Level', 'Occupation', 'Company',
             'Programs', 'Projects', 'Events', 'Registration Date',
         ]);
 
@@ -173,7 +173,7 @@ switch ($type) {
                 $r['phone'],          $r['email'],
                 $r['district'],       $r['subcounty'],    $r['village'],
                 $r['is_pwd'] ? 'Yes' : 'No', $r['pwd_type'],
-                $r['education_level'], $r['occupation'],
+                $r['education_level'], $r['occupation'], $r['company'] ?? '',
                 $r['program_count'],  $r['project_count'], $r['event_count'],
                 $r['created_at'],
             ));

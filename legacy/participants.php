@@ -6,8 +6,19 @@ check_role(['Administrator', 'Programs Lead', 'MEAL Lead', 'Project Officer']);
 
 // Everyone who has sent an application is a participant: add any new ones now.
 require_once __DIR__ . '/includes/applicant-participants.php';
+require_once __DIR__ . '/includes/participant-import.php';
+$has_company = pti_company_ready($conn);
 $applicant_sync = apt_sync($conn);
 $has_applicants = apt_ensure_schema($conn);
+
+// The Project / Program filter sends scope=project-3 or scope=program-2; links
+// from other pages use project=3 or program=2.
+if (isset($_GET['scope'])) {
+    unset($_GET['project'], $_GET['program']);
+    if (is_string($_GET['scope']) && preg_match('/^(project|program)-(\d+)$/', $_GET['scope'], $scope_match)) {
+        $_GET[$scope_match[1]] = $scope_match[2];
+    }
+}
 
 // Check if filtering by project or program
 $filter_project_id = isset($_GET['project']) ? intval($_GET['project']) : 0;
@@ -85,20 +96,34 @@ $where = "1=1";
 $filter_gender = isset($_GET['gender']) ? sanitize_input($_GET['gender']) : '';
 $filter_district = isset($_GET['district']) ? sanitize_input($_GET['district']) : '';
 $search = isset($_GET['search']) ? sanitize_input($_GET['search']) : '';
-$filter_source = in_array($_GET['source'] ?? '', ['applicants', 'other'], true) ? $_GET['source'] : '';
+$in_scope = $filter_project_id || $filter_program_id;
+$filter_source = in_array($_GET['source'] ?? '', $in_scope ? ['applicants', 'other', 'registered'] : ['applicants', 'other'], true) ? $_GET['source'] : '';
 
-// If filtering by project, only show beneficiaries in that project
-if ($filter_project_id) {
-    $where .= " AND b.beneficiary_id IN (SELECT beneficiary_id FROM project_beneficiaries WHERE project_id = $filter_project_id)";
-}
+// Opportunities people applied to, and those of the chosen project or program
+$opportunities = $has_applicants ? apt_opportunities($conn) : [];
+$filter_opportunity_id = isset($opportunities[(int)($_GET['opportunity'] ?? 0)]) ? (int)$_GET['opportunity'] : 0;
+$scope_opportunities = array_filter(
+    $opportunities,
+    static fn(array $o): bool => $filter_project_id ? $o['project_id'] === $filter_project_id : $o['program_id'] === $filter_program_id
+);
 
-// If filtering by program, only show beneficiaries in that program
-if ($filter_program_id) {
-    $where .= " AND b.beneficiary_id IN (SELECT beneficiary_id FROM programs_beneficiaries WHERE program_id = $filter_program_id)";
-}
-
-if ($filter_source && $has_applicants) {
+if ($in_scope) {
+    // In the project or program, or applied to one of its opportunities.
+    $registered = $filter_project_id
+        ? "b.beneficiary_id IN (SELECT beneficiary_id FROM project_beneficiaries WHERE project_id = $filter_project_id)"
+        : "b.beneficiary_id IN (SELECT beneficiary_id FROM programs_beneficiaries WHERE program_id = $filter_program_id)";
+    $applied = apt_applied_sql(array_keys($scope_opportunities));
+    $where .= ' AND ' . match ($filter_source) {
+        'registered' => $registered,
+        'applicants' => $applied,
+        'other' => "$registered AND NOT ($applied)",
+        default => "($registered OR $applied)",
+    };
+} elseif ($filter_source && $has_applicants) {
     $where .= ' AND ' . ($filter_source === 'other' ? 'NOT ' : '') . 'EXISTS (SELECT 1 FROM applicant_participants ap WHERE ap.beneficiary_id = b.beneficiary_id)';
+}
+if ($filter_opportunity_id) {
+    $where .= ' AND ' . apt_applied_sql([$filter_opportunity_id]);
 }
 if ($filter_gender === 'none') {
     $where .= " AND (b.gender IS NULL OR b.gender = '')";
@@ -110,14 +135,11 @@ if ($filter_district) {
 }
 if ($search) {
     $search_like = $conn->real_escape_string(addcslashes($search, '%_'));
-    $where .= " AND (b.first_name LIKE '%$search_like%' OR b.last_name LIKE '%$search_like%' OR b.phone LIKE '%$search_like%' OR b.email LIKE '%$search_like%')";
+    $where .= " AND (b.first_name LIKE '%$search_like%' OR b.last_name LIKE '%$search_like%' OR b.phone LIKE '%$search_like%' OR b.email LIKE '%$search_like%'" . ($has_company ? " OR b.company LIKE '%$search_like%'" : '') . ')';
 }
 
 $beneficiaries = [];
-$query = "SELECT b.*, 
-    (SELECT COUNT(*) FROM project_beneficiaries pb WHERE pb.beneficiary_id = b.beneficiary_id) as project_count,
-    (SELECT COUNT(*) FROM programs_beneficiaries prb WHERE prb.beneficiary_id = b.beneficiary_id) as program_count,
-    " . ($has_applicants ? '(SELECT COUNT(*) FROM applicant_participants ap WHERE ap.beneficiary_id = b.beneficiary_id)' : '0') . " as application_count
+$query = "SELECT b.*
     FROM beneficiaries b 
     WHERE $where
     ORDER BY b.created_at DESC";
@@ -125,6 +147,39 @@ $result = $conn->query($query);
 while ($row = $result->fetch_assoc()) {
     $beneficiaries[] = $row;
 }
+
+// Projects and programs by id, and what each participant is in or applied to
+$memberships = apt_memberships($conn, $has_applicants);
+$project_names = [];
+foreach ($projects as $p) {
+    $project_names[(int)$p['project_id']] = ['code' => (string)($p['project_code'] ?: $p['project_name']), 'name' => (string)$p['project_name']];
+}
+$program_names = [];
+foreach ($programs as $p) {
+    $program_names[(int)$p['id']] = ['code' => (string)($p['program_code'] ?: $p['program_name']), 'name' => (string)$p['program_name']];
+}
+
+/** Badges for the Programs / Projects column: those they are in, then those only applied to. */
+$membership_badges = static function (int $id, string $kind, string $opportunity_key, array $names) use ($memberships, $opportunities): string {
+    $in = $memberships[$kind][$id] ?? [];
+    $applied = [];
+    foreach ($memberships['opportunities'][$id] ?? [] as $opportunity_id) {
+        $applied[] = $opportunities[$opportunity_id][$opportunity_key] ?? 0;
+    }
+    $html = [];
+    foreach (array_unique($in) as $target) {
+        if (isset($names[$target])) {
+            $html[] = '<span class="badge badge-info" title="' . htmlspecialchars($names[$target]['name']) . '">' . htmlspecialchars($names[$target]['code']) . '</span>';
+        }
+    }
+    foreach (array_diff(array_unique($applied), $in) as $target) {
+        if (isset($names[$target])) {
+            $html[] = '<span class="badge badge-secondary" title="Applied to: ' . htmlspecialchars($names[$target]['name']) . '">' . htmlspecialchars($names[$target]['code']) . ' (applied)</span>';
+        }
+    }
+
+    return $html ? '<div class="pt-tags">' . implode(' ', $html) . '</div>' : '-';
+};
 
 // Get distinct districts for filter
 $districts = [];
@@ -253,16 +308,37 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
     <div class="card-body">
         <!-- Filters -->
         <form method="GET" action="" class="filters-bar" role="search" aria-label="Filter participants">
-            <?php if ($filter_project_id): ?>
-                <input type="hidden" name="project" value="<?php echo $filter_project_id; ?>">
-            <?php elseif ($filter_program_id): ?>
-                <input type="hidden" name="program" value="<?php echo $filter_program_id; ?>">
-            <?php endif; ?>
-            
             <div class="form-group filters-grow">
-                <input type="text" name="search" class="form-control" placeholder="Search by name, phone, or email..." value="<?php echo htmlspecialchars($search); ?>">
+                <input type="text" name="search" class="form-control" placeholder="Search by name, phone, email or company..." value="<?php echo htmlspecialchars($search); ?>">
             </div>
             
+            <div class="form-group">
+                <select name="scope" class="form-control pt-filter-wide" aria-label="Project or program">
+                    <option value="">All Projects &amp; Programs</option>
+                    <?php foreach (['project' => ['Projects', $project_names, $filter_project_id], 'program' => ['Programs', $program_names, $filter_program_id]] as $scope_type => [$scope_label, $scope_names, $scope_id]): ?>
+                        <?php if ($scope_names): ?>
+                        <optgroup label="<?php echo $scope_label; ?>">
+                            <?php foreach ($scope_names as $id => $n): ?>
+                                <option value="<?php echo "$scope_type-$id"; ?>" <?php echo $scope_id === $id ? 'selected' : ''; ?>><?php echo htmlspecialchars($n['code'] === $n['name'] ? $n['name'] : $n['code'] . ' - ' . $n['name']); ?></option>
+                            <?php endforeach; ?>
+                        </optgroup>
+                        <?php endif; ?>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <?php if ($opportunities): ?>
+            <div class="form-group">
+                <select name="opportunity" class="form-control pt-filter-wide" aria-label="Opportunity applied to">
+                    <option value="">Any Opportunity</option>
+                    <?php foreach ($in_scope ? $scope_opportunities + array_intersect_key($opportunities, [$filter_opportunity_id => 1]) : $opportunities as $id => $o):
+                        $o_target = $project_names[$o['project_id']] ?? $program_names[$o['program_id']] ?? null; ?>
+                        <option value="<?php echo $id; ?>" <?php echo $filter_opportunity_id === $id ? 'selected' : ''; ?>><?php echo htmlspecialchars($o['title'] . ($o_target && !$in_scope ? ' [' . $o_target['code'] . ']' : '') . ' (' . $o['applicants'] . ')'); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <?php endif; ?>
+
             <div class="form-group">
                 <select name="gender" class="form-control">
                     <option value="">All Genders</option>
@@ -276,8 +352,14 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
             <div class="form-group">
                 <select name="source" class="form-control" aria-label="Applicants">
                     <option value="">All Participants</option>
-                    <option value="applicants" <?php echo $filter_source == 'applicants' ? 'selected' : ''; ?>>Applicants</option>
-                    <option value="other" <?php echo $filter_source == 'other' ? 'selected' : ''; ?>>Not applicants</option>
+                    <?php if ($in_scope): $scope_word = $filter_project_id ? 'project' : 'program'; ?>
+                        <option value="registered" <?php echo $filter_source == 'registered' ? 'selected' : ''; ?>>Registered in this <?php echo $scope_word; ?></option>
+                        <option value="applicants" <?php echo $filter_source == 'applicants' ? 'selected' : ''; ?>>Applied to this <?php echo $scope_word; ?></option>
+                        <option value="other" <?php echo $filter_source == 'other' ? 'selected' : ''; ?>>Registered without applying</option>
+                    <?php else: ?>
+                        <option value="applicants" <?php echo $filter_source == 'applicants' ? 'selected' : ''; ?>>Applicants</option>
+                        <option value="other" <?php echo $filter_source == 'other' ? 'selected' : ''; ?>>Not applicants</option>
+                    <?php endif; ?>
                 </select>
             </div>
             
@@ -296,7 +378,7 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
                 <button type="submit" class="btn btn-primary">
                     <i class="fas fa-filter"></i> Filter
                 </button>
-                <a href="<?php echo $context_query ? "participants?$context_query" : "participants"; ?>" class="btn btn-secondary">
+                <a href="participants" class="btn btn-secondary">
                     <i class="fas fa-times"></i> Clear
                 </a>
             </div>
@@ -320,6 +402,7 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
                         <th>Gender</th>
                         <th>Age</th>
                         <th>Phone</th>
+                        <th>Company</th>
                         <th>District</th>
                         <th>PWD</th>
                         <th>Programs</th>
@@ -330,7 +413,7 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
                 <tbody>
                     <?php if (empty($beneficiaries)): ?>
                         <tr>
-                            <td colspan="11">
+                            <td colspan="12">
                                 <div class="empty-state">
                                 <?php if ($project_info || $program_info): ?>
                                     <i class="fas fa-users" aria-hidden="true"></i>
@@ -366,8 +449,8 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
                                     <strong><?php echo htmlspecialchars($beneficiary['first_name'] . ' ' . $beneficiary['last_name']); ?></strong>
                                 </td>
                                 <td>
-                                    <?php if (($apps = (int)$beneficiary['application_count']) > 0): ?>
-                                        <span class="badge badge-primary" title="<?php echo $apps . ($apps === 1 ? ' application' : ' applications'); ?>">Yes</span>
+                                    <?php if ($applied_to = $memberships['opportunities'][(int)$beneficiary['beneficiary_id']] ?? []): ?>
+                                        <span class="badge badge-primary" title="<?php echo htmlspecialchars('Applied to: ' . implode('; ', array_filter(array_map(static fn(int $o): string => $opportunities[$o]['title'] ?? '', $applied_to)))); ?>">Yes</span>
                                     <?php else: ?>
                                         <span class="badge badge-secondary">No</span>
                                     <?php endif; ?>
@@ -394,6 +477,7 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
                                     ?>
                                 </td>
                                 <td><?php echo htmlspecialchars($beneficiary['phone'] ?? 'N/A'); ?></td>
+                                <td><?php echo htmlspecialchars(($beneficiary['company'] ?? '') ?: 'N/A'); ?></td>
                                 <td><?php echo htmlspecialchars($beneficiary['district'] ?? 'N/A'); ?></td>
                                 <td>
                                     <?php if ($beneficiary['is_pwd']): ?>
@@ -404,14 +488,8 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
                                         <span class="badge badge-secondary">No</span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="text-center">
-                                    <span class="badge badge-warning">
-                                        <?php echo $beneficiary['program_count']; ?>
-                                    </span>
-                                </td>
-                                <td class="text-center">
-                                    <span class="badge badge-info"><?php echo $beneficiary['project_count']; ?></span>
-                                </td>
+                                <td><?php echo $membership_badges((int)$beneficiary['beneficiary_id'], 'programs', 'program_id', $program_names); ?></td>
+                                <td><?php echo $membership_badges((int)$beneficiary['beneficiary_id'], 'projects', 'project_id', $project_names); ?></td>
                                 <td>
                                     <div class="table-actions">
                                         <a href="participant-details?id=<?php echo $beneficiary['beneficiary_id']; ?><?php echo $context_query ? "&$context_query" : ''; ?>" 
@@ -517,8 +595,9 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
                         11. Village<br>
                         12. Education Level (None/Primary/Secondary/Tertiary/University)<br>
                         13. Occupation<br>
-                        14. Is PWD (Yes/No)<br>
-                        15. Disability Type (if PWD is Yes)
+                        14. Company (optional)<br>
+                        15. Is PWD (Yes/No)<br>
+                        16. Disability Type (if PWD is Yes)
                     </div>
                     <details class="pt-codes">
                         <summary>Project and program names and codes</summary>
@@ -709,6 +788,10 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
                         <input type="text" id="occupation" name="occupation" class="form-control">
                     </div>
                 </div>
+                <div class="form-group">
+                    <label for="company">Company (optional)</label>
+                    <input type="text" id="company" name="company" class="form-control" maxlength="150" placeholder="Where they work, or the business they own">
+                </div>
                 
                 <!-- Disability Information -->
                 <h4 class="pt-section-title">
@@ -888,6 +971,11 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
                                    value="<?php echo htmlspecialchars($edit_beneficiary['occupation']); ?>">
                         </div>
                     </div>
+                    <div class="form-group">
+                        <label for="edit_company">Company (optional)</label>
+                        <input type="text" id="edit_company" name="company" class="form-control" maxlength="150" placeholder="Where they work, or the business they own"
+                               value="<?php echo htmlspecialchars($edit_beneficiary['company'] ?? ''); ?>">
+                    </div>
                     
                     <!-- Disability Information -->
                     <h4 class="pt-section-title">
@@ -1042,6 +1130,8 @@ function openDeleteModal(beneficiaryId, beneficiaryName) {
 .pt-columns { margin-top: 15px; padding: 15px; border-radius: var(--radius-sm); background: var(--ink-50); }
 .pt-columns h4 { margin: 0 0 10px; font-size: var(--fs-base); }
 .pt-columns-list { color: var(--ink-500); font-size: var(--fs-xs); line-height: 1.8; }
+.pt-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.pt-filter-wide { max-width: 240px; text-overflow: ellipsis; }
 .pt-codes { margin-top: 12px; font-size: var(--fs-xs); }
 .pt-codes summary { cursor: pointer; font-weight: 600; color: var(--brand-700); }
 .pt-codes-list { max-height: 220px; margin-top: 8px; overflow: auto; background: var(--ink-0); border-radius: var(--radius-sm); }

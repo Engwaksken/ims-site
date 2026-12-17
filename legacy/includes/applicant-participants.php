@@ -242,6 +242,81 @@ if (!function_exists('apt_sync')) {
         return $done;
     }
 
+    /**
+     * Opportunities participants applied to, with the project or program each
+     * belongs to. Id => title, project_id, program_id, applicants.
+     */
+    function apt_opportunities(mysqli $conn): array
+    {
+        $columns = apt_columns($conn, 'application_opportunities');
+        if (!$columns || !apt_ensure_schema($conn)) {
+            return [];
+        }
+        $res = $conn->query(
+            'SELECT o.opportunity_id, o.opportunity_title AS title,
+                    ' . (isset($columns['project_id']) ? 'o.project_id' : 'NULL') . ' AS project_id,
+                    ' . (isset($columns['program_id']) ? 'o.program_id' : 'NULL') . ' AS program_id,
+                    n.applicants
+               FROM application_opportunities o
+               JOIN (SELECT a.opportunity_id, COUNT(DISTINCT x.beneficiary_id) AS applicants
+                       FROM applicant_participants x
+                       JOIN applications a ON a.application_id = x.application_id
+                       JOIN beneficiaries b ON b.beneficiary_id = x.beneficiary_id
+                      GROUP BY a.opportunity_id) n ON n.opportunity_id = o.opportunity_id
+              ORDER BY o.opportunity_title'
+        );
+        if (!$res) {
+            error_log('[applicant-participants] opportunities: ' . $conn->error);
+        }
+        $out = [];
+        while ($res && ($row = $res->fetch_assoc())) {
+            $out[(int)$row['opportunity_id']] = [
+                'title' => trim((string)$row['title']),
+                'project_id' => (int)$row['project_id'],
+                'program_id' => (int)$row['program_id'],
+                'applicants' => (int)$row['applicants'],
+            ];
+        }
+
+        return $out;
+    }
+
+    /** SQL: participant `b` applied to one of these opportunities. */
+    function apt_applied_sql(array $opportunityIds): string
+    {
+        $ids = implode(',', array_map('intval', $opportunityIds));
+
+        return $ids === '' ? '0=1'
+            : "b.beneficiary_id IN (SELECT x.beneficiary_id FROM applicant_participants x
+                  JOIN applications a ON a.application_id = x.application_id
+                 WHERE a.opportunity_id IN ($ids))";
+    }
+
+    /**
+     * What each participant is in and what they applied to.
+     * @return array{projects:array,programs:array,opportunities:array} participant id => ids
+     */
+    function apt_memberships(mysqli $conn, bool $hasApplicants): array
+    {
+        $out = ['projects' => [], 'programs' => [], 'opportunities' => []];
+        $queries = [
+            'projects' => 'SELECT DISTINCT beneficiary_id, project_id FROM project_beneficiaries',
+            'programs' => 'SELECT DISTINCT beneficiary_id, program_id FROM programs_beneficiaries',
+        ];
+        if ($hasApplicants) {
+            $queries['opportunities'] = 'SELECT DISTINCT x.beneficiary_id, a.opportunity_id
+                FROM applicant_participants x JOIN applications a ON a.application_id = x.application_id';
+        }
+        foreach ($queries as $kind => $sql) {
+            $res = $conn->query($sql);
+            while ($res && ($row = $res->fetch_row())) {
+                $out[$kind][(int)$row[0]][] = (int)$row[1];
+            }
+        }
+
+        return $out;
+    }
+
     /** Insert one participant, fitted to the live columns; 0 on failure. */
     function apt_insert(mysqli $conn, array $person, array $columns): int
     {

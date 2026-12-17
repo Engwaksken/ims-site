@@ -1,5 +1,6 @@
 <?php
 require_once 'config.php';
+require_once __DIR__ . '/participant-import.php';
 
 check_role(['Administrator', 'Programs Lead', 'MEAL Lead', 'Project Officer']);
 
@@ -67,6 +68,7 @@ if (isset($_POST['add_participant'])) {
     
     if ($stmt->execute()) {
         $new_beneficiary_id = $stmt->insert_id;
+        $company_saved = pti_save_company($conn, (int)$new_beneficiary_id, sanitize_input($_POST['company'] ?? ''), true);
         $linked_to = [];
         
         // Link to project if link_project_id is selected
@@ -117,6 +119,9 @@ if (isset($_POST['add_participant'])) {
             send_notification($_SESSION['user_id'], "Participant added successfully{$link_message}", 'success');
         } else {
             send_notification($_SESSION['user_id'], 'Participant added successfully', 'success');
+        }
+        if (!$company_saved) {
+            send_notification($_SESSION['user_id'], 'Participant added, but the company could not be saved', 'warning');
         }
         
         log_action($_SESSION['user_id'], 'Add Participant', 'participants', $new_beneficiary_id, "Added Participant: $first_name $last_name");
@@ -177,10 +182,15 @@ if (isset($_POST['edit_beneficiary'])) {
     $stmt->bind_param("sssssssssssisi", $first_name, $last_name, $gender, $date_of_birth, $phone, $email, $district, $subcounty, $village, $education_level, $occupation, $is_pwd, $disability_type, $beneficiary_id);
     
     if ($stmt->execute()) {
+        $company_saved = !isset($_POST['company']) || pti_save_company($conn, $beneficiary_id, sanitize_input($_POST['company']));
         // Event attendance sheets show the corrected name / email too.
         ev_sync_beneficiary_registrations($conn, (int)$beneficiary_id, $previous_email);
         log_action($_SESSION['user_id'], 'Edit Participant', 'participants', $beneficiary_id, "Updated participant: $first_name $last_name");
-        send_notification($_SESSION['user_id'], 'Participant updated successfully', 'success');
+        send_notification(
+            $_SESSION['user_id'],
+            $company_saved ? 'Participant updated successfully' : 'Participant updated, but the company could not be saved',
+            $company_saved ? 'success' : 'warning'
+        );
     } else {
         send_notification($_SESSION['user_id'], 'Error updating participant: ' . $conn->error, 'danger');
     }
@@ -228,8 +238,6 @@ if (isset($_POST['upload_csv'])) {
         exit();
     }
     
-    require_once __DIR__ . '/participant-import.php';
-
     // Rows that name no project or program use the one this page was opened for.
     $targets = pti_targets($conn);
     $context_target = null;
@@ -303,6 +311,7 @@ if (isset($_POST['upload_csv'])) {
         $village = $cell('village');
         $education_level = $cell('education_level');
         $occupation = $cell('occupation');
+        $company = $cell('company');
         $is_pwd_text = strtolower($cell('is_pwd'));
         $disability_type = $cell('disability_type');
         $link_type = $cell('link_type');
@@ -384,6 +393,7 @@ if (isset($_POST['upload_csv'])) {
             // Already registered: add them to this project or program, not a second time
             if ($existing = $check_result->fetch_assoc()) {
                 $link_result = pti_link($conn, $target, (int)$existing['beneficiary_id']);
+                pti_save_company($conn, (int)$existing['beneficiary_id'], $company, true);
                 if ($link_result === 'linked') {
                     $linked_existing++;
                     $linked_by_target[$target_label] = ($linked_by_target[$target_label] ?? 0) + 1;
@@ -406,6 +416,10 @@ if (isset($_POST['upload_csv'])) {
                 $new_beneficiary_id = $stmt->insert_id;
                 
                 $success_count++;
+                if (!pti_save_company($conn, (int)$new_beneficiary_id, $company, true)) {
+                    $errors[] = "Row $row_number: $first_name $last_name was added but the company could not be saved";
+                    $error_count++;
+                }
                 if (pti_link($conn, $target, (int)$new_beneficiary_id) === 'failed') {
                     $errors[] = "Row $row_number: $first_name $last_name was added but could not be linked to $target_label";
                     $error_count++;

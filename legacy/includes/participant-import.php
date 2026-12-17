@@ -24,6 +24,7 @@ if (!function_exists('pti_columns')) {
             'village' => 'Village',
             'education_level' => 'Education Level',
             'occupation' => 'Occupation',
+            'company' => 'Company',
             'is_pwd' => 'Is PWD',
             'disability_type' => 'Disability Type',
         ];
@@ -125,6 +126,7 @@ if (!function_exists('pti_columns')) {
         $known += [
             'type' => 'link_type', 'projectprogram' => 'link_type', 'programproject' => 'link_type',
             'programorproject' => 'link_type', 'programprojectnameorcode' => 'link_name',
+            'companyname' => 'company', 'organisation' => 'company', 'organization' => 'company',
             'subcountry' => 'subcounty', 'dob' => 'date_of_birth', 'pwd' => 'is_pwd',
         ];
         $map = [];
@@ -136,6 +138,50 @@ if (!function_exists('pti_columns')) {
         }
 
         return isset($map['first_name'], $map['last_name'], $map['gender']) ? $map : null;
+    }
+
+    /** The optional company column, added the first time it is needed. */
+    function pti_company_ready(mysqli $conn): bool
+    {
+        static $ready = null;
+        if ($ready === null) {
+            $has = static function () use ($conn): bool {
+                $res = $conn->query("SHOW COLUMNS FROM beneficiaries LIKE 'company'");
+                return $res && $res->num_rows > 0;
+            };
+            $ready = $has();
+            if (!$ready) {
+                try {
+                    $conn->query('ALTER TABLE beneficiaries ADD COLUMN company VARCHAR(150) NULL DEFAULT NULL');
+                } catch (Throwable $e) {
+                    error_log('[participant-import] company column: ' . $e->getMessage());
+                }
+                $ready = $has();
+            }
+        }
+
+        return $ready;
+    }
+
+    /** Save a participant's company; blank clears it unless $onlyIfEmpty. */
+    function pti_save_company(mysqli $conn, int $beneficiaryId, string $company, bool $onlyIfEmpty = false): bool
+    {
+        $company = mb_substr(trim($company), 0, 150, 'UTF-8');
+        if ($company === '' && $onlyIfEmpty) {
+            return true;
+        }
+        if (!pti_company_ready($conn)) {
+            return $company === '';
+        }
+        $stmt = $conn->prepare("UPDATE beneficiaries SET company = NULLIF(?, '') WHERE beneficiary_id = ?"
+            . ($onlyIfEmpty ? " AND (company IS NULL OR company = '')" : ''));
+        if (!$stmt || !$stmt->bind_param('si', $company, $beneficiaryId) || !$stmt->execute()) {
+            error_log('[participant-import] company: ' . ($stmt ? $stmt->error : $conn->error));
+            return false;
+        }
+        $stmt->close();
+
+        return true;
     }
 
     /** Link a participant: 'linked', 'already' or 'failed'. */

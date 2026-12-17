@@ -198,6 +198,10 @@ $uganda_districts = ['Abim', 'Adjumani', 'Agago', 'Alebtong', 'Amolatar', 'Amuda
                         <th scope="row"><i class="fas fa-briefcase" aria-hidden="true"></i> Occupation:</th>
                         <td><?php echo htmlspecialchars($beneficiary['occupation'] ?: 'N/A'); ?></td>
                     </tr>
+                    <tr>
+                        <th scope="row"><i class="fas fa-building" aria-hidden="true"></i> Company:</th>
+                        <td><?php echo htmlspecialchars(($beneficiary['company'] ?? '') ?: 'N/A'); ?></td>
+                    </tr>
                 </table>
             </div>
 
@@ -837,6 +841,11 @@ $uganda_districts = ['Abim', 'Adjumani', 'Agago', 'Alebtong', 'Amolatar', 'Amuda
                         <input type="text" id="edit_occupation" name="occupation" class="form-control" 
                                value="<?php echo htmlspecialchars($beneficiary['occupation']); ?>">
                     </div>
+                </div>
+                <div class="form-group">
+                    <label for="edit_company">Company (optional)</label>
+                    <input type="text" id="edit_company" name="company" class="form-control" maxlength="150" placeholder="Where they work, or the business they own"
+                           value="<?php echo htmlspecialchars($beneficiary['company'] ?? ''); ?>">
                 </div>
                 
                 <!-- Disability Information -->

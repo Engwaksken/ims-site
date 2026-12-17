@@ -43,9 +43,9 @@ fwrite($output, "\xEF\xBB\xBF"); // UTF-8 BOM for Excel
 fputcsv($output, array_values(pti_columns()));
 
 [$john, $jane, $bob] = pti_sample_emails();
-fputcsv($output, ['John', 'Doe', 'Male', ...$sample_links[0], '1990-05-15', '+256700000001', $john, 'Kampala', 'Central', 'Nakawa', 'University', 'Software Developer', 'No', '']);
-fputcsv($output, ['Jane', 'Smith', 'Female', ...$sample_links[1], '1995-08-20', '+256700000002', $jane, 'Wakiso', 'Kira', 'Namugongo', 'Secondary', 'Trader', 'No', '']);
-fputcsv($output, ['Bob', 'Johnson', 'Male', ...$sample_links[2], '1988-12-10', '+256700000003', $bob, 'Mukono', 'Mukono TC', 'Seeta', 'Tertiary', 'Mechanic', 'Yes', 'Physical']);
+fputcsv($output, ['John', 'Doe', 'Male', ...$sample_links[0], '1990-05-15', '+256700000001', $john, 'Kampala', 'Central', 'Nakawa', 'University', 'Software Developer', 'Example Tech Ltd', 'No', '']);
+fputcsv($output, ['Jane', 'Smith', 'Female', ...$sample_links[1], '1995-08-20', '+256700000002', $jane, 'Wakiso', 'Kira', 'Namugongo', 'Secondary', 'Trader', '', 'No', '']);
+fputcsv($output, ['Bob', 'Johnson', 'Male', ...$sample_links[2], '1988-12-10', '+256700000003', $bob, 'Mukono', 'Mukono TC', 'Seeta', 'Tertiary', 'Mechanic', 'Example Garage', 'Yes', 'Physical']);
 
 // The import skips every line whose first cell starts with NOTE: or LIST:.
 $notes = [
@@ -58,6 +58,7 @@ $notes = [
     'NOTE: Date of Birth - YYYY-MM-DD (e.g. 1990-05-15)',
     'NOTE: Phone - +256700000000',
     'NOTE: Education Level - None, Primary, Secondary, Tertiary or University',
+    'NOTE: Company - where the participant works or the business they own (optional)',
     'NOTE: Is PWD - Yes or No. If Yes, give the Disability Type (e.g. Visual, Physical, Hearing)',
 ];
 fputcsv($output, ['']);
