@@ -454,12 +454,12 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
             <?php if ($project_info): ?>
                 <div class="alert alert-success">
                     <i class="fas fa-check-circle"></i>
-                    <strong>Project Linking:</strong> All participants in this CSV will be automatically linked to <strong><?php echo htmlspecialchars($project_info['project_code']); ?></strong>
+                    <strong>Project Linking:</strong> Rows with no project or program filled in are linked to <strong><?php echo htmlspecialchars($project_info['project_code']); ?></strong>. Rows that name another one go there.
                 </div>
             <?php elseif ($program_info): ?>
                 <div class="alert alert-success">
                     <i class="fas fa-check-circle"></i>
-                    <strong>Program Linking:</strong> All participants in this CSV will be automatically linked to <strong><?php echo htmlspecialchars($program_info['program_code']); ?></strong>
+                    <strong>Program Linking:</strong> Rows with no project or program filled in are linked to <strong><?php echo htmlspecialchars($program_info['program_code']); ?></strong>. Rows that name another one go there.
                 </div>
             <?php endif; ?>
             
@@ -469,7 +469,8 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
                 <ol class="pt-list">
                     <li>Download the CSV template using the "Download Template" button</li>
                     <li>Fill in the participants information in the CSV file</li>
-                    <li>Delete the sample rows and instructions</li>
+                    <li>On each row, write <strong>Project</strong> or <strong>Program</strong>, then its <strong>name or code</strong></li>
+                    <li>Replace the sample rows with your participants</li>
                     <li>Upload the completed CSV file below</li>
                 </ol>
             </div>
@@ -478,7 +479,8 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
                 <i class="fas fa-exclamation-triangle"></i>
                 <strong>CSV Format Requirements:</strong>
                 <ul class="pt-list">
-                    <li><strong>Required fields:</strong> First Name, Last Name, Gender</li>
+                    <li><strong>Required fields:</strong> First Name, Last Name, Gender<?php echo $context_type ? '' : ', Project or Program, Project/Program Name or Code'; ?></li>
+                    <li><strong>Already registered?</strong> A person with the same name and phone is linked to the project or program, not added twice</li>
                     <li><strong>Valid Gender Values:</strong> Male, Female, Other</li>
                     <li><strong>Date Format:</strong> YYYY-MM-DD (e.g., 1990-05-15)</li>
                     <li><strong>Education Levels:</strong> None, Primary, Secondary, Tertiary, University</li>
@@ -505,17 +507,35 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
                         1. First Name* (required)<br>
                         2. Last Name* (required)<br>
                         3. Gender* (Male/Female/Other - required)<br>
-                        4. Date of Birth (YYYY-MM-DD)<br>
-                        5. Phone (+256700000000)<br>
-                        6. Email<br>
-                        7. District<br>
-                        8. Sub-county<br>
-                        9. Village<br>
-                        10. Education Level (None/Primary/Secondary/Tertiary/University)<br>
-                        11. Occupation<br>
-                        12. Is PWD (Yes/No)<br>
-                        13. Disability Type (if PWD is Yes)
+                        4. Project or Program* (write Project or Program)<br>
+                        5. Project/Program Name or Code* (as in the list below)<br>
+                        6. Date of Birth (YYYY-MM-DD)<br>
+                        7. Phone (+256700000000)<br>
+                        8. Email<br>
+                        9. District<br>
+                        10. Sub-county<br>
+                        11. Village<br>
+                        12. Education Level (None/Primary/Secondary/Tertiary/University)<br>
+                        13. Occupation<br>
+                        14. Is PWD (Yes/No)<br>
+                        15. Disability Type (if PWD is Yes)
                     </div>
+                    <details class="pt-codes">
+                        <summary>Project and program names and codes</summary>
+                        <div class="pt-codes-list">
+                            <table>
+                                <thead><tr><th>Type</th><th>Code</th><th>Name</th></tr></thead>
+                                <tbody>
+                                <?php foreach ($projects as $p): ?>
+                                    <tr><td>Project</td><td><?php echo htmlspecialchars((string)$p['project_code']); ?></td><td><?php echo htmlspecialchars((string)$p['project_name']); ?></td></tr>
+                                <?php endforeach; ?>
+                                <?php foreach ($programs as $p): ?>
+                                    <tr><td>Program</td><td><?php echo htmlspecialchars((string)$p['program_code']); ?></td><td><?php echo htmlspecialchars((string)$p['program_name']); ?></td></tr>
+                                <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
                 </div>
                 
                 <div class="modal-footer">
@@ -1022,6 +1042,11 @@ function openDeleteModal(beneficiaryId, beneficiaryName) {
 .pt-columns { margin-top: 15px; padding: 15px; border-radius: var(--radius-sm); background: var(--ink-50); }
 .pt-columns h4 { margin: 0 0 10px; font-size: var(--fs-base); }
 .pt-columns-list { color: var(--ink-500); font-size: var(--fs-xs); line-height: 1.8; }
+.pt-codes { margin-top: 12px; font-size: var(--fs-xs); }
+.pt-codes summary { cursor: pointer; font-weight: 600; color: var(--brand-700); }
+.pt-codes-list { max-height: 220px; margin-top: 8px; overflow: auto; background: var(--ink-0); border-radius: var(--radius-sm); }
+.pt-codes-list table { width: 100%; border-collapse: collapse; }
+.pt-codes-list th, .pt-codes-list td { padding: 6px 10px; border-bottom: 1px solid var(--ink-50); text-align: left; }
 .pt-check { display: flex; align-items: center; gap: 10px; }
 .pt-modal-md { max-width: 700px; }
 .pt-modal-lg { max-width: 900px; max-height: 90vh; overflow-y: auto; }

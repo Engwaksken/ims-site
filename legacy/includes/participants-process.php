@@ -228,54 +228,85 @@ if (isset($_POST['upload_csv'])) {
         exit();
     }
     
+    require_once __DIR__ . '/participant-import.php';
+
+    // Rows that name no project or program use the one this page was opened for.
+    $targets = pti_targets($conn);
+    $context_target = null;
+    foreach ($targets as $target) {
+        if (($project_id > 0 && $target['type'] === 'project' && $target['id'] === $project_id)
+            || ($project_id === 0 && $program_id > 0 && $target['type'] === 'program' && $target['id'] === $program_id)) {
+            $context_target = $target;
+            break;
+        }
+    }
+
     $success_count = 0;
+    $linked_existing = 0;
+    $linked_by_target = [];
     $error_count = 0;
     $errors = [];
-    $row_number = 0;
+    $row_number = 1; // the heading row, so numbers match the spreadsheet
     
     // Skip BOM if present
-    $bom = pack('CCC', 0xEF, 0xBB, 0xBF);
-    if (fgets($handle, 4) !== $bom) {
+    if (fread($handle, 3) !== "\xEF\xBB\xBF") {
         rewind($handle);
     }
     
-    // Read header row
-    $headers = fgetcsv($handle);
+    // Excel saves CSV with semicolons on some computers
+    $data_start = ftell($handle);
+    $first_line = (string)fgets($handle);
+    $delimiter = substr_count($first_line, ';') > substr_count($first_line, ',') ? ';' : ',';
+    fseek($handle, $data_start);
+    
+    // Read header row: it says which column is which
+    $header_map = pti_header_map(fgetcsv($handle, 0, $delimiter) ?: []);
+    if ($header_map === null) {
+        fclose($handle);
+        send_notification($_SESSION['user_id'], 'The first row must contain the template headings (First Name, Last Name, Gender...). Download the template and try again.', 'danger');
+        $redirect = $project_id ? "../participants?project=$project_id" : ($program_id ? "../participants?program=$program_id" : "../participants");
+        header("Location: $redirect");
+        exit();
+    }
+    if (!isset($header_map['link_name']) && !$context_target) {
+        fclose($handle);
+        send_notification($_SESSION['user_id'], 'This file has no "Project/Program Name or Code" column. Download the new template, fill in the project or program for each participant and upload it again.', 'danger');
+        header("Location: ../participants");
+        exit();
+    }
     
     // Process data rows
-    while (($data = fgetcsv($handle)) !== false) {
+    while (($data = fgetcsv($handle, 0, $delimiter)) !== false) {
         $row_number++;
+        $cell = static fn(string $key): string => isset($header_map[$key]) ? sanitize_input($data[$header_map[$key]] ?? '') : '';
         
         // Skip empty rows
-        if (empty(array_filter($data))) {
+        if (trim(implode('', $data)) === '') {
             continue;
         }
         
-        // Skip instruction rows
-        if (isset($data[0]) && (
-            stripos($data[0], 'INSTRUCTIONS') !== false ||
-            stripos($data[0], 'DELETE') !== false ||
-            stripos($data[0], 'Fields marked') !== false ||
-            stripos($data[0], 'VALID VALUES') !== false ||
-            empty($data[0])
-        )) {
+        // Skip the template's instructions, its project list and its sample people
+        // ("- " lines and the last three are from the older template)
+        if (preg_match('/^(NOTE:|LIST:|INSTRUCTIONS:|VALID VALUES:|DELETE THE SAMPLE|- )/i', trim((string)($data[0] ?? '')))
+            || in_array(strtolower($cell('email')), pti_sample_emails(), true)) {
             continue;
         }
         
-        // Map data to expected fields
-        $first_name = isset($data[0]) ? sanitize_input(trim($data[0])) : '';
-        $last_name = isset($data[1]) ? sanitize_input(trim($data[1])) : '';
-        $gender = isset($data[2]) ? sanitize_input(trim($data[2])) : '';
-        $date_of_birth = isset($data[3]) && !empty(trim($data[3])) ? sanitize_input(trim($data[3])) : null;
-        $phone = isset($data[4]) ? sanitize_input(trim($data[4])) : '';
-        $email = isset($data[5]) ? sanitize_input(trim($data[5])) : '';
-        $district = isset($data[6]) ? sanitize_input(trim($data[6])) : '';
-        $subcounty = isset($data[7]) ? sanitize_input(trim($data[7])) : '';
-        $village = isset($data[8]) ? sanitize_input(trim($data[8])) : '';
-        $education_level = isset($data[9]) ? sanitize_input(trim($data[9])) : '';
-        $occupation = isset($data[10]) ? sanitize_input(trim($data[10])) : '';
-        $is_pwd_text = isset($data[11]) ? strtolower(trim($data[11])) : 'no';
-        $disability_type = isset($data[12]) ? sanitize_input(trim($data[12])) : '';
+        $first_name = $cell('first_name');
+        $last_name = $cell('last_name');
+        $gender = ucfirst(strtolower($cell('gender')));
+        $date_of_birth = $cell('date_of_birth') ?: null;
+        $phone = $cell('phone');
+        $email = $cell('email');
+        $district = $cell('district');
+        $subcounty = $cell('subcounty');
+        $village = $cell('village');
+        $education_level = $cell('education_level');
+        $occupation = $cell('occupation');
+        $is_pwd_text = strtolower($cell('is_pwd'));
+        $disability_type = $cell('disability_type');
+        $link_type = $cell('link_type');
+        $link_name = $cell('link_name');
         
         // Validate required fields
         if (empty($first_name)) {
@@ -327,6 +358,19 @@ if (isset($_POST['upload_csv'])) {
             continue;
         }
         
+        // Which project or program is this participant for?
+        if ($context_target && $link_name === '') {
+            $target = $context_target;
+        } else {
+            [$target, $problem] = pti_resolve($targets, $link_type, $link_name);
+            if (!$target) {
+                $errors[] = "Row $row_number: $problem";
+                $error_count++;
+                continue;
+            }
+        }
+        $target_label = $target['type'] . ' ' . ($target['code'] !== '' ? $target['code'] : $target['name']);
+        
         // Convert PWD text to boolean
         $is_pwd = in_array($is_pwd_text, ['yes', 'y', '1', 'true']) ? 1 : 0;
         
@@ -337,9 +381,18 @@ if (isset($_POST['upload_csv'])) {
             $check_stmt->execute();
             $check_result = $check_stmt->get_result();
             
-            if ($check_result->num_rows > 0) {
-                $errors[] = "Row $row_number: Duplicate Participant - $first_name $last_name with phone $phone already exists";
-                $error_count++;
+            // Already registered: add them to this project or program, not a second time
+            if ($existing = $check_result->fetch_assoc()) {
+                $link_result = pti_link($conn, $target, (int)$existing['beneficiary_id']);
+                if ($link_result === 'linked') {
+                    $linked_existing++;
+                    $linked_by_target[$target_label] = ($linked_by_target[$target_label] ?? 0) + 1;
+                } else {
+                    $errors[] = $link_result === 'already'
+                        ? "Row $row_number: $first_name $last_name with phone $phone is already in $target_label"
+                        : "Row $row_number: $first_name $last_name is registered but could not be linked to $target_label";
+                    $error_count++;
+                }
                 continue;
             }
         }
@@ -352,20 +405,13 @@ if (isset($_POST['upload_csv'])) {
             if ($stmt->execute()) {
                 $new_beneficiary_id = $stmt->insert_id;
                 
-                // Link to project if project_id is provided
-                if ($project_id > 0) {
-                    $link_stmt = $conn->prepare("INSERT INTO project_beneficiaries (project_id, beneficiary_id, participation_type, status, enrollment_date) VALUES (?, ?, 'Other', 'Active', NOW())");
-                    $link_stmt->bind_param("ii", $project_id, $new_beneficiary_id);
-                    $link_stmt->execute();
-                }
-                // Link to program if program_id is provided
-                elseif ($program_id > 0) {
-                    $link_stmt = $conn->prepare("INSERT INTO programs_beneficiaries (program_id, beneficiary_id, status, enrollment_date) VALUES (?, ?, 'Active', NOW())");
-                    $link_stmt->bind_param("ii", $program_id, $new_beneficiary_id);
-                    $link_stmt->execute();
-                }
-                
                 $success_count++;
+                if (pti_link($conn, $target, (int)$new_beneficiary_id) === 'failed') {
+                    $errors[] = "Row $row_number: $first_name $last_name was added but could not be linked to $target_label";
+                    $error_count++;
+                } else {
+                    $linked_by_target[$target_label] = ($linked_by_target[$target_label] ?? 0) + 1;
+                }
             } else {
                 $errors[] = "Row $row_number: Database error - " . $conn->error;
                 $error_count++;
@@ -378,35 +424,34 @@ if (isset($_POST['upload_csv'])) {
     
     fclose($handle);
     
-    // Log action
-    $action_desc = '';
-    if ($project_id) {
-        $action_desc = "CSV upload: $success_count participants added and linked to project $project_id";
-    } elseif ($program_id) {
-        $action_desc = "CSV upload: $success_count participants added and linked to program $program_id";
-    } else {
-        $action_desc = "CSV upload: $success_count participants added";
+    // Say what was added and where
+    $done = [];
+    if ($success_count > 0) {
+        $done[] = "$success_count new " . ($success_count === 1 ? 'participant' : 'participants') . ' added';
     }
-    log_action($_SESSION['user_id'], 'CSV Bulk Upload', 'participants', 0, "$action_desc, $error_count failed");
+    if ($linked_existing > 0) {
+        $done[] = "$linked_existing already registered and now linked";
+    }
+    $summary = implode(', ', $done);
+    if ($linked_by_target) {
+        $places = [];
+        foreach ($linked_by_target as $label => $count) {
+            $places[] = "$label ($count)";
+        }
+        $summary .= '. Linked to: ' . implode(', ', $places);
+    }
+    log_action($_SESSION['user_id'], 'CSV Bulk Upload', 'participants', 0, 'CSV upload: ' . ($summary ?: 'nothing added') . "; $error_count failed");
     
-    // Send notification
-    if ($success_count > 0 && $error_count == 0) {
-        $message = $project_id ? "Successfully imported $success_count participants and linked to project" : 
-                   ($program_id ? "Successfully imported $success_count participants and linked to program" : 
-                   "Successfully imported $success_count participants");
-        send_notification($_SESSION['user_id'], $message, 'success');
-    } elseif ($success_count > 0 && $error_count > 0) {
-        $error_summary = implode('<br>', array_slice($errors, 0, 5));
-        if (count($errors) > 5) {
-            $error_summary .= '<br>... and ' . (count($errors) - 5) . ' more errors';
-        }
-        send_notification($_SESSION['user_id'], "Imported $success_count participants with $error_count errors:<br>$error_summary", 'warning');
+    $error_summary = implode('<br>', array_slice($errors, 0, 5));
+    if (count($errors) > 5) {
+        $error_summary .= '<br>... and ' . (count($errors) - 5) . ' more errors';
+    }
+    if ($summary !== '' && $error_count === 0) {
+        send_notification($_SESSION['user_id'], "Import finished: $summary", 'success');
+    } elseif ($summary !== '') {
+        send_notification($_SESSION['user_id'], "Import finished: $summary<br>$error_count " . ($error_count === 1 ? 'row' : 'rows') . " with a problem:<br>$error_summary", 'warning');
     } else {
-        $error_summary = implode('<br>', array_slice($errors, 0, 5));
-        if (count($errors) > 5) {
-            $error_summary .= '<br>... and ' . (count($errors) - 5) . ' more errors';
-        }
-        send_notification($_SESSION['user_id'], "CSV import failed:<br>$error_summary", 'danger');
+        send_notification($_SESSION['user_id'], $errors ? "CSV import failed:<br>$error_summary" : 'No participants found in this file. Fill in the template below its headings and upload it again.', 'danger');
     }
     
     $redirect = $project_id ? "../participants?project=$project_id" : ($program_id ? "../participants?program=$program_id" : "../participants");
