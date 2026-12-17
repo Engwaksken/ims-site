@@ -394,6 +394,11 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
                             <div class="form-group"><label for="ua_gender">Gender</label><select id="ua_gender" name="gender" class="form-control"><option value="">Not given</option><?php foreach (ev_genders() as $g): ?><option value="<?= e($g) ?>" <?= strcasecmp($uaGender, $g) === 0 ? 'selected' : '' ?>><?= e($g) ?></option><?php endforeach; ?></select></div>
                         <?php endif; ?>
                     </div>
+                    <?php if (array_key_exists('district', $ua)): require_once __DIR__ . '/includes/application-forms.php'; ?>
+                        <div class="ea-edit-grid">
+                            <div class="form-group"><label for="ua_district">District / Location</label><input type="text" id="ua_district" name="district" class="form-control" maxlength="100" list="uaDistricts" autocomplete="off" value="<?= e($ua['district'] ?? '') ?>"><datalist id="uaDistricts"><?php foreach (apf_uganda_districts() as $d): ?><option value="<?= e($d) ?>"></option><?php endforeach; ?></datalist></div>
+                        </div>
+                    <?php endif; ?>
                     <?php if (array_key_exists('is_refugee', $ua)): $uaRefugee = ev_yes_no($ua['is_refugee']); ?>
                         <div class="ea-edit-grid">
                             <div class="form-group"><label for="ua_refugee">Refugee</label><select id="ua_refugee" name="is_refugee" class="form-control"><option value="">Not given</option><option value="Yes" <?= $uaRefugee === 1 ? 'selected' : '' ?>>Yes</option><option value="No" <?= $uaRefugee === 0 ? 'selected' : '' ?>>No</option></select></div>

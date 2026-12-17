@@ -131,6 +131,7 @@ try {
                 'gender'        => $p['gender'],
                 'email_hint'    => ev_mask_email($p['email']),
                 'phone_hint'    => ev_mask_phone($p['phone']),
+                'district'      => $p['district'],
                 'sub_label'     => 'Participant' . ($p['district'] !== '' ? ' | ' . $p['district'] : ''),
             ];
         }

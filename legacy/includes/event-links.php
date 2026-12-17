@@ -83,6 +83,8 @@ if (!function_exists('ev_is_meeting_type')) {
             ['event_registrations', 'gender', 'VARCHAR(20) NULL'],
             // 1 = yes, 0 = no, NULL = not asked (registered before this question).
             ['event_registrations', 'is_refugee', 'TINYINT(1) NULL DEFAULT NULL'],
+            // Where the attendee lives or works (see ev_add_locations() below).
+            ['event_registrations', 'district', 'VARCHAR(100) NULL'],
             // Second scan of the event QR code at the end of the event.
             ['event_registrations', 'attendance_confirmed_at', 'DATETIME NULL'],
             // Registration settings per event (see ev_event_audience() below).
@@ -124,6 +126,54 @@ if (!function_exists('ev_is_meeting_type')) {
             'no', 'n', '0' => 0,
             default => null,
         };
+    }
+
+    /**
+     * Add 'location' (as given) and 'place' (district to filter by, '' when
+     * unknown) to registrations: the attendee's own answer, else the district
+     * on their participant record (linked, or the only one with their email).
+     */
+    function ev_add_locations(mysqli $conn, array $rows): array
+    {
+        require_once __DIR__ . '/application-export.php'; // apx_place()
+        $byId = $byEmail = [];
+        $missing = array_filter($rows, static fn(array $r): bool => trim((string)($r['district'] ?? '')) === '');
+        $ids = array_values(array_unique(array_filter(array_map(static fn(array $r): int => (int)($r['beneficiary_id'] ?? 0), $missing))));
+        $emails = array_values(array_unique(array_filter(array_map(static fn(array $r): string => mb_strtolower(trim((string)($r['email'] ?? ''))), $missing))));
+
+        if (($ids || $emails) && ev_has_column($conn, 'beneficiaries', 'district')) {
+            foreach ([['beneficiary_id', $ids], ['email', $emails]] as [$column, $keys]) {
+                foreach (array_chunk($keys, 500) as $chunk) {
+                    $stmt = $conn->prepare("SELECT beneficiary_id, email, district FROM beneficiaries
+                        WHERE COALESCE(district, '') <> '' AND {$column} IN (" . implode(',', array_fill(0, count($chunk), '?')) . ')');
+                    if (!$stmt) {
+                        continue;
+                    }
+                    $stmt->bind_param(str_repeat('s', count($chunk)), ...$chunk);
+                    $stmt->execute();
+                    foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $b) {
+                        $district = trim((string)$b['district']);
+                        if ($column === 'email') {
+                            $byEmail[mb_strtolower(trim((string)$b['email']))][mb_strtolower($district)] = $district;
+                        } else {
+                            $byId[(int)$b['beneficiary_id']] = $district;
+                        }
+                    }
+                    $stmt->close();
+                }
+            }
+        }
+
+        foreach ($rows as $i => $r) {
+            $known = $byEmail[mb_strtolower(trim((string)($r['email'] ?? '')))] ?? [];
+            $location = trim((string)($r['district'] ?? ''))
+                ?: ($byId[(int)($r['beneficiary_id'] ?? 0)] ?? '')
+                ?: (count($known) === 1 ? (string)reset($known) : ''); // a shared inbox says nothing
+            $rows[$i]['location'] = $location;
+            $rows[$i]['place'] = apx_place($location);
+        }
+
+        return $rows;
     }
 
     /** Public, shareable registration URL (also encoded in the QR code). */

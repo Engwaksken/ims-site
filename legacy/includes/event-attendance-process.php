@@ -488,6 +488,11 @@ function update_attendee_details(mysqli $conn, int $event_id, int $registration_
         $types .= 'i';
         $params[] = ev_yes_no($_POST['is_refugee'] ?? '');
     }
+    if (array_key_exists('district', $row)) {
+        $sets[] = "district = NULLIF(?, '')";
+        $types .= 's';
+        $params[] = mb_substr(clean_value($_POST['district'] ?? ''), 0, 100);
+    }
     if (array_key_exists('details_edited_at', $row)) {
         $sets[] = 'details_edited_at = NOW()';
     }

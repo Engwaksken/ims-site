@@ -65,6 +65,8 @@ $filters = [
     'day' => (string)($_GET['day'] ?? ''),
     'status' => in_array((string)($_GET['status'] ?? ''), $statuses, true) ? (string)$_GET['status'] : '',
     'response' => array_key_exists((string)($_GET['response'] ?? ''), $responses) ? (string)$_GET['response'] : '',
+    // A district, or '-' for people whose district is not known.
+    'location' => is_string($_GET['location'] ?? null) ? mb_substr(trim($_GET['location']), 0, 100) : '',
     'q' => mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100),
 ];
 
@@ -86,8 +88,11 @@ $stmt = $conn->prepare('
 ');
 $stmt->bind_param('i', $eventId);
 $stmt->execute();
-$all = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+$all = ev_add_locations($conn, $stmt->get_result()->fetch_all(MYSQLI_ASSOC));
 $stmt->close();
+$placeOf = static fn(array $r): string => $r['place'] !== '' ? $r['place'] : '-';
+$locations = array_count_values(array_map($placeOf, $all));
+ksort($locations, SORT_NATURAL | SORT_FLAG_CASE);
 
 foreach ($all as $r) {
     $day = substr((string)($r['attendance_date'] ?? ''), 0, 10);
@@ -130,7 +135,10 @@ $howRecorded = static function (array $r) use ($fmt): string {
     return '';
 };
 
-$rows = array_values(array_filter($all, static function (array $r) use ($filters): bool {
+$rows = array_values(array_filter($all, static function (array $r) use ($filters, $placeOf): bool {
+    if ($filters['location'] !== '' && $placeOf($r) !== $filters['location']) {
+        return false;
+    }
     if ($filters['day'] !== '' && substr((string)($r['attendance_date'] ?? ''), 0, 10) !== $filters['day']) {
         return false;
     }
@@ -187,6 +195,7 @@ $filterText = implode(' · ', array_filter([
     $filters['day'] !== '' ? 'Day: ' . date('j M Y', strtotime($filters['day'])) : 'All days',
     $filters['status'] !== '' ? 'Status: ' . $filters['status'] : '',
     $filters['response'] !== '' ? $responses[$filters['response']] : '',
+    $filters['location'] !== '' ? 'District / Location: ' . ($filters['location'] === '-' ? 'Not given' : $filters['location']) : '',
     $filters['q'] !== '' ? 'Search: "' . $filters['q'] . '"' : '',
 ]));
 $daysText = $days ? implode(', ', array_map(static fn($d) => date('j M Y', strtotime($d)), $days)) : '-';
@@ -379,7 +388,7 @@ if ($export === 'csv') {
     }
     $put([]);
     $put(['Registrations']);
-    $put(['#', 'Name', 'Designation', 'Organisation', 'Gender', 'PWD (Y/N)', 'Refugee (Y/N)', 'Phone', 'Email', 'Signed', 'Type', 'Event day', 'Registered at', 'Status', 'How recorded', 'Check-in time', 'Self-confirmation', 'Confirmed at', 'Reminders sent', 'Disability type', 'Photo consent', 'Signed with', 'Signed at', 'Feedback score']);
+    $put(['#', 'Name', 'Designation', 'Organisation', 'Gender', 'PWD (Y/N)', 'Refugee (Y/N)', 'District / Location', 'Phone', 'Email', 'Signed', 'Type', 'Event day', 'Registered at', 'Status', 'How recorded', 'Check-in time', 'Self-confirmation', 'Confirmed at', 'Reminders sent', 'Disability type', 'Photo consent', 'Signed with', 'Signed at', 'Feedback score']);
     foreach ($rows as $i => $r) {
         $put([
             $i + 1,
@@ -389,6 +398,7 @@ if ($export === 'csv') {
             $genderOf($r),
             $pwdYn($r),
             $refYn($r),
+            $r['location'],
             $r['phone'] ?? '',
             $r['email'] ?? '',
             !empty($r['signature_path']) ? 'Yes' : 'No',
@@ -450,12 +460,13 @@ if ($export === 'pdf') {
             . '<td>' . ($h($genderOf($r)) ?: '-') . '</td>'
             . '<td class="yn">' . $pwdYn($r) . '</td>'
             . '<td class="yn">' . ($refYn($r) ?: '-') . '</td>'
+            . '<td>' . ($h($r['location']) ?: '-') . '</td>'
             . '<td>' . ($contact ? implode('<br>', array_map($h, $contact)) : '-') . '</td>'
             . '<td class="sig">' . ($sigUri !== '' ? '<img src="' . $sigUri . '" alt="Signature">' : '') . '</td>'
             . '</tr>';
     }
     if ($listRows === '') {
-        $listRows = '<tr><td colspan="9" style="text-align:center;color:#777;padding:18px">No registrations match these filters.</td></tr>';
+        $listRows = '<tr><td colspan="10" style="text-align:center;color:#777;padding:18px">No registrations match these filters.</td></tr>';
     }
 
     $html = '<!doctype html><html><head><meta charset="utf-8"><style>
@@ -487,7 +498,7 @@ if ($export === 'pdf') {
         <h2>By day</h2>
         <table><thead><tr><th>Day</th><th>Registered</th><th>Attended</th><th>No show</th><th>Awaiting</th><th>Cancelled</th><th>Rate</th></tr></thead><tbody>' . $dayRows . '</tbody></table>
         <h2>Attendance list (' . count($rows) . ')</h2>
-        <table class="att"><thead><tr><th>#</th><th>Name</th><th>Designation</th><th>Organisation</th><th>Gender</th><th>PWD (Y/N)</th><th>Refugee (Y/N)</th><th>Contact</th><th>Signature</th></tr></thead><tbody>' . $listRows . '</tbody></table>
+        <table class="att"><thead><tr><th>#</th><th>Name</th><th>Designation</th><th>Organisation</th><th>Gender</th><th>PWD (Y/N)</th><th>Refugee (Y/N)</th><th>District / Location</th><th>Contact</th><th>Signature</th></tr></thead><tbody>' . $listRows . '</tbody></table>
         <div class="footer">Generated ' . $h(date('j M Y, H:i')) . '</div>
     </body></html>';
 
@@ -628,6 +639,11 @@ include 'includes/header.php';
                 <option value="">All statuses</option>
                 <?php foreach ($statuses as $s): ?><option value="<?= $h($s) ?>"<?= $filters['status'] === $s ? ' selected' : '' ?>><?= $h($s) ?></option><?php endforeach; ?>
             </select>
+            <label class="sr-only" for="erLocation">District or location</label>
+            <select id="erLocation" name="location" class="form-control" onchange="this.form.submit()">
+                <option value="">All districts / locations</option>
+                <?php foreach ($locations + ($filters['location'] !== '' ? [$filters['location'] => 0] : []) as $place => $count): ?><option value="<?= $h($place) ?>"<?= $filters['location'] === (string)$place ? ' selected' : '' ?>><?= $h($place === '-' ? 'Not given' : $place) ?> (<?= $count ?>)</option><?php endforeach; ?>
+            </select>
             <label class="sr-only" for="erResponse">Reminder answer</label>
             <select id="erResponse" name="response" class="form-control" onchange="this.form.submit()">
                 <option value="">Any reminder answer</option>
@@ -647,6 +663,7 @@ include 'includes/header.php';
                                 <th scope="col">#</th>
                                 <th scope="col">Name</th>
                                 <th scope="col">Contact</th>
+                                <th scope="col">District / Location</th>
                                 <th scope="col">Refugee</th>
                                 <th scope="col">Day</th>
                                 <th scope="col">Registered</th>
@@ -664,6 +681,7 @@ include 'includes/header.php';
                                         <div class="cell-muted"><?= $h($typeOf($r)) ?><?= !empty($r['organization']) ? ' · ' . $h($r['organization']) : '' ?><?= !empty($r['is_pwd']) ? ' · <i class="fas fa-wheelchair" aria-hidden="true"></i> PWD' . (!empty($r['pwd_type']) ? ' (' . $h($r['pwd_type']) . ')' : '') : '' ?></div>
                                     </td>
                                     <td data-label="Contact"><?= $h($r['email'] ?? '') ?><?php if (!empty($r['phone'])): ?><div class="cell-muted"><?= $h($r['phone']) ?></div><?php endif; ?></td>
+                                    <td data-label="District / Location"><?= $h($r['location']) ?: '<span class="cell-muted">-</span>' ?></td>
                                     <td data-label="Refugee"><?= ['Y' => 'Yes', 'N' => 'No'][$refYn($r)] ?? '<span class="cell-muted">-</span>' ?></td>
                                     <td data-label="Day"><?= $h($fmt($r['attendance_date'] ?? '', 'j M Y')) ?></td>
                                     <td data-label="Registered" class="cell-muted"><?= $h($fmt($r['registered_at'] ?? '')) ?: '-' ?></td>

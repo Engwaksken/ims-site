@@ -12,6 +12,7 @@ $sigColumns = ev_has_column($conn, 'event_registrations', 'signature_path')
 $dgColumns = ev_has_column($conn, 'event_registrations', 'designation')
     && ev_has_column($conn, 'event_registrations', 'gender');
 $refugeeColumn = ev_has_column($conn, 'event_registrations', 'is_refugee');
+$districtColumn = ev_has_column($conn, 'event_registrations', 'district');
 $userIdColumn = ev_has_column($conn, 'event_registrations', 'user_id');
 
 if (!function_exists('e')) {
@@ -239,6 +240,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
     }
     $photo_consent = !empty($_POST['photo_consent']) ? 1 : 0;
     $is_refugee = ev_yes_no($_POST['is_refugee'] ?? '');
+    $district = is_string($_POST['district'] ?? null) ? mb_substr(trim($_POST['district']), 0, 100) : '';
 
     // Required hand-drawn signature (finger, stylus or mouse on the pad).
     $signature_data = $sigColumns ? (string)($_POST['signature_data'] ?? '') : '';
@@ -290,6 +292,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
             if ($phone === '') $phone = $participant['phone'];
             if ($designation === '') $designation = mb_substr($participant['designation'], 0, 150);
             if ($gender === '') $gender = $participant['gender'];
+            if ($district === '') $district = mb_substr($participant['district'], 0, 100);
         } else {
             $beneficiary_id = null;
         }
@@ -416,6 +419,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                 " . ($sigColumns ? "signature_path, signature_method, signed_at," : "") . "
                 " . ($dgColumns ? "designation, gender," : "") . "
                 " . ($refugeeColumn ? "is_refugee," : "") . "
+                " . ($districtColumn ? "district," : "") . "
                 " . ($userIdColumn ? "user_id," : "") . "
                 registered_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
@@ -423,6 +427,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                 . ($sigColumns ? "NULLIF(?, ''), NULLIF(?, ''), IF(? = '', NULL, NOW()), " : "")
                 . ($dgColumns ? "NULLIF(?, ''), NULLIF(?, ''), " : "")
                 . ($refugeeColumn ? "?, " : "")
+                . ($districtColumn ? "NULLIF(?, ''), " : "")
                 . ($userIdColumn ? "NULLIF(?, 0), " : "")
                 . "NOW())
         ");
@@ -462,6 +467,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
             if ($refugeeColumn) {
                 $params[] = $is_refugee;
                 $types .= "i";
+            }
+            if ($districtColumn) {
+                $params[] = $district;
+                $types .= "s";
             }
             if ($userIdColumn) {
                 $params[] = $staff_user_id;
@@ -863,6 +872,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
             </div>
 
             <div class="form-section">Additional information</div>
+
+            <?php if ($districtColumn): require_once __DIR__ . '/includes/application-forms.php'; ?>
+            <div class="form-group">
+                <label class="form-label" for="district">District / Location</label>
+                <input type="text" id="district" name="district" class="form-control" maxlength="100" list="districtList" autocomplete="off"
+                       value="<?= e(is_string($_POST['district'] ?? null) ? $_POST['district'] : '') ?>" placeholder="Type to choose your district">
+                <datalist id="districtList"><?php foreach (apf_uganda_districts() as $d): ?><option value="<?= e($d) ?>"></option><?php endforeach; ?></datalist>
+            </div>
+            <?php endif; ?>
 
             <?php if ($refugeeColumn): $postedRefugee = ev_yes_no($_POST['is_refugee'] ?? ''); ?>
             <div class="form-group">
@@ -1313,6 +1331,8 @@ function prefillFromRecord(item) {
     if (type === 'Staff' || type === 'Member' || type === 'Beneficiary') {
         if (designationInput) designationInput.value = item.designation || '';
         if (genderInput && item.gender) genderInput.value = item.gender;
+        const districtInput = document.getElementById('district');
+        if (districtInput && item.district) districtInput.value = item.district;
     }
 
     // Contact details are not sent to the browser; for linked records the
