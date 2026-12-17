@@ -560,95 +560,62 @@ if (isset($_POST['update_status'])) {
     redirect_attendance($event_id, $attendance_date);
 }
 
-if (isset($_POST['upload_csv'])) {
-    if (!isset($_FILES['csv_file']) || $_FILES['csv_file']['error'] !== UPLOAD_ERR_OK) {
-        send_notification($_SESSION['user_id'] ?? 0, 'Please select a valid CSV file.', 'danger');
+if (isset($_POST['upload_attendance'])) {
+    $user_id = $_SESSION['user_id'] ?? 0;
+    $file = $_FILES['attendance_file'] ?? null;
+    if (!is_array($file) || is_array($file['name']) || (int)$file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {
+        $tooLarge = is_array($file) && in_array($file['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true);
+        send_notification($user_id, $tooLarge ? 'That file is larger than the server accepts.' : 'Choose an Excel or CSV file to upload.', 'danger');
         redirect_attendance($event_id, $attendance_date);
     }
 
-    $file = $_FILES['csv_file'];
-    $file_ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-    if ($file_ext !== 'csv') {
-        send_notification($_SESSION['user_id'] ?? 0, 'Only CSV files are allowed.', 'danger');
+    require_once __DIR__ . '/attendance-import.php';
+    $default_status = clean_value($_POST['default_status'] ?? '');
+    if (!in_array($default_status, $valid_statuses, true)) {
+        $default_status = 'Attended';
+    }
+
+    try {
+        $list = ati_read_file($file['tmp_name'], (string)$file['name']);
+    } catch (RuntimeException $e) {
+        send_notification($user_id, $e->getMessage(), 'danger');
         redirect_attendance($event_id, $attendance_date);
     }
 
-    $handle = fopen($file['tmp_name'], 'r');
-    if ($handle === false) {
-        send_notification($_SESSION['user_id'] ?? 0, 'Error reading CSV file.', 'danger');
+    if (!attendance_has_started($conn, $event_id, $attendance_date)) {
+        foreach ($list['rows'] as $row) {
+            $status = ($row['registration_status'] ?? '') === '' ? $default_status : ati_status($row['registration_status']);
+            if ($status === 'Attended') {
+                send_notification($user_id, 'Nothing was uploaded. Attendance can only be marked once the event has started on this day. To add people beforehand, upload them as Registered.', 'warning');
+                redirect_attendance($event_id, $attendance_date);
+            }
+        }
+    }
+
+    try {
+        $done = ati_import($conn, $event_id, $attendance_date, $list['rows'], $default_status);
+    } catch (Throwable $e) {
+        error_log('[event-attendance-process] ' . $e->getMessage());
+        send_notification($user_id, 'The list could not be saved, so nothing was changed. Please try again.', 'danger');
         redirect_attendance($event_id, $attendance_date);
     }
-
-    $success_count = 0;
-    $error_count = 0;
-    $errors = [];
-    $row_number = 1;
-
-    $bom = pack('CCC', 0xEF, 0xBB, 0xBF);
-    if (fgets($handle, 4) !== $bom) {
-        rewind($handle);
-    }
-    fgetcsv($handle);
-
-    while (($data = fgetcsv($handle)) !== false) {
-        $row_number++;
-        if (empty(array_filter($data))) {
-            continue;
-        }
-        if (isset($data[0]) && (stripos($data[0], 'INSTRUCTIONS') !== false || stripos($data[0], 'DELETE') !== false || stripos($data[0], 'Fields marked') !== false)) {
-            continue;
-        }
-
-        $attendee_name = isset($data[0]) ? clean_value($data[0]) : '';
-        $phone = isset($data[1]) ? clean_value($data[1]) : '';
-        $email = isset($data[2]) ? clean_value($data[2]) : '';
-        $organization = isset($data[3]) ? clean_value($data[3]) : '';
-        $registration_status = isset($data[4]) ? clean_value($data[4]) : 'Registered';
-        $feedback_score = isset($data[5]) && is_numeric(trim((string)$data[5])) ? (int)$data[5] : null;
-        $feedback_comments = isset($data[6]) ? clean_value($data[6]) : '';
-        $refugee = isset($data[7]) ? clean_value($data[7]) : ''; // older templates have no such column
-
-        if ($attendee_name === '') {
-            $errors[] = "Row {$row_number}: Attendee name is required.";
-            $error_count++;
-            continue;
-        }
-        if (!in_array($registration_status, $valid_statuses, true)) {
-            $errors[] = "Row {$row_number}: Invalid status '{$registration_status}'.";
-            $error_count++;
-            continue;
-        }
-        if ($feedback_score !== null && ($feedback_score < 1 || $feedback_score > 5)) {
-            $errors[] = "Row {$row_number}: Feedback score must be between 1 and 5.";
-            $error_count++;
-            continue;
-        }
-
-        $stmt = $conn->prepare("\n            INSERT INTO event_registrations (event_id, attendance_date, attendee_name, phone, email, organization, registration_status, feedback_score, feedback_comments)\n            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)\n        ");
-        $stmt->bind_param('issssssis', $event_id, $attendance_date, $attendee_name, $phone, $email, $organization, $registration_status, $feedback_score, $feedback_comments);
-
-        if ($stmt->execute()) {
-            save_refugee_status($conn, (int)$stmt->insert_id, $refugee);
-            $success_count++;
-        } else {
-            $errors[] = "Row {$row_number}: Database error - " . $stmt->error;
-            $error_count++;
-        }
-        $stmt->close();
-    }
-    fclose($handle);
 
     update_actual_participants($conn, $event_id);
-    log_action($_SESSION['user_id'] ?? 0, 'CSV Bulk Upload', 'event_registrations', $event_id, "Uploaded CSV for {$attendance_date}: {$success_count} succeeded, {$error_count} failed");
+    $failed = count($done['errors']);
+    $summary = "{$done['added']} added, {$done['updated']} updated, {$done['unchanged']} already up to date" . ($failed ? ", {$failed} not uploaded" : '');
+    log_action($user_id, 'Attendance Upload', 'event_registrations', $event_id, "Uploaded attendance list for {$attendance_date}: {$summary}");
+    send_notification($user_id, "Attendance list: {$summary}.", $failed ? 'warning' : 'success');
 
-    if ($success_count > 0 && $error_count === 0) {
-        send_notification($_SESSION['user_id'] ?? 0, "Successfully imported {$success_count} attendees.", 'success');
-    } elseif ($success_count > 0) {
-        send_notification($_SESSION['user_id'] ?? 0, "Imported {$success_count} attendees with {$error_count} errors.", 'warning');
-    } else {
-        $error_summary = implode('<br>', array_slice($errors, 0, 5));
-        send_notification($_SESSION['user_id'] ?? 0, "CSV import failed:<br>{$error_summary}", 'danger');
-    }
+    // Shown once on the attendance page.
+    $_SESSION['attendance_upload'] = [
+        'event_id' => $event_id,
+        'errors' => array_slice($done['errors'], 0, 100, true),
+        'more' => max(0, $failed - 100),
+        'notes' => array_slice($done['notes'], 0, 100, true),
+        'ignored' => array_slice($list['ignored'], 0, 20),
+        'sheet' => $list['sheet'],
+        'other_sheets' => array_slice($list['other_sheets'], 0, 20),
+    ];
     redirect_attendance($event_id, $attendance_date);
 }
 

@@ -106,6 +106,13 @@ $status_badges = [
     'Attended'   => 'success',
     'No Show'    => 'danger'
 ];
+// Rows to correct after an upload (includes/event-attendance-process.php).
+$upload_result = $_SESSION['attendance_upload'] ?? null;
+unset($_SESSION['attendance_upload']);
+if (!is_array($upload_result) || (int)$upload_result['event_id'] !== $event_id
+    || !($upload_result['errors'] || $upload_result['notes'] || $upload_result['ignored'] || $upload_result['other_sheets'])) {
+    $upload_result = null;
+}
 $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&day=' . urlencode($selected_day);
 ?>
 
@@ -190,6 +197,25 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
     </div>
 </div>
 
+<?php if ($upload_result): ?>
+<div class="card" id="uploadResult">
+    <div class="card-header"><h3><i class="fas fa-file-excel" aria-hidden="true"></i> Upload results to check</h3></div>
+    <div class="card-body">
+        <?php foreach (['errors' => 'These rows were not uploaded. Correct them in your file and upload it again; people already on the list are not added twice.', 'notes' => 'These rows were uploaded, but need a check:'] as $part => $intro): ?>
+            <?php if ($upload_result[$part]): ?>
+                <p><?= e($intro) ?></p>
+                <ul>
+                    <?php foreach ($upload_result[$part] as $number => $text): ?><li><strong>Row <?= (int)$number ?>:</strong> <?= e($text) ?></li><?php endforeach; ?>
+                    <?php if ($part === 'errors' && $upload_result['more'] > 0): ?><li>and <?= (int)$upload_result['more'] ?> more.</li><?php endif; ?>
+                </ul>
+            <?php endif; ?>
+        <?php endforeach; ?>
+        <?php if ($upload_result['ignored']): ?><p>Columns not used: <?= e(implode(', ', $upload_result['ignored'])) ?>.</p><?php endif; ?>
+        <?php if ($upload_result['other_sheets']): ?><p>Only the sheet "<?= e($upload_result['sheet']) ?>" was read. Not read: <?= e(implode(', ', $upload_result['other_sheets'])) ?>. Upload each day's list separately.</p><?php endif; ?>
+    </div>
+</div>
+<?php endif; ?>
+
 <div class="stats-grid reports-stats">
     <div class="stat-card">
         <div class="stat-icon bg-blue"><i class="fas fa-users" aria-hidden="true"></i></div>
@@ -236,8 +262,8 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
             <?php if (!empty($project_beneficiaries)): ?>
                 <button onclick="openModal('bulkRegisterModal')" class="btn btn-secondary" type="button"><i class="fas fa-users"></i> Bulk Register</button>
             <?php endif; ?>
-            <button onclick="window.location.href='download-attendance-template?event_id=<?= (int)$event_id ?>&day=<?= e($selected_day) ?>'" class="btn btn-info" type="button"><i class="fas fa-download"></i> Template</button>
-            <button onclick="openModal('uploadCsvModal')" class="btn btn-info" type="button"><i class="fas fa-upload"></i> Upload CSV</button>
+            <button onclick="window.location.href='download-attendance-template?event_id=<?= (int)$event_id ?>&day=<?= e($selected_day) ?>'" class="btn btn-info" type="button"><i class="fas fa-download"></i> Excel Template</button>
+            <button onclick="openModal('uploadListModal')" class="btn btn-info" type="button"><i class="fas fa-file-excel"></i> Upload Excel List</button>
             <button onclick="window.print()" class="btn btn-secondary" type="button"><i class="fas fa-print"></i> Print</button>
         </div>
     </div>
@@ -351,16 +377,30 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
 </div>
 <?php endif; ?>
 
-<div id="uploadCsvModal" class="modal">
+<div id="uploadListModal" class="modal">
     <div class="modal-content ea-modal-md">
-        <div class="modal-header"><h3><i class="fas fa-upload"></i> Upload CSV File</h3><span class="close" onclick="closeModal('uploadCsvModal')">&times;</span></div>
+        <div class="modal-header"><h3><i class="fas fa-file-excel" aria-hidden="true"></i> Upload Attendance List</h3><span class="close" onclick="closeModal('uploadListModal')">&times;</span></div>
         <div class="modal-body">
             <form method="POST" action="<?= e($process_url) ?>" enctype="multipart/form-data">
+                <?= csrf_field() ?>
                 <input type="hidden" name="event_id" value="<?= (int)$event_id ?>">
                 <input type="hidden" name="attendance_date" value="<?= e($selected_day) ?>">
-                <div class="form-group"><label class="required">Attendance Day</label><input type="date" class="form-control" value="<?= e($selected_day) ?>" disabled></div>
-                <div class="form-group"><label class="required">Select CSV File</label><input type="file" name="csv_file" class="form-control" accept=".csv,text/csv" required></div>
-                <div class="modal-footer"><button type="button" onclick="closeModal('uploadCsvModal')" class="btn btn-secondary">Cancel</button><button type="submit" name="upload_csv" class="btn btn-primary"><i class="fas fa-upload"></i> Upload CSV</button></div>
+                <p>The list is saved for <strong><?= e(date('l, d M Y', strtotime($selected_day))) ?></strong>. To use another day, close this window and change the attendance day first.</p>
+                <div class="form-group">
+                    <label class="required" for="attendanceFile">Excel or CSV file</label>
+                    <input type="file" id="attendanceFile" name="attendance_file" class="form-control" accept=".xlsx,.xls,.csv" required>
+                    <p class="form-hint">Use the <a href="download-attendance-template">Excel template</a> or your own sheet with a "Name" heading. Largest file: <?= e((string)ini_get('upload_max_filesize')) ?>.</p>
+                </div>
+                <div class="form-group">
+                    <label for="defaultStatus">People without a status in the file are</label>
+                    <select id="defaultStatus" name="default_status" class="form-control">
+                        <option value="Attended">Attended</option>
+                        <option value="Registered">Registered</option>
+                        <option value="No Show">No Show</option>
+                    </select>
+                </div>
+                <p class="form-hint">People already on this day's list are updated, not added twice. Details already recorded are kept.</p>
+                <div class="modal-footer"><button type="button" onclick="closeModal('uploadListModal')" class="btn btn-secondary">Cancel</button><button type="submit" name="upload_attendance" value="1" class="btn btn-primary"><i class="fas fa-upload" aria-hidden="true"></i> Upload List</button></div>
             </form>
         </div>
     </div>
