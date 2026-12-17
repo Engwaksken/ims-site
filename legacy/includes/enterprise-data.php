@@ -394,6 +394,16 @@ if (!function_exists('ed_fields')) {
     | Workbook: export, blank template, upload
     |----------------------------------------------------------------------
     */
+    function ed_csv_delimiter(string $path): string
+    {
+        // The library's own guess can pick the space in headings such as "Company Name".
+        $start = (string)file_get_contents($path, false, null, 0, 8192);
+        $counts = [',' => substr_count($start, ','), ';' => substr_count($start, ';'), "\t" => substr_count($start, "\t")];
+        arsort($counts);
+
+        return (string)array_key_first($counts);
+    }
+
     function ed_load_spreadsheet_library(): void
     {
         $autoload = dirname(__DIR__, 2) . '/vendor/autoload.php';
@@ -586,6 +596,7 @@ if (!function_exists('ed_fields')) {
             $reader = \PhpOffice\PhpSpreadsheet\IOFactory::createReader($types[$ext]);
             if ($ext === 'csv') {
                 $reader->setInputEncoding(\PhpOffice\PhpSpreadsheet\Reader\Csv::guessEncoding($path, 'Windows-1252'));
+                $reader->setDelimiter(ed_csv_delimiter($path));
             } elseif (!$reader->canRead($path)) {
                 throw new RuntimeException('not a ' . $ext . ' file');
             }
