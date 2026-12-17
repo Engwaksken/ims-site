@@ -356,3 +356,13 @@
     .dash-task-actions { width: 100%; }
     .dash-task-actions .btn { flex: 1; justify-content: center; }
 }
+
+/* -- Waiting for me + today's tasks in one row ------------------------- */
+.dash-top-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 20px; align-items: start; }
+.dash-top-row > .dash-sign { margin: 0; min-width: 0; }
+.dash-top-row .dash-collapse-btn { flex-wrap: wrap; }
+.dash-top-row .dash-sign-item { flex-wrap: wrap; }
+.dash-top-row .dash-sign-main { flex: 1 1 200px; }
+.dash-top-row .dash-sign-go, .dash-top-row .dash-task-actions { margin-left: auto; }
+.dash-top-row .dash-wait-more { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.dash-top-row .dash-sign-item[hidden], .dash-top-row .dash-wait-more[hidden] { display: none; }

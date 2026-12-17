@@ -126,7 +126,7 @@ try {
     error_log('Dashboard waiting list: ' . $e->getMessage());
 }
 $waiting_kinds = array_count_values(array_column($waiting_items, 'kind'));
-$waiting_first = 6; // the rest open with "Show all"
+$waiting_first = 3; // per card, also for today's tasks; the rest open with "See more"
 
 // -- What I have to work on today (null: no access to My Tasks) --
 $daily_tasks = null;
@@ -165,6 +165,11 @@ if (!isset($visible_tabs[$active_tab])) $active_tab = $first_tab;
             </a>
         </div>
     </div>
+
+    <!-- -- Waiting for me + today's tasks, side by side ----------- -->
+    <?php if ($waiting_items || $daily_tasks !== null): ?>
+    <div class="dash-top-row">
+    <?php endif; ?>
 
     <!-- -- Waiting for your response (only when something is waiting) -- -->
     <?php if ($waiting_items): ?>
@@ -221,7 +226,7 @@ if (!isset($visible_tabs[$active_tab])) $active_tab = $first_tab;
             <?php endforeach; ?>
         </ul>
         <?php if (count($waiting_items) > $waiting_first): ?>
-        <div class="dash-wait-more"><button type="button" class="btn btn-sm btn-soft" data-wait-all>Show all <?= count($waiting_items) ?></button></div>
+        <div class="dash-wait-more"><button type="button" class="btn btn-sm btn-soft" data-wait-all aria-expanded="false">See more (<?= count($waiting_items) - $waiting_first ?>)</button></div>
         <?php endif; ?>
         </div>
     </section>
@@ -240,7 +245,8 @@ if (!isset($visible_tabs[$active_tab])) $active_tab = $first_tab;
             });
             if (more) {
                 more.parentNode.hidden = total <= first;
-                more.textContent = all ? 'Show fewer' : 'Show all ' + total;
+                more.textContent = all ? 'See less' : 'See more (' + (total - first) + ')';
+                more.setAttribute('aria-expanded', all ? 'true' : 'false');
             }
         };
         box.addEventListener('click', function (ev) {
@@ -284,7 +290,7 @@ if (!isset($visible_tabs[$active_tab])) $active_tab = $first_tab;
             <div class="dash-empty"><i class="fas fa-list-check" aria-hidden="true"></i><p>No tasks planned for today.</p></div>
         <?php else: ?>
         <ul class="dash-sign-list">
-            <?php foreach ($task_rows as $task):
+            <?php foreach ($task_rows as $n => $task):
                 $isDone = $task['status'] === 'Completed';
                 $isLate = !$isDone && $task['task_date'] < $task_today;
                 $inProgress = $task['status'] === 'In Progress';
@@ -294,7 +300,7 @@ if (!isset($visible_tabs[$active_tab])) $active_tab = $first_tab;
                 $title = htmlspecialchars((string)$task['title'], ENT_QUOTES | ENT_SUBSTITUTE);
                 $taskUrl = 'my-tasks?view=' . ($isLate ? 'overdue' : 'today');
             ?>
-            <li class="dash-sign-item<?= $isLate ? ' is-late' : '' ?><?= $isDone ? ' is-done' : '' ?>">
+            <li class="dash-sign-item<?= $isLate ? ' is-late' : '' ?><?= $isDone ? ' is-done' : '' ?>"<?= $n >= $waiting_first ? ' data-task-extra hidden' : '' ?>>
                 <span class="dash-sign-icon" aria-hidden="true"><i class="fas <?= $isDone ? 'fa-circle-check' : ($isLate ? 'fa-triangle-exclamation' : ($inProgress ? 'fa-spinner' : 'fa-list-check')) ?>"></i></span>
                 <div class="dash-sign-main">
                     <a class="dash-sign-title" href="<?= $taskUrl ?>"><?= $title ?></a>
@@ -331,11 +337,30 @@ if (!isset($visible_tabs[$active_tab])) $active_tab = $first_tab;
         </ul>
         <?php endif; ?>
         <div class="dash-wait-more">
+            <?php if (count($task_rows) > $waiting_first): ?><button type="button" class="btn btn-sm btn-soft" data-task-more aria-expanded="false">See more (<?= count($task_rows) - $waiting_first ?>)</button><?php endif; ?>
             <?php if ($daily_tasks['overdue_total'] > count($daily_tasks['overdue'])): ?><a href="my-tasks?view=overdue" class="btn btn-sm btn-soft">See all <?= $daily_tasks['overdue_total'] ?> overdue</a><?php endif; ?>
             <a href="my-tasks?view=today" class="btn btn-sm btn-soft"><?= $task_rows ? 'Open My Tasks' : 'Plan my day' ?></a>
         </div>
         </div>
     </section>
+    <script>
+    (function () {
+        const box = document.getElementById('dashTasks');
+        const more = box.querySelector('[data-task-more]');
+        if (!more) return;
+        const label = more.textContent;
+        more.addEventListener('click', function () {
+            const open = more.getAttribute('aria-expanded') !== 'true';
+            box.querySelectorAll('[data-task-extra]').forEach(function (li) { li.hidden = !open; });
+            more.setAttribute('aria-expanded', open ? 'true' : 'false');
+            more.textContent = open ? 'See less' : label;
+        });
+    })();
+    </script>
+    <?php endif; ?>
+
+    <?php if ($waiting_items || $daily_tasks !== null): ?>
+    </div>
     <?php endif; ?>
 
     <!-- -- Stats strip (always visible) ------------------------ -->
