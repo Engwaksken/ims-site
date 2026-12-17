@@ -25,6 +25,7 @@ if (!function_exists('ims_default_menu_items')) {
             'portfolio' => ['icon' => 'fa-diagram-project', 'label' => 'Projects & Programs Dashboard', 'category' => 'Programs', 'sort_order' => 1],
             // 'roles': granted only to these roles instead of every staff role.
             'management-report' => ['icon' => 'fa-file-lines', 'label' => 'Management Report', 'category' => 'Programs', 'sort_order' => 2, 'roles' => ['Administrator', 'Executive Director', 'Program Director', 'Programs Lead', 'HR', 'MEAL Lead']],
+            'enterprise-data' => ['icon' => 'fa-building', 'label' => 'Enterprise Data', 'category' => 'Programs', 'sort_order' => 3, 'roles' => ['Administrator', 'Executive Director', 'Program Director', 'Programs Lead', 'MEAL Lead', 'Program Manager', 'Program Officer', 'Project Officer', 'Operations/Admin', 'Staff']],
             // HR section (see ims_menu_hr_group(), which also moves older entries here).
             'hr-directory' => ['icon' => 'fa-address-book', 'label' => 'HR Directory', 'category' => 'HR', 'sort_order' => 1],
             'my-profile' => ['icon' => 'fa-id-badge', 'label' => 'My Employee Profile', 'category' => 'HR', 'sort_order' => 2],

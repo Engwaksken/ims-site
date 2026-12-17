@@ -65,6 +65,8 @@ final class ModuleRegistry
         'monthly-reports' => 'monthly-reports.php',
         'monthly-reports.php' => 'monthly-reports.php',
         'management-report.php' => 'management-report.php',
+        'enterprise-data' => 'enterprise-data.php',
+        'enterprise-data.php' => 'enterprise-data.php',
         'portfolio' => 'portfolio.php',
         'portfolio.php' => 'portfolio.php',
         'hr-directory' => 'hr-directory.php',
