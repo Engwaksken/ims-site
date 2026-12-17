@@ -5,7 +5,7 @@ declare(strict_types=1);
 |--------------------------------------------------------------------------
 | Applicant profile columns for the Manage Applications exports
 |--------------------------------------------------------------------------
-| District / location, gender, PWD, stage and sector live in different
+| District / location, gender, PWD, refugee, stage and sector live in different
 | places depending on how the application came in:
 |   standard form   district, city_town, contact_gender, business_stage,
 |                   sector_focus (JSON), founders / other_team_members (JSON
@@ -20,7 +20,7 @@ require_once __DIR__ . '/application-forms.php';
 if (!function_exists('apx_profiles')) {
     /**
      * Profiles of every application of one opportunity, keyed by
-     * application_id: location, gender, pwd, stage, sector.
+     * application_id: location, gender, pwd, refugee, stage, sector.
      */
     function apx_profiles(mysqli $conn, int $opportunityId): array
     {
@@ -59,7 +59,7 @@ if (!function_exists('apx_profiles')) {
         return $profiles;
     }
 
-    /** One application row => location, gender, pwd, stage, sector. */
+    /** One application row => location, gender, pwd, refugee, stage, sector. */
     function apx_profile(array $row, array $questions = []): array
     {
         $text = static fn(string $key): string => trim((string)($row[$key] ?? ''));
@@ -92,6 +92,7 @@ if (!function_exists('apx_profiles')) {
             'location' => $location,
             'gender'   => $gender,
             'pwd'      => apx_pwd($answers, $people),
+            'refugee'  => apx_refugee($answers),
             'stage'    => $text('business_stage') ?: apx_find_answer($answers, '/\bstage\b/i') ?: $text('product_stage'),
             'sector'   => $sector,
         ];
@@ -130,6 +131,23 @@ if (!function_exists('apx_profiles')) {
         }
 
         return $yes > 0 ? 'Yes (' . $yes . ')' : ($no > 0 ? 'No' : '');
+    }
+
+    /**
+     * "Yes", "No", the applicant's own answer or ''. Older forms asked one
+     * question for refugees and displaced people: its "Yes" does not say which.
+     */
+    function apx_refugee(array $answers): string
+    {
+        $combined = '/refugee.*displaced|displaced.*refugee/i';
+        $about = '/\b(are you|do you (identify|consider))\b.*\brefugee\b|^\W*refugee( status)?\W*$/i';
+        $answer = apx_find_answer($answers, $about, $combined);
+        if ($answer !== '') {
+            return apx_yes_no($answer) ?? $answer;
+        }
+        $answer = apx_find_answer($answers, $combined);
+
+        return apx_yes_no($answer) === 'Yes' ? 'Yes (refugee or IDP)' : (apx_yes_no($answer) ?? $answer);
     }
 
     /** Typed "Y", "yes", "N/A", "none"... => Yes / No; null when unclear. */
@@ -229,6 +247,7 @@ if (!function_exists('apx_profiles')) {
             'location'  => ['District / Location', 'Profile', 10],
             'gender'    => ['Gender', 'Profile', 7],
             'pwd'       => ['PWDs', 'Profile', 6],
+            'refugee'   => ['Refugee', 'Profile', 7],
             'stage'     => ['Stage', 'Business', 9],
             'sector'    => ['Sector', 'Business', 14],
             'team_size' => ['Team Size', 'Business', 5],
@@ -257,7 +276,7 @@ if (!function_exists('apx_profiles')) {
             'applicant' => $a['applicant_name'],
             'funding'   => $a['funding_sought'],
             'submitted' => $a['submitted_at'],
-            'location', 'gender', 'pwd', 'stage', 'sector' => $a['profile'][$key],
+            'location', 'gender', 'pwd', 'refugee', 'stage', 'sector' => $a['profile'][$key],
             default     => $a[$key] ?? '',
         };
     }
