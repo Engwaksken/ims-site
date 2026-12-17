@@ -306,6 +306,7 @@ if (!function_exists('evc_compare')) {
                 ],
                 [
                     'gender' => trim((string)(($r['gender'] ?? '') ?: ($r['beneficiary_gender'] ?? ''))),
+                    'district' => trim((string)($r['district'] ?? '')),
                     'organisation' => trim((string)($r['organization'] ?? '')),
                     'refugee' => isset($r['is_refugee']) ? ((int)$r['is_refugee'] === 1 ? 'Yes' : 'No') : '',
                     'type' => match (true) {
@@ -407,6 +408,41 @@ if (!function_exists('evc_compare')) {
             'last_attended' => $attended ? max(array_column($attended, 'day')) : '',
             'match' => $match[0],
             'check' => $match[1],
+        ];
+    }
+
+    /**
+     * Event attendance of one opportunity's applicants, at the events of its
+     * project and program, or at any event when it has neither.
+     *
+     * @return array{linked:bool,events:array<int,string>,applications:array<int,array>} events id => title;
+     *         application id => a row of evc_compare()
+     */
+    function evc_application_attendance(mysqli $conn, array $opportunity): array
+    {
+        $events = [];
+        foreach (['project' => 'project_id', 'program' => 'program_id'] as $kind => $column) {
+            if ((int)($opportunity[$column] ?? 0) > 0) {
+                $events += evc_events($conn, $kind . '-' . (int)$opportunity[$column]);
+            }
+        }
+        $linked = $events !== [];
+        $events = $events ?: evc_events($conn, '');
+
+        $out = [];
+        $rows = $events
+            ? evc_compare(evc_applicants($conn, [(int)$opportunity['opportunity_id']]), evc_attendees($conn, array_keys($events)))
+            : [];
+        foreach ($rows as $row) {
+            foreach ($row['applications'] as $application) {
+                $out[$application['application_id']] = $row;
+            }
+        }
+
+        return [
+            'linked' => $linked,
+            'events' => array_map(static fn(array $e): string => (string)$e['event_title'], $events),
+            'applications' => $out,
         ];
     }
 

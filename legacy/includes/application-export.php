@@ -270,6 +270,7 @@ if (!function_exists('apx_profiles')) {
             'sector'    => ['Sector', 'Business', 14],
             'team_size' => ['Team Size', 'Business', 5],
             'funding'   => ['Funding Sought', 'Business', 8],
+            'attended'  => ['Events Attended', 'Application', 10],
             'status'    => ['Status', 'Application', 8],
             'submitted' => ['Submitted', 'Application', 8],
         ];

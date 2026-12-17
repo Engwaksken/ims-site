@@ -51,6 +51,8 @@ $filter_status = isset($_GET['status']) ? sanitize_input($_GET['status']) : '';
 $filter_stage  = isset($_GET['stage'])  ? sanitize_input($_GET['stage'])  : '';
 // A district, or '-' for applications that give none.
 $filter_location = is_string($_GET['location'] ?? null) ? trim($_GET['location']) : '';
+// 'yes', 'registered', 'no' or 'event-12' (see ATTENDANCE below).
+$filter_attendance = is_string($_GET['attendance'] ?? null) && preg_match('/^(yes|registered|no|event-\d+)$/', $_GET['attendance']) ? $_GET['attendance'] : '';
 $search        = isset($_GET['search']) ? sanitize_input($_GET['search']) : '';
 $sort          = isset($_GET['sort'])   ? sanitize_input($_GET['sort'])   : 'submitted_at';
 $order         = isset($_GET['order'])  ? strtoupper(sanitize_input($_GET['order'])) : 'DESC';
@@ -58,7 +60,7 @@ $export        = isset($_GET['export']) ? sanitize_input($_GET['export']) : '';
 
 if (!in_array($order, ['ASC', 'DESC'], true)) $order = 'DESC';
 
-$valid_sorts = ['submitted_at', 'startup_name', 'location', 'status', 'business_stage', 'avg_score', 'review_count'];
+$valid_sorts = ['submitted_at', 'startup_name', 'location', 'attended', 'status', 'business_stage', 'avg_score', 'review_count'];
 if (!in_array($sort, $valid_sorts, true)) $sort = 'submitted_at';
 
 /*
@@ -147,6 +149,48 @@ require_once __DIR__ . '/includes/application-export.php';
 $export_columns = apx_columns();
 $cols = apx_selected_columns($_GET['cols'] ?? null);
 
+/*
+|--------------------------------------------------------------------------
+| ATTENDANCE: which applicants came to the events (includes/event-comparison.php)
+|--------------------------------------------------------------------------
+*/
+require_once __DIR__ . '/includes/event-comparison.php';
+$attendance = ['linked' => false, 'events' => [], 'applications' => []];
+try {
+    ev_links_ensure_schema($conn);
+    $attendance = evc_application_attendance($conn, $opportunity);
+} catch (Throwable $e) {
+    error_log('[manage-applications] attendance: ' . $e->getMessage());
+}
+$attendance_counts = ['yes' => 0, 'registered' => 0, 'no' => 0];
+$attendance_events = [];   // event id => applications whose applicant attended it
+foreach ($applications as $i => $a) {
+    $row = $attendance['applications'][(int)$a['application_id']] ?? null;
+    $attended = $row['attended_events'] ?? [];
+    $applications[$i]['attendance'] = $row;
+    $applications[$i]['attendance_key'] = $attended ? 'yes' : (($row['registered_events'] ?? []) ? 'registered' : 'no');
+    $applications[$i]['attended'] = implode('; ', array_map(static fn($id) => $attendance['events'][$id] ?? '', $attended))
+        . ($attended && $row['check'] ? ' (check: ' . strtolower($row['match']) . ')' : '');
+    $attendance_counts[$applications[$i]['attendance_key']]++;
+    foreach ($attended as $id) {
+        $attendance_events[$id] = ($attendance_events[$id] ?? 0) + 1;
+    }
+}
+$attendance_labels = ['yes' => 'Attended at least one event', 'registered' => 'Registered, did not attend', 'no' => 'Never registered'];
+$filter_event = str_starts_with($filter_attendance, 'event-') ? (int)substr($filter_attendance, 6) : 0;
+$attendance_text = $filter_event > 0
+    ? 'Attended: ' . ($attendance['events'][$filter_event] ?? 'unknown event')
+    : ($attendance_labels[$filter_attendance] ?? '');
+if ($filter_attendance !== '') {
+    $applications = array_values(array_filter($applications, static fn($a) => $filter_event > 0
+        ? in_array($filter_event, $a['attendance']['attended_events'] ?? [], true)
+        : $a['attendance_key'] === $filter_attendance));
+}
+if ($sort === 'attended') {
+    $amount = static fn($a) => [count($a['attendance']['attended_events'] ?? []), (int)($a['attendance']['days_attended'] ?? 0)];
+    usort($applications, static fn($a, $b) => $order === 'ASC' ? $amount($a) <=> $amount($b) : $amount($b) <=> $amount($a));
+}
+
 // The district can be a column or a custom-form answer, so it is filtered here, not in SQL.
 $profiles = apx_profiles($conn, $opportunity_id);
 $locations = [];
@@ -223,6 +267,7 @@ if ($export === 'pdf') {
     if ($filter_status !== '') $filters[] = 'Status: ' . $filter_status;
     if ($filter_stage  !== '') $filters[] = 'Stage: ' . $filter_stage;
     if ($filter_location !== '') $filters[] = 'District / Location: ' . ($filter_location === '-' ? 'Not given' : $filter_location);
+    if ($attendance_text !== '') $filters[] = $attendance_text;
     if ($search        !== '') $filters[] = 'Search: "' . $search . '"';
 
     $summary = [
@@ -418,6 +463,7 @@ $rem_days_text = $rem_settings['days_before']
 .ma-startup-sub { font-size: 11.5px; color: var(--ink-300); display: flex; gap: 10px; flex-wrap: wrap; }
 .ma-startup-sub i { color: var(--brand-400); }
 .ma-cell-sm { font-size: 12px; }
+.ma-att-check { margin-top: 4px; font-size: 11.5px; font-weight: 600; color: var(--amber-fg, #92400e); }
 
 /* Score circle */
 .ma-score {
@@ -674,6 +720,21 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                 </select>
                 <?php endif; ?>
 
+                <!-- Event attendance -->
+                <select name="attendance" class="form-control" aria-label="Event attendance">
+                    <option value="">Any Attendance</option>
+                    <?php foreach ($attendance_labels as $key => $label): ?>
+                        <option value="<?= $key ?>" <?= $filter_attendance === $key ? 'selected' : '' ?>><?= h($label) ?> (<?= (int)$attendance_counts[$key] ?>)</option>
+                    <?php endforeach; ?>
+                    <?php if ($attendance_events || $filter_event > 0): ?>
+                    <optgroup label="Attended this event">
+                        <?php foreach ($attendance_events + ($filter_event > 0 ? [$filter_event => 0] : []) as $id => $count): ?>
+                            <option value="event-<?= (int)$id ?>" <?= $filter_event === (int)$id ? 'selected' : '' ?>><?= h($attendance['events'][$id] ?? 'Unknown event') ?> (<?= (int)$count ?>)</option>
+                        <?php endforeach; ?>
+                    </optgroup>
+                    <?php endif; ?>
+                </select>
+
                 <!-- District / location -->
                 <?php if ($filter_location !== '' || array_diff_key($locations, ['-' => 0])): ?>
                 <select name="location" class="form-control" aria-label="District or location">
@@ -690,12 +751,14 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                 <button type="submit" class="btn btn-primary btn-sm">
                     <i class="fas fa-filter"></i> Filter
                 </button>
-                <?php if ($filter_status !== '' || $filter_stage !== '' || $filter_location !== '' || $search !== ''): ?>
+                <?php if ($filter_status !== '' || $filter_stage !== '' || $filter_location !== '' || $filter_attendance !== '' || $search !== ''): ?>
                     <a href="manage-applications?opportunity_id=<?= $opportunity_id ?>" class="btn btn-secondary btn-sm">
                         <i class="fas fa-times"></i> Clear
                     </a>
                 <?php endif; ?>
             </div>
+
+            <p class="form-hint">Attendance counts <?= $attendance['linked'] ? 'events of this opportunity\'s project or program' : 'any event, because no events are linked to this opportunity\'s project or program' ?>. To shortlist or accept people who attended, filter by attendance, select them and change their status below.</p>
 
             <!-- Utility buttons row -->
             <div class="ma-utility-row">
@@ -797,6 +860,7 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                         $cols = [
                             'startup_name'   => 'Startup',
                             'location'       => 'District / Location',
+                            'attended'       => 'Attendance',
                             'business_stage' => 'Stage',
                             'avg_score'      => 'Score',
                             'review_count'   => 'Reviews',
@@ -853,6 +917,18 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
 
                         <td class="ma-cell-sm">
                             <?= h($app['profile']['location'] !== '' ? $app['profile']['location'] : '-') ?>
+                        </td>
+
+                        <td class="ma-cell-sm">
+                            <?php $att = $app['attendance']; if ($app['attendance_key'] === 'yes'): $n = count($att['attended_events']); ?>
+                                <span class="badge badge-success" title="<?= h($app['attended']) ?>"><?= $n ?> event<?= $n === 1 ? '' : 's' ?></span>
+                                <?php if ($att['days_attended'] > $n): ?><div class="ma-startup-sub"><?= (int)$att['days_attended'] ?> days</div><?php endif; ?>
+                                <?php if ($att['check']): ?><div class="ma-att-check" title="Matched by <?= h(strtolower($att['match'])) ?><?= $att['event_name'] !== '' ? '; signed in as ' . h($att['event_name']) : '' ?>">Check it is the same person</div><?php endif; ?>
+                            <?php elseif ($app['attendance_key'] === 'registered'): ?>
+                                Registered only
+                            <?php else: ?>
+                                -
+                            <?php endif; ?>
                         </td>
 
                         <td class="ma-cell-sm">
@@ -953,13 +1029,13 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
         <div class="empty-state">
             <i class="fas fa-inbox" aria-hidden="true"></i>
             <p>
-                <?php if ($filter_status !== '' || $filter_stage !== '' || $filter_location !== '' || $search !== ''): ?>
+                <?php if ($filter_status !== '' || $filter_stage !== '' || $filter_location !== '' || $filter_attendance !== '' || $search !== ''): ?>
                     No applications match your current filters. Try adjusting or clearing them.
                 <?php else: ?>
                     This opportunity hasn't received any applications yet.
                 <?php endif; ?>
             </p>
-            <?php if ($filter_status !== '' || $filter_stage !== '' || $filter_location !== '' || $search !== ''): ?>
+            <?php if ($filter_status !== '' || $filter_stage !== '' || $filter_location !== '' || $filter_attendance !== '' || $search !== ''): ?>
                 <a href="manage-applications?opportunity_id=<?= $opportunity_id ?>" class="btn btn-secondary btn-sm">
                     <i class="fas fa-times"></i> Clear Filters
                 </a>
