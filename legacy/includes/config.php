@@ -35,6 +35,10 @@ error_reporting(E_ALL);
 ini_set('log_errors', '1');
 ini_set('display_errors', '0');
 
+// A page that crashes shows the default error page instead of a blank one.
+require_once __DIR__ . '/error-page.php';
+ims_register_error_page();
+
 /*
 |--------------------------------------------------------------------------
 | Application paths
@@ -422,12 +426,12 @@ try {
         . $exception->getMessage()
     );
 
-    http_response_code(500);
-
-    die(
-        'The system could not connect to the database. '
-        . 'Please contact the administrator.'
+    ims_render_error_page(
+        500,
+        'The system is temporarily unavailable',
+        'The system could not connect to the database. Please try again in a few minutes.'
     );
+    exit;
 }
 
 /*
@@ -490,6 +494,15 @@ if (!function_exists('h')) {
             ENT_QUOTES | ENT_SUBSTITUTE,
             'UTF-8'
         );
+    }
+}
+
+// Short form of h(). The MVC front controller has its own, but pages served
+// directly from legacy/ do not load it.
+if (!function_exists('e')) {
+    function e(mixed $value): string
+    {
+        return h($value);
     }
 }
 

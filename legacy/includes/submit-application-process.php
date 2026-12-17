@@ -6,6 +6,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/mail-function.php';
 require_once __DIR__ . '/nsp-integration.php';
 require_once __DIR__ . '/application-uploads.php';
+require_once __DIR__ . '/application-save.php';
 
 function store_application_old_input(array $source): void
 {
@@ -71,6 +72,13 @@ function redirect_back(int $opportunityId, int $draftId = 0): never
 
 function fail_request(string $message, int $opportunityId = 0, int $draftId = 0): never
 {
+    global $conn, $newApplicantUserId;
+
+    if (!empty($newApplicantUserId) && $conn instanceof mysqli) {
+        aps_remove_new_account($conn, (int)$newApplicantUserId);
+        $newApplicantUserId = 0;
+    }
+
     $_SESSION['error'] = $message;
 
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !empty($_POST)) {
@@ -908,6 +916,9 @@ try {
 
 $submittedBy = (int)$userInfo['user_id'];
 
+// fail_request() removes this account again if the application is not saved.
+$newApplicantUserId = $GLOBALS['newApplicantUserId'] = $userInfo['is_new'] ? $submittedBy : 0;
+
 // Anonymous visitors may not file under an existing account just by typing
 // its email address: they must log in first.
 if ($sessionUserId < 1 && !$userInfo['is_new']) {
@@ -1174,6 +1185,7 @@ function insert_application(
             'last_saved_at' => date('Y-m-d H:i:s'),
         ]
     );
+    $fields = aps_fit($conn, $fields, true, false, $GLOBALS['answerLabels'] ?? []);
 
     $columns = array_keys($fields);
     $values = array_values($fields);
@@ -1233,6 +1245,8 @@ function update_application(
     if ($referenceNumber !== null) {
         $fields['reference_number'] = $referenceNumber;
     }
+
+    $fields = aps_fit($conn, $fields, false, false, $GLOBALS['answerLabels'] ?? []);
 
     $set = [];
     $values = [];
@@ -1348,6 +1362,15 @@ $oldStatus = $draftId > 0 ? 'Draft' : null;
 
 // Create/verify NSP tables before the transaction (DDL would commit it).
 nsp_active($conn);
+aps_add_missing_columns($conn, array_keys($data));
+
+$answerLabels = [
+    'startup_name' => 'Venture Name', 'website' => 'Website', 'social_media_links' => 'Social media links',
+    'google_maps_link' => 'Google Maps link', 'demo_link' => 'Product demo link', 'email' => 'Primary contact email',
+    'phone' => 'Primary contact phone', 'contact_person' => 'Primary contact name',
+    'heard_about' => 'How did you hear about us', 'other_team_members' => 'Other team members',
+] + ($required ?? []);
+$GLOBALS['answerLabels'] = $answerLabels;
 
 try {
     $conn->begin_transaction();
@@ -1406,6 +1429,7 @@ try {
     nsp_on_application_saved($conn, $applicationId, $isSubmit, $submittedAt);
 
     $conn->commit();
+    $newApplicantUserId = $GLOBALS['newApplicantUserId'] = 0;
 
     // Files replaced or removed on the form are no longer referenced.
     foreach ($replacedPaths as $oldPath) {
@@ -1425,7 +1449,9 @@ try {
     );
 
     fail_request(
-        'We could not save your application. Please try again.',
+        $e instanceof ApplicationAnswerException
+            ? $e->getMessage()
+            : 'We could not save your application. Your answers are still on the form. Please try again.',
         $opportunityId,
         $draftId
     );
@@ -1438,6 +1464,15 @@ try {
 */
 if (!$isSubmit) {
     clear_application_old_input();
+
+    $_SESSION['draft_saved'] = true;
+    $_SESSION['draft_id'] = $applicationId;
+    $_SESSION['draft_startup'] = $data['startup_name'] ?? '';
+    $_SESSION['draft_email'] = $data['email'] ?? '';
+    $_SESSION['draft_is_new_user'] = $userInfo['is_new'];
+    $_SESSION['draft_temp_pass'] = $userInfo['temp_password'];
+
+    aps_redirect_then_continue('/draft-saved');
 
     try {
         if (!empty($data['email'])) {
@@ -1465,44 +1500,7 @@ if (!$isSubmit) {
     } catch (Throwable $e) {
         error_log('Draft email failed: ' . $e->getMessage());
     }
-
-    $_SESSION['draft_saved'] = true;
-    $_SESSION['draft_id'] = $applicationId;
-    $_SESSION['draft_startup'] = $data['startup_name'] ?? '';
-    $_SESSION['draft_email'] = $data['email'] ?? '';
-    $_SESSION['draft_is_new_user'] = $userInfo['is_new'];
-    $_SESSION['draft_temp_pass'] = $userInfo['temp_password'];
-
-    header('Location: /draft-saved');
     exit;
-}
-
-try {
-    if (
-        !empty($data['email']) &&
-        function_exists('send_application_confirmation')
-    ) {
-        send_application_confirmation(
-            $data['email'],
-            $data['startup_name'] ?? 'Your venture',
-            $applicationId
-        );
-    }
-} catch (Throwable $e) {
-    error_log('Application confirmation email failed: ' . $e->getMessage());
-}
-
-// New account: email a single-use link so the applicant can choose a password
-// (the existing self-service password reset), instead of logging them in.
-$accountSetupEmailed = false;
-if ($userInfo['is_new'] && $sessionUserId < 1 && !empty($data['email'])) {
-    try {
-        require_once __DIR__ . '/password-reset.php';
-        pr_request($conn, (string)$data['email']);
-        $accountSetupEmailed = true;
-    } catch (Throwable $e) {
-        error_log('Applicant account setup email failed: ' . $e->getMessage());
-    }
 }
 
 clear_application_old_input();
@@ -1510,7 +1508,32 @@ nsp_clear_prefill();
 
 $_SESSION['success'] = 'Application submitted successfully.';
 $_SESSION['application_id'] = $applicationId;
-$_SESSION['application_account_setup_emailed'] = $accountSetupEmailed;
 
-header('Location: /application-success?id=' . $applicationId);
+// New account: they get a single-use link to choose a password (the existing
+// self-service password reset), instead of being logged in here.
+$sendAccountSetup = $userInfo['is_new'] && $sessionUserId < 1 && !empty($data['email']);
+$_SESSION['application_account_setup_emailed'] = $sendAccountSetup;
+
+aps_redirect_then_continue('/application-success?id=' . $applicationId);
+
+if (!empty($data['email'])) {
+    try {
+        send_application_confirmation(
+            $data['email'],
+            $data['startup_name'] ?? 'Your venture',
+            $applicationId
+        );
+    } catch (Throwable $e) {
+        error_log('Application confirmation email failed: ' . $e->getMessage());
+    }
+}
+
+if ($sendAccountSetup) {
+    try {
+        require_once __DIR__ . '/password-reset.php';
+        pr_request($conn, (string)$data['email']);
+    } catch (Throwable $e) {
+        error_log('Applicant account setup email failed: ' . $e->getMessage());
+    }
+}
 exit;

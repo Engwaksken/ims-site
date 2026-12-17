@@ -1474,6 +1474,9 @@ if (!function_exists('apf_types')) {
     /** Insert an applications row, or update a draft; returns the id. */
     function apf_write_application(mysqli $conn, array $fields, int $draftId = 0): int
     {
+        require_once __DIR__ . '/application-save.php';
+        // form_answers keeps every answer in full, so the summary columns may be fitted.
+        $fields = aps_fit($conn, $fields, $draftId < 1, true);
         $values = [];
         if ($draftId > 0) {
             $set = [];

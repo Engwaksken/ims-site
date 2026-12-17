@@ -13,6 +13,7 @@ declare(strict_types=1);
 // config.php starts the session with the hardened cookie settings.
 require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/application-forms.php';
+require_once __DIR__ . '/includes/application-save.php';
 require_once __DIR__ . '/includes/opportunity-guide.php';
 
 $opportunityId = (int)($_GET['opportunity_id'] ?? $_POST['opportunity_id'] ?? 0);
@@ -198,6 +199,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $upload = apf_store_files($questions, $result['visible'], $_FILES, $opportunityId);
             if ($upload['error'] !== null) {
                 $errors['_'] = $upload['error'];
+                // Not saved: let them try again with the same email.
+                aps_remove_new_account($conn, $userInfo['is_new'] ? (int)$userInfo['user_id'] : 0);
             }
         }
 
@@ -301,7 +304,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     app_upload_delete_file($path);
                 }
                 error_log('apply-form save failed. Opportunity=' . $opportunityId . ' Error=' . $e->getMessage());
-                $errors['_'] = 'We could not save your application. Please try again.';
+                aps_remove_new_account($conn, $userInfo['is_new'] ? (int)$userInfo['user_id'] : 0);
+                $errors['_'] = 'We could not save your application. Your answers are still on the form. Please try again.';
             }
 
             if (!$errors) {
@@ -309,19 +313,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 $name = (string)($columns['contact_person'] ?? '') ?: 'Applicant';
                 $title = (string)($columns['startup_name'] ?? '') ?: (string)$opportunity['opportunity_title'];
 
+                // Emails go out after the browser has moved on (aps_redirect_then_continue).
                 if ($isDraftSave) {
-                    try {
-                        if ($email !== '') {
-                            if ($userInfo['is_new'] && function_exists('send_draft_saved_email')) {
-                                send_draft_saved_email($email, $name, $title, $applicationId, (string)$userInfo['temp_password']);
-                            } elseif (!$draft && function_exists('send_draft_updated_email')) {
-                                send_draft_updated_email($email, $name, $title, $applicationId);
-                            }
-                        }
-                    } catch (Throwable $e) {
-                        error_log('apply-form draft email failed: ' . $e->getMessage());
-                    }
-
                     if ($isGuest) {
                         // Same confirmation page as the standard form (account details).
                         $_SESSION['draft_saved'] = true;
@@ -330,39 +323,29 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                         $_SESSION['draft_email'] = $email;
                         $_SESSION['draft_is_new_user'] = $userInfo['is_new'];
                         $_SESSION['draft_temp_pass'] = $userInfo['temp_password'];
-                        header('Location: /draft-saved');
-                        exit;
+                        aps_redirect_then_continue('/draft-saved');
+                    } else {
+                        $_SESSION['apf_notice'] = 'Draft saved at ' . date('H:i') . '. You can come back to it any time from My Applications.';
+                        aps_redirect_then_continue('/apply-form?opportunity_id=' . $opportunityId . '&draft_id=' . $applicationId);
                     }
 
-                    $_SESSION['apf_notice'] = 'Draft saved at ' . date('H:i') . '. You can come back to it any time from My Applications.';
-                    header('Location: /apply-form?opportunity_id=' . $opportunityId . '&draft_id=' . $applicationId);
+                    try {
+                        if ($email !== '') {
+                            if ($userInfo['is_new']) {
+                                send_draft_saved_email($email, $name, $title, $applicationId, (string)$userInfo['temp_password']);
+                            } elseif (!$draft) {
+                                send_draft_updated_email($email, $name, $title, $applicationId);
+                            }
+                        }
+                    } catch (Throwable $e) {
+                        error_log('apply-form draft email failed: ' . $e->getMessage());
+                    }
                     exit;
                 }
 
-                $confirmTo = (string)($columns['email'] ?? '') ?: $email;
-                if ($confirmTo !== '' && filter_var($confirmTo, FILTER_VALIDATE_EMAIL)) {
-                    try {
-                        if (function_exists('send_application_confirmation')) {
-                            send_application_confirmation($confirmTo, $title, $applicationId);
-                        }
-                    } catch (Throwable $e) {
-                        error_log('apply-form confirmation email failed: ' . $e->getMessage());
-                    }
-                }
-
-                // New account made at submission: email the login details
+                // New account made at submission: they are emailed the login details
                 // with a temporary password (same as a saved draft).
-                $setupEmailed = false;
-                if ($userInfo['is_new'] && $email !== '' && (string)$userInfo['temp_password'] !== '') {
-                    try {
-                        if (function_exists('send_application_account_email')) {
-                            send_application_account_email($email, $name, $title, $reference, (string)$userInfo['temp_password']);
-                            $setupEmailed = true;
-                        }
-                    } catch (Throwable $e) {
-                        error_log('apply-form account email failed: ' . $e->getMessage());
-                    }
-                }
+                $sendAccount = $userInfo['is_new'] && $email !== '' && (string)$userInfo['temp_password'] !== '';
 
                 unset($_SESSION['apf_nonce'][$opportunityId]);
                 $_SESSION['apf_done'][$opportunityId] = [
@@ -370,12 +353,28 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     'name' => (string)($columns['contact_person'] ?? ''),
                     'at' => $now,
                     'account_email' => $userInfo['is_new'] ? $email : '',
-                    'account_emailed' => $setupEmailed,
+                    'account_emailed' => $sendAccount,
                     // Shown once on the confirmation page, then forgotten.
                     'temp_password' => $userInfo['is_new'] ? (string)$userInfo['temp_password'] : '',
                     'has_account' => $submittedBy !== null,
                 ];
-                header('Location: /apply-form?opportunity_id=' . $opportunityId . '&done=1');
+                aps_redirect_then_continue('/apply-form?opportunity_id=' . $opportunityId . '&done=1');
+
+                $confirmTo = (string)($columns['email'] ?? '') ?: $email;
+                if ($confirmTo !== '' && filter_var($confirmTo, FILTER_VALIDATE_EMAIL)) {
+                    try {
+                        send_application_confirmation($confirmTo, $title, $applicationId);
+                    } catch (Throwable $e) {
+                        error_log('apply-form confirmation email failed: ' . $e->getMessage());
+                    }
+                }
+                if ($sendAccount) {
+                    try {
+                        send_application_account_email($email, $name, $title, $reference, (string)$userInfo['temp_password']);
+                    } catch (Throwable $e) {
+                        error_log('apply-form account email failed: ' . $e->getMessage());
+                    }
+                }
                 exit;
             }
         }

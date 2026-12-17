@@ -571,7 +571,7 @@ function email_wrapper(string $content, string $subtitle = ''): string {
 
 
 function send_application_confirmation(string $email, string $startup_name, int $app_id): void {
-    $reference = 'APP-' . str_pad($app_id, 6, '0', STR_PAD_LEFT);
+    $reference = 'APP-' . str_pad((string)$app_id, 6, '0', STR_PAD_LEFT);
     $subject   = "Application Received - {$startup_name}";
 
     $content = "
@@ -614,7 +614,7 @@ function send_draft_saved_email(
     int    $app_id,
     string $temp_pass
 ): void {
-    $reference  = 'DRAFT-' . str_pad($app_id, 6, '0', STR_PAD_LEFT);
+    $reference  = 'DRAFT-' . str_pad((string)$app_id, 6, '0', STR_PAD_LEFT);
     $subject    = "Draft Saved & Account Created - " . email_brand()['name'];
     $login_url  = email_app_url() . 'login.php';
     $portal_url = email_app_url() . 'my-applications.php';
@@ -744,7 +744,7 @@ function send_draft_updated_email(
     string $startup,
     int    $app_id
 ): void {
-    $reference  = 'DRAFT-' . str_pad($app_id, 6, '0', STR_PAD_LEFT);
+    $reference  = 'DRAFT-' . str_pad((string)$app_id, 6, '0', STR_PAD_LEFT);
     $subject    = "Draft Updated - " . $startup;
     $portal_url = email_app_url() . 'my-applications.php';
 

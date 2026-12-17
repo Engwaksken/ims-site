@@ -40,10 +40,7 @@ final class Application
 
     public function handleException(Throwable $e): void
     {
-        error_log($e->__toString());
-        if (headers_sent()) return;
-        http_response_code(500);
-        $message = (bool) env('APP_DEBUG', false) ? $e->getMessage() : 'An unexpected system error occurred.';
-        View::render('errors/500', ['message'=>$message]);
+        require_once $this->basePath . '/legacy/includes/error-page.php';
+        ims_show_crash($e->__toString());
     }
 }
