@@ -41,7 +41,7 @@ $supervisorField = static function (string $id, int $selected, int $exclude = 0)
 require_once __DIR__ . '/includes/departments.php';
 $departmentOptions = dept_ensure_schema($conn) ? hr_rows($conn, 'SELECT department_id, department_name FROM departments ORDER BY department_name') : [];
 $departmentField = static function (string $id, int $selected) use ($departmentOptions): string {
-    $html = '<div class="form-group full" data-staff-field>'
+    $html = '<div class="form-group" data-staff-field>'
         . '<label class="form-label" for="' . $id . '">Department</label>'
         . '<select id="' . $id . '" name="department_id" class="form-control"><option value="0">No department yet</option>';
     foreach ($departmentOptions as $d) {
@@ -537,14 +537,14 @@ function pageRange(int $cur, int $total): array {
                         <label class="form-label">Phone</label>
                         <input type="tel" name="phone" class="form-control" placeholder="+256...">
                     </div>
-                    <div class="form-group">
+                    <div class="form-group full">
                         <label class="form-label" for="addGender">Gender</label>
                         <select id="addGender" name="gender" class="form-control">
                             <option value="">Not set</option>
                             <?php foreach (IMS_USER_GENDERS as $g): ?><option value="<?= e($g) ?>"><?= e($g) ?></option><?php endforeach; ?>
                         </select>
                     </div>
-                    <div class="form-group full">
+                    <div class="form-group">
                         <label class="form-label">Role <sup style="color:var(--red-fg)">*</sup></label>
                         <select name="role" class="form-control" required>
                             <option value="">Select role...</option>
@@ -611,14 +611,14 @@ function pageRange(int $cur, int $total): array {
                         <input type="tel" name="phone" class="form-control"
                                value="<?= e($edit_user['phone'] ?? '') ?>">
                     </div>
-                    <div class="form-group">
+                    <div class="form-group full">
                         <label class="form-label" for="editGender">Gender</label>
                         <select id="editGender" name="gender" class="form-control">
                             <option value="">Not set</option>
                             <?php foreach (IMS_USER_GENDERS as $g): ?><option value="<?= e($g) ?>"<?= ($edit_user['gender'] ?? '') === $g ? ' selected' : '' ?>><?= e($g) ?></option><?php endforeach; ?>
                         </select>
                     </div>
-                    <div class="form-group full">
+                    <div class="form-group">
                         <label class="form-label">Role <sup style="color:var(--red-fg)">*</sup></label>
                         <select name="role" class="form-control" required>
                             <?php foreach ($roles as $r): ?>
