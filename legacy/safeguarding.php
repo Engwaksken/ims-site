@@ -184,11 +184,41 @@ include 'includes/header.php';
 .sg-timeline .sg-when { font-size: 12px; color: var(--ink-400, #6b7280); }
 .sg-timeline p { margin: 4px 0 0; white-space: pre-wrap; }
 .sg-overdue { color: var(--red-fg, #b91c1c); font-weight: 700; }
-.sg-two { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .sg-missing { columns: 3 200px; margin: 0; padding-left: 18px; }
-@media (max-width: 900px) { .sg-two { grid-template-columns: 1fr; } }
+.sg-case-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sg-modal-wide { max-width: 760px; }
+.sg-row-actions { display: flex; gap: 6px; }
+.sg-pick { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
+.sg-pick legend { font-size: inherit; font-weight: 600; margin-bottom: 6px; }
+.sg-pick-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.sg-pick-tools .form-control { flex: 1 1 200px; width: auto; }
+.sg-pick-count { font-size: 13px; font-weight: 600; color: var(--ink-400, #6b7280); }
+.sg-pick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px 12px; max-height: 240px; overflow-y: auto; border: 1px solid var(--ink-100, #e5e7eb); border-radius: 8px; padding: 8px 10px; }
+.sg-pick-item { display: flex; align-items: center; gap: 8px; padding: 4px 2px; font-weight: 500; text-transform: none; letter-spacing: 0; font-size: 14px; cursor: pointer; margin: 0; }
+.sg-pick-item[hidden] { display: none; }
 @media (max-width: 600px) { .sg-dl { grid-template-columns: 1fr; } .sg-filters .form-control { width: 100%; max-width: none; } }
 </style>
+
+<?php
+// The report form's fields: on the "Report a concern" tab and in the modal on the other views.
+$val = static fn(string $k): string => $esc($old[$k] ?? '');
+$err = static fn(string $k): string => isset($errors[$k]) ? '<div class="sg-err" id="e_' . $k . '">' . $esc($errors[$k]) . '</div>' : '';
+ob_start(); ?>
+            <div class="sg-grid">
+                <div class="form-group"><label class="required" for="sgCat">Type of concern</label><select id="sgCat" name="category" class="form-control" required><option value="">Select...</option><?php foreach (SG_CATEGORIES as $c): ?><option<?= ($old['category'] ?? '') === $c ? ' selected' : '' ?>><?= $esc($c) ?></option><?php endforeach; ?></select><?= $err('category') ?></div>
+                <div class="form-group"><label class="required" for="sgRiskNew">Risk level</label><select id="sgRiskNew" name="risk_level" class="form-control" required><?php foreach (SG_RISKS as $r): ?><option<?= ($old['risk_level'] ?? 'Medium') === $r ? ' selected' : '' ?>><?= $r ?></option><?php endforeach; ?></select><?= $err('risk_level') ?></div>
+                <div class="form-group"><label for="sgDate">When it happened</label><input type="date" id="sgDate" name="incident_date" class="form-control" max="<?= date('Y-m-d') ?>" value="<?= $val('incident_date') ?>"><?= $err('incident_date') ?></div>
+                <div class="form-group"><label for="sgLoc">Where</label><input id="sgLoc" name="location" class="form-control" maxlength="190" value="<?= $val('location') ?>" placeholder="e.g. Gulu hub, online"></div>
+                <div class="form-group"><label for="sgProj">Project / program</label><input id="sgProj" name="project_name" class="form-control" maxlength="190" value="<?= $val('project_name') ?>"></div>
+                <div class="form-group"><label for="sgFrom">Received from (if someone else told you)</label><input id="sgFrom" name="reported_by_name" class="form-control" maxlength="190" value="<?= $val('reported_by_name') ?>" placeholder="Name or 'anonymous'"></div>
+                <div class="form-group sg-wide"><label class="required" for="sgDesc">What happened</label><textarea id="sgDesc" name="description" class="form-control" rows="5" maxlength="10000" required placeholder="The facts as you know them: what, when, who was told"><?= $val('description') ?></textarea><?= $err('description') ?></div>
+                <div class="form-group sg-wide"><label for="sgPeople">People involved</label><textarea id="sgPeople" name="people_involved" class="form-control" rows="2" maxlength="5000" placeholder="Who was affected and who is said to be responsible (only what is needed)"><?= $val('people_involved') ?></textarea></div>
+                <?php if ($canManage): ?>
+                    <div class="form-group"><label for="sgAssign">Held by</label><select id="sgAssign" name="assigned_to" class="form-control"><option value="0">Not assigned yet</option><?php foreach ($handlers as $id => $name): ?><option value="<?= (int)$id ?>"<?= (int)($old['assigned_to'] ?? 0) === $id ? ' selected' : '' ?>><?= $esc($name) ?></option><?php endforeach; ?></select><?= $err('assigned_to') ?></div>
+                    <div class="form-group"><label for="sgNext">Next follow-up</label><input type="date" id="sgNext" name="next_followup" class="form-control" value="<?= $val('next_followup') ?>"></div>
+                <?php endif; ?>
+            </div>
+<?php $reportFields = ob_get_clean(); ?>
 
 <div class="page-stack">
     <div class="page-hero">
@@ -197,7 +227,9 @@ include 'includes/header.php';
             <p>Concerns and incidents, what was done about them, and who has completed safeguarding training.</p>
         </div>
         <div class="hero-actions">
-            <a class="btn btn-primary" href="safeguarding?view=report"><i class="fas fa-plus" aria-hidden="true"></i> Report a concern</a>
+            <?php if ($view === 'report'): ?><a class="btn btn-primary" href="safeguarding?view=report"><i class="fas fa-plus" aria-hidden="true"></i> Report a concern</a>
+            <?php else: ?><button type="button" class="btn btn-primary" onclick="openModal('sgReportModal')"><i class="fas fa-plus" aria-hidden="true"></i> Report a concern</button><?php endif; ?>
+            <?php if ($view === 'trainings' && $canTrainings): ?><button type="button" class="btn btn-primary" onclick="sgTrainingOpen()"><i class="fas fa-graduation-cap" aria-hidden="true"></i> Add training or sign-off</button><?php endif; ?>
         </div>
     </div>
 
@@ -266,10 +298,10 @@ include 'includes/header.php';
     </div>
 
 <?php elseif ($view === 'case'): $ref = $case['case_ref'] ?: sg_ref((int)$case['case_id'], (string)$case['created_at']); ?>
-    <div class="sg-two">
+    <div class="sg-case">
         <div class="page-stack">
             <div class="card">
-                <div class="card-header"><h3><i class="fas fa-folder-open" aria-hidden="true"></i> <?= $esc($ref) ?> <span class="badge <?= $riskBadge[$case['risk_level']] ?? '' ?>"><?= $esc($case['risk_level']) ?> risk</span> <span class="badge <?= $statusBadge[$case['status']] ?? '' ?>"><?= $esc($case['status']) ?></span></h3></div>
+                <div class="card-header sg-case-head"><h3><i class="fas fa-folder-open" aria-hidden="true"></i> <?= $esc($ref) ?> <span class="badge <?= $riskBadge[$case['risk_level']] ?? '' ?>"><?= $esc($case['risk_level']) ?> risk</span> <span class="badge <?= $statusBadge[$case['status']] ?? '' ?>"><?= $esc($case['status']) ?></span></h3><?php if ($canManage): ?><button type="button" class="btn btn-primary btn-sm" onclick="openModal('sgUpdateModal')"><i class="fas fa-pen" aria-hidden="true"></i> Update case</button><?php endif; ?></div>
                 <div class="card-body">
                     <dl class="sg-dl">
                         <dt>Type</dt><dd><?= $esc($case['category']) ?></dd>
@@ -308,11 +340,14 @@ include 'includes/header.php';
             </div>
         </div>
 
-        <?php if ($canManage): ?>
-        <div class="card">
-            <div class="card-header"><h3><i class="fas fa-pen" aria-hidden="true"></i> Update the case</h3></div>
-            <div class="card-body">
-                <form method="POST" action="safeguarding" class="page-stack">
+    </div>
+
+    <?php if ($canManage): ?>
+    <div id="sgUpdateModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="sgUpdateTitle" aria-hidden="true">
+        <div class="modal-content">
+            <div class="modal-header"><h3 id="sgUpdateTitle"><i class="fas fa-pen" aria-hidden="true"></i> Update <?= $esc($ref) ?></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('sgUpdateModal')">&times;</button></div>
+                <form method="POST" action="safeguarding">
+                    <div class="modal-body page-stack">
                     <?= csrf_field() ?><input type="hidden" name="action" value="update"><input type="hidden" name="case_id" value="<?= (int)$case['case_id'] ?>">
                     <div class="form-group"><label for="sgStatus">Status</label><select id="sgStatus" name="status" class="form-control"><?php foreach (SG_STATUSES as $s): ?><option<?= $case['status'] === $s ? ' selected' : '' ?>><?= $s ?></option><?php endforeach; ?></select></div>
                     <div class="form-group"><label for="sgRisk">Risk level</label><select id="sgRisk" name="risk_level" class="form-control"><?php foreach (SG_RISKS as $r): ?><option<?= $case['risk_level'] === $r ? ' selected' : '' ?>><?= $r ?></option><?php endforeach; ?></select></div>
@@ -323,36 +358,20 @@ include 'includes/header.php';
                     <div class="form-group"><label for="sgUpdNote">Note for the timeline</label><textarea id="sgUpdNote" name="note" class="form-control" rows="2" maxlength="5000" placeholder="What was done"></textarea>
                         <?php if ($case['tracking_hash']): ?><label class="sg-check" style="display:block;margin-top:6px"><input type="checkbox" name="share_note" value="1"> Send this note to the reporter</label><span class="cell-muted">A status change is always shown to the reporter, without names or details.</span><?php endif; ?></div>
                     <div class="form-group"><label for="sgActDate">Date of this action</label><input type="date" id="sgActDate" name="action_date" class="form-control" value="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d') ?>"></div>
-                    <button type="submit" class="btn btn-primary"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save</button>
+                    </div>
+                    <div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="closeModal('sgUpdateModal')">Cancel</button> <button type="submit" class="btn btn-primary"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save</button></div>
                 </form>
-            </div>
         </div>
-        <?php endif; ?>
     </div>
+    <?php endif; ?>
 
-<?php elseif ($view === 'report'):
-    $val = static fn(string $k): string => $esc($old[$k] ?? '');
-    $err = static fn(string $k): string => isset($errors[$k]) ? '<div class="sg-err" id="e_' . $k . '">' . $esc($errors[$k]) . '</div>' : '';
-?>
+<?php elseif ($view === 'report'): ?>
     <?php if ($errors): ?><div class="alert alert-danger" role="alert">Not saved yet. Please correct the entries marked below.</div><?php endif; ?>
     <div class="alert alert-info sg-confidential"><i class="fas fa-lock" aria-hidden="true"></i><span>Reports are confidential: only the safeguarding team and you can open this case. If someone is in immediate danger, call the police or emergency services first.</span></div>
     <form method="POST" action="safeguarding?view=report" class="card">
         <?= csrf_field() ?><input type="hidden" name="action" value="report">
         <div class="card-body">
-            <div class="sg-grid">
-                <div class="form-group"><label class="required" for="sgCat">Type of concern</label><select id="sgCat" name="category" class="form-control" required><option value="">Select...</option><?php foreach (SG_CATEGORIES as $c): ?><option<?= ($old['category'] ?? '') === $c ? ' selected' : '' ?>><?= $esc($c) ?></option><?php endforeach; ?></select><?= $err('category') ?></div>
-                <div class="form-group"><label class="required" for="sgRiskNew">Risk level</label><select id="sgRiskNew" name="risk_level" class="form-control" required><?php foreach (SG_RISKS as $r): ?><option<?= ($old['risk_level'] ?? 'Medium') === $r ? ' selected' : '' ?>><?= $r ?></option><?php endforeach; ?></select><?= $err('risk_level') ?></div>
-                <div class="form-group"><label for="sgDate">When it happened</label><input type="date" id="sgDate" name="incident_date" class="form-control" max="<?= date('Y-m-d') ?>" value="<?= $val('incident_date') ?>"><?= $err('incident_date') ?></div>
-                <div class="form-group"><label for="sgLoc">Where</label><input id="sgLoc" name="location" class="form-control" maxlength="190" value="<?= $val('location') ?>" placeholder="e.g. Gulu hub, online"></div>
-                <div class="form-group"><label for="sgProj">Project / program</label><input id="sgProj" name="project_name" class="form-control" maxlength="190" value="<?= $val('project_name') ?>"></div>
-                <div class="form-group"><label for="sgFrom">Received from (if someone else told you)</label><input id="sgFrom" name="reported_by_name" class="form-control" maxlength="190" value="<?= $val('reported_by_name') ?>" placeholder="Name or 'anonymous'"></div>
-                <div class="form-group sg-wide"><label class="required" for="sgDesc">What happened</label><textarea id="sgDesc" name="description" class="form-control" rows="5" maxlength="10000" required placeholder="The facts as you know them: what, when, who was told"><?= $val('description') ?></textarea><?= $err('description') ?></div>
-                <div class="form-group sg-wide"><label for="sgPeople">People involved</label><textarea id="sgPeople" name="people_involved" class="form-control" rows="2" maxlength="5000" placeholder="Who was affected and who is said to be responsible (only what is needed)"><?= $val('people_involved') ?></textarea></div>
-                <?php if ($canManage): ?>
-                    <div class="form-group"><label for="sgAssign">Held by</label><select id="sgAssign" name="assigned_to" class="form-control"><option value="0">Not assigned yet</option><?php foreach ($handlers as $id => $name): ?><option value="<?= (int)$id ?>"<?= (int)($old['assigned_to'] ?? 0) === $id ? ' selected' : '' ?>><?= $esc($name) ?></option><?php endforeach; ?></select><?= $err('assigned_to') ?></div>
-                    <div class="form-group"><label for="sgNext">Next follow-up</label><input type="date" id="sgNext" name="next_followup" class="form-control" value="<?= $val('next_followup') ?>"></div>
-                <?php endif; ?>
-            </div>
+<?= $reportFields ?>
             <div style="margin-top:18px"><button type="submit" class="btn btn-primary"><i class="fas fa-paper-plane" aria-hidden="true"></i> Submit report</button></div>
         </div>
     </form>
@@ -370,27 +389,6 @@ include 'includes/header.php';
     </div>
     <?php endif; ?>
 
-    <?php if ($canTrainings): ?>
-    <details class="card" <?= $trainings ? '' : 'open' ?>>
-        <summary class="card-header" style="cursor:pointer"><h3><i class="fas fa-plus" aria-hidden="true"></i> Add training or policy sign-off</h3></summary>
-        <div class="card-body">
-            <form method="POST" action="safeguarding?view=trainings">
-                <?= csrf_field() ?><input type="hidden" name="action" value="training_save"><input type="hidden" name="record_id" value="0">
-                <div class="sg-grid">
-                    <div class="form-group sg-wide"><label class="required" for="sgUsers">Staff (hold Ctrl or Cmd to pick several)</label><select id="sgUsers" name="user_ids[]" class="form-control" multiple size="6" required><?php foreach ($staff as $id => $name): ?><option value="<?= (int)$id ?>"><?= $esc($name) ?></option><?php endforeach; ?></select></div>
-                    <div class="form-group"><label class="required" for="sgType">Type</label><select id="sgType" name="item_type" class="form-control"><?php foreach (SG_TRAINING_TYPES as $t): ?><option><?= $t ?></option><?php endforeach; ?></select></div>
-                    <div class="form-group"><label class="required" for="sgTitle">Name</label><input id="sgTitle" name="title" class="form-control" maxlength="190" required list="sgTitles" placeholder="e.g. Safeguarding basics"></div>
-                    <div class="form-group"><label for="sgProv">Provider</label><input id="sgProv" name="provider" class="form-control" maxlength="190" placeholder="e.g. In-house, Keeping Children Safe"></div>
-                    <div class="form-group"><label class="required" for="sgDone">Completed / signed on</label><input type="date" id="sgDone" name="completed_on" class="form-control" max="<?= date('Y-m-d') ?>" required></div>
-                    <div class="form-group"><label for="sgExp">Expires on</label><input type="date" id="sgExp" name="expires_on" class="form-control"></div>
-                    <div class="form-group sg-wide"><label for="sgNotes">Notes</label><input id="sgNotes" name="notes" class="form-control" maxlength="2000" placeholder="e.g. certificate on file"></div>
-                </div>
-                <datalist id="sgTitles"><option value="Safeguarding basics"><option value="Child protection"><option value="PSEAH (prevention of sexual exploitation, abuse and harassment)"><option value="Code of conduct"><option value="Safeguarding policy"><option value="Data protection policy"><option value="Anti-fraud and corruption policy"></datalist>
-                <button type="submit" class="btn btn-primary" style="margin-top:14px"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save</button>
-            </form>
-        </div>
-    </details>
-    <?php endif; ?>
 
     <div class="card">
         <div class="card-body">
@@ -422,12 +420,10 @@ include 'includes/header.php';
                             <td><?= $fmt($t['completed_on']) ?></td>
                             <td><?= $fmt($t['expires_on']) ?><?php if ($t['state'] === 'expired'): ?> <span class="badge badge-danger">Expired</span><?php elseif ($t['state'] === 'expiring'): ?> <span class="badge badge-warning">Expiring soon</span><?php endif; ?></td>
                             <?php if ($canTrainings): ?>
-                            <td>
-                                <form method="POST" action="safeguarding?view=trainings" onsubmit="return confirm('Delete this record?');" style="margin:0">
-                                    <?= csrf_field() ?><input type="hidden" name="action" value="training_delete"><input type="hidden" name="record_id" value="<?= (int)$t['record_id'] ?>">
-                                    <button type="submit" class="btn btn-danger btn-sm" aria-label="Delete <?= $esc($t['title']) ?> for <?= $esc($t['full_name']) ?>"><i class="fas fa-trash" aria-hidden="true"></i></button>
-                                </form>
-                            </td>
+                            <td><div class="sg-row-actions">
+                                <button type="button" class="btn btn-info btn-sm" data-training="<?= $esc(json_encode(array_intersect_key($t, array_flip(['record_id', 'user_id', 'item_type', 'title', 'provider', 'completed_on', 'expires_on', 'notes'])))) ?>" aria-label="Edit <?= $esc($t['title']) ?> for <?= $esc($t['full_name']) ?>"><i class="fas fa-pen" aria-hidden="true"></i></button>
+                                <button type="button" class="btn btn-danger btn-sm" data-delete-id="<?= (int)$t['record_id'] ?>" data-delete-label="<?= $esc($t['title'] . ' for ' . ($t['full_name'] ?: 'User #' . (int)$t['user_id'])) ?>" aria-label="Delete <?= $esc($t['title']) ?> for <?= $esc($t['full_name']) ?>"><i class="fas fa-trash" aria-hidden="true"></i></button>
+                            </div></td>
                             <?php endif; ?>
                         </tr>
                     <?php endforeach; ?>
@@ -446,4 +442,136 @@ include 'includes/header.php';
     <?php endif; ?>
 <?php endif; ?>
 </div>
+
+<?php if ($view !== 'report'): ?>
+<div id="sgReportModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="sgReportTitle" aria-hidden="true">
+    <div class="modal-content sg-modal-wide">
+        <div class="modal-header"><h3 id="sgReportTitle"><i class="fas fa-shield-heart" aria-hidden="true"></i> Report a concern</h3><button type="button" class="close" aria-label="Close" onclick="closeModal('sgReportModal')">&times;</button></div>
+        <form method="POST" action="safeguarding?view=report">
+            <?= csrf_field() ?><input type="hidden" name="action" value="report">
+            <div class="modal-body">
+                <div class="alert alert-info sg-confidential"><i class="fas fa-lock" aria-hidden="true"></i><span>Only the safeguarding team and you can open this case. If someone is in immediate danger, call the police or emergency services first. To report without your name, use <a href="report-concern">Report a Concern</a>.</span></div>
+<?= $reportFields ?>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="closeModal('sgReportModal')">Cancel</button> <button type="submit" class="btn btn-primary"><i class="fas fa-paper-plane" aria-hidden="true"></i> Submit report</button></div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
+
+<?php if ($view === 'trainings' && $canTrainings): ?>
+<div id="sgTrainingModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="sgTrainingTitle" aria-hidden="true">
+    <div class="modal-content sg-modal-wide">
+        <div class="modal-header"><h3 id="sgTrainingTitle"><i class="fas fa-graduation-cap" aria-hidden="true"></i> <span>Add training or policy sign-off</span></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('sgTrainingModal')">&times;</button></div>
+        <form method="POST" action="safeguarding?view=trainings" id="sgTrainingForm">
+            <?= csrf_field() ?><input type="hidden" name="action" value="training_save"><input type="hidden" name="record_id" value="0">
+            <div class="modal-body">
+                <fieldset class="form-group sg-pick" id="sgPickMany">
+                    <legend class="required">Staff</legend>
+                    <div class="sg-pick-tools">
+                        <input type="search" class="form-control" id="sgPickFind" placeholder="Find a name" aria-label="Find a staff member" autocomplete="off">
+                        <button type="button" class="btn btn-secondary btn-sm" data-pick="all">Select all shown</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-pick="none">Clear</button>
+                        <span class="sg-pick-count" id="sgPickCount" aria-live="polite">None selected</span>
+                    </div>
+                    <div class="sg-pick-list">
+                        <?php foreach ($staff as $id => $name): ?><label class="sg-pick-item"><input type="checkbox" name="user_ids[]" value="<?= (int)$id ?>"> <span><?= $esc($name) ?></span></label><?php endforeach; ?>
+                    </div>
+                    <div class="sg-err" id="sgPickErr" hidden>Tick at least one staff member.</div>
+                </fieldset>
+                <div class="form-group" id="sgPickOne" hidden><label class="required" for="sgUserOne">Staff member</label><select id="sgUserOne" name="user_id" class="form-control" disabled><?php foreach ($staff as $id => $name): ?><option value="<?= (int)$id ?>"><?= $esc($name) ?></option><?php endforeach; ?></select></div>
+                <div class="sg-grid">
+                    <div class="form-group"><label class="required" for="sgType">Type</label><select id="sgType" name="item_type" class="form-control"><?php foreach (SG_TRAINING_TYPES as $t): ?><option><?= $t ?></option><?php endforeach; ?></select></div>
+                    <div class="form-group"><label class="required" for="sgTitle">Name</label><input id="sgTitle" name="title" class="form-control" maxlength="190" required list="sgTitles" placeholder="e.g. Safeguarding basics"></div>
+                    <div class="form-group"><label for="sgProv">Provider</label><input id="sgProv" name="provider" class="form-control" maxlength="190" placeholder="e.g. In-house, Keeping Children Safe"></div>
+                    <div class="form-group"><label class="required" for="sgDone">Completed / signed on</label><input type="date" id="sgDone" name="completed_on" class="form-control" max="<?= date('Y-m-d') ?>" required></div>
+                    <div class="form-group"><label for="sgExp">Expires on</label><input type="date" id="sgExp" name="expires_on" class="form-control"></div>
+                    <div class="form-group sg-wide"><label for="sgNotes">Notes</label><input id="sgNotes" name="notes" class="form-control" maxlength="2000" placeholder="e.g. certificate on file"></div>
+                </div>
+                <datalist id="sgTitles"><option value="Safeguarding basics"><option value="Child protection"><option value="PSEAH (prevention of sexual exploitation, abuse and harassment)"><option value="Code of conduct"><option value="Safeguarding policy"><option value="Data protection policy"><option value="Anti-fraud and corruption policy"></datalist>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="closeModal('sgTrainingModal')">Cancel</button> <button type="submit" class="btn btn-primary"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save</button></div>
+        </form>
+    </div>
+</div>
+
+<div id="sgDeleteModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="sgDeleteTitle" aria-hidden="true">
+    <div class="modal-content" style="max-width:460px">
+        <div class="modal-header"><h3 id="sgDeleteTitle"><i class="fas fa-trash" aria-hidden="true"></i> Delete record</h3><button type="button" class="close" aria-label="Close" onclick="closeModal('sgDeleteModal')">&times;</button></div>
+        <form method="POST" action="safeguarding?view=trainings">
+            <?= csrf_field() ?><input type="hidden" name="action" value="training_delete"><input type="hidden" name="record_id" value="0">
+            <div class="modal-body"><p style="margin:0">Delete <strong data-delete-label></strong>? This cannot be undone.</p></div>
+            <div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="closeModal('sgDeleteModal')">Cancel</button> <button type="submit" class="btn btn-danger"><i class="fas fa-trash" aria-hidden="true"></i> Delete</button></div>
+        </form>
+    </div>
+</div>
+
+<script>
+(function () {
+    var form = document.getElementById('sgTrainingForm');
+    var many = document.getElementById('sgPickMany');
+    var one = document.getElementById('sgPickOne');
+    var boxes = many.querySelectorAll('input[type="checkbox"]');
+    var count = document.getElementById('sgPickCount');
+    var find = document.getElementById('sgPickFind');
+    var editing = false;
+
+    function update() {
+        var n = many.querySelectorAll('input[type="checkbox"]:checked').length;
+        count.textContent = n ? n + ' selected' : 'None selected';
+        if (n) { document.getElementById('sgPickErr').hidden = true; }
+    }
+    many.addEventListener('change', update);
+    find.addEventListener('input', function () {
+        var q = find.value.trim().toLowerCase();
+        boxes.forEach(function (b) { b.closest('label').hidden = q !== '' && b.closest('label').textContent.toLowerCase().indexOf(q) === -1; });
+    });
+    many.querySelectorAll('[data-pick]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var all = btn.getAttribute('data-pick') === 'all';
+            boxes.forEach(function (b) { if (!all) { b.checked = false; } else if (!b.closest('label').hidden) { b.checked = true; } });
+            update();
+        });
+    });
+    form.addEventListener('submit', function (e) {
+        if (!editing && !many.querySelector('input[type="checkbox"]:checked')) {
+            e.preventDefault();
+            document.getElementById('sgPickErr').hidden = false;
+            find.focus();
+        }
+    });
+
+    // Add (no record) or edit one record: one staff member then, chosen from a list.
+    window.sgTrainingOpen = function (rec) {
+        editing = !!rec;
+        rec = rec || {};
+        form.reset();
+        form.elements.record_id.value = rec.record_id || 0;
+        many.hidden = editing;
+        boxes.forEach(function (b) { b.disabled = editing; b.closest('label').hidden = false; });
+        one.hidden = !editing;
+        one.querySelector('select').disabled = !editing;
+        ['user_id', 'item_type', 'title', 'provider', 'completed_on', 'expires_on', 'notes'].forEach(function (k) {
+            if (rec[k] !== undefined && form.elements[k]) { form.elements[k].value = rec[k] === null ? '' : rec[k]; }
+        });
+        document.querySelector('#sgTrainingTitle span').textContent = editing ? 'Edit record' : 'Add training or policy sign-off';
+        document.getElementById('sgPickErr').hidden = true;
+        update();
+        openModal('sgTrainingModal');
+    };
+    document.querySelectorAll('[data-training]').forEach(function (btn) {
+        btn.addEventListener('click', function () { window.sgTrainingOpen(JSON.parse(btn.getAttribute('data-training'))); });
+    });
+    document.querySelectorAll('[data-delete-id]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var modal = document.getElementById('sgDeleteModal');
+            modal.querySelector('input[name="record_id"]').value = btn.getAttribute('data-delete-id');
+            modal.querySelector('[data-delete-label]').textContent = btn.getAttribute('data-delete-label');
+            openModal('sgDeleteModal');
+        });
+    });
+})();
+</script>
+<?php endif; ?>
+<?php if ($view !== 'report' && $errors): ?><script>document.addEventListener('DOMContentLoaded', function () { openModal('sgReportModal'); });</script><?php endif; ?>
 <?php include 'includes/footer.php'; ?>

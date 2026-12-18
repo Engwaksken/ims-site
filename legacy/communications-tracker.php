@@ -138,6 +138,17 @@ $old = $_SESSION['ct_old'] ?? [];
 unset($_SESSION['ct_old']);
 $fmt = static fn(?string $d): string => $d ? date('d M Y', strtotime($d)) : '-';
 $num = static fn($n): string => $n === null || $n === '' ? '-' : number_format((int)$n);
+// A row as the edit modal's form fields (its id under "id").
+$rowData = static function (array $r, string $idKey): array {
+    $out = ['id' => (int)$r[$idKey]];
+    foreach (['title', 'content_type', 'status', 'owner_id', 'project_name', 'due_date', 'published_on', 'channels', 'link', 'reach', 'views', 'likes', 'comments', 'shares', 'clicks', 'engagements', 'notes',
+        'outlet', 'media_type', 'coverage_date', 'tone', 'headline'] as $k) {
+        if (array_key_exists($k, $r)) {
+            $out[$k] = $r[$k];
+        }
+    }
+    return $out;
+};
 // "320 likes, 12 comments" for a content row's engagement tooltip.
 $breakdown = static function (array $r): string {
     $parts = [];
@@ -217,6 +228,8 @@ include 'includes/header.php';
 .ct-overdue { color: var(--red-fg, #b91c1c); font-weight: 700; }
 .ct-row-actions { display: flex; gap: 6px; flex-wrap: nowrap; }
 .ct-row-actions form { margin: 0; }
+.ct-modal-wide { max-width: 760px; }
+.ct-modal-wide .modal-body { max-height: calc(100vh - 220px); overflow-y: auto; }
 .ct-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .ct-bars li { display: grid; grid-template-columns: 160px 1fr 40px; gap: 10px; align-items: center; }
 .ct-bar { height: 10px; border-radius: 999px; background: var(--brand-500, #4f46e5); min-width: 4px; }
@@ -256,8 +269,8 @@ include 'includes/header.php';
             <p>Plan and log our communications, record media coverage, and see each month's results.</p>
         </div>
         <div class="hero-actions">
-            <?php if ($canManage && $view === 'content'): ?><a class="btn btn-primary" href="communications-tracker?add=1"><i class="fas fa-plus" aria-hidden="true"></i> Add content</a><?php endif; ?>
-            <?php if ($canManage && $view === 'media'): ?><a class="btn btn-primary" href="communications-tracker?view=media&amp;add=1"><i class="fas fa-plus" aria-hidden="true"></i> Add coverage</a><?php endif; ?>
+            <?php if ($canManage && $view === 'content'): ?><button type="button" class="btn btn-primary" data-ct-add="ctContentModal"><i class="fas fa-plus" aria-hidden="true"></i> Add content</button><?php endif; ?>
+            <?php if ($canManage && $view === 'media'): ?><button type="button" class="btn btn-primary" data-ct-add="ctMediaModal"><i class="fas fa-plus" aria-hidden="true"></i> Add coverage</button><?php endif; ?>
             <?php if ($view === 'content' || $view === 'media'): ?><a class="btn" href="communications-tracker?<?= $esc($query(['download' => 'csv'])) ?>"><i class="fas fa-file-csv" aria-hidden="true"></i> Download CSV</a><?php endif; ?>
             <?php if ($view === 'report'): ?>
                 <a class="btn" href="communications-tracker?view=report&amp;ptype=<?= $ptype ?>&amp;period=<?= $period ?>&amp;download=csv"><i class="fas fa-file-csv" aria-hidden="true"></i> Download CSV</a>
@@ -275,41 +288,7 @@ include 'includes/header.php';
     </div>
 
 <?php if ($view === 'content'): ?>
-    <?php if ($showForm): $val = static fn(string $k): string => $esc($form[$k] ?? ''); ?>
-    <form method="POST" action="communications-tracker" class="card">
-        <div class="card-header"><h3><i class="fas <?= $editing ? 'fa-pen' : 'fa-plus' ?>" aria-hidden="true"></i> <?= $editing ? 'Edit content' : 'Add content' ?></h3></div>
-        <div class="card-body">
-            <?= csrf_field() ?><input type="hidden" name="action" value="content_save"><input type="hidden" name="id" value="<?= (int)($editing['item_id'] ?? 0) ?>">
-            <div class="ct-grid">
-                <div class="form-group ct-wide"><label class="required" for="ctTitle">Title</label><input id="ctTitle" name="title" class="form-control" maxlength="190" required value="<?= $val('title') ?>" placeholder="e.g. Demo Day highlights video"></div>
-                <div class="form-group"><label class="required" for="ctType">Type</label><select id="ctType" name="content_type" class="form-control" required><?php foreach (CT_TYPES as $t): ?><option<?= ($form['content_type'] ?? '') === $t ? ' selected' : '' ?>><?= $esc($t) ?></option><?php endforeach; ?></select></div>
-                <div class="form-group"><label class="required" for="ctStatus">Status</label><select id="ctStatus" name="status" class="form-control"><?php foreach (CT_STATUSES as $s): ?><option<?= ($form['status'] ?? 'Idea') === $s ? ' selected' : '' ?>><?= $s ?></option><?php endforeach; ?></select></div>
-                <div class="form-group"><label for="ctOwner">Owner</label><select id="ctOwner" name="owner_id" class="form-control"><option value="0">Nobody yet</option><?php foreach ($people as $id => $name): ?><option value="<?= (int)$id ?>"<?= (int)(array_key_exists('owner_id', $form) ? $form['owner_id'] : $uid) === $id ? ' selected' : '' ?>><?= $esc($name) ?></option><?php endforeach; ?></select></div>
-                <div class="form-group"><label for="ctProject">Project / program</label><input id="ctProject" name="project_name" class="form-control" maxlength="190" value="<?= $val('project_name') ?>"></div>
-                <div class="form-group"><label for="ctDue">Due / planned date</label><input type="date" id="ctDue" name="due_date" class="form-control" value="<?= $val('due_date') ?>"></div>
-                <div class="form-group"><label for="ctPub">Published on</label><input type="date" id="ctPub" name="published_on" class="form-control" max="<?= date('Y-m-d') ?>" value="<?= $val('published_on') ?>"></div>
-                <fieldset class="form-group ct-wide"><legend style="font-size:inherit;font-weight:600">Channels</legend><div class="ct-channels">
-                    <?php foreach (CT_CHANNELS as $c): ?><label><input type="checkbox" name="channels[]" value="<?= $esc($c) ?>"<?= in_array($c, (array)($form['channels'] ?? []), true) ? ' checked' : '' ?>> <?= $esc($c) ?></label><?php endforeach; ?>
-                </div></fieldset>
-                <div class="form-group ct-wide"><label for="ctLink">Link</label><input id="ctLink" name="link" class="form-control" maxlength="500" value="<?= $val('link') ?>" placeholder="https://..."></div>
-                <div class="form-group ct-wide"><p class="cell-muted" style="margin:0">Figures from the post's insights. Update them as they grow (e.g. after 7 days); engagements are worked out from likes, comments, shares and clicks.</p></div>
-                <div class="form-group"><label for="ctReach">Reach (people who saw it)</label><input id="ctReach" name="reach" class="form-control" inputmode="numeric" value="<?= $val('reach') ?>" placeholder="e.g. 4,500"></div>
-                <div class="form-group"><label for="ctViews">Views</label><input id="ctViews" name="views" class="form-control" inputmode="numeric" value="<?= $val('views') ?>"></div>
-                <div class="form-group"><label for="ctLikes">Likes / reactions</label><input id="ctLikes" name="likes" class="form-control" inputmode="numeric" value="<?= $val('likes') ?>"></div>
-                <div class="form-group"><label for="ctComments">Comments</label><input id="ctComments" name="comments" class="form-control" inputmode="numeric" value="<?= $val('comments') ?>"></div>
-                <div class="form-group"><label for="ctShares">Shares / reposts</label><input id="ctShares" name="shares" class="form-control" inputmode="numeric" value="<?= $val('shares') ?>"></div>
-                <div class="form-group"><label for="ctClicks">Link clicks</label><input id="ctClicks" name="clicks" class="form-control" inputmode="numeric" value="<?= $val('clicks') ?>"></div>
-                <div class="form-group"><label for="ctEng">Engagements (only if you have just a total)</label><input id="ctEng" name="engagements" class="form-control" inputmode="numeric" value="<?= $val('engagements') ?>"></div>
-                <div class="form-group ct-wide"><label for="ctNotes">Notes</label><textarea id="ctNotes" name="notes" class="form-control" rows="2" maxlength="5000"><?= $val('notes') ?></textarea></div>
-            </div>
-            <div class="ct-row-actions" style="margin-top:16px">
-                <button type="submit" class="btn btn-primary"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save</button>
-                <a class="btn btn-secondary" href="communications-tracker">Cancel</a>
-            </div>
-        </div>
-    </form>
-    <?php endif; ?>
-
+    
     <div class="card">
         <div class="card-body">
             <form method="GET" action="communications-tracker" class="ct-filters">
@@ -347,8 +326,8 @@ include 'includes/header.php';
                             <td class="ct-num" title="<?= $esc($breakdown($r)) ?>"><?= $num($r['engagements']) ?></td>
                             <?php if ($canManage): ?>
                             <td><div class="ct-row-actions">
-                                <a class="btn btn-info btn-sm" href="communications-tracker?edit=<?= (int)$r['item_id'] ?>" aria-label="Edit <?= $esc($r['title']) ?>"><i class="fas fa-pen" aria-hidden="true"></i></a>
-                                <?php if ($canDelete): ?><form method="POST" action="communications-tracker" onsubmit="return confirm('Delete this item?');"><?= csrf_field() ?><input type="hidden" name="action" value="content_delete"><input type="hidden" name="id" value="<?= (int)$r['item_id'] ?>"><button type="submit" class="btn btn-danger btn-sm" aria-label="Delete <?= $esc($r['title']) ?>"><i class="fas fa-trash" aria-hidden="true"></i></button></form><?php endif; ?>
+                                <a class="btn btn-info btn-sm" href="communications-tracker?edit=<?= (int)$r['item_id'] ?>" data-ct-edit="ctContentModal" data-row="<?= $esc(json_encode($rowData($r, 'item_id'))) ?>" aria-label="Edit <?= $esc($r['title']) ?>"><i class="fas fa-pen" aria-hidden="true"></i></a>
+                                <?php if ($canDelete): ?><button type="button" class="btn btn-danger btn-sm" data-ct-delete="content_delete" data-id="<?= (int)$r['item_id'] ?>" data-label="<?= $esc($r['title']) ?>" aria-label="Delete <?= $esc($r['title']) ?>"><i class="fas fa-trash" aria-hidden="true"></i></button><?php endif; ?>
                             </div></td>
                             <?php endif; ?>
                         </tr>
@@ -360,30 +339,43 @@ include 'includes/header.php';
         </div>
     </div>
 
-<?php elseif ($view === 'media'): ?>
-    <?php if ($showForm): $val = static fn(string $k): string => $esc($form[$k] ?? ''); ?>
-    <form method="POST" action="communications-tracker?view=media" class="card">
-        <div class="card-header"><h3><i class="fas <?= $editing ? 'fa-pen' : 'fa-plus' ?>" aria-hidden="true"></i> <?= $editing ? 'Edit coverage' : 'Add coverage' ?></h3></div>
-        <div class="card-body">
-            <?= csrf_field() ?><input type="hidden" name="action" value="media_save"><input type="hidden" name="id" value="<?= (int)($editing['media_id'] ?? 0) ?>">
+<?php if ($canManage): $val = static fn(string $k): string => $esc($form[$k] ?? ''); ?>
+<div id="ctContentModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="ctContentModalTitle" aria-hidden="true" data-open="<?= $showForm ? '1' : '' ?>">
+    <div class="modal-content ct-modal-wide">
+        <div class="modal-header"><h3 id="ctContentModalTitle"><i class="fas fa-pen" aria-hidden="true"></i> <span data-add="Add content" data-edit="Edit content"><?= $editing ? 'Edit content' : 'Add content' ?></span></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('ctContentModal')">&times;</button></div>
+        <form method="POST" action="communications-tracker" data-ct-form>
+            <div class="modal-body">
+            <?= csrf_field() ?><input type="hidden" name="action" value="content_save"><input type="hidden" name="id" value="<?= (int)($editing['item_id'] ?? 0) ?>">
             <div class="ct-grid">
-                <div class="form-group"><label class="required" for="mOutlet">Outlet</label><input id="mOutlet" name="outlet" class="form-control" maxlength="190" required value="<?= $val('outlet') ?>" placeholder="e.g. Daily Monitor"></div>
-                <div class="form-group"><label class="required" for="mType">Media type</label><select id="mType" name="media_type" class="form-control"><?php foreach (CT_MEDIA_TYPES as $t): ?><option<?= ($form['media_type'] ?? '') === $t ? ' selected' : '' ?>><?= $t ?></option><?php endforeach; ?></select></div>
-                <div class="form-group"><label class="required" for="mDate">Date</label><input type="date" id="mDate" name="coverage_date" class="form-control" max="<?= date('Y-m-d') ?>" required value="<?= $val('coverage_date') ?: date('Y-m-d') ?>"></div>
-                <div class="form-group"><label class="required" for="mTone">Tone</label><select id="mTone" name="tone" class="form-control"><?php foreach (CT_TONES as $t): ?><option<?= ($form['tone'] ?? 'Positive') === $t ? ' selected' : '' ?>><?= $t ?></option><?php endforeach; ?></select></div>
-                <div class="form-group ct-wide"><label class="required" for="mHead">Headline</label><input id="mHead" name="headline" class="form-control" maxlength="255" required value="<?= $val('headline') ?>"></div>
-                <div class="form-group"><label for="mProj">Project / program</label><input id="mProj" name="project_name" class="form-control" maxlength="190" value="<?= $val('project_name') ?>"></div>
-                <div class="form-group"><label for="mLink">Link</label><input id="mLink" name="link" class="form-control" maxlength="500" value="<?= $val('link') ?>" placeholder="https://..."></div>
-                <div class="form-group ct-wide"><label for="mNotes">Notes</label><textarea id="mNotes" name="notes" class="form-control" rows="2" maxlength="5000"><?= $val('notes') ?></textarea></div>
+                <div class="form-group ct-wide"><label class="required" for="ctTitle">Title</label><input id="ctTitle" name="title" class="form-control" maxlength="190" required value="<?= $val('title') ?>" placeholder="e.g. Demo Day highlights video"></div>
+                <div class="form-group"><label class="required" for="ctType">Type</label><select id="ctType" name="content_type" class="form-control" required><?php foreach (CT_TYPES as $t): ?><option<?= ($form['content_type'] ?? '') === $t ? ' selected' : '' ?>><?= $esc($t) ?></option><?php endforeach; ?></select></div>
+                <div class="form-group"><label class="required" for="ctStatus">Status</label><select id="ctStatus" name="status" class="form-control"><?php foreach (CT_STATUSES as $s): ?><option<?= ($form['status'] ?? 'Idea') === $s ? ' selected' : '' ?>><?= $s ?></option><?php endforeach; ?></select></div>
+                <div class="form-group"><label for="ctOwner">Owner</label><select id="ctOwner" name="owner_id" class="form-control"><option value="0">Nobody yet</option><?php foreach ($people as $id => $name): ?><option value="<?= (int)$id ?>"<?= (int)(array_key_exists('owner_id', $form) ? $form['owner_id'] : $uid) === $id ? ' selected' : '' ?>><?= $esc($name) ?></option><?php endforeach; ?></select></div>
+                <div class="form-group"><label for="ctProject">Project / program</label><input id="ctProject" name="project_name" class="form-control" maxlength="190" value="<?= $val('project_name') ?>"></div>
+                <div class="form-group"><label for="ctDue">Due / planned date</label><input type="date" id="ctDue" name="due_date" class="form-control" value="<?= $val('due_date') ?>"></div>
+                <div class="form-group"><label for="ctPub">Published on</label><input type="date" id="ctPub" name="published_on" class="form-control" max="<?= date('Y-m-d') ?>" value="<?= $val('published_on') ?>"></div>
+                <fieldset class="form-group ct-wide"><legend style="font-size:inherit;font-weight:600">Channels</legend><div class="ct-channels">
+                    <?php foreach (CT_CHANNELS as $c): ?><label><input type="checkbox" name="channels[]" value="<?= $esc($c) ?>"<?= in_array($c, (array)($form['channels'] ?? []), true) ? ' checked' : '' ?>> <?= $esc($c) ?></label><?php endforeach; ?>
+                </div></fieldset>
+                <div class="form-group ct-wide"><label for="ctLink">Link</label><input id="ctLink" name="link" class="form-control" maxlength="500" value="<?= $val('link') ?>" placeholder="https://..."></div>
+                <div class="form-group ct-wide"><p class="cell-muted" style="margin:0">Figures from the post's insights. Update them as they grow (e.g. after 7 days); engagements are worked out from likes, comments, shares and clicks.</p></div>
+                <div class="form-group"><label for="ctReach">Reach (people who saw it)</label><input id="ctReach" name="reach" class="form-control" inputmode="numeric" value="<?= $val('reach') ?>" placeholder="e.g. 4,500"></div>
+                <div class="form-group"><label for="ctViews">Views</label><input id="ctViews" name="views" class="form-control" inputmode="numeric" value="<?= $val('views') ?>"></div>
+                <div class="form-group"><label for="ctLikes">Likes / reactions</label><input id="ctLikes" name="likes" class="form-control" inputmode="numeric" value="<?= $val('likes') ?>"></div>
+                <div class="form-group"><label for="ctComments">Comments</label><input id="ctComments" name="comments" class="form-control" inputmode="numeric" value="<?= $val('comments') ?>"></div>
+                <div class="form-group"><label for="ctShares">Shares / reposts</label><input id="ctShares" name="shares" class="form-control" inputmode="numeric" value="<?= $val('shares') ?>"></div>
+                <div class="form-group"><label for="ctClicks">Link clicks</label><input id="ctClicks" name="clicks" class="form-control" inputmode="numeric" value="<?= $val('clicks') ?>"></div>
+                <div class="form-group"><label for="ctEng">Engagements (only if you have just a total)</label><input id="ctEng" name="engagements" class="form-control" inputmode="numeric" value="<?= $val('engagements') ?>"></div>
+                <div class="form-group ct-wide"><label for="ctNotes">Notes</label><textarea id="ctNotes" name="notes" class="form-control" rows="2" maxlength="5000"><?= $val('notes') ?></textarea></div>
             </div>
-            <div class="ct-row-actions" style="margin-top:16px">
-                <button type="submit" class="btn btn-primary"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save</button>
-                <a class="btn btn-secondary" href="communications-tracker?view=media">Cancel</a>
             </div>
-        </div>
-    </form>
-    <?php endif; ?>
+            <div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="closeModal('ctContentModal')">Cancel</button> <button type="submit" class="btn btn-primary"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save</button></div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
 
+<?php elseif ($view === 'media'): ?>
     <div class="card">
         <div class="card-body">
             <form method="GET" action="communications-tracker" class="ct-filters">
@@ -416,8 +408,8 @@ include 'includes/header.php';
                             <td><?= $esc($m['project_name'] ?: '-') ?></td>
                             <?php if ($canManage): ?>
                             <td><div class="ct-row-actions">
-                                <a class="btn btn-info btn-sm" href="communications-tracker?view=media&amp;edit=<?= (int)$m['media_id'] ?>" aria-label="Edit coverage in <?= $esc($m['outlet']) ?>"><i class="fas fa-pen" aria-hidden="true"></i></a>
-                                <?php if ($canDelete): ?><form method="POST" action="communications-tracker?view=media" onsubmit="return confirm('Delete this coverage?');"><?= csrf_field() ?><input type="hidden" name="action" value="media_delete"><input type="hidden" name="id" value="<?= (int)$m['media_id'] ?>"><button type="submit" class="btn btn-danger btn-sm" aria-label="Delete coverage in <?= $esc($m['outlet']) ?>"><i class="fas fa-trash" aria-hidden="true"></i></button></form><?php endif; ?>
+                                <a class="btn btn-info btn-sm" href="communications-tracker?view=media&amp;edit=<?= (int)$m['media_id'] ?>" data-ct-edit="ctMediaModal" data-row="<?= $esc(json_encode($rowData($m, 'media_id'))) ?>" aria-label="Edit coverage in <?= $esc($m['outlet']) ?>"><i class="fas fa-pen" aria-hidden="true"></i></a>
+                                <?php if ($canDelete): ?><button type="button" class="btn btn-danger btn-sm" data-ct-delete="media_delete" data-id="<?= (int)$m['media_id'] ?>" data-label="<?= $esc($m['headline'] . ' (' . $m['outlet'] . ')') ?>" aria-label="Delete coverage in <?= $esc($m['outlet']) ?>"><i class="fas fa-trash" aria-hidden="true"></i></button><?php endif; ?>
                             </div></td>
                             <?php endif; ?>
                         </tr>
@@ -428,6 +420,30 @@ include 'includes/header.php';
         <?php endif; ?>
         </div>
     </div>
+
+<?php if ($canManage): $val = static fn(string $k): string => $esc($form[$k] ?? ''); ?>
+<div id="ctMediaModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="ctMediaModalTitle" aria-hidden="true" data-open="<?= $showForm ? '1' : '' ?>">
+    <div class="modal-content ct-modal-wide">
+        <div class="modal-header"><h3 id="ctMediaModalTitle"><i class="fas fa-pen" aria-hidden="true"></i> <span data-add="Add coverage" data-edit="Edit coverage"><?= $editing ? 'Edit coverage' : 'Add coverage' ?></span></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('ctMediaModal')">&times;</button></div>
+        <form method="POST" action="communications-tracker?view=media" data-ct-form>
+            <div class="modal-body">
+            <?= csrf_field() ?><input type="hidden" name="action" value="media_save"><input type="hidden" name="id" value="<?= (int)($editing['media_id'] ?? 0) ?>">
+            <div class="ct-grid">
+                <div class="form-group"><label class="required" for="mOutlet">Outlet</label><input id="mOutlet" name="outlet" class="form-control" maxlength="190" required value="<?= $val('outlet') ?>" placeholder="e.g. Daily Monitor"></div>
+                <div class="form-group"><label class="required" for="mType">Media type</label><select id="mType" name="media_type" class="form-control"><?php foreach (CT_MEDIA_TYPES as $t): ?><option<?= ($form['media_type'] ?? '') === $t ? ' selected' : '' ?>><?= $t ?></option><?php endforeach; ?></select></div>
+                <div class="form-group"><label class="required" for="mDate">Date</label><input type="date" id="mDate" name="coverage_date" class="form-control" max="<?= date('Y-m-d') ?>" required value="<?= $val('coverage_date') ?: date('Y-m-d') ?>"></div>
+                <div class="form-group"><label class="required" for="mTone">Tone</label><select id="mTone" name="tone" class="form-control"><?php foreach (CT_TONES as $t): ?><option<?= ($form['tone'] ?? 'Positive') === $t ? ' selected' : '' ?>><?= $t ?></option><?php endforeach; ?></select></div>
+                <div class="form-group ct-wide"><label class="required" for="mHead">Headline</label><input id="mHead" name="headline" class="form-control" maxlength="255" required value="<?= $val('headline') ?>"></div>
+                <div class="form-group"><label for="mProj">Project / program</label><input id="mProj" name="project_name" class="form-control" maxlength="190" value="<?= $val('project_name') ?>"></div>
+                <div class="form-group"><label for="mLink">Link</label><input id="mLink" name="link" class="form-control" maxlength="500" value="<?= $val('link') ?>" placeholder="https://..."></div>
+                <div class="form-group ct-wide"><label for="mNotes">Notes</label><textarea id="mNotes" name="notes" class="form-control" rows="2" maxlength="5000"><?= $val('notes') ?></textarea></div>
+            </div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="closeModal('ctMediaModal')">Cancel</button> <button type="submit" class="btn btn-primary"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save</button></div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
 
 <?php elseif ($view === 'stats'): ?>
     <div class="card ct-noprint">
@@ -616,4 +632,67 @@ include 'includes/header.php';
     </div>
 <?php endif; ?>
 </div>
+
+<?php if ($canDelete && ($view === 'content' || $view === 'media')): ?>
+<div id="ctDeleteModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="ctDeleteTitle" aria-hidden="true">
+    <div class="modal-content" style="max-width:460px">
+        <div class="modal-header"><h3 id="ctDeleteTitle"><i class="fas fa-trash" aria-hidden="true"></i> Delete</h3><button type="button" class="close" aria-label="Close" onclick="closeModal('ctDeleteModal')">&times;</button></div>
+        <form method="POST" action="communications-tracker<?= $view === 'media' ? '?view=media' : '' ?>">
+            <?= csrf_field() ?><input type="hidden" name="action" value=""><input type="hidden" name="id" value="0">
+            <div class="modal-body"><p style="margin:0">Delete <strong data-delete-label></strong>? This cannot be undone.</p></div>
+            <div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="closeModal('ctDeleteModal')">Cancel</button> <button type="submit" class="btn btn-danger"><i class="fas fa-trash" aria-hidden="true"></i> Delete</button></div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
+<?php if ($canManage && ($view === 'content' || $view === 'media')): ?>
+<script>
+(function () {
+    // Fill a modal form from a row (edit) or from its blank values (add).
+    function fill(form, data) {
+        Array.prototype.forEach.call(form.elements, function (el) {
+            if (!el.name || el.name === 'csrf_token' || el.name === 'action') { return; }
+            var key = el.name.replace(/\[\]$/, '');
+            var v = Object.prototype.hasOwnProperty.call(data, key) ? data[key] : '';
+            if (el.type === 'checkbox') {
+                var list = Array.isArray(v) ? v : String(v || '').split(',');
+                el.checked = list.map(String).indexOf(el.value) !== -1;
+            } else if (el.tagName === 'SELECT' && (v === '' || v === null)) {
+                el.selectedIndex = 0;
+            } else {
+                el.value = v === null ? '' : String(v);
+            }
+        });
+    }
+    function open(id, data, editing) {
+        var modal = document.getElementById(id);
+        var title = modal.querySelector('[data-add]');
+        title.textContent = title.getAttribute(editing ? 'data-edit' : 'data-add');
+        fill(modal.querySelector('form'), data);
+        openModal(id);
+    }
+    var blanks = <?= json_encode(['ctContentModal' => ['id' => 0, 'status' => 'Idea', 'owner_id' => $uid, 'content_type' => CT_TYPES[0]], 'ctMediaModal' => ['id' => 0, 'tone' => 'Positive', 'media_type' => CT_MEDIA_TYPES[0], 'coverage_date' => date('Y-m-d')]]) ?>;
+    document.querySelectorAll('[data-ct-add]').forEach(function (btn) {
+        btn.addEventListener('click', function () { var id = btn.getAttribute('data-ct-add'); open(id, blanks[id], false); });
+    });
+    document.querySelectorAll('[data-ct-edit]').forEach(function (link) {
+        link.addEventListener('click', function (e) {
+            e.preventDefault();
+            open(link.getAttribute('data-ct-edit'), JSON.parse(link.getAttribute('data-row')), true);
+        });
+    });
+    document.querySelectorAll('[data-ct-delete]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var modal = document.getElementById('ctDeleteModal');
+            modal.querySelector('input[name="action"]').value = btn.getAttribute('data-ct-delete');
+            modal.querySelector('input[name="id"]').value = btn.getAttribute('data-id');
+            modal.querySelector('[data-delete-label]').textContent = btn.getAttribute('data-label');
+            openModal('ctDeleteModal');
+        });
+    });
+    // Opened by ?add=1 / ?edit= links, or after a save that needs correcting.
+    document.querySelectorAll('.modal[data-open="1"]').forEach(function (m) { openModal(m.id); });
+})();
+</script>
+<?php endif; ?>
 <?php include 'includes/footer.php'; ?>
