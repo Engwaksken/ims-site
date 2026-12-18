@@ -695,3 +695,172 @@ if (!function_exists('ed_fields')) {
         return $done;
     }
 }
+
+/*
+|--------------------------------------------------------------------------
+| "Add company": suggestions from applications
+|--------------------------------------------------------------------------
+| Typing a company name lists matching applicants (applications.startup_name).
+| Choosing one fills the form's empty fields from that application: project
+| or programme of the call, location, region, sector, stage, start year.
+*/
+if (!function_exists('ed_applicant_matches')) {
+    /** Up to $limit applications whose startup name contains $term, one per name (latest submitted first). */
+    function ed_applicant_matches(mysqli $conn, string $term, int $limit = 8): array
+    {
+        $term = trim($term);
+        if (mb_strlen($term) < 2) {
+            return [];
+        }
+        require_once __DIR__ . '/application-export.php';
+
+        $cols = [];
+        foreach (['application_opportunities', 'applications'] as $table) {
+            try {
+                $res = $conn->query("SHOW COLUMNS FROM `{$table}`");
+                while ($res && ($c = $res->fetch_assoc())) {
+                    $cols[$table][(string)$c['Field']] = true;
+                }
+            } catch (Throwable $e) {
+                return [];
+            }
+        }
+        $oppLinks = isset($cols['application_opportunities']['project_id'], $cols['application_opportunities']['program_id']);
+        $wanted = ['district', 'city_town', 'physical_address', 'contact_gender', 'founder_gender', 'founders',
+            'other_team_members', 'business_stage', 'product_stage', 'sector_focus', 'sector', 'form_answers', 'founded_month'];
+        $select = ['a.application_id', 'a.startup_name', 'o.opportunity_title'];
+        foreach ($wanted as $col) {
+            if (isset($cols['applications'][$col])) {
+                $select[] = 'a.`' . $col . '`';
+            }
+        }
+        $join = '';
+        if ($oppLinks) {
+            $select[] = 'p.project_name';
+            $select[] = 'g.program_name';
+            $join = ' LEFT JOIN projects p ON p.project_id = o.project_id LEFT JOIN programs g ON g.program_id = o.program_id';
+        }
+        $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term) . '%';
+        $sql = 'SELECT ' . implode(', ', $select) . ' FROM applications a'
+            . ' LEFT JOIN application_opportunities o ON o.opportunity_id = a.opportunity_id' . $join
+            . " WHERE a.startup_name LIKE ? AND TRIM(a.startup_name) <> ''"
+            // Names that start with the term first; a submitted application over a draft.
+            . " ORDER BY (a.startup_name LIKE ?) DESC, (a.status = 'Draft') ASC, a.application_id DESC LIMIT 60";
+
+        try {
+            $prefix = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term) . '%';
+            $rows = ed_query($conn, $sql, [$like, $prefix])->get_result()->fetch_all(MYSQLI_ASSOC);
+        } catch (Throwable $e) {
+            // projects / programs tables missing: try without the project names.
+            if (!$oppLinks) {
+                error_log('enterprise-data applicants: ' . $e->getMessage());
+                return [];
+            }
+            try {
+                $sql = str_replace([', p.project_name, g.program_name', $join], '', $sql);
+                $rows = ed_query($conn, $sql, [$like, $prefix])->get_result()->fetch_all(MYSQLI_ASSOC);
+            } catch (Throwable $e) {
+                error_log('enterprise-data applicants: ' . $e->getMessage());
+                return [];
+            }
+        }
+
+        $out = [];
+        foreach ($rows as $row) {
+            $name = trim((string)$row['startup_name']);
+            $key = mb_strtolower($name);
+            if (isset($out[$key])) {
+                continue;
+            }
+            $out[$key] = ed_applicant_values($row);
+            if (count($out) >= $limit) {
+                break;
+            }
+        }
+
+        return array_values($out);
+    }
+
+    /** One application row => ['name', 'source', 'values' => [ed field => value]]. */
+    function ed_applicant_values(array $row): array
+    {
+        $profile = apx_profile($row);
+        $answers = apx_form_answers(trim((string)($row['form_answers'] ?? '')), []);
+        $choices = ed_choices();
+
+        $values = [
+            'company_name' => trim((string)$row['startup_name']),
+            'program_name' => trim((string)($row['project_name'] ?? '')) ?: trim((string)($row['program_name'] ?? '')),
+            'location'     => mb_substr($profile['location'], 0, 190),
+        ];
+
+        $region = $profile['place'] !== '' ? apf_district_region($profile['place']) : '';
+        $values['region'] = match ($region) {
+            'Central'  => 'Central Region',
+            'Eastern'  => 'Eastern Region',
+            'Northern' => 'Northern Region',
+            'Western'  => 'South Western Region',
+            default    => '',
+        };
+
+        $values['sector'] = ed_match_choice($profile['sector'], $choices['sector'], [
+            'Agro-processing' => '/agro.?process|food process|value addition/i',
+            'Agriculture' => '/agri|farm|livestock|fish|crop/i',
+            'AI- Technology' => '/\bai\b|artificial|tech|ict|software|digital|fintech|edtech|healthtech|agritech/i',
+            'Education and Training' => '/educat|learn|school|training|skill/i',
+            'Health' => '/health|medic|clinic|pharm/i',
+            'Energy, water and environment' => '/energy|solar|water|environment|climate|clean|waste|recycl/i',
+            'Financial services' => '/financ|bank|insur|saving|credit|payment/i',
+            'Manufacturing' => '/manufactur|factory|production/i',
+            'Wholesale and retail trade' => '/retail|wholesale|trade|commerce|shop/i',
+            'Transport and logistics' => '/transport|logistic|delivery|mobility/i',
+            'Tourism and hospitality' => '/touris|hospitality|hotel|travel/i',
+            'Creative and personal services' => '/creative|art|music|fashion|media|beauty|design/i',
+            'Construction and real estate' => '/construct|real estate|housing|property/i',
+            'Mining, oil and gas' => '/mining|oil|gas|mineral/i',
+        ]);
+
+        $stage = $profile['stage'];
+        $values['service_line'] = ed_match_choice($stage, $choices['service_line'], [
+            'Ideation stage' => '/idea/i',
+            'Early stage' => '/early|start.?up|prototype|mvp|pre.?revenue|seed/i',
+            'Growth Stage' => '/growth|growing|revenue/i',
+            'Scale Stage' => '/scal|expan/i',
+            'Maturity' => '/matur|established/i',
+        ]);
+        $values['business_type'] = $stage === '' ? '' : (preg_match('/idea/i', $stage) ? 'Idea' : 'Existing Business');
+
+        $year = (string)($row['founded_month'] ?? '');
+        if (!preg_match('/\b(19|20)\d{2}\b/', $year)) {
+            $year = apx_find_answer($answers, '/\byear\b.*\b(establish|found|start|registr|incorporat)|\b(established|founded|started)\b/i');
+        }
+        $values['startup_year'] = preg_match('/\b((?:19|20)\d{2})\b/', $year, $m) ? $m[1] : '';
+
+        return [
+            'name'   => $values['company_name'],
+            'source' => trim(implode(' · ', array_filter([(string)($row['opportunity_title'] ?? ''), $profile['place']]))),
+            'values' => array_filter($values, static fn(string $v): bool => $v !== ''),
+        ];
+    }
+
+    /** The listed choice equal to $text, else the first whose pattern matches; '' when none. */
+    function ed_match_choice(string $text, array $choices, array $patterns): string
+    {
+        $text = trim($text);
+        if ($text === '') {
+            return '';
+        }
+        foreach ($choices as $choice) {
+            if (strcasecmp($choice, $text) === 0) {
+                return $choice;
+            }
+        }
+        foreach ($patterns as $choice => $pattern) {
+            if (preg_match($pattern, $text)) {
+                return $choice;
+            }
+        }
+
+        return '';
+    }
+}

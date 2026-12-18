@@ -20,7 +20,7 @@ if (!function_exists('ims_default_menu_items')) {
         return [
             'requisitions' => ['icon' => 'fa-money-bill-wave', 'label' => 'Petty Cash', 'category' => 'General', 'sort_order' => 5],
             'appointments' => ['icon' => 'fa-handshake', 'label' => 'Appointments', 'category' => 'Operations', 'sort_order' => 16],
-            'it-support' => ['icon' => 'fa-screwdriver-wrench', 'label' => 'IT Support', 'category' => 'Operations', 'sort_order' => 17],
+            'it-support' => ['icon' => 'fa-screwdriver-wrench', 'label' => 'IT Support', 'category' => 'IT', 'sort_order' => 17],
             'esign' => ['icon' => 'fa-file-signature', 'label' => 'E-Signatures', 'category' => 'Operations', 'sort_order' => 18],
             'portfolio' => ['icon' => 'fa-diagram-project', 'label' => 'Projects & Programs Dashboard', 'category' => 'Programs', 'sort_order' => 1],
             // 'roles': granted only to these roles instead of every staff role.
@@ -152,6 +152,31 @@ if (!function_exists('ims_menu_relocations')) {
         return [
             'payment-voucher' => 'Finance',
             'finance-reports' => 'Finance',
+            // 2026-12-18: MEAL, Safeguarding, Communications and IT sections.
+            'indicators@meal'               => 'MEAL',
+            'report-indicators@meal'        => 'MEAL',
+            'surveys@meal'                  => 'MEAL',
+            'survey-builder@meal'           => 'MEAL',
+            'survey-analytics@meal'         => 'MEAL',
+            'progress-board@meal'           => 'MEAL',
+            'startup-field-visits@meal'     => 'MEAL',
+            'submit-feedback@safeguarding'  => 'Safeguarding',
+            'my-feedback@safeguarding'      => 'Safeguarding',
+            'view-feedback@safeguarding'    => 'Safeguarding',
+            'respond-feedback@safeguarding' => 'Safeguarding',
+            'risk_rating@safeguarding'      => 'Safeguarding',
+            'manage_risk_ratings@safeguarding' => 'Safeguarding',
+            'risk_ratings_report@safeguarding' => 'Safeguarding',
+            'application-communications@comms' => 'Communications',
+            'event-outreach@comms'          => 'Communications',
+            'it-support@it'                 => 'IT',
+            'it_support@it'                 => 'IT',
+            'hotspot@it'                    => 'IT',
+            'internet_plans@it'             => 'IT',
+            'internet_subscriptions@it'     => 'IT',
+            'internet_connected@it'         => 'IT',
+            'internet_connection_logs@it'   => 'IT',
+            'manage-ai-apis@it'             => 'IT',
         ];
     }
 }

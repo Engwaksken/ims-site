@@ -60,7 +60,7 @@ $export        = isset($_GET['export']) ? sanitize_input($_GET['export']) : '';
 
 if (!in_array($order, ['ASC', 'DESC'], true)) $order = 'DESC';
 
-$valid_sorts = ['submitted_at', 'startup_name', 'location', 'attended', 'status', 'business_stage', 'avg_score', 'review_count'];
+$valid_sorts = ['submitted_at', 'startup_name', 'location', 'dob', 'attended', 'status', 'business_stage', 'avg_score', 'review_count'];
 if (!in_array($sort, $valid_sorts, true)) $sort = 'submitted_at';
 
 /*
@@ -208,9 +208,10 @@ if ($filter_location !== '') {
         static fn($a) => ($a['profile']['place'] !== '' ? $a['profile']['place'] : '-') === $filter_location
     ));
 }
-if ($sort === 'location') {
-    usort($applications, static function ($a, $b) use ($order) {
-        [$x, $y] = [$a['profile']['place'], $b['profile']['place']];
+if ($sort === 'location' || $sort === 'dob') {
+    $sortKey = $sort === 'dob' ? 'dob' : 'place';
+    usort($applications, static function ($a, $b) use ($order, $sortKey) {
+        [$x, $y] = [(string)($a['profile'][$sortKey] ?? ''), (string)($b['profile'][$sortKey] ?? '')];
         if ($x === '' || $y === '') {
             return ($x === '') <=> ($y === ''); // not given: always last
         }
@@ -230,9 +231,26 @@ if ($export === 'csv') {
     header('Content-Disposition: attachment; filename=applications_' . $opportunity_id . '_' . date('Ymd_His') . '.csv');
     $out = fopen('php://output', 'w');
     fwrite($out, "\xEF\xBB\xBF"); // lets Excel read the file as UTF-8
-    ims_fputcsv($out, array_map(static fn($key) => $export_columns[$key][0], $cols));
+    // "All application questions": one column per question, after the picked columns.
+    $questionCols = ['headings' => [], 'values' => []];
+    if (in_array('questions', $cols, true)) {
+        try {
+            $questionCols = apx_question_columns($conn, $opportunity_id, array_column($applications, 'application_id'));
+        } catch (Throwable $e) {
+            error_log('[manage-applications] question columns: ' . $e->getMessage());
+        }
+    }
+    $csvCols = array_values(array_diff($cols, ['questions']));
+    ims_fputcsv($out, array_merge(
+        array_map(static fn($key) => $export_columns[$key][0], $csvCols),
+        array_values($questionCols['headings'])
+    ));
     foreach ($applications as $a) {
-        ims_fputcsv($out, array_map(static fn($key) => apx_cell($key, $a), $cols));
+        $answers = $questionCols['values'][(int)$a['application_id']] ?? [];
+        ims_fputcsv($out, array_merge(
+            array_map(static fn($key) => apx_cell($key, $a), $csvCols),
+            array_map(static fn($key) => $answers[$key] ?? '', array_keys($questionCols['headings']))
+        ));
     }
     fclose($out);
     exit();
@@ -278,7 +296,8 @@ if ($export === 'pdf') {
 
     // Email and phone share one column when both are picked.
     $pdfCols = [];
-    foreach ($cols as $key) {
+    $pdfKeys = array_diff($cols, ['questions']) ?: array_diff(array_keys($export_columns), ['questions']);
+    foreach ($pdfKeys as $key) {   // the question columns are too wide for a PDF
         $pdfCols[$key] = [$export_columns[$key][0], $export_columns[$key][2]];
     }
     $joinPhone = isset($pdfCols['email'], $pdfCols['phone']);
@@ -306,6 +325,8 @@ if ($export === 'pdf') {
                 $value = trim((string)preg_split('/\s+[\x{2013}\x{2014}-]\s+/u', $value, 2)[0]);
             } elseif ($key === 'submitted' && $value !== '') {
                 $value = date('d M Y', strtotime($value));
+            } elseif ($key === 'dob') {
+                $value = apx_dob_label($value);
             } elseif ($key === 'funding' && is_numeric($value)) {
                 $value = number_format((float)$value);
             }
@@ -463,6 +484,7 @@ $rem_days_text = $rem_settings['days_before']
 .ma-startup-sub { font-size: 11.5px; color: var(--ink-300); display: flex; gap: 10px; flex-wrap: wrap; }
 .ma-startup-sub i { color: var(--brand-400); }
 .ma-cell-sm { font-size: 12px; }
+.ma-nowrap { white-space: nowrap; }
 .ma-att-check { margin-top: 4px; font-size: 11.5px; font-weight: 600; color: var(--amber-fg, #92400e); }
 
 /* Score circle */
@@ -860,6 +882,7 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                         $cols = [
                             'startup_name'   => 'Startup',
                             'location'       => 'District / Location',
+                            'dob'            => 'Date of Birth',
                             'attended'       => 'Attendance',
                             'business_stage' => 'Stage',
                             'avg_score'      => 'Score',
@@ -917,6 +940,10 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
 
                         <td class="ma-cell-sm">
                             <?= h($app['profile']['location'] !== '' ? $app['profile']['location'] : '-') ?>
+                        </td>
+
+                        <td class="ma-cell-sm ma-nowrap">
+                            <?= h(($app['profile']['dob'] ?? '') !== '' ? apx_dob_label($app['profile']['dob']) : '-') ?>
                         </td>
 
                         <td class="ma-cell-sm">

@@ -97,7 +97,221 @@ if (!function_exists('apx_profiles')) {
             'refugee'  => apx_refugee($answers),
             'stage'    => $text('business_stage') ?: apx_find_answer($answers, '/\bstage\b/i') ?: $text('product_stage'),
             'sector'   => $sector,
+            'dob'      => apx_dob(apx_find_answer($answers, '/\bbirth|\bD\.?O\.?B\b/i')),
         ];
+    }
+
+    /**
+     * A date of birth as "Y-m-d" (sorts and opens in Excel as a date); the
+     * applicant's own text when it is not a full date ("2001--05" drafts).
+     */
+    function apx_dob(string $value): string
+    {
+        $value = trim($value);
+        if (preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})$/', $value, $m)) {
+            return checkdate((int)$m[2], (int)$m[3], (int)$m[1]) ? sprintf('%04d-%02d-%02d', $m[1], $m[2], $m[3]) : $value;
+        }
+        $ts = $value !== '' && preg_match('/\d{4}/', $value) ? strtotime($value) : false;
+
+        return $ts ? date('Y-m-d', $ts) : $value;
+    }
+
+    /** "05 Mar 2001 (25)" for the list; the stored text when it is not a date. */
+    function apx_dob_label(string $dob): string
+    {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dob)) {
+            return $dob;
+        }
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $dob);
+        if (!$date) {
+            return $dob;
+        }
+        $age = $date->diff(new DateTimeImmutable('today'))->y;
+
+        return $date->format('d M Y') . ($date < new DateTimeImmutable('today') ? ' (' . $age . ')' : '');
+    }
+
+    /*
+    | Every application question, for the CSV: each question of the
+    | opportunity's custom form (plus questions since removed that someone
+    | answered), then the standard-form fields that at least one exported
+    | application filled in. Columns already in apx_columns() are left out.
+    */
+
+    /**
+     * ['headings' => [key => heading], 'values' => [application_id => [key => text]]]
+     * for the given applications of one opportunity.
+     */
+    function apx_question_columns(mysqli $conn, int $opportunityId, array $applicationIds): array
+    {
+        $wanted = array_flip(array_map('intval', $applicationIds));
+        $headings = [];
+        $values = [];
+        if (!$wanted) {
+            return ['headings' => [], 'values' => []];
+        }
+
+        $form = apf_load_form($conn, $opportunityId);
+        $questions = (array)($form['questions'] ?? []);
+        $labels = [];
+        foreach ($questions as $q) {
+            if (!in_array($q['type'] ?? '', apf_display_types(), true) && ($q['id'] ?? '') !== '') {
+                $labels['q:' . $q['id']] = trim((string)($q['label'] ?? '')) ?: 'Question';
+            }
+        }
+
+        $stmt = $conn->prepare('SELECT * FROM applications WHERE opportunity_id = ?');
+        if (!$stmt) {
+            throw new RuntimeException('Could not load the application answers: ' . $conn->error);
+        }
+        $stmt->bind_param('i', $opportunityId);
+        $stmt->execute();
+        $res = $stmt->get_result();
+
+        $standard = [];   // column => heading, in table order
+        while ($row = $res->fetch_assoc()) {
+            $id = (int)$row['application_id'];
+            if (!isset($wanted[$id])) {
+                continue;
+            }
+            $cells = [];
+            foreach (apx_answers_by_id((string)($row['form_answers'] ?? ''), $questions) as $qid => [$label, $text]) {
+                $key = 'q:' . $qid;
+                $labels[$key] ??= $label !== '' ? $label : 'Question';
+                $cells[$key] = $text;
+            }
+            foreach ($row as $column => $value) {
+                if (apx_internal_column((string)$column)) {
+                    continue;
+                }
+                $text = apx_field_text($value);
+                if ($text !== '') {
+                    $standard[$column] ??= apx_column_heading((string)$column);
+                    $cells['s:' . $column] = $text;
+                }
+            }
+            $values[$id] = $cells;
+        }
+        $stmt->close();
+
+        foreach ($labels as $key => $label) {
+            $headings[$key] = $label;
+        }
+        foreach ($standard as $column => $heading) {
+            $headings['s:' . $column] = $heading;
+        }
+
+        // Two questions worded the same: number them so Excel shows both.
+        $seen = [];
+        foreach ($headings as $key => $heading) {
+            $n = $seen[strtolower($heading)] = ($seen[strtolower($heading)] ?? 0) + 1;
+            if ($n > 1) {
+                $headings[$key] = $heading . ' (' . $n . ')';
+            }
+        }
+
+        return ['headings' => $headings, 'values' => $values];
+    }
+
+    /** [question id => [label, text]] of a custom-form response; drafts use the live questions. */
+    function apx_answers_by_id(string $json, array $questions): array
+    {
+        $data = $json !== '' ? json_decode($json, true) : null;
+        if (!is_array($data)) {
+            return [];
+        }
+
+        $out = [];
+        foreach ((array)($data['answers'] ?? []) as $item) {
+            if (is_array($item) && (string)($item['id'] ?? '') !== '') {
+                $text = trim(apf_answer_text((string)($item['type'] ?? ''), $item['value'] ?? ''));
+                if ($text !== '') {
+                    $out[(string)$item['id']] = [(string)($item['label'] ?? ''), $text];
+                }
+            }
+        }
+
+        $raw = (array)($data['raw']['f'] ?? []);
+        $rawOther = (array)($data['raw']['f_other'] ?? []);
+        foreach ($raw ? $questions : [] as $q) {
+            $id = (string)($q['id'] ?? '');
+            if ($id === '' || isset($out[$id]) || !isset($raw[$id]) || in_array($q['type'] ?? '', apf_display_types(), true)) {
+                continue;
+            }
+            $parts = [];
+            foreach ((array)$raw[$id] as $sub => $value) {
+                if ($value === '__other__') {
+                    $value = is_scalar($rawOther[$id] ?? null) ? $rawOther[$id] : '';
+                }
+                if (is_scalar($value) && trim((string)$value) !== '') {
+                    $parts[] = (($q['type'] ?? '') === 'group' && is_string($sub) ? $sub . ': ' : '') . trim((string)$value);
+                }
+            }
+            if (($q['type'] ?? '') === 'date' && count($parts) === 1) {
+                $parts = [apf_answer_text('date', $parts[0])];   // "05 Mar 2001", as on submitted answers
+            }
+            if ($parts) {
+                $out[$id] = [(string)($q['label'] ?? ''), implode(($q['type'] ?? '') === 'group' ? '; ' : ', ', $parts)];
+            }
+        }
+
+        return $out;
+    }
+
+    /** Applications columns that are not answers, or are exported already. */
+    function apx_internal_column(string $column): bool
+    {
+        static $skip = [
+            'application_id', 'opportunity_id', 'form_answers', 'submitted_by', 'startup_name',
+            'contact_person', 'email', 'phone', 'funding_sought', 'team_size', 'status',
+            'submitted_at', 'created_at', 'updated_at', 'deleted_at', 'business_stage',
+            'registry_startup_uuid', 'rejection_reason', 'questions_rev', 'company_checked', 'verified',
+        ];
+
+        return in_array($column, $skip, true)
+            || (bool)preg_match('/(^|_)id$|_ids?$|_uuid$|token|password|hash|secret|^ai_|^nsp_|_json$|_by$|_at$/i', $column);
+    }
+
+    /** "problem_statement" => "Problem Statement". */
+    function apx_column_heading(string $column): string
+    {
+        $heading = ucwords(str_replace('_', ' ', (string)preg_replace('/_path$/', '', $column)));
+
+        return (string)preg_replace(['/\bPwd\b/', '/\bMel\b/', '/\bPdpo\b/', '/\bUrl\b/'], ['PWD', 'MEL', 'PDPO', 'URL'], $heading);
+    }
+
+    /**
+     * A stored field as text: JSON lists ("Health, Education") and rows of
+     * people ("name: Jane, role: CEO; name: ...") are flattened.
+     */
+    function apx_field_text(mixed $value): string
+    {
+        if ($value === null) {
+            return '';
+        }
+        $text = trim((string)$value);
+        if ($text === '' || ($text[0] !== '[' && $text[0] !== '{')) {
+            return $text;
+        }
+        $data = json_decode($text, true);
+        if (!is_array($data)) {
+            return $text;
+        }
+        $flat = static function (mixed $item) use (&$flat): string {
+            if (!is_array($item)) {
+                return is_scalar($item) ? trim((string)$item) : '';
+            }
+            $parts = [];
+            foreach ($item as $k => $v) {
+                $v = $flat($v);
+                if ($v !== '') {
+                    $parts[] = is_string($k) ? str_replace('_', ' ', $k) . ': ' . $v : $v;
+                }
+            }
+            return implode(array_is_list($item) && !array_filter($item, 'is_array') ? ', ' : (array_is_list($item) ? '; ' : ', '), $parts);
+        };
+
+        return $flat($data);
     }
 
     /**
@@ -264,6 +478,7 @@ if (!function_exists('apx_profiles')) {
             'phone'     => ['Phone', 'Contact', 9],
             'location'  => ['District / Location', 'Profile', 10],
             'gender'    => ['Gender', 'Profile', 7],
+            'dob'       => ['Date of Birth', 'Profile', 8],
             'pwd'       => ['PWDs', 'Profile', 6],
             'refugee'   => ['Refugee', 'Profile', 7],
             'stage'     => ['Stage', 'Business', 9],
@@ -273,6 +488,8 @@ if (!function_exists('apx_profiles')) {
             'attended'  => ['Events Attended', 'Application', 10],
             'status'    => ['Status', 'Application', 8],
             'submitted' => ['Submitted', 'Application', 8],
+            // CSV only: one column per application question (apx_question_columns()).
+            'questions' => ['All application questions (CSV only)', 'Answers', 0],
         ];
     }
 
@@ -295,7 +512,7 @@ if (!function_exists('apx_profiles')) {
             'applicant' => $a['applicant_name'],
             'funding'   => $a['funding_sought'],
             'submitted' => $a['submitted_at'],
-            'location', 'gender', 'pwd', 'refugee', 'stage', 'sector' => $a['profile'][$key],
+            'location', 'gender', 'pwd', 'refugee', 'stage', 'sector', 'dob' => $a['profile'][$key] ?? '',
             default     => $a[$key] ?? '',
         };
     }

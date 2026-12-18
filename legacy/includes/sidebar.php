@@ -125,6 +125,17 @@ $sidebar_category_alias = [
     'human resources' => 'HR',
     'hr management'   => 'HR',
     'hr directory'    => 'HR',
+    'meal'            => 'MEAL',
+    'm&e'             => 'MEAL',
+    'safeguarding'    => 'Safeguarding',
+    'communications'  => 'Communications',
+    'it'              => 'IT',
+    'mel'             => 'MEAL',
+    'monitoring & evaluation' => 'MEAL',
+    'communication'   => 'Communications',
+    'comms'           => 'Communications',
+    'it support'      => 'IT',
+    'ict'             => 'IT',
 ];
 
 $sidebar_pinned = [];   // dashboards: always visible at the top
@@ -167,8 +178,8 @@ foreach ($menu_items as $item) {
 
 // Preferred section order; categories not listed follow alphabetically.
 $sidebar_group_order = [
-    'General', 'HR', 'Programs', 'Applications', 'People', 'Operations', 'Finance',
-    'General Management', 'Reporting', 'Admin', 'Member', 'Applicant',
+    'General', 'HR', 'Programs', 'Applications', 'People', 'MEAL', 'Safeguarding', 'Communications',
+    'Operations', 'Finance', 'IT', 'General Management', 'Reporting', 'Admin', 'Member', 'Applicant',
 ];
 uksort($sidebar_groups, static function (string $a, string $b) use ($sidebar_group_order): int {
     $ia = array_search($a, $sidebar_group_order, true);
@@ -186,6 +197,10 @@ $sidebar_group_icons = [
     'People'             => 'fa-users',
     'Operations'         => 'fa-cogs',
     'Finance'            => 'fa-coins',
+    'MEAL'               => 'fa-chart-line',
+    'Safeguarding'       => 'fa-shield-heart',
+    'Communications'     => 'fa-bullhorn',
+    'IT'                 => 'fa-laptop-code',
     'General Management' => 'fa-briefcase',
     'Reporting'          => 'fa-chart-bar',
     'Admin'              => 'fa-user-shield',
