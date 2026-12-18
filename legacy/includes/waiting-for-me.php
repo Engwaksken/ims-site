@@ -254,6 +254,26 @@ function wfm_items(mysqli $conn, int $uid): array
         }
     }
 
+    // Safeguarding cases I hold that are still open (no details: they are confidential).
+    if (isset($tables['sg_cases'])) {
+        foreach (wfm_rows($conn, "SELECT case_id, case_ref, risk_level, status, next_followup, COALESCE(updated_at, created_at) AS since
+               FROM sg_cases WHERE assigned_to = ? AND status <> 'Closed' ORDER BY next_followup IS NULL, next_followup", 'i', [$uid]) as $r) {
+            $add('Safeguarding case', 'fa-shield-heart', (string)($r['case_ref'] ?: 'Case #' . (int)$r['case_id']),
+                [$r['risk_level'] . ' risk', $r['status'], $r['next_followup'] ? 'Follow up ' . date('j M Y', strtotime((string)$r['next_followup'])) : 'No follow-up date'],
+                $r['since'], $r['next_followup'], 'safeguarding?view=case&id=' . (int)$r['case_id'], 'Open case');
+        }
+    }
+
+    // Communications content I own that is due within a week or overdue.
+    if (isset($tables['comms_content'])) {
+        foreach (wfm_rows($conn, "SELECT item_id, title, content_type, status, due_date, created_at
+               FROM comms_content WHERE owner_id = ? AND status NOT IN ('Published', 'Cancelled')
+                AND due_date IS NOT NULL AND due_date <= DATE_ADD(CURDATE(), INTERVAL 7 DAY) ORDER BY due_date", 'i', [$uid]) as $r) {
+            $add('Communications', 'fa-bullhorn', (string)$r['title'], [$r['content_type'], $r['status']],
+                $r['created_at'], $r['due_date'], 'communications-tracker?edit=' . (int)$r['item_id'], 'Update');
+        }
+    }
+
     usort($items, static fn(array $a, array $b): int => [$a['due'] ?? PHP_INT_MAX, $a['since'] ?? PHP_INT_MAX] <=> [$b['due'] ?? PHP_INT_MAX, $b['since'] ?? PHP_INT_MAX]);
 
     return $items;

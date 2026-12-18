@@ -22,6 +22,7 @@ function ims_notification_link(?string $type, int $id): ?array
     ];
     $withId = [
         'it_support'             => ['it-support?id=', 'Open request'],
+        'safeguarding_case'      => ['safeguarding?view=case&id=', 'Open case'],
         'requisition'            => ['requisitions?id=', 'Open petty cash request'],
         'esign'                  => ['esign?id=', 'Open document'],
         'event_registration'     => ['event-confirm?rid=', 'Confirm attendance'],

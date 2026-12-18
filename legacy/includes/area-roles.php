@@ -22,14 +22,36 @@ declare(strict_types=1);
 if (!defined('AREA_ROLES_KEY')) {
     define('AREA_ROLES_KEY', 'area-roles@2026-12-18');
 }
+// Grants for the Safeguarding and Communications tracker pages, applied once
+// to the roles above that exist (also when they were created earlier).
+if (!defined('AREA_MODULES_KEY')) {
+    define('AREA_MODULES_KEY', 'area-modules@2026-12-18');
+}
+
+if (!function_exists('ims_area_module_grants')) {
+    /** role => ims_allowed permission names for safeguarding.php / communications-tracker.php. */
+    function ims_area_module_grants(): array
+    {
+        $commsTeam = ['comms_tracker.view', 'comms_tracker.manage'];
+        return [
+            'Safeguarding Lead'         => ['safeguarding.view', 'safeguarding.view_all', 'safeguarding.manage', 'safeguarding.trainings'],
+            'Safeguarding Officer'      => ['safeguarding.view', 'safeguarding.view_all', 'safeguarding.manage', 'safeguarding.trainings'],
+            'Safeguarding Focal Person' => ['safeguarding.view'],
+            'Communications Lead'       => array_merge($commsTeam, ['comms_tracker.delete']),
+            'Communications Officer'    => $commsTeam,
+            'Social Media Officer'      => $commsTeam,
+            'Media and Content Officer' => $commsTeam,
+        ];
+    }
+}
 
 if (!function_exists('ims_area_roles')) {
     function ims_area_roles(): array
     {
         // Keep in step with EVENT_OUTREACH_ROLES in event-outreach.php.
         $outreach = ['event-outreach', ['Administrator', 'Programs Lead', 'MEAL Lead', 'Operations/Admin', 'Project Officer', 'Program Director', 'Program Manager', 'Program Officer']];
-        $safeguardingMenu = ['submit-feedback', 'my-feedback', 'view-feedback', 'respond-feedback', 'manage_risk_ratings', 'risk_rating', 'risk_ratings_report'];
-        $commsMenu = ['application-communications', 'event-outreach', 'events'];
+        $safeguardingMenu = ['safeguarding', 'submit-feedback', 'my-feedback', 'view-feedback', 'respond-feedback', 'manage_risk_ratings', 'risk_rating', 'risk_ratings_report'];
+        $commsMenu = ['communications-tracker', 'application-communications', 'event-outreach', 'events'];
 
         return [
             'Safeguarding Lead' => [
@@ -48,7 +70,7 @@ if (!function_exists('ims_area_roles')) {
                 'description' => 'Safeguarding contact for a project or hub: sees concerns and risk ratings and refers cases to the lead.',
                 'actions' => ['feedback.view_all', 'risk_ratings.view'],
                 'pages' => [],
-                'menu' => ['submit-feedback', 'my-feedback', 'view-feedback', 'manage_risk_ratings'],
+                'menu' => ['safeguarding', 'submit-feedback', 'my-feedback', 'view-feedback', 'manage_risk_ratings'],
             ],
             'Communications Lead' => [
                 'description' => 'Leads communications: approves applicant decision messages, event invitations and thank-you messages.',
@@ -99,6 +121,7 @@ if (!function_exists('ims_apply_area_roles')) {
             $applied = (bool)$check->get_result()->fetch_row();
             $check->close();
             if ($applied) {
+                ims_apply_area_module_grants($conn);
                 return;   // the usual case
             }
 
@@ -162,8 +185,56 @@ if (!function_exists('ims_apply_area_roles')) {
                 $mark->execute();
                 $mark->close();
             }
+            ims_apply_area_module_grants($conn);
         } catch (Throwable $e) {
             error_log('ims_apply_area_roles: ' . $e->getMessage());
+        }
+    }
+}
+
+if (!function_exists('ims_apply_area_module_grants')) {
+    function ims_apply_area_module_grants(mysqli $conn): void
+    {
+        static $done = false;
+        if ($done) {
+            return;
+        }
+        $done = true;
+
+        try {
+            $key = AREA_MODULES_KEY;
+            $check = $conn->prepare('SELECT 1 FROM menu_relocations_applied WHERE relocation_key = ?');
+            if (!$check) {
+                return;
+            }
+            $check->bind_param('s', $key);
+            $check->execute();
+            $applied = (bool)$check->get_result()->fetch_row();
+            $check->close();
+            if ($applied) {
+                return;
+            }
+
+            require_once __DIR__ . '/roles.php';
+            require_once __DIR__ . '/permissions.php';
+            if (!ims_perm_ensure_tables($conn)) {
+                return;
+            }
+            $existing = ims_custom_roles($conn, true);
+            foreach (ims_area_module_grants() as $role => $actions) {
+                if (isset($existing[$role])) {
+                    ims_perm_grant_many_for_role($conn, $role, array_map('ims_action_key', $actions));
+                }
+            }
+
+            $mark = $conn->prepare('INSERT IGNORE INTO menu_relocations_applied (relocation_key) VALUES (?)');
+            if ($mark) {
+                $mark->bind_param('s', $key);
+                $mark->execute();
+                $mark->close();
+            }
+        } catch (Throwable $e) {
+            error_log('ims_apply_area_module_grants: ' . $e->getMessage());
         }
     }
 }
