@@ -50,3 +50,13 @@ CREATE TABLE IF NOT EXISTS sg_trainings (
     KEY idx_sg_training_user (user_id),
     KEY idx_sg_training_expiry (expires_on)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Anonymous reports with a tracking code, and messages to the reporter.
+ALTER TABLE sg_cases
+    ADD COLUMN is_anonymous TINYINT(1) NOT NULL DEFAULT 0,
+    ADD COLUMN tracking_hash CHAR(64) NULL,
+    ADD COLUMN reporter_contact VARCHAR(190) NULL,
+    ADD UNIQUE KEY uq_sg_tracking (tracking_hash);
+ALTER TABLE sg_case_actions
+    ADD COLUMN shared_with_reporter TINYINT(1) NOT NULL DEFAULT 0,
+    ADD COLUMN from_reporter TINYINT(1) NOT NULL DEFAULT 0;

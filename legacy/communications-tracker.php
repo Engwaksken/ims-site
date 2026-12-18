@@ -7,7 +7,9 @@ declare(strict_types=1);
 |--------------------------------------------------------------------------
 | view=content  content plan and log (?edit=ID to edit, ?download=csv)
 | view=media    media coverage log (?edit=ID, ?download=csv)
-| view=summary  one month at a glance (?month=YYYY-MM)
+| view=stats    channel figures for a week or month (?ptype=week|month&period=Y-m-d)
+| view=report   weekly / monthly report (?ptype=&period=, ?download=csv, print)
+|               (view=summary, the older monthly summary, opens the report)
 */
 
 ob_start();
@@ -45,7 +47,22 @@ if (!ct_ensure_schema($conn)) {
 
 $canManage = ct_can('manage');
 $canDelete = ct_can('delete');
-$view = in_array($_GET['view'] ?? '', ['media', 'summary'], true) ? (string)$_GET['view'] : 'content';
+$view = (string)($_GET['view'] ?? '');
+$view = $view === 'summary' ? 'report' : (in_array($view, ['media', 'stats', 'report'], true) ? $view : 'content');
+// Week or month, and the period start (Monday / 1st) for the stats and report views.
+$ptype = ($_GET['ptype'] ?? $_POST['ptype'] ?? '') === 'week' ? 'week' : 'month';
+if ($view === 'stats' && !isset($_GET['ptype']) && !isset($_POST['ptype'])) {
+    $ptype = 'week';
+}
+$periods = ct_periods($ptype);
+$requestedPeriod = (string)($_GET['period'] ?? $_POST['period'] ?? '');
+if ($requestedPeriod === '' && preg_match('/^\d{4}-\d{2}$/', (string)($_GET['month'] ?? ''))) {
+    $requestedPeriod = $_GET['month'] . '-01';   // links from the older monthly summary
+}
+$period = isset($periods[$requestedPeriod]) ? $requestedPeriod : (string)array_key_first($periods);
+if ($view === 'report' && $requestedPeriod === '' && $ptype === 'week') {
+    $period = ct_period_previous('week', $period);   // a weekly report is usually about last week
+}
 
 /*
 |--------------------------------------------------------------------------
@@ -59,6 +76,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     }
     $action = (string)($_POST['action'] ?? '');
     $back = 'communications-tracker' . ($view !== 'content' ? '?view=' . $view : '');
+    if ($view === 'stats') {
+        $back .= '&ptype=' . $ptype . '&period=' . $period;
+    }
     if (!$canManage || (str_ends_with($action, '_delete') && !$canDelete)) {
         $go($back, 'You cannot change these entries.', 'danger');
     }
@@ -80,6 +100,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             }
             log_action($uid, $id > 0 ? 'Edit Media Coverage' : 'Add Media Coverage', 'comms_media', $result['id'], ct_text($_POST, 'outlet'));
             $go('communications-tracker?view=media', 'Coverage saved.');
+        } elseif ($action === 'metrics_save') {
+            $result = ct_save_metrics($conn, $ptype, $period, is_array($_POST['m'] ?? null) ? $_POST['m'] : [], $uid);
+            log_action($uid, 'Save Channel Figures', 'comms_metrics', 0, ct_period_label($ptype, $period));
+            $to = 'communications-tracker?view=stats&ptype=' . $ptype . '&period=' . $period;
+            if ($result['errors']) {
+                $go($to, 'Saved the rest, but check: ' . implode(' ', array_slice($result['errors'], 0, 4)), 'warning');
+            }
+            $go($to, 'Figures for ' . ct_period_label($ptype, $period) . ' saved (' . $result['saved'] . ' channel' . ($result['saved'] === 1 ? '' : 's') . ').');
         } elseif ($action === 'content_delete') {
             ct_exec($conn, 'DELETE FROM comms_content WHERE item_id = ?', 'i', [$id]);
             log_action($uid, 'Delete Comms Content', 'comms_content', $id, '');
@@ -110,6 +138,16 @@ $old = $_SESSION['ct_old'] ?? [];
 unset($_SESSION['ct_old']);
 $fmt = static fn(?string $d): string => $d ? date('d M Y', strtotime($d)) : '-';
 $num = static fn($n): string => $n === null || $n === '' ? '-' : number_format((int)$n);
+// "320 likes, 12 comments" for a content row's engagement tooltip.
+$breakdown = static function (array $r): string {
+    $parts = [];
+    foreach (['likes', 'comments', 'shares', 'clicks'] as $k) {
+        if (($r[$k] ?? null) !== null) {
+            $parts[] = number_format((int)$r[$k]) . ' ' . $k;
+        }
+    }
+    return implode(', ', $parts);
+};
 
 if ($view === 'content') {
     $items = ct_content($conn, $filters);
@@ -133,9 +171,31 @@ if ($view === 'content') {
     $editing = $canManage ? ct_media_item($conn, (int)($_GET['edit'] ?? 0)) : null;
     $form = $old ?: ($editing ?? []);
     $showForm = $canManage && ($editing || $old || isset($_GET['add']));
+} elseif ($view === 'stats') {
+    $saved = ct_metrics_for($conn, $ptype, $period);
+    $previous = ct_metrics_for($conn, $ptype, ct_period_previous($ptype, $period));
 } else {
-    $month = isset($months[$filters['month']]) ? $filters['month'] : array_key_first($months);
-    $summary = ct_summary($conn, $month);
+    $report = ct_report($conn, $ptype, $period);
+    if (($_GET['download'] ?? '') === 'csv') {
+        $rows = [['Report', $report['label']], [], ['Channel', 'Followers', 'New followers', 'Posts', 'Reach', 'Impressions', 'Views', 'Likes', 'Comments', 'Shares', 'Clicks', 'Engagements',
+            'Users', 'New users', 'Sessions', 'Page views', 'Avg engagement (s)', 'Engagement rate %', 'Notes']];
+        foreach ($report['channels'] as $channel => $r) {
+            $rows[] = [$channel . (!empty($r['from_weeks']) ? ' (sum of ' . $r['from_weeks'] . ' week' . ($r['from_weeks'] > 1 ? 's' : '') . ')' : ''), $r['followers'], $r['new_followers'], $r['posts'], $r['reach'], $r['impressions'], $r['views'],
+                $r['likes'], $r['comments'], $r['shares'], $r['clicks'], ct_engagements($r), $r['website_users'], $r['new_users'], $r['sessions'], $r['pageviews'],
+                $r['avg_engagement_sec'], $r['engagement_rate'], $r['notes'] ?? ''];
+        }
+        $rows[] = [];
+        $rows[] = ['Content published', 'Type', 'Channels', 'Published', 'Reach', 'Views', 'Likes', 'Comments', 'Shares', 'Clicks', 'Engagements', 'Link'];
+        foreach ($report['content'] as $c) {
+            $rows[] = [$c['title'], $c['content_type'], str_replace(',', ', ', (string)$c['channels']), $c['published_on'], $c['reach'], $c['views'], $c['likes'], $c['comments'], $c['shares'], $c['clicks'], $c['engagements'], $c['link']];
+        }
+        $rows[] = [];
+        $rows[] = ['Media coverage', 'Outlet', 'Type', 'Tone', 'Link'];
+        foreach ($report['media'] as $m) {
+            $rows[] = [$m['headline'], $m['outlet'], $m['media_type'], $m['tone'], $m['link']];
+        }
+        ct_csv('communications-report-' . $ptype . '-' . $period, array_shift($rows), $rows);
+    }
 }
 $statusBadge = ['Idea' => 'badge-secondary', 'Drafting' => 'badge-info', 'In review' => 'badge-warning', 'Scheduled' => 'badge-purple', 'Published' => 'badge-success', 'Cancelled' => 'badge-secondary'];
 $toneBadge = ['Positive' => 'badge-success', 'Neutral' => 'badge-secondary', 'Negative' => 'badge-danger'];
@@ -161,6 +221,31 @@ include 'includes/header.php';
 .ct-bars li { display: grid; grid-template-columns: 160px 1fr 40px; gap: 10px; align-items: center; }
 .ct-bar { height: 10px; border-radius: 999px; background: var(--brand-500, #4f46e5); min-width: 4px; }
 .ct-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; align-items: start; }
+.ct-channel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; align-items: start; }
+.ct-channel { border: 0; padding: 0; margin: 0; min-width: 0; }
+.ct-channel .card-header { display: flex; justify-content: space-between; align-items: center; }
+.ct-metric-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.ct-metric-fields .form-group { margin: 0; }
+.ct-metric-fields label { font-size: 12px; }
+.ct-sticky-save { position: sticky; bottom: 0; z-index: 5; padding: 12px 0; background: linear-gradient(transparent, var(--surface-page, #f8fafc) 35%); }
+.ct-chg { font-size: 11px; font-weight: 700; white-space: nowrap; }
+.ct-up { color: var(--green-fg, #15803d); }
+.ct-down { color: var(--red-fg, #b91c1c); }
+.ct-flat { color: var(--ink-400, #6b7280); }
+.ct-stat-chg { display: block; font-size: 12px; }
+.ct-dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; margin: 0; }
+.ct-dl dt { color: var(--ink-400, #6b7280); font-weight: 600; }
+.ct-dl dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.ct-report-title { margin: 0; font-size: 20px; }
+.ct-report-sub { margin: 2px 0 14px; }
+.ct-report { display: grid; gap: 20px; }
+@media print {
+    .sidebar, .top-header, .ct-noprint, .ct-tabbar, .hero-actions, .page-hero, .notifications, .app-footer { display: none !important; }
+    .main-content, .content-wrapper { margin: 0 !important; padding: 0 !important; }
+    .card { box-shadow: none !important; break-inside: avoid; }
+    a[href]::after { content: none !important; }
+}
+@media (max-width: 420px) { .ct-metric-fields { grid-template-columns: 1fr; } }
 @media (max-width: 600px) { .ct-filters .form-control { width: 100%; max-width: none; } .ct-bars li { grid-template-columns: 110px 1fr 34px; } }
 </style>
 
@@ -173,13 +258,17 @@ include 'includes/header.php';
         <div class="hero-actions">
             <?php if ($canManage && $view === 'content'): ?><a class="btn btn-primary" href="communications-tracker?add=1"><i class="fas fa-plus" aria-hidden="true"></i> Add content</a><?php endif; ?>
             <?php if ($canManage && $view === 'media'): ?><a class="btn btn-primary" href="communications-tracker?view=media&amp;add=1"><i class="fas fa-plus" aria-hidden="true"></i> Add coverage</a><?php endif; ?>
-            <?php if ($view !== 'summary'): ?><a class="btn" href="communications-tracker?<?= $esc($query(['download' => 'csv'])) ?>"><i class="fas fa-file-csv" aria-hidden="true"></i> Download CSV</a><?php endif; ?>
+            <?php if ($view === 'content' || $view === 'media'): ?><a class="btn" href="communications-tracker?<?= $esc($query(['download' => 'csv'])) ?>"><i class="fas fa-file-csv" aria-hidden="true"></i> Download CSV</a><?php endif; ?>
+            <?php if ($view === 'report'): ?>
+                <a class="btn" href="communications-tracker?view=report&amp;ptype=<?= $ptype ?>&amp;period=<?= $period ?>&amp;download=csv"><i class="fas fa-file-csv" aria-hidden="true"></i> Download CSV</a>
+                <button type="button" class="btn" onclick="window.print()"><i class="fas fa-print" aria-hidden="true"></i> Print / save as PDF</button>
+            <?php endif; ?>
         </div>
     </div>
 
     <div class="card ct-tabbar">
         <nav class="tab-nav" aria-label="Communications tracker views">
-            <?php foreach (['content' => ['fa-pen-nib', 'Content'], 'media' => ['fa-newspaper', 'Media coverage'], 'summary' => ['fa-chart-simple', 'Monthly summary']] as $key => [$icon, $label]): ?>
+            <?php foreach (['content' => ['fa-pen-nib', 'Content'], 'media' => ['fa-newspaper', 'Media coverage'], 'stats' => ['fa-chart-line', 'Channel stats'], 'report' => ['fa-file-lines', 'Weekly & monthly reports']] as $key => [$icon, $label]): ?>
                 <a class="tab-btn<?= $view === $key ? ' active' : '' ?>" href="communications-tracker<?= $key === 'content' ? '' : '?view=' . $key ?>"<?= $view === $key ? ' aria-current="page"' : '' ?>><i class="fas <?= $icon ?>" aria-hidden="true"></i> <?= $label ?></a>
             <?php endforeach; ?>
         </nav>
@@ -203,8 +292,14 @@ include 'includes/header.php';
                     <?php foreach (CT_CHANNELS as $c): ?><label><input type="checkbox" name="channels[]" value="<?= $esc($c) ?>"<?= in_array($c, (array)($form['channels'] ?? []), true) ? ' checked' : '' ?>> <?= $esc($c) ?></label><?php endforeach; ?>
                 </div></fieldset>
                 <div class="form-group ct-wide"><label for="ctLink">Link</label><input id="ctLink" name="link" class="form-control" maxlength="500" value="<?= $val('link') ?>" placeholder="https://..."></div>
+                <div class="form-group ct-wide"><p class="cell-muted" style="margin:0">Figures from the post's insights. Update them as they grow (e.g. after 7 days); engagements are worked out from likes, comments, shares and clicks.</p></div>
                 <div class="form-group"><label for="ctReach">Reach (people who saw it)</label><input id="ctReach" name="reach" class="form-control" inputmode="numeric" value="<?= $val('reach') ?>" placeholder="e.g. 4,500"></div>
-                <div class="form-group"><label for="ctEng">Engagements (likes, shares, comments, clicks)</label><input id="ctEng" name="engagements" class="form-control" inputmode="numeric" value="<?= $val('engagements') ?>"></div>
+                <div class="form-group"><label for="ctViews">Views</label><input id="ctViews" name="views" class="form-control" inputmode="numeric" value="<?= $val('views') ?>"></div>
+                <div class="form-group"><label for="ctLikes">Likes / reactions</label><input id="ctLikes" name="likes" class="form-control" inputmode="numeric" value="<?= $val('likes') ?>"></div>
+                <div class="form-group"><label for="ctComments">Comments</label><input id="ctComments" name="comments" class="form-control" inputmode="numeric" value="<?= $val('comments') ?>"></div>
+                <div class="form-group"><label for="ctShares">Shares / reposts</label><input id="ctShares" name="shares" class="form-control" inputmode="numeric" value="<?= $val('shares') ?>"></div>
+                <div class="form-group"><label for="ctClicks">Link clicks</label><input id="ctClicks" name="clicks" class="form-control" inputmode="numeric" value="<?= $val('clicks') ?>"></div>
+                <div class="form-group"><label for="ctEng">Engagements (only if you have just a total)</label><input id="ctEng" name="engagements" class="form-control" inputmode="numeric" value="<?= $val('engagements') ?>"></div>
                 <div class="form-group ct-wide"><label for="ctNotes">Notes</label><textarea id="ctNotes" name="notes" class="form-control" rows="2" maxlength="5000"><?= $val('notes') ?></textarea></div>
             </div>
             <div class="ct-row-actions" style="margin-top:16px">
@@ -237,7 +332,7 @@ include 'includes/header.php';
         <?php else: ?>
             <div class="table-responsive">
                 <table class="table">
-                    <thead><tr><th>Content</th><th>Status</th><th>Owner</th><th>Due</th><th>Published</th><th class="ct-num">Reach</th><th class="ct-num">Engagements</th><?php if ($canManage): ?><th>Actions</th><?php endif; ?></tr></thead>
+                    <thead><tr><th>Content</th><th>Status</th><th>Owner</th><th>Due</th><th>Published</th><th class="ct-num">Reach</th><th class="ct-num">Views</th><th class="ct-num">Engagements</th><?php if ($canManage): ?><th>Actions</th><?php endif; ?></tr></thead>
                     <tbody>
                     <?php foreach ($items as $r): $late = !in_array($r['status'], ['Published', 'Cancelled'], true) && $r['due_date'] && $r['due_date'] < date('Y-m-d'); ?>
                         <tr>
@@ -248,7 +343,8 @@ include 'includes/header.php';
                             <td class="<?= $late ? 'ct-overdue' : '' ?>"><?= $fmt($r['due_date']) ?><?= $late ? ' (overdue)' : '' ?></td>
                             <td><?= $fmt($r['published_on']) ?></td>
                             <td class="ct-num"><?= $num($r['reach']) ?></td>
-                            <td class="ct-num"><?= $num($r['engagements']) ?></td>
+                            <td class="ct-num"><?= $num($r['views'] ?? null) ?></td>
+                            <td class="ct-num" title="<?= $esc($breakdown($r)) ?>"><?= $num($r['engagements']) ?></td>
                             <?php if ($canManage): ?>
                             <td><div class="ct-row-actions">
                                 <a class="btn btn-info btn-sm" href="communications-tracker?edit=<?= (int)$r['item_id'] ?>" aria-label="Edit <?= $esc($r['title']) ?>"><i class="fas fa-pen" aria-hidden="true"></i></a>
@@ -333,51 +429,188 @@ include 'includes/header.php';
         </div>
     </div>
 
-<?php else: ?>
-    <div class="card">
+<?php elseif ($view === 'stats'): ?>
+    <div class="card ct-noprint">
         <div class="card-body">
             <form method="GET" action="communications-tracker" class="ct-filters">
-                <input type="hidden" name="view" value="summary">
-                <label for="ctMonth">Month</label>
-                <select id="ctMonth" name="month" class="form-control" onchange="this.form.submit()"><?php foreach ($months as $m => $l): ?><option value="<?= $m ?>"<?= $month === $m ? ' selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select>
+                <input type="hidden" name="view" value="stats">
+                <label for="ctPtype">Figures for</label>
+                <select id="ctPtype" name="ptype" class="form-control" onchange="this.form.period.value=''; this.form.submit()"><option value="week"<?= $ptype === 'week' ? ' selected' : '' ?>>A week</option><option value="month"<?= $ptype === 'month' ? ' selected' : '' ?>>A month</option></select>
+                <select name="period" class="form-control" aria-label="Period" onchange="this.form.submit()"><?php foreach ($periods as $p => $l): ?><option value="<?= $p ?>"<?= $period === $p ? ' selected' : '' ?>><?= $esc($l) ?></option><?php endforeach; ?></select>
                 <noscript><button type="submit" class="btn btn-primary btn-sm">Show</button></noscript>
+                <a class="btn btn-secondary btn-sm" href="communications-tracker?view=report&amp;ptype=<?= $ptype ?>&amp;period=<?= $period ?>"><i class="fas fa-file-lines" aria-hidden="true"></i> See this report</a>
+            </form>
+            <p class="cell-muted" style="margin:10px 0 0">Copy each channel's figures for <?= $esc(ct_period_label($ptype, $period)) ?> from its insights page. Leave a channel blank if you do not use it. Monthly reports add up the weeks when no monthly figures are entered.</p>
+        </div>
+    </div>
+
+    <form method="POST" action="communications-tracker?view=stats">
+        <?= csrf_field() ?><input type="hidden" name="action" value="metrics_save"><input type="hidden" name="ptype" value="<?= $ptype ?>"><input type="hidden" name="period" value="<?= $period ?>">
+        <div class="ct-channel-grid">
+            <?php foreach (ct_metric_channels() as $channel => [$kind, $icon, $where]): $row = $saved[$channel] ?? []; $prev = $previous[$channel] ?? []; ?>
+                <fieldset class="card ct-channel"<?= $canManage ? '' : ' disabled' ?>>
+                    <legend class="sr-only"><?= $esc($channel) ?></legend>
+                    <div class="card-header"><h3><i class="<?= $icon ?>" aria-hidden="true"></i> <?= $esc($channel === 'Website' ? 'Website (Google Analytics)' : ($channel === 'Email' ? 'Email newsletter' : $channel)) ?></h3><?php if ($row): ?><span class="badge badge-success">Saved</span><?php endif; ?></div>
+                    <div class="card-body">
+                        <p class="cell-muted" style="margin:0 0 10px"><i class="fas fa-circle-info" aria-hidden="true"></i> <?= $esc($where) ?></p>
+                        <div class="ct-metric-fields">
+                            <?php foreach (ct_metric_fields($kind, $channel) as $field => $label): $id = 'm_' . md5($channel . $field); ?>
+                                <div class="form-group">
+                                    <label for="<?= $id ?>"><?= $esc($label) ?></label>
+                                    <input id="<?= $id ?>" name="m[<?= $esc($channel) ?>][<?= $field ?>]" class="form-control" inputmode="<?= $field === 'engagement_rate' ? 'decimal' : 'numeric' ?>" value="<?= $esc($row[$field] ?? '') ?>"<?= isset($prev[$field]) && $prev[$field] !== null ? ' placeholder="last: ' . $esc(str_contains((string)$prev[$field], '.') ? rtrim(rtrim((string)$prev[$field], '0'), '.') : (string)$prev[$field]) . '"' : '' ?>>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                        <div class="form-group" style="margin:10px 0 0"><label for="<?= 'n_' . md5($channel) ?>"><?= $kind === 'website' ? 'Top pages, sources or campaigns' : 'Highlights / notes' ?></label><input id="<?= 'n_' . md5($channel) ?>" name="m[<?= $esc($channel) ?>][notes]" class="form-control" maxlength="2000" value="<?= $esc($row['notes'] ?? '') ?>"></div>
+                    </div>
+                </fieldset>
+            <?php endforeach; ?>
+        </div>
+        <?php if ($canManage): ?><div class="ct-sticky-save"><button type="submit" class="btn btn-primary"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save figures for <?= $esc(ct_period_label($ptype, $period)) ?></button></div><?php endif; ?>
+    </form>
+
+<?php else:
+    $r = $report;
+    $pct = static function (?float $change, bool $badIsUp = false): string {
+        if ($change === null) {
+            return '';
+        }
+        $up = $change >= 0;
+        $cls = $change == 0.0 ? 'ct-flat' : (($up xor $badIsUp) ? 'ct-up' : 'ct-down');
+        return ' <span class="ct-chg ' . $cls . '">' . ($up ? '&#9650; ' : '&#9660; ') . abs($change) . '%</span>';
+    };
+    $n = static fn($v): string => $v === null || $v === '' ? '-' : number_format((float)$v, fmod((float)$v, 1.0) == 0.0 ? 0 : 1);
+    $web = $r['channels']['Website'] ?? null; $webBefore = $r['before']['Website'] ?? null;
+    $mail = $r['channels']['Email'] ?? null; $mailBefore = $r['before']['Email'] ?? null;
+?>
+    <div class="card ct-noprint">
+        <div class="card-body">
+            <form method="GET" action="communications-tracker" class="ct-filters">
+                <input type="hidden" name="view" value="report">
+                <label for="ctRptype">Report</label>
+                <select id="ctRptype" name="ptype" class="form-control" onchange="this.form.period.value=''; this.form.submit()"><option value="week"<?= $ptype === 'week' ? ' selected' : '' ?>>Weekly</option><option value="month"<?= $ptype === 'month' ? ' selected' : '' ?>>Monthly</option></select>
+                <select name="period" class="form-control" aria-label="Period" onchange="this.form.submit()"><?php foreach ($periods as $p => $l): ?><option value="<?= $p ?>"<?= $period === $p ? ' selected' : '' ?>><?= $esc($l) ?></option><?php endforeach; ?></select>
+                <noscript><button type="submit" class="btn btn-primary btn-sm">Show</button></noscript>
+                <?php if ($canManage): ?><a class="btn btn-secondary btn-sm" href="communications-tracker?view=stats&amp;ptype=<?= $ptype ?>&amp;period=<?= $period ?>"><i class="fas fa-pen" aria-hidden="true"></i> Enter figures for this <?= $ptype ?></a><?php endif; ?>
             </form>
         </div>
     </div>
 
-    <div class="stats-grid">
-        <?php foreach ([['Published', $summary['published'], 'fa-paper-plane', 'bg-primary', 'communications-tracker?status=Published&month=' . $month],
-            ['Reach', $summary['reach'], 'fa-eye', 'bg-blue', ''], ['Engagements', $summary['engagements'], 'fa-heart', 'bg-green', ''],
-            ['Media mentions', $summary['media'], 'fa-newspaper', 'bg-amber', 'communications-tracker?view=media&month=' . $month]] as [$label, $count, $icon, $bg, $href]): ?>
-            <<?= $href ? 'a href="' . $esc($href) . '"' : 'div' ?> class="stat-card" data-stat-filter="none">
-                <div class="stat-icon <?= $bg ?>"><i class="fas <?= $icon ?>" aria-hidden="true"></i></div>
-                <div class="stat-info"><span class="stat-label"><?= $label ?></span><span class="stat-value"><?= number_format((int)$count) ?></span></div>
-            </<?= $href ? 'a' : 'div' ?>>
-        <?php endforeach; ?>
-    </div>
+    <div class="ct-report">
+        <h2 class="ct-report-title">Communications report: <?= $esc($r['label']) ?></h2>
+        <p class="cell-muted ct-report-sub"><?= date('j M Y', strtotime($r['start'])) ?> to <?= date('j M Y', strtotime($r['end'])) ?> &middot; changes compared with <?= $esc($r['previous_label']) ?></p>
 
-    <div class="ct-two">
-        <?php foreach (['Published by type' => $summary['by_type'], 'Published by channel' => $summary['by_channel']] as $heading => $counts): $max = max([1] + array_values($counts)); ?>
-            <div class="card">
-                <div class="card-header"><h3><?= $heading ?></h3></div>
-                <div class="card-body">
-                    <?php if (!$counts): ?><p class="text-muted">Nothing published in <?= $esc($months[$month]) ?>.</p><?php else: ?>
-                    <ul class="ct-bars"><?php foreach ($counts as $name => $n): ?><li><span><?= $esc($name) ?></span><span class="ct-bar" style="width:<?= round($n / $max * 100) ?>%" aria-hidden="true"></span><strong class="ct-num"><?= (int)$n ?></strong></li><?php endforeach; ?></ul>
-                    <?php endif; ?>
+        <div class="stats-grid">
+            <?php foreach ([
+                ['Social reach', $r['social']['reach'], $r['social_before']['reach'], 'fa-eye', 'bg-primary'],
+                ['Social engagements', $r['social']['engagements'], $r['social_before']['engagements'], 'fa-heart', 'bg-green'],
+                ['New followers', $r['social']['new_followers'], $r['social_before']['new_followers'], 'fa-user-plus', 'bg-blue'],
+                ['Website users', $web['website_users'] ?? null, $webBefore['website_users'] ?? null, 'fa-globe', 'bg-amber'],
+                ['Content published', count($r['content']), null, 'fa-paper-plane', 'bg-primary'],
+                ['Media mentions', count($r['media']), null, 'fa-newspaper', 'bg-blue'],
+            ] as [$label, $value, $before, $icon, $bg]): ?>
+                <div class="stat-card" data-stat-filter="none">
+                    <div class="stat-icon <?= $bg ?>"><i class="fas <?= $icon ?>" aria-hidden="true"></i></div>
+                    <div class="stat-info"><span class="stat-label"><?= $label ?></span><span class="stat-value"><?= $n($value) ?></span><?php if ($before !== null && $value !== null): ?><span class="ct-stat-chg"><?= $pct(ct_change($value, $before)) ?: '&nbsp;' ?></span><?php endif; ?></div>
                 </div>
-            </div>
-        <?php endforeach; ?>
+            <?php endforeach; ?>
+        </div>
+
         <div class="card">
-            <div class="card-header"><h3>Media coverage by tone</h3></div>
+            <div class="card-header"><h3><i class="fas fa-share-nodes" aria-hidden="true"></i> Social media by channel</h3></div>
             <div class="card-body">
-                <?php foreach ($summary['tones'] as $tone => $n): ?><p style="margin:0 0 6px"><span class="badge <?= $toneBadge[$tone] ?>"><?= $tone ?></span> <strong><?= (int)$n ?></strong></p><?php endforeach; ?>
+            <?php $socialRows = array_filter($r['channels'], static fn($row, $ch) => (ct_metric_channels()[$ch][0] ?? '') === 'social', ARRAY_FILTER_USE_BOTH); ?>
+            <?php if (!$socialRows): ?>
+                <p class="text-muted" style="margin:0">No social media figures for this <?= $ptype ?> yet.<?php if ($canManage): ?> <a href="communications-tracker?view=stats&amp;ptype=<?= $ptype ?>&amp;period=<?= $period ?>">Enter them</a>.<?php endif; ?></p>
+            <?php else: ?>
+                <div class="table-responsive"><table class="table">
+                    <thead><tr><th>Channel</th><th class="ct-num">Followers</th><th class="ct-num">New</th><th class="ct-num">Posts</th><th class="ct-num">Reach</th><th class="ct-num">Impressions</th><th class="ct-num">Views</th><th class="ct-num">Likes</th><th class="ct-num">Comments</th><th class="ct-num">Shares</th><th class="ct-num">Clicks</th><th class="ct-num">Engagements</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($socialRows as $ch => $row): $prev = $r['before'][$ch] ?? []; ?>
+                        <tr>
+                            <td><strong><?= $esc($ch) ?></strong><?php if (!empty($row['from_weeks'])): ?><div class="cell-muted">sum of <?= (int)$row['from_weeks'] ?> week<?= $row['from_weeks'] > 1 ? 's' : '' ?></div><?php endif; ?><?php if (!empty($row['notes'])): ?><div class="cell-muted"><?= $esc($row['notes']) ?></div><?php endif; ?></td>
+                            <td class="ct-num"><?= $n($row['followers']) ?></td>
+                            <td class="ct-num"><?= $n($row['new_followers']) ?></td>
+                            <td class="ct-num"><?= $n($row['posts']) ?></td>
+                            <td class="ct-num"><?= $n($row['reach']) ?><?= $pct(ct_change($row['reach'], $prev['reach'] ?? null)) ?></td>
+                            <td class="ct-num"><?= $n($row['impressions']) ?></td>
+                            <td class="ct-num"><?= $n($row['views']) ?></td>
+                            <td class="ct-num"><?= $n($row['likes']) ?></td>
+                            <td class="ct-num"><?= $n($row['comments']) ?></td>
+                            <td class="ct-num"><?= $n($row['shares']) ?></td>
+                            <td class="ct-num"><?= $n($row['clicks']) ?></td>
+                            <td class="ct-num"><strong><?= $n(ct_engagements($row)) ?></strong><?= $pct(ct_change(ct_engagements($row), $prev ? ct_engagements($prev) : null)) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                    <tfoot><tr><th>All social</th><th class="ct-num"><?= $n($r['social']['followers']) ?></th><th class="ct-num"><?= $n($r['social']['new_followers']) ?></th><th class="ct-num"><?= $n($r['social']['posts']) ?></th><th class="ct-num"><?= $n($r['social']['reach']) ?></th><th class="ct-num"><?= $n($r['social']['impressions']) ?></th><th class="ct-num"><?= $n($r['social']['views']) ?></th><th colspan="4"></th><th class="ct-num"><?= $n($r['social']['engagements']) ?></th></tr></tfoot>
+                </table></div>
+            <?php endif; ?>
             </div>
         </div>
+
+        <div class="ct-two">
+            <div class="card">
+                <div class="card-header"><h3><i class="fas fa-globe" aria-hidden="true"></i> Website (Google Analytics)</h3></div>
+                <div class="card-body">
+                <?php if (!$web): ?><p class="text-muted" style="margin:0">No website figures for this <?= $ptype ?>.</p><?php else: ?>
+                    <dl class="ct-dl">
+                        <?php foreach (ct_metric_fields('website') as $f => $label): ?>
+                            <dt><?= $esc($label) ?></dt><dd><?= $n($web[$f]) ?><?= $f === 'engagement_rate' && $web[$f] !== null ? '%' : '' ?><?= $pct(ct_change($web[$f], $webBefore[$f] ?? null)) ?></dd>
+                        <?php endforeach; ?>
+                    </dl>
+                    <?php if (!empty($web['notes'])): ?><p style="margin:10px 0 0"><strong>Top pages / sources:</strong> <?= $esc($web['notes']) ?></p><?php endif; ?>
+                    <?php if (!empty($web['from_weeks'])): ?><p class="cell-muted" style="margin:6px 0 0">Added up from <?= (int)$web['from_weeks'] ?> weeks: users and new users may count the same person more than once.</p><?php endif; ?>
+                <?php endif; ?>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header"><h3><i class="fas fa-envelope" aria-hidden="true"></i> Email newsletter</h3></div>
+                <div class="card-body">
+                <?php if (!$mail): ?><p class="text-muted" style="margin:0">No email figures for this <?= $ptype ?>.</p><?php else: ?>
+                    <dl class="ct-dl">
+                        <?php foreach (ct_metric_fields('email') as $f => $label): ?><dt><?= $esc($label) ?></dt><dd><?= $n($mail[$f]) ?><?= $pct(ct_change($mail[$f], $mailBefore[$f] ?? null)) ?></dd><?php endforeach; ?>
+                        <?php if ($mail['posts'] && $mail['followers'] && $mail['views'] !== null): ?><dt>Open rate</dt><dd><?= round($mail['views'] / max(1, $mail['followers'] * $mail['posts']) * 100, 1) ?>%</dd><?php endif; ?>
+                    </dl>
+                <?php endif; ?>
+                </div>
+            </div>
+        </div>
+
         <div class="card">
-            <div class="card-header"><h3>Work in progress (today)</h3></div>
+            <div class="card-header"><h3><i class="fas fa-trophy" aria-hidden="true"></i> Content published (<?= count($r['content']) ?>)<?php if ($r['by_type']): ?> <span class="cell-muted" style="font-weight:500"><?= $esc(implode(', ', array_map(static fn($t, $c) => "{$c} {$t}", array_keys($r['by_type']), $r['by_type']))) ?></span><?php endif; ?></h3></div>
             <div class="card-body">
-                <p style="margin:0 0 6px"><a href="communications-tracker?status=open"><strong><?= (int)$summary['open'] ?></strong> items not yet published</a></p>
-                <p style="margin:0"><a href="communications-tracker?status=overdue" class="<?= $summary['overdue'] ? 'ct-overdue' : '' ?>"><strong><?= (int)$summary['overdue'] ?></strong> past their due date</a></p>
+            <?php if (!$r['content']): ?><p class="text-muted" style="margin:0">Nothing marked as published in this period.</p><?php else: ?>
+                <div class="table-responsive"><table class="table">
+                    <thead><tr><th>Content</th><th>Published</th><th class="ct-num">Reach</th><th class="ct-num">Views</th><th class="ct-num">Likes</th><th class="ct-num">Comments</th><th class="ct-num">Shares</th><th class="ct-num">Clicks</th><th class="ct-num">Engagements</th></tr></thead>
+                    <tbody><?php foreach ($r['content'] as $i => $c): ?>
+                        <tr>
+                            <td><?= $i < 3 && $c['engagements'] ? '<i class="fas fa-star" style="color:#f59e0b" title="Top ' . ($i + 1) . '" aria-label="Top ' . ($i + 1) . '"></i> ' : '' ?><strong><?php if ($c['link']): ?><a href="<?= $esc($c['link']) ?>" target="_blank" rel="noopener noreferrer"><?= $esc($c['title']) ?></a><?php else: ?><?= $esc($c['title']) ?><?php endif; ?></strong><div class="cell-muted"><?= $esc(implode(' - ', array_filter([$c['content_type'], str_replace(',', ', ', (string)$c['channels']), $c['owner_name']]))) ?></div></td>
+                            <td><?= $fmt($c['published_on']) ?></td>
+                            <?php foreach (['reach', 'views', 'likes', 'comments', 'shares', 'clicks'] as $f): ?><td class="ct-num"><?= $n($c[$f] ?? null) ?></td><?php endforeach; ?>
+                            <td class="ct-num"><strong><?= $n($c['engagements']) ?></strong></td>
+                        </tr>
+                    <?php endforeach; ?></tbody>
+                </table></div>
+            <?php endif; ?>
+            </div>
+        </div>
+
+        <div class="ct-two">
+            <div class="card">
+                <div class="card-header"><h3><i class="fas fa-newspaper" aria-hidden="true"></i> Media coverage (<?= count($r['media']) ?>)</h3></div>
+                <div class="card-body">
+                    <p style="margin:0 0 8px"><?php foreach ($r['tones'] as $tone => $count): ?><span class="badge <?= $toneBadge[$tone] ?>"><?= $tone ?> <?= (int)$count ?></span> <?php endforeach; ?></p>
+                    <?php if ($r['media']): ?><ul style="margin:0;padding-left:18px"><?php foreach ($r['media'] as $m): ?><li><?= $fmt($m['coverage_date']) ?>, <strong><?= $esc($m['outlet']) ?></strong>: <?php if ($m['link']): ?><a href="<?= $esc($m['link']) ?>" target="_blank" rel="noopener noreferrer"><?= $esc($m['headline']) ?></a><?php else: ?><?= $esc($m['headline']) ?><?php endif; ?></li><?php endforeach; ?></ul><?php else: ?><p class="text-muted" style="margin:0">No coverage recorded.</p><?php endif; ?>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header"><h3><i class="fas fa-list-check" aria-hidden="true"></i> Work in progress</h3></div>
+                <div class="card-body">
+                    <p style="margin:0 0 6px"><strong><?= (int)$r['due_in_period'] ?></strong> items were due in this period and are not yet published</p>
+                    <p style="margin:0 0 6px"><strong><?= (int)$r['open'] ?></strong> items not yet published (today)</p>
+                    <p style="margin:0" class="<?= $r['overdue'] ? 'ct-overdue' : '' ?>"><strong><?= (int)$r['overdue'] ?></strong> past their due date</p>
+                </div>
             </div>
         </div>
     </div>

@@ -71,12 +71,60 @@ if (!function_exists('ct_ensure_schema')) {
                     KEY idx_ct_media_date (coverage_date)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
             );
+            // Added 2026-12-18: per-post figures and weekly / monthly channel figures.
+            $ready = $ready && ct_add_columns($conn, 'comms_content', [
+                'views' => 'INT UNSIGNED NULL', 'likes' => 'INT UNSIGNED NULL', 'comments' => 'INT UNSIGNED NULL',
+                'shares' => 'INT UNSIGNED NULL', 'clicks' => 'INT UNSIGNED NULL',
+            ]) && $conn->query(
+                "CREATE TABLE IF NOT EXISTS comms_metrics (
+                    metric_id INT AUTO_INCREMENT PRIMARY KEY,
+                    period_type VARCHAR(10) NOT NULL,
+                    period_start DATE NOT NULL,
+                    channel VARCHAR(40) NOT NULL,
+                    followers INT UNSIGNED NULL,
+                    new_followers INT UNSIGNED NULL,
+                    posts INT UNSIGNED NULL,
+                    reach INT UNSIGNED NULL,
+                    impressions INT UNSIGNED NULL,
+                    views INT UNSIGNED NULL,
+                    likes INT UNSIGNED NULL,
+                    comments INT UNSIGNED NULL,
+                    shares INT UNSIGNED NULL,
+                    clicks INT UNSIGNED NULL,
+                    website_users INT UNSIGNED NULL,
+                    new_users INT UNSIGNED NULL,
+                    sessions INT UNSIGNED NULL,
+                    pageviews INT UNSIGNED NULL,
+                    avg_engagement_sec INT UNSIGNED NULL,
+                    engagement_rate DECIMAL(5,2) NULL,
+                    notes TEXT NULL,
+                    updated_by INT NULL,
+                    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    UNIQUE KEY uq_ct_metric (period_type, period_start, channel)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+            );
         } catch (Throwable $e) {
             error_log('comms tracker schema: ' . $e->getMessage());
             $ready = false;
         }
 
         return (bool)$ready;
+    }
+
+    /** Adds the columns a table is missing. */
+    function ct_add_columns(mysqli $conn, string $table, array $columns): bool
+    {
+        $have = [];
+        $res = $conn->query("SHOW COLUMNS FROM `{$table}`");
+        while ($res && ($c = $res->fetch_assoc())) {
+            $have[$c['Field']] = true;
+        }
+        foreach ($columns as $name => $definition) {
+            if (!isset($have[$name]) && !$conn->query("ALTER TABLE `{$table}` ADD COLUMN `{$name}` {$definition}")) {
+                return false;
+            }
+        }
+        return true;
     }
 
     function ct_roles(string $what): array
@@ -233,7 +281,13 @@ if (!function_exists('ct_ensure_schema')) {
         $published = ct_date($in['published_on'] ?? '');
         $link = ct_link(ct_text($in, 'link', 500));
         $reach = ct_count($in['reach'] ?? '');
-        $engagements = ct_count($in['engagements'] ?? '');
+        $figures = [];
+        foreach (['views', 'likes', 'comments', 'shares', 'clicks'] as $f) {
+            $figures[$f] = ct_count($in[$f] ?? '');
+        }
+        // Engagements = likes + comments + shares + clicks when any of them is given.
+        $parts = array_filter([$figures['likes'], $figures['comments'], $figures['shares'], $figures['clicks']], 'is_int');
+        $engagements = $parts ? array_sum($parts) : ct_count($in['engagements'] ?? '');
 
         if ($title === '') {
             return ['error' => 'Give the content a title.'];
@@ -247,7 +301,7 @@ if (!function_exists('ct_ensure_schema')) {
         if ($link === null) {
             return ['error' => 'The link is not a web address.'];
         }
-        if ($reach === false || $engagements === false) {
+        if ($reach === false || $engagements === false || in_array(false, $figures, true)) {
             return ['error' => 'Reach and engagement must be whole numbers.'];
         }
         if ($status === 'Published' && $published === null) {
@@ -261,19 +315,23 @@ if (!function_exists('ct_ensure_schema')) {
         $project = ct_text($in, 'project_name');
         $notes = ct_text($in, 'notes', 5000);
         $ownerId = $owner > 0 ? $owner : null;
-        $values = [$title, $type, $channelText, $status, $ownerId, $project, $due, $published, $link, $reach, $engagements, $notes];
+        $values = [$title, $type, $channelText, $status, $ownerId, $project, $due, $published, $link, $reach, $engagements, $notes,
+            $figures['views'], $figures['likes'], $figures['comments'], $figures['shares'], $figures['clicks']];
+        $types = 'ssssissssiisiiiii';
         if ($id > 0) {
             ct_exec($conn,
                 "UPDATE comms_content SET title = ?, content_type = ?, channels = NULLIF(?, ''), status = ?, owner_id = ?, project_name = NULLIF(?, ''),
-                        due_date = ?, published_on = ?, link = NULLIF(?, ''), reach = ?, engagements = ?, notes = NULLIF(?, '') WHERE item_id = ?",
-                'ssssissssiisi', array_merge($values, [$id]));
+                        due_date = ?, published_on = ?, link = NULLIF(?, ''), reach = ?, engagements = ?, notes = NULLIF(?, ''),
+                        views = ?, likes = ?, comments = ?, shares = ?, clicks = ? WHERE item_id = ?",
+                $types . 'i', array_merge($values, [$id]));
             return ['id' => $id];
         }
 
         return ['id' => ct_exec($conn,
-            "INSERT INTO comms_content (title, content_type, channels, status, owner_id, project_name, due_date, published_on, link, reach, engagements, notes, created_by)
-             VALUES (?, ?, NULLIF(?, ''), ?, ?, NULLIF(?, ''), ?, ?, NULLIF(?, ''), ?, ?, NULLIF(?, ''), ?)",
-            'ssssissssiisi', array_merge($values, [$uid]))];
+            "INSERT INTO comms_content (title, content_type, channels, status, owner_id, project_name, due_date, published_on, link, reach, engagements, notes,
+                                        views, likes, comments, shares, clicks, created_by)
+             VALUES (?, ?, NULLIF(?, ''), ?, ?, NULLIF(?, ''), ?, ?, NULLIF(?, ''), ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?)",
+            $types . 'i', array_merge($values, [$uid]))];
     }
 
     /** Media mentions; filters: tone, type, month, q. */
@@ -425,5 +483,270 @@ if (!function_exists('ct_ensure_schema')) {
         }
         fclose($out);
         exit;
+    }
+}
+
+/*
+|--------------------------------------------------------------------------
+| Channel figures (weekly or monthly) and the weekly / monthly report
+|--------------------------------------------------------------------------
+| Staff copy the figures from each platform's insights (Meta Business Suite,
+| LinkedIn / X / TikTok / YouTube analytics, Google Analytics, the email
+| tool) once a week or once a month. A monthly report uses the month's own
+| figures for a channel when they were entered, else adds up its weeks
+| (followers: the latest week; rates and times: the average).
+*/
+if (!function_exists('ct_metric_channels')) {
+    /** channel => [kind, icon, where to find the figures]. */
+    function ct_metric_channels(): array
+    {
+        return [
+            'Facebook'    => ['social', 'fa-brands fa-facebook', 'Meta Business Suite > Insights'],
+            'Instagram'   => ['social', 'fa-brands fa-instagram', 'Meta Business Suite > Insights'],
+            'LinkedIn'    => ['social', 'fa-brands fa-linkedin', 'Company page > Analytics'],
+            'X (Twitter)' => ['social', 'fa-brands fa-x-twitter', 'analytics.x.com or the post analytics'],
+            'TikTok'      => ['social', 'fa-brands fa-tiktok', 'TikTok Studio > Analytics'],
+            'YouTube'     => ['social', 'fa-brands fa-youtube', 'YouTube Studio > Analytics'],
+            'WhatsApp'    => ['social', 'fa-brands fa-whatsapp', 'Channel insights'],
+            'Website'     => ['website', 'fa-solid fa-globe', 'Google Analytics 4 > Reports > Acquisition / Engagement'],
+            'Email'       => ['email', 'fa-solid fa-envelope', 'Your email tool (e.g. Mailchimp) > Reports'],
+        ];
+    }
+
+    /** Fields per kind of channel: column => label. */
+    function ct_metric_fields(string $kind, string $channel = ''): array
+    {
+        return match ($kind) {
+            'website' => [
+                'website_users' => 'Users', 'new_users' => 'New users', 'sessions' => 'Sessions', 'pageviews' => 'Views (page views)',
+                'avg_engagement_sec' => 'Avg. engagement time (seconds)', 'engagement_rate' => 'Engagement rate (%)',
+            ],
+            'email' => [
+                'followers' => 'Subscribers', 'new_followers' => 'New subscribers', 'posts' => 'Emails sent', 'views' => 'Opens', 'clicks' => 'Clicks',
+            ],
+            default => [
+                'followers' => $channel === 'YouTube' ? 'Subscribers' : 'Followers (end of period)', 'new_followers' => 'New followers',
+                'posts' => $channel === 'YouTube' ? 'Videos posted' : 'Posts', 'reach' => 'Reach', 'impressions' => 'Impressions',
+                'views' => 'Views', 'likes' => 'Likes / reactions', 'comments' => 'Comments', 'shares' => 'Shares / reposts', 'clicks' => 'Link clicks',
+            ],
+        };
+    }
+
+    /** Fields that are not added up over weeks. */
+    function ct_metric_kept(): array
+    {
+        return ['followers' => 'last', 'avg_engagement_sec' => 'avg', 'engagement_rate' => 'avg'];
+    }
+
+    /** Start of the week (Monday) or month holding $date. */
+    function ct_period_start(string $type, string $date): string
+    {
+        $d = DateTimeImmutable::createFromFormat('!Y-m-d', $date) ?: new DateTimeImmutable('today');
+        return $type === 'month' ? $d->format('Y-m-01') : $d->modify('monday this week')->format('Y-m-d');
+    }
+
+    function ct_period_end(string $type, string $start): string
+    {
+        $d = new DateTimeImmutable($start);
+        return $type === 'month' ? $d->format('Y-m-t') : $d->modify('+6 days')->format('Y-m-d');
+    }
+
+    function ct_period_previous(string $type, string $start): string
+    {
+        return (new DateTimeImmutable($start))->modify($type === 'month' ? '-1 month' : '-7 days')->format('Y-m-d');
+    }
+
+    function ct_period_label(string $type, string $start): string
+    {
+        $d = new DateTimeImmutable($start);
+        if ($type === 'month') {
+            return $d->format('F Y');
+        }
+        $end = $d->modify('+6 days');
+        return 'Week of ' . $d->format('j M') . ' - ' . $end->format($d->format('M') === $end->format('M') ? 'j M Y' : 'j M Y');
+    }
+
+    /** Recent periods (start => label), newest first. */
+    function ct_periods(string $type, int $n = 26): array
+    {
+        $out = [];
+        $start = ct_period_start($type, date('Y-m-d'));
+        for ($i = 0; $i < $n; $i++) {
+            $out[$start] = ct_period_label($type, $start);
+            $start = ct_period_previous($type, $start);
+        }
+        return $out;
+    }
+
+    /** Saved figures of one period: channel => row. */
+    function ct_metrics_for(mysqli $conn, string $type, string $start): array
+    {
+        $out = [];
+        foreach (ct_rows($conn, 'SELECT * FROM comms_metrics WHERE period_type = ? AND period_start = ?', 'ss', [$type, $start]) as $r) {
+            $out[$r['channel']] = $r;
+        }
+        return $out;
+    }
+
+    /** Save the figures form: m[channel][field]. A channel left blank is removed. */
+    function ct_save_metrics(mysqli $conn, string $type, string $start, array $posted, int $uid): array
+    {
+        $columns = ['followers', 'new_followers', 'posts', 'reach', 'impressions', 'views', 'likes', 'comments', 'shares', 'clicks',
+            'website_users', 'new_users', 'sessions', 'pageviews', 'avg_engagement_sec', 'engagement_rate'];
+        $saved = 0;
+        $errors = [];
+        foreach (ct_metric_channels() as $channel => [$kind]) {
+            $in = is_array($posted[$channel] ?? null) ? $posted[$channel] : [];
+            $values = array_fill_keys($columns, null);
+            $any = false;
+            foreach (array_keys(ct_metric_fields($kind, $channel)) as $field) {
+                $raw = trim((string)(is_scalar($in[$field] ?? null) ? $in[$field] : ''));
+                if ($raw === '') {
+                    continue;
+                }
+                if ($field === 'engagement_rate') {
+                    $num = str_replace(['%', ',', ' '], ['', '.', ''], $raw);
+                    if (!is_numeric($num) || (float)$num < 0 || (float)$num > 100) {
+                        $errors[] = "{$channel}: the engagement rate must be a percentage.";
+                        continue;
+                    }
+                    $values[$field] = round((float)$num, 2);
+                } else {
+                    $n = ct_count($raw);
+                    if ($n === false) {
+                        $errors[] = "{$channel}: " . ct_metric_fields($kind, $channel)[$field] . ' must be a whole number.';
+                        continue;
+                    }
+                    $values[$field] = $n;
+                }
+                $any = true;
+            }
+            $notes = mb_substr(trim((string)(is_scalar($in['notes'] ?? null) ? $in['notes'] : '')), 0, 2000);
+            if (!$any && $notes === '') {
+                ct_exec($conn, 'DELETE FROM comms_metrics WHERE period_type = ? AND period_start = ? AND channel = ?', 'sss', [$type, $start, $channel]);
+                continue;
+            }
+            $params = array_merge([$type, $start, $channel], array_values($values), [$notes, $uid]);
+            $marks = implode(', ', array_fill(0, count($params), '?'));
+            $update = implode(', ', array_map(static fn(string $c): string => "`{$c}` = VALUES(`{$c}`)", array_merge($columns, ['notes', 'updated_by'])));
+            ct_exec($conn,
+                'INSERT INTO comms_metrics (period_type, period_start, channel, `' . implode('`, `', $columns) . "`, notes, updated_by)
+                 VALUES ({$marks}) ON DUPLICATE KEY UPDATE {$update}",
+                'sss' . str_repeat('i', 15) . 'd' . 'si', $params);
+            $saved++;
+        }
+
+        return ['saved' => $saved, 'errors' => $errors];
+    }
+
+    /**
+     * Figures per channel for a report period: the period's own row, or for
+     * a month the weeks starting in it added up. channel => row + 'from_weeks'.
+     */
+    function ct_channel_figures(mysqli $conn, string $type, string $start): array
+    {
+        $out = ct_metrics_for($conn, $type, $start);
+        if ($type !== 'month') {
+            return $out;
+        }
+        $weeks = ct_rows($conn,
+            "SELECT * FROM comms_metrics WHERE period_type = 'week' AND period_start BETWEEN ? AND ? ORDER BY period_start",
+            'ss', [$start, ct_period_end('month', $start)]);
+        $byChannel = [];
+        foreach ($weeks as $w) {
+            $byChannel[$w['channel']][] = $w;
+        }
+        $kept = ct_metric_kept();
+        foreach ($byChannel as $channel => $rows) {
+            if (isset($out[$channel])) {
+                continue;
+            }
+            $sum = ['channel' => $channel, 'from_weeks' => count($rows)];
+            foreach (['followers', 'new_followers', 'posts', 'reach', 'impressions', 'views', 'likes', 'comments', 'shares', 'clicks',
+                'website_users', 'new_users', 'sessions', 'pageviews', 'avg_engagement_sec', 'engagement_rate'] as $f) {
+                $vals = array_values(array_filter(array_column($rows, $f), static fn($v) => $v !== null));
+                $sum[$f] = !$vals ? null : match ($kept[$f] ?? 'sum') {
+                    'last' => end($vals),
+                    'avg'  => round(array_sum($vals) / count($vals), 2),
+                    default => array_sum($vals),
+                };
+            }
+            $sum['notes'] = implode('; ', array_unique(array_filter(array_map('trim', array_map('strval', array_column($rows, 'notes'))))));
+            $out[$channel] = $sum;
+        }
+        return $out;
+    }
+
+    /** likes + comments + shares + clicks (null when none given). */
+    function ct_engagements(array $r): ?int
+    {
+        $parts = array_filter([$r['likes'] ?? null, $r['comments'] ?? null, $r['shares'] ?? null, $r['clicks'] ?? null], static fn($v) => $v !== null);
+        return $parts ? (int)array_sum($parts) : null;
+    }
+
+    /** Change in percent from $before to $now; null when it cannot be worked out. */
+    function ct_change(mixed $now, mixed $before): ?float
+    {
+        if ($now === null || $before === null || (float)$before == 0.0) {
+            return null;
+        }
+        return round(((float)$now - (float)$before) / (float)$before * 100, 1);
+    }
+
+    /** Everything the weekly / monthly report shows. */
+    function ct_report(mysqli $conn, string $type, string $start): array
+    {
+        $end = ct_period_end($type, $start);
+        $prevStart = ct_period_previous($type, $start);
+        $now = ct_channel_figures($conn, $type, $start);
+        $before = ct_channel_figures($conn, $type, $prevStart);
+
+        // Social channels added together, this period and the one before.
+        $totals = static function (array $set): array {
+            $t = ['followers' => 0, 'new_followers' => 0, 'posts' => 0, 'reach' => 0, 'impressions' => 0, 'views' => 0, 'engagements' => 0];
+            foreach (ct_metric_channels() as $channel => [$kind]) {
+                $r = $set[$channel] ?? null;
+                if ($kind !== 'social' || !$r) {
+                    continue;
+                }
+                foreach (['followers', 'new_followers', 'posts', 'reach', 'impressions', 'views'] as $f) {
+                    $t[$f] += (int)($r[$f] ?? 0);
+                }
+                $t['engagements'] += (int)ct_engagements($r);
+            }
+            return $t;
+        };
+        $social = $totals($now);
+        $socialBefore = $totals($before);
+
+        $content = ct_rows($conn,
+            "SELECT c.*, u.full_name AS owner_name FROM comms_content c LEFT JOIN users u ON u.user_id = c.owner_id
+              WHERE c.status = 'Published' AND c.published_on BETWEEN ? AND ?
+              ORDER BY COALESCE(c.engagements, 0) DESC, COALESCE(c.reach, 0) DESC, c.published_on DESC", 'ss', [$start, $end]);
+        $byType = [];
+        foreach ($content as $c) {
+            $byType[$c['content_type']] = ($byType[$c['content_type']] ?? 0) + 1;
+        }
+        arsort($byType);
+        $media = ct_rows($conn, 'SELECT * FROM comms_media WHERE coverage_date BETWEEN ? AND ? ORDER BY coverage_date DESC', 'ss', [$start, $end]);
+        $tones = array_fill_keys(CT_TONES, 0);
+        foreach ($media as $m) {
+            $tones[$m['tone']] = ($tones[$m['tone']] ?? 0) + 1;
+        }
+        $open = ct_rows($conn,
+            "SELECT SUM(status NOT IN ('Published', 'Cancelled')) AS open_items,
+                    SUM(status NOT IN ('Published', 'Cancelled') AND due_date < CURDATE()) AS overdue,
+                    SUM(status NOT IN ('Published', 'Cancelled') AND due_date BETWEEN ? AND ?) AS due_in_period
+               FROM comms_content", 'ss', [$start, $end])[0] ?? [];
+
+        return [
+            'type' => $type, 'start' => $start, 'end' => $end, 'label' => ct_period_label($type, $start),
+            'previous_label' => ct_period_label($type, $prevStart),
+            'channels' => $now, 'before' => $before,
+            'social' => $social, 'social_before' => $socialBefore,
+            'content' => $content, 'by_type' => $byType,
+            'media' => $media, 'tones' => $tones,
+            'open' => (int)($open['open_items'] ?? 0), 'overdue' => (int)($open['overdue'] ?? 0), 'due_in_period' => (int)($open['due_in_period'] ?? 0),
+        ];
     }
 }

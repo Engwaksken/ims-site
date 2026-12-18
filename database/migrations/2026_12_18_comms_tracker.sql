@@ -37,3 +37,38 @@ CREATE TABLE IF NOT EXISTS comms_media (
     updated_at DATETIME NULL ON UPDATE CURRENT_TIMESTAMP,
     KEY idx_ct_media_date (coverage_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Per-post figures and weekly / monthly channel figures.
+ALTER TABLE comms_content
+    ADD COLUMN views INT UNSIGNED NULL,
+    ADD COLUMN likes INT UNSIGNED NULL,
+    ADD COLUMN comments INT UNSIGNED NULL,
+    ADD COLUMN shares INT UNSIGNED NULL,
+    ADD COLUMN clicks INT UNSIGNED NULL;
+
+CREATE TABLE IF NOT EXISTS comms_metrics (
+    metric_id INT AUTO_INCREMENT PRIMARY KEY,
+    period_type VARCHAR(10) NOT NULL,
+    period_start DATE NOT NULL,
+    channel VARCHAR(40) NOT NULL,
+    followers INT UNSIGNED NULL,
+    new_followers INT UNSIGNED NULL,
+    posts INT UNSIGNED NULL,
+    reach INT UNSIGNED NULL,
+    impressions INT UNSIGNED NULL,
+    views INT UNSIGNED NULL,
+    likes INT UNSIGNED NULL,
+    comments INT UNSIGNED NULL,
+    shares INT UNSIGNED NULL,
+    clicks INT UNSIGNED NULL,
+    website_users INT UNSIGNED NULL,
+    new_users INT UNSIGNED NULL,
+    sessions INT UNSIGNED NULL,
+    pageviews INT UNSIGNED NULL,
+    avg_engagement_sec INT UNSIGNED NULL,
+    engagement_rate DECIMAL(5,2) NULL,
+    notes TEXT NULL,
+    updated_by INT NULL,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_ct_metric (period_type, period_start, channel)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

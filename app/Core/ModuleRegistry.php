@@ -67,6 +67,8 @@ final class ModuleRegistry
         'management-report.php' => 'management-report.php',
         'enterprise-data' => 'enterprise-data.php',
         'safeguarding' => 'safeguarding.php',
+        'report-concern' => 'report-concern.php',
+        'report-concern.php' => 'report-concern.php',
         'safeguarding.php' => 'safeguarding.php',
         'communications-tracker' => 'communications-tracker.php',
         'communications-tracker.php' => 'communications-tracker.php',

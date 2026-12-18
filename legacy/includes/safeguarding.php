@@ -85,12 +85,40 @@ if (!function_exists('sg_ensure_schema')) {
                     KEY idx_sg_training_expiry (expires_on)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
             );
+            // Added 2026-12-18: anonymous reports with a tracking code, messages to the reporter.
+            $ready = $ready && sg_add_columns($conn, 'sg_cases', [
+                'is_anonymous'  => 'TINYINT(1) NOT NULL DEFAULT 0',
+                'tracking_hash' => 'CHAR(64) NULL',
+                'reporter_contact' => 'VARCHAR(190) NULL',
+            ]) && sg_add_columns($conn, 'sg_case_actions', [
+                'shared_with_reporter' => 'TINYINT(1) NOT NULL DEFAULT 0',
+                'from_reporter' => 'TINYINT(1) NOT NULL DEFAULT 0',
+            ]);
         } catch (Throwable $e) {
             error_log('safeguarding schema: ' . $e->getMessage());
             $ready = false;
         }
 
         return (bool)$ready;
+    }
+
+    /** Adds the columns a table is missing. */
+    function sg_add_columns(mysqli $conn, string $table, array $columns): bool
+    {
+        $have = [];
+        $res = $conn->query("SHOW COLUMNS FROM `{$table}`");
+        while ($res && ($c = $res->fetch_assoc())) {
+            $have[$c['Field']] = true;
+        }
+        foreach ($columns as $name => $definition) {
+            if (!isset($have[$name]) && !$conn->query("ALTER TABLE `{$table}` ADD COLUMN `{$name}` {$definition}")) {
+                return false;
+            }
+        }
+        if ($table === 'sg_cases' && !isset($have['tracking_hash'])) {
+            $conn->query('ALTER TABLE sg_cases ADD UNIQUE KEY uq_sg_tracking (tracking_hash)');
+        }
+        return true;
     }
 
     function sg_roles(string $what): array
@@ -253,10 +281,72 @@ if (!function_exists('sg_ensure_schema')) {
               WHERE a.case_id = ? ORDER BY a.action_date DESC, a.action_id DESC', 'i', [$caseId]);
     }
 
-    function sg_add_action(mysqli $conn, int $caseId, int $uid, string $note, string $date = ''): void
+    /**
+     * A timeline entry. $shared: the reporter sees it when tracking the case.
+     * $fromReporter: written by the reporter (no user is stored when anonymous).
+     */
+    function sg_add_action(mysqli $conn, int $caseId, ?int $uid, string $note, string $date = '', bool $shared = false, bool $fromReporter = false): void
     {
         $date = sg_date($date) ?? date('Y-m-d');
-        sg_query($conn, 'INSERT INTO sg_case_actions (case_id, user_id, action_date, note) VALUES (?, ?, ?, ?)', 'iiss', [$caseId, $uid, $date, mb_substr($note, 0, 5000)])->close();
+        $sharedFlag = $shared || $fromReporter ? 1 : 0;
+        $fromFlag = $fromReporter ? 1 : 0;
+        sg_query($conn, 'INSERT INTO sg_case_actions (case_id, user_id, action_date, note, shared_with_reporter, from_reporter) VALUES (?, ?, ?, ?, ?, ?)',
+            'iissii', [$caseId, $uid ?: null, $date, mb_substr($note, 0, 5000), $sharedFlag, $fromFlag])->close();
+    }
+
+    /** "K7Q4-M2XP-9WTR": 12 characters without look-alikes (0/O, 1/I/L). */
+    function sg_new_tracking_code(): string
+    {
+        $alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+        $code = '';
+        for ($i = 0; $i < 12; $i++) {
+            $code .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+        }
+        return implode('-', str_split($code, 4));
+    }
+
+    function sg_tracking_hash(string $code): string
+    {
+        $clean = strtoupper((string)preg_replace('/[^A-Za-z0-9]/', '', $code));
+        return hash('sha256', 'sg-track|' . $clean);
+    }
+
+    /** The case a tracking code belongs to, or null. */
+    function sg_case_by_code(mysqli $conn, string $code): ?array
+    {
+        $clean = (string)preg_replace('/[^A-Za-z0-9]/', '', $code);
+        if (strlen($clean) !== 12) {
+            return null;
+        }
+        $rows = sg_rows($conn, 'SELECT * FROM sg_cases WHERE tracking_hash = ?', 's', [sg_tracking_hash($clean)]);
+        return $rows[0] ?? null;
+    }
+
+    /** Timeline entries the reporter may see, oldest first. */
+    function sg_reporter_updates(mysqli $conn, int $caseId): array
+    {
+        return sg_rows($conn,
+            'SELECT action_date, note, from_reporter, created_at FROM sg_case_actions
+              WHERE case_id = ? AND shared_with_reporter = 1 ORDER BY action_id', 'i', [$caseId]);
+    }
+
+    /** What each status means, in words for the person who reported. */
+    function sg_status_explained(string $status): string
+    {
+        return match ($status) {
+            'Reported'     => 'Received. The safeguarding team will look at it soon.',
+            'Assessing'    => 'The safeguarding team is looking into what happened.',
+            'Action taken' => 'The team has acted on your report and is following it up.',
+            'Referred'     => 'The case has been passed to the right authority or service.',
+            'Closed'       => 'The case is closed. Thank you for speaking up.',
+            default        => $status,
+        };
+    }
+
+    /** Cases a signed-in person reported under their own name. */
+    function sg_my_reports(mysqli $conn, int $uid): array
+    {
+        return sg_rows($conn, 'SELECT case_id, case_ref, category, status, created_at, updated_at FROM sg_cases WHERE reported_by = ? ORDER BY case_id DESC', 'i', [$uid]);
     }
 
     /** "Y-m-d" or null. */
@@ -273,7 +363,11 @@ if (!function_exists('sg_ensure_schema')) {
     }
 
     /** New case from the report form. ['id' => int] or ['errors' => [field => message]]. */
-    function sg_report(mysqli $conn, array $in, int $uid, bool $canManage): array
+    /**
+     * $anonymous: who reported is not stored (only the tracking code's hash).
+     * $withCode: give the reporter a tracking code to follow the case.
+     */
+    function sg_report(mysqli $conn, array $in, int $uid, bool $canManage, bool $anonymous = false, bool $withCode = false): array
     {
         $errors = [];
         $category = sg_text($in, 'category', 80);
@@ -307,16 +401,22 @@ if (!function_exists('sg_ensure_schema')) {
         $reporterName = sg_text($in, 'reported_by_name');
         $incidentDate = $incident !== '' ? $incident : null;
         $assignedTo = $assigned > 0 ? $assigned : null;
+        $reportedBy = $anonymous ? null : $uid;
+        $contact = $anonymous ? '' : sg_text($in, 'reporter_contact');   // never keep contact details with an anonymous report
+        $code = $withCode || $anonymous ? sg_new_tracking_code() : '';
+        $hash = $code !== '' ? sg_tracking_hash($code) : null;
+        $anonFlag = $anonymous ? 1 : 0;
         $stmt = sg_query($conn,
             'INSERT INTO sg_cases (category, risk_level, status, incident_date, location, project_name, people_involved, description,
-                                   reported_by_name, reported_by, assigned_to, next_followup)
-             VALUES (?, ?, \'Reported\', ?, NULLIF(?, \'\'), NULLIF(?, \'\'), NULLIF(?, \'\'), ?, NULLIF(?, \'\'), ?, ?, ?)',
-            'ssssssssiis', [$category, $risk, $incidentDate, $location, $project, $people, $description, $reporterName, $uid, $assignedTo, $followup]);
+                                   reported_by_name, reported_by, assigned_to, next_followup, is_anonymous, tracking_hash, reporter_contact)
+             VALUES (?, ?, \'Reported\', ?, NULLIF(?, \'\'), NULLIF(?, \'\'), NULLIF(?, \'\'), ?, NULLIF(?, \'\'), ?, ?, ?, ?, ?, NULLIF(?, \'\'))',
+            'ssssssssiisiss', [$category, $risk, $incidentDate, $location, $project, $people, $description, $reporterName, $reportedBy, $assignedTo, $followup, $anonFlag, $hash, $contact]);
         $id = (int)$stmt->insert_id;
         $stmt->close();
         $ref = sg_ref($id);
         sg_query($conn, 'UPDATE sg_cases SET case_ref = ? WHERE case_id = ?', 'si', [$ref, $id])->close();
-        sg_add_action($conn, $id, $uid, 'Case reported' . ($reporterName !== '' ? ' (received from ' . $reporterName . ')' : '') . '.');
+        sg_add_action($conn, $id, $reportedBy,
+            ($anonymous ? 'Reported anonymously' : 'Case reported') . ($reporterName !== '' ? ' (received from ' . $reporterName . ')' : '') . '.', '', true);
 
         // Tell the safeguarding team (never the details, only that a case is waiting).
         $notify = $assignedTo ? [$assignedTo] : array_keys(sg_case_handlers($conn));
@@ -324,7 +424,7 @@ if (!function_exists('sg_ensure_schema')) {
             sg_notify((int)$to, 'Safeguarding case ' . $ref, ($assignedTo ? 'A case was assigned to you' : 'A new case was reported') . " ({$risk} risk). Open Safeguarding to see it.", $id, $risk);
         }
 
-        return ['id' => $id, 'ref' => $ref];
+        return ['id' => $id, 'ref' => $ref, 'code' => $code];
     }
 
     /** Status, risk, assignment, follow-up, referral, outcome and a timeline note. */
@@ -378,9 +478,17 @@ if (!function_exists('sg_ensure_schema')) {
                     outcome = NULLIF(?, \'\'), closed_at = ? WHERE case_id = ?',
             'ssissssi', [$status, $risk, $assignedTo, $status === 'Closed' ? null : $followup, $referred, $outcome, $closedAt, $id])->close();
 
-        $text = trim(implode('. ', $changes) . ($changes && $note !== '' ? '. ' : '') . $note);
+        $share = !empty($in['share_note']) && $note !== '';
+        // The team's full record; the reporter only ever sees the new status and notes shared on purpose.
+        $text = trim(implode('. ', $changes) . ($changes && $note !== '' && !$share ? '. ' : '') . ($share ? '' : $note));
         if ($text !== '') {
             sg_add_action($conn, $id, $uid, $text, (string)($in['action_date'] ?? ''));
+        }
+        if ($status !== $case['status'] && $case['tracking_hash']) {
+            sg_add_action($conn, $id, $uid, 'Status: ' . $status . '. ' . sg_status_explained($status), '', true);
+        }
+        if ($share) {
+            sg_add_action($conn, $id, $uid, $note, (string)($in['action_date'] ?? ''), true);
         }
         if ($assignedTo && $assignedTo !== (int)$case['assigned_to'] && $assignedTo !== $uid) {
             sg_notify($assignedTo, 'Safeguarding case ' . $case['case_ref'], "A case was assigned to you ({$risk} risk). Open Safeguarding to see it.", $id, $risk);

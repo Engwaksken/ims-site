@@ -94,8 +94,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             if ($note === '') {
                 $go('safeguarding?view=case&id=' . $id, 'Write the note first.', 'warning');
             }
-            sg_add_action($conn, $id, $uid, $note);
-            $go('safeguarding?view=case&id=' . $id, 'Note added.');
+            $share = $canManage && !empty($_POST['share_note']) && $case['tracking_hash'];
+            sg_add_action($conn, $id, $uid, $note, '', (bool)$share);
+            $go('safeguarding?view=case&id=' . $id, $share ? 'Message sent to the reporter.' : 'Note added.');
         } elseif ($action === 'training_save') {
             if (!$canTrainings) {
                 $go('safeguarding?view=trainings', 'You cannot edit training records.', 'danger');
@@ -277,7 +278,8 @@ include 'includes/header.php';
                         <dt>When it happened</dt><dd><?= $fmt($case['incident_date']) ?></dd>
                         <dt>Where</dt><dd><?= $esc($case['location'] ?: '-') ?></dd>
                         <dt>Project / program</dt><dd><?= $esc($case['project_name'] ?: '-') ?></dd>
-                        <dt>Reported by</dt><dd><?= $esc(trim(($case['reporter_name'] ?: 'Unknown') . ($case['reported_by_name'] ? ', received from ' . $case['reported_by_name'] : ''))) ?> on <?= $fmt($case['created_at']) ?></dd>
+                        <dt>Reported by</dt><dd><?= $esc(trim(($case['is_anonymous'] ? 'Anonymous' : ($case['reporter_name'] ?: 'Unknown')) . ($case['reported_by_name'] ? ', received from ' . $case['reported_by_name'] : ''))) ?> on <?= $fmt($case['created_at']) ?><?= $case['tracking_hash'] ? ' (follows the case with a tracking code)' : '' ?></dd>
+                        <?php if ($case['reporter_contact']): ?><dt>Reporter's contact</dt><dd><?= $esc($case['reporter_contact']) ?></dd><?php endif; ?>
                         <dt>Held by</dt><dd><?= $esc($case['assigned_name'] ?: 'Not assigned yet') ?></dd>
                         <dt>Referred to</dt><dd><?= $esc($case['referred_to'] ?: '-') ?></dd>
                         <dt>Next follow-up</dt><dd><?= $fmt($case['next_followup']) ?></dd>
@@ -293,11 +295,12 @@ include 'includes/header.php';
                         <?= csrf_field() ?><input type="hidden" name="action" value="note"><input type="hidden" name="case_id" value="<?= (int)$case['case_id'] ?>">
                         <label for="sgNote">Add a note</label>
                         <textarea id="sgNote" name="note" class="form-control" rows="2" maxlength="5000" placeholder="e.g. Spoke with the survivor; agreed next steps" required></textarea>
+                        <?php if ($canManage && $case['tracking_hash']): ?><label class="sg-check" style="display:block;margin-top:6px"><input type="checkbox" name="share_note" value="1"> Send this to the reporter (they see it when they check their tracking code)</label><?php endif; ?>
                         <button type="submit" class="btn btn-secondary btn-sm" style="margin-top:8px">Add note</button>
                     </form>
                     <ul class="sg-timeline">
                         <?php foreach ($actions as $a): ?>
-                            <li><span class="sg-when"><?= $fmt($a['action_date']) ?> &middot; <?= $esc($a['full_name'] ?: 'System') ?></span><p><?= $esc($a['note']) ?></p></li>
+                            <li><span class="sg-when"><?= $fmt($a['action_date']) ?> &middot; <?= $esc(!empty($a['from_reporter']) ? ($case['is_anonymous'] ? 'Anonymous reporter' : 'Reporter') : ($a['full_name'] ?: ($case['is_anonymous'] && !$a['user_id'] ? 'Anonymous reporter' : 'System'))) ?><?php if (!empty($a['shared_with_reporter']) && empty($a['from_reporter'])): ?> &middot; <span class="badge badge-info">Shared with reporter</span><?php endif; ?></span><p><?= $esc($a['note']) ?></p></li>
                         <?php endforeach; ?>
                         <?php if (!$actions): ?><li class="text-muted">Nothing recorded yet.</li><?php endif; ?>
                     </ul>
@@ -317,7 +320,8 @@ include 'includes/header.php';
                     <div class="form-group"><label for="sgFollow">Next follow-up</label><input type="date" id="sgFollow" name="next_followup" class="form-control" value="<?= $esc($case['next_followup']) ?>"></div>
                     <div class="form-group"><label for="sgReferred">Referred to</label><input id="sgReferred" name="referred_to" class="form-control" maxlength="190" value="<?= $esc($case['referred_to']) ?>" placeholder="e.g. Police, probation officer, health centre"></div>
                     <div class="form-group"><label for="sgOutcome">Outcome (needed to close)</label><textarea id="sgOutcome" name="outcome" class="form-control" rows="3" maxlength="5000"><?= $esc($case['outcome']) ?></textarea></div>
-                    <div class="form-group"><label for="sgUpdNote">Note for the timeline</label><textarea id="sgUpdNote" name="note" class="form-control" rows="2" maxlength="5000" placeholder="What was done"></textarea></div>
+                    <div class="form-group"><label for="sgUpdNote">Note for the timeline</label><textarea id="sgUpdNote" name="note" class="form-control" rows="2" maxlength="5000" placeholder="What was done"></textarea>
+                        <?php if ($case['tracking_hash']): ?><label class="sg-check" style="display:block;margin-top:6px"><input type="checkbox" name="share_note" value="1"> Send this note to the reporter</label><span class="cell-muted">A status change is always shown to the reporter, without names or details.</span><?php endif; ?></div>
                     <div class="form-group"><label for="sgActDate">Date of this action</label><input type="date" id="sgActDate" name="action_date" class="form-control" value="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d') ?>"></div>
                     <button type="submit" class="btn btn-primary"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save</button>
                 </form>
