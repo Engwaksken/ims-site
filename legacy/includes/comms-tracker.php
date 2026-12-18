@@ -372,6 +372,33 @@ if (!function_exists('ct_ensure_schema')) {
         return $id > 0 ? (ct_rows($conn, 'SELECT * FROM comms_media WHERE media_id = ?', 'i', [$id])[0] ?? null) : null;
     }
 
+    /** Counts for the Content tab's stat cards (whole tracker, not the filtered list). */
+    function ct_content_totals(mysqli $conn): array
+    {
+        $rows = ct_rows($conn,
+            "SELECT SUM(status NOT IN ('Published', 'Cancelled')) AS open_items,
+                    SUM(status NOT IN ('Published', 'Cancelled') AND due_date < CURDATE()) AS overdue,
+                    SUM(status NOT IN ('Published', 'Cancelled') AND due_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 7 DAY)) AS due_week,
+                    SUM(status = 'Published' AND published_on >= DATE_FORMAT(CURDATE(), '%Y-%m-01')) AS published_month,
+                    SUM(CASE WHEN status = 'Published' AND published_on >= DATE_FORMAT(CURDATE(), '%Y-%m-01') THEN reach END) AS reach_month,
+                    SUM(CASE WHEN status = 'Published' AND published_on >= DATE_FORMAT(CURDATE(), '%Y-%m-01') THEN engagements END) AS engagements_month
+               FROM comms_content");
+        return array_map('intval', $rows[0] ?? []);
+    }
+
+    /** Counts for the Media coverage tab's stat cards. */
+    function ct_media_totals(mysqli $conn): array
+    {
+        $rows = ct_rows($conn,
+            "SELECT SUM(coverage_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')) AS month,
+                    SUM(YEAR(coverage_date) = YEAR(CURDATE())) AS year,
+                    SUM(YEAR(coverage_date) = YEAR(CURDATE()) AND tone = 'Positive') AS positive_year,
+                    SUM(YEAR(coverage_date) = YEAR(CURDATE()) AND tone = 'Negative') AS negative_year,
+                    COUNT(DISTINCT CASE WHEN YEAR(coverage_date) = YEAR(CURDATE()) THEN outlet END) AS outlets_year
+               FROM comms_media");
+        return array_map('intval', $rows[0] ?? []);
+    }
+
     function ct_save_media(mysqli $conn, int $id, array $in, int $uid): array
     {
         $outlet = ct_text($in, 'outlet');

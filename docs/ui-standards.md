@@ -58,6 +58,17 @@ component.
 | Filters | `.filters-bar` |
 | Form help | `.form-hint` under a field, `.required-mark` after a label; `readonly`/`disabled` fields are greyed automatically |
 | Muted helper text | `.cell-muted` |
+| Tabs as page navigation | `<div class="tab-shell"><nav class="tab-nav"><a class="tab-btn active">…</a></nav></div>` |
+| Form layout | `.form-grid` (two columns, one on phones) with `.form-group.full` for a full-width field; `.field-error` under a field |
+| Totals / key figures in a card | `.breakdown-row > .breakdown-label + .breakdown-value` |
+| Change vs earlier period | `<span class="trend trend-up">&#9650; 12%</span>` (`trend-down`, `trend-flat`); inside `.stat-info` it sits under the value |
+| Needs attention (overdue) | `.text-danger-strong` |
+| Inline checkboxes | `<div class="check-list"><label><input type="checkbox"> Facebook</label>…</div>`; `fieldset.form-group > legend` for the group label |
+| Pick many from a long list | `.check-picker` > `.check-picker-tools` (search, buttons, `.check-picker-count`) + `.check-picker-list > label` |
+| Dated history | `<ul class="timeline"><li><span class="timeline-when">…</span><p>…</p></li></ul>` |
+| Many short names | `<ul class="name-columns">` |
+| Save button that follows a long form | `.save-bar` |
+| Leave off printouts | `.no-print` |
 
 ## Colour and type
 

@@ -113,12 +113,6 @@ $statusBadge = ['Reported' => 'badge-warning', 'Assessing' => 'badge-info', 'Act
 include 'includes/header.php';
 ?>
 <style>
-.rc-tabbar { padding: 0; }
-.rc-tabbar .tab-nav { border-bottom: 0; }
-.rc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px 18px; }
-.rc-grid .form-group { margin: 0; }
-.rc-wide { grid-column: 1 / -1; }
-.rc-err { color: var(--red-fg, #b91c1c); font-size: 13px; font-weight: 600; margin-top: 4px; }
 .rc-choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
 .rc-choice label { display: flex; gap: 10px; align-items: flex-start; padding: 14px; border: 2px solid var(--ink-100, #e5e7eb); border-radius: 10px; cursor: pointer; text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 500; }
 .rc-choice label:has(input:checked) { border-color: var(--brand-500, #4f46e5); background: var(--brand-50, #eef2ff); }
@@ -127,11 +121,6 @@ include 'includes/header.php';
 .rc-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; }
 .rc-steps li { padding: 6px 12px; border-radius: 999px; background: var(--ink-50, #f3f4f6); color: var(--ink-400, #6b7280); font-size: 13px; font-weight: 600; }
 .rc-steps li.on { background: var(--brand-500, #4f46e5); color: #fff; }
-.rc-updates { list-style: none; margin: 0; padding: 0; }
-.rc-updates li { padding: 10px 0; border-bottom: 1px solid var(--ink-50, #f3f4f6); }
-.rc-updates li:last-child { border-bottom: 0; }
-.rc-updates .rc-when { font-size: 12px; color: var(--ink-400, #6b7280); }
-.rc-updates p { margin: 4px 0 0; white-space: pre-wrap; }
 .rc-named[hidden] { display: none; }
 </style>
 
@@ -143,7 +132,7 @@ include 'includes/header.php';
         </div>
     </div>
 
-    <div class="card rc-tabbar">
+    <div class="tab-shell">
         <nav class="tab-nav" aria-label="Report a concern">
             <?php foreach (['report' => ['fa-plus', 'Report a concern'], 'track' => ['fa-magnifying-glass', 'Check a report'], 'mine' => ['fa-list', 'Reports under my name']] as $key => [$icon, $label]):
                 $active = $view === $key || ($key === 'report' && $view === 'done'); ?>
@@ -154,7 +143,7 @@ include 'includes/header.php';
 
 <?php if ($view === 'report'):
     $val = static fn(string $k): string => $esc($old[$k] ?? '');
-    $err = static fn(string $k): string => isset($errors[$k]) ? '<div class="rc-err">' . $esc($errors[$k]) . '</div>' : '';
+    $err = static fn(string $k): string => isset($errors[$k]) ? '<div class="field-error">' . $esc($errors[$k]) . '</div>' : '';
     $named = ($old['identity'] ?? 'anonymous') === 'named';
 ?>
     <?php if (isset($errors['_'])): ?><div class="alert alert-danger" role="alert"><?= $esc($errors['_']) ?></div><?php elseif ($errors): ?><div class="alert alert-danger" role="alert">Not sent yet. Please correct the entries marked below.</div><?php endif; ?>
@@ -171,7 +160,7 @@ include 'includes/header.php';
                 </div>
                 <p class="cell-muted" style="margin:8px 0 0">To stay anonymous, leave out details that would identify you in the description.</p>
             </fieldset>
-            <div class="rc-grid">
+            <div class="form-grid">
                 <div class="form-group"><label class="required" for="rcCat">Type of concern</label><select id="rcCat" name="category" class="form-control" required><option value="">Select...</option><?php foreach (SG_CATEGORIES as $c): ?><option<?= ($old['category'] ?? '') === $c ? ' selected' : '' ?>><?= $esc($c) ?></option><?php endforeach; ?></select><?= $err('category') ?></div>
                 <div class="form-group"><label class="required" for="rcRisk">How serious is it?</label><select id="rcRisk" name="risk_level" class="form-control" required>
                     <?php foreach (['Low' => 'Low: a worry, no one at risk now', 'Medium' => 'Medium: someone could be harmed', 'High' => 'High: someone is being harmed', 'Critical' => 'Critical: urgent danger'] as $r => $label): ?><option value="<?= $r ?>"<?= ($old['risk_level'] ?? 'Medium') === $r ? ' selected' : '' ?>><?= $label ?></option><?php endforeach; ?>
@@ -179,9 +168,9 @@ include 'includes/header.php';
                 <div class="form-group"><label for="rcDate">When it happened</label><input type="date" id="rcDate" name="incident_date" class="form-control" max="<?= date('Y-m-d') ?>" value="<?= $val('incident_date') ?>"><?= $err('incident_date') ?></div>
                 <div class="form-group"><label for="rcLoc">Where</label><input id="rcLoc" name="location" class="form-control" maxlength="190" value="<?= $val('location') ?>" placeholder="e.g. Gulu hub, online, field visit"></div>
                 <div class="form-group"><label for="rcProj">Project / program (if any)</label><input id="rcProj" name="project_name" class="form-control" maxlength="190" value="<?= $val('project_name') ?>"></div>
-                <div class="form-group rc-wide"><label class="required" for="rcDesc">What happened</label><textarea id="rcDesc" name="description" class="form-control" rows="6" maxlength="10000" required placeholder="What you saw or were told, when, and whether anyone else knows"><?= $val('description') ?></textarea><?= $err('description') ?></div>
-                <div class="form-group rc-wide"><label for="rcPeople">People involved</label><textarea id="rcPeople" name="people_involved" class="form-control" rows="2" maxlength="5000" placeholder="Who was affected and who is said to be responsible, if you know"><?= $val('people_involved') ?></textarea></div>
-                <div class="form-group rc-wide rc-named" id="rcContactWrap"<?= $named ? '' : ' hidden' ?>><label for="rcContact">Best way to reach you (optional)</label><input id="rcContact" name="reporter_contact" class="form-control" maxlength="190" value="<?= $val('reporter_contact') ?>" placeholder="Phone or email, if not your work email"></div>
+                <div class="form-group full"><label class="required" for="rcDesc">What happened</label><textarea id="rcDesc" name="description" class="form-control" rows="6" maxlength="10000" required placeholder="What you saw or were told, when, and whether anyone else knows"><?= $val('description') ?></textarea><?= $err('description') ?></div>
+                <div class="form-group full"><label for="rcPeople">People involved</label><textarea id="rcPeople" name="people_involved" class="form-control" rows="2" maxlength="5000" placeholder="Who was affected and who is said to be responsible, if you know"><?= $val('people_involved') ?></textarea></div>
+                <div class="form-group full rc-named" id="rcContactWrap"<?= $named ? '' : ' hidden' ?>><label for="rcContact">Best way to reach you (optional)</label><input id="rcContact" name="reporter_contact" class="form-control" maxlength="190" value="<?= $val('reporter_contact') ?>" placeholder="Phone or email, if not your work email"></div>
             </div>
             <div style="margin-top:18px"><button type="submit" class="btn btn-primary"><i class="fas fa-paper-plane" aria-hidden="true"></i> Send report</button></div>
         </div>
@@ -235,9 +224,9 @@ include 'includes/header.php';
     <div class="card">
         <div class="card-header"><h3><i class="fas fa-comments" aria-hidden="true"></i> Updates</h3></div>
         <div class="card-body">
-            <ul class="rc-updates">
+            <ul class="timeline">
                 <?php foreach (array_reverse($updates) as $u): ?>
-                    <li><span class="rc-when"><?= $fmt($u['action_date']) ?> &middot; <?= $u['from_reporter'] ? 'You' : 'Safeguarding team' ?></span><p><?= $esc($u['note']) ?></p></li>
+                    <li><span class="timeline-when"><?= $fmt($u['action_date']) ?> &middot; <?= $u['from_reporter'] ? 'You' : 'Safeguarding team' ?></span><p><?= $esc($u['note']) ?></p></li>
                 <?php endforeach; ?>
             </ul>
             <form method="POST" action="report-concern?view=track" style="margin-top:14px" autocomplete="off">

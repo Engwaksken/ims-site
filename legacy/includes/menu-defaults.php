@@ -181,6 +181,16 @@ if (!function_exists('ims_menu_relocations')) {
             'internet_connected@it'         => 'IT',
             'internet_connection_logs@it'   => 'IT',
             'manage-ai-apis@it'             => 'IT',
+            // 2026-12-18: Procurement section (purchasing, suppliers, quotations, assets).
+            'manage_procurement@procurement'       => 'Procurement',
+            'my_procurement_requests@procurement'  => 'Procurement',
+            'manage_quotations@procurement'        => 'Procurement',
+            'manage_quotation_reviews@procurement' => 'Procurement',
+            'manage_suppliers@procurement'         => 'Procurement',
+            'procurement_categories@procurement'   => 'Procurement',
+            'manage_assets@procurement'            => 'Procurement',
+            'asset_categories@procurement'         => 'Procurement',
+            'asset_maintenance@procurement'        => 'Procurement',
         ];
     }
 }
