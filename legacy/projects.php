@@ -42,6 +42,11 @@ $donors = [];
 $result = $conn->query("SELECT * FROM donors ORDER BY donor_name");
 while ($row = $result->fetch_assoc()) { $donors[] = $row; }
 
+/* -- Partners (assigned per project, logos on its PDF reports) ------- */
+require_once __DIR__ . '/includes/partner-logos.php';
+$plAllPartners = pl_all_partners($conn);
+$plEditAssigned = $edit_project ? pl_assigned($conn, 'project', (int)$edit_project['project_id']) : [];
+
 /* -- Stats ------------------------------------------------------------ */
 $stats = [
     'total'     => count($projects),
@@ -289,7 +294,7 @@ $status_badge = [
             <button class="modal-close" onclick="closeModal('addProjectModal')" aria-label="Close">&times;</button>
         </div>
         <div class="modal-body">
-            <form method="POST" action="includes/projects-process.php">
+            <form method="POST" action="includes/projects-process.php" enctype="multipart/form-data">
 
                 <div class="modal-section-label">Identity</div>
                 <div class="form-grid">
@@ -380,6 +385,8 @@ $status_badge = [
                     <textarea id="description" name="description" class="form-control" placeholder="Optional background or context..."></textarea>
                 </div>
 
+                <?php $plFormId = 'addProject'; $plAssigned = []; $plLabel = 'project'; include __DIR__ . '/includes/partner-assign-fields.php'; ?>
+
                 <div class="modal-actions">
                     <button type="button" class="btn btn-secondary" onclick="closeModal('addProjectModal')">Cancel</button>
                     <button type="submit" name="add_project" class="btn btn-primary">
@@ -403,7 +410,7 @@ $status_badge = [
         </div>
         <div class="modal-body">
             <?php if ($edit_project): ?>
-                <form method="POST" action="includes/projects-process.php">
+                <form method="POST" action="includes/projects-process.php" enctype="multipart/form-data">
                     <input type="hidden" name="project_id" value="<?= (int)$edit_project['project_id'] ?>">
 
                     <div class="modal-section-label">Identity</div>
@@ -486,6 +493,8 @@ $status_badge = [
                         <label class="form-label" for="e_desc">Description</label>
                         <textarea id="e_desc" name="description" class="form-control"><?= h($edit_project['description'] ?? '') ?></textarea>
                     </div>
+
+                    <?php $plFormId = 'editProject'; $plAssigned = $plEditAssigned; $plLabel = 'project'; include __DIR__ . '/includes/partner-assign-fields.php'; ?>
 
                     <div class="modal-actions">
                         <button type="button" class="btn btn-secondary" onclick="closeModal('editProjectModal')">Cancel</button>

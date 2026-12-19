@@ -1,6 +1,7 @@
 <?php
 
 require_once 'config.php';
+require_once __DIR__ . '/partner-logos.php';
 
 check_role(['Administrator', 'Programs Lead', 'MEAL Lead', 'Project Officer', 'Program Director','Program Manager']);
 
@@ -50,6 +51,9 @@ if (isset($_POST['add_program'])) {
     if ($stmt->execute()) {
         $new_id = $stmt->insert_id;
         log_action($_SESSION['user_id'], 'Add program', 'programs', $new_id, "Added program: $program_name");
+        foreach (pl_save_assignments($conn, 'program', (int)$new_id, $_POST, $_FILES) as $problem) {
+            send_notification($_SESSION['user_id'], $problem, 'warning');
+        }
         send_notification($_SESSION['user_id'], 'program added successfully', 'success');
     } else {
         send_notification($_SESSION['user_id'], 'Error adding program: ' . $conn->error, 'danger');
@@ -105,6 +109,9 @@ if (isset($_POST['edit_program'])) {
     
     if ($stmt->execute()) {
         log_action($_SESSION['user_id'], 'Edit program', 'programs', $id, "Updated program: $program_name");
+        foreach (pl_save_assignments($conn, 'program', (int)$id, $_POST, $_FILES) as $problem) {
+            send_notification($_SESSION['user_id'], $problem, 'warning');
+        }
         send_notification($_SESSION['user_id'], 'program updated successfully', 'success');
     } else {
         send_notification($_SESSION['user_id'], 'Error updating program: ' . $conn->error, 'danger');

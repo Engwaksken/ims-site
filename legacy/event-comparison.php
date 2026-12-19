@@ -209,7 +209,17 @@ if ($ready && in_array($export, ['csv', 'pdf'], true)) {
     $dompdf->setPaper('A4', 'landscape');
     $dompdf->render();
     require_once __DIR__ . '/includes/pdf-branding.php';
-    ims_brand_pdf($dompdf);
+    require_once __DIR__ . '/includes/partner-logos.php';
+    // Partner logos of the project / program compared (or of the single event's).
+    $plScope = $scope !== '' ? explode('-', $scope, 2) : [];
+    if (!$plScope && $eventId > 0) {
+        $plEvent = evc_rows($conn, 'SELECT project_id, program_id FROM hub_events WHERE event_id = ' . $eventId)[0] ?? [];
+    }
+    ims_brand_pdf($dompdf, pl_pdf_logos(
+        $conn,
+        $plScope ? ($plScope[0] === 'project' ? (int)$plScope[1] : 0) : (int)($plEvent['project_id'] ?? 0),
+        $plScope ? ($plScope[0] === 'program' ? (int)$plScope[1] : 0) : (int)($plEvent['program_id'] ?? 0)
+    ));
     while (ob_get_level() > 0) {
         ob_end_clean();
     }

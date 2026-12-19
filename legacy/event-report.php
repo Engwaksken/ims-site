@@ -110,6 +110,29 @@ $fmt = static fn($dt, string $format = 'j M Y, H:i'): string => !empty($dt) && s
 $genderOf = static fn(array $r): string => trim((string)(($r['gender'] ?? '') ?: ($r['beneficiary_gender'] ?? '')));
 $refYn = static fn(array $r): string => isset($r['is_refugee']) ? ((int)$r['is_refugee'] === 1 ? 'Y' : 'N') : ''; // '' = not asked
 $pwdYn = static fn(array $r): string => !empty($r['is_pwd']) ? 'Y' : 'N';
+// YSA-Create events list: Name, Company/Organisation, Company planning to start,
+// Gender, Phone, Email, Disability (Yes/No), Refugee (Yes/No), Signature.
+$isYsa = ev_attendance_layout($event) === 'ysa';
+$yesNo = static fn(string $yn): string => $yn === 'Y' ? 'Yes' : ($yn === 'N' ? 'No' : '');
+$ysaHead = ['#', 'Name', 'Name of Company/Organisation', 'Company planning to start', 'Gender', 'Phone Number', 'Email Address', 'Disability (Yes/No)', 'Refugee (Yes/No)'];
+$ysaCells = static function (array $r) use ($genderOf, $pwdYn, $refYn, $yesNo): array {
+    return [
+        (string)($r['attendee_name'] ?? ''), (string)($r['organization'] ?? ''), (string)($r['planned_company'] ?? ''),
+        $genderOf($r), (string)($r['phone'] ?? ''), (string)($r['email'] ?? ''), $yesNo($pwdYn($r)), $yesNo($refYn($r)),
+    ];
+};
+/** One YSA attendance-list table row for the PDFs. */
+$ysaPdfRow = static function (int $n, array $r) use ($ysaCells, $h): string {
+    $c = $ysaCells($r);
+    $sigUri = ev_signature_data_uri($r['signature_path'] ?? '');
+    $row = '<tr><td class="num">' . $n . '</td><td><strong>' . $h($c[0]) . '</strong></td>';
+    foreach ([1, 2, 3, 4, 5] as $k) {
+        $row .= '<td>' . ($h($c[$k]) ?: '-') . '</td>';
+    }
+    return $row . '<td class="yn">' . ($h($c[6]) ?: '-') . '</td><td class="yn">' . ($h($c[7]) ?: '-') . '</td>'
+        . '<td class="sig">' . ($sigUri !== '' ? '<img src="' . $sigUri . '" alt="Signature">' : '') . '</td></tr>';
+};
+$ysaPdfHead = '<tr>' . implode('', array_map(static fn($t) => '<th>' . htmlspecialchars($t, ENT_QUOTES, 'UTF-8') . '</th>', $ysaHead)) . '<th>Signature</th></tr>';
 
 /** How the attendance outcome was recorded. */
 $howRecorded = static function (array $r) use ($fmt): string {
@@ -264,6 +287,14 @@ if ($export === 'daily') {
         $put(['Day', $dayLabel]);
         $put(['Venue', (string)($event['venue'] ?? '')]);
         $put([]);
+        if ($isYsa) {
+            $put(array_merge($ysaHead, ['Signed']));
+            foreach ($list as $i => $r) {
+                $put(array_merge([$i + 1], $ysaCells($r), [!empty($r['signature_path']) ? 'Yes' : 'No']));
+            }
+            fclose($out);
+            exit;
+        }
         $put(['#', 'Name', 'Designation', 'Organisation', 'Gender', 'PWD (Y/N)', 'Refugee (Y/N)', 'Phone', 'Email', 'Signed']);
         foreach ($list as $i => $r) {
             $put([$i + 1, $r['attendee_name'] ?? '', $r['designation'] ?? '', $r['organization'] ?? '', $genderOf($r), $pwdYn($r), $refYn($r),
@@ -293,6 +324,10 @@ if ($export === 'daily') {
         $female += $g === 'female' ? 1 : 0;
         $pwd += !empty($r['is_pwd']) ? 1 : 0;
         $refugees += !empty($r['is_refugee']) ? 1 : 0;
+        if ($isYsa) {
+            $listRows .= $ysaPdfRow($i + 1, $r);
+            continue;
+        }
         $contact = array_filter([trim((string)($r['phone'] ?? '')), trim((string)($r['email'] ?? ''))], 'strlen');
         $sigUri = ev_signature_data_uri($r['signature_path'] ?? '');
         $listRows .= '<tr>'
@@ -308,7 +343,7 @@ if ($export === 'daily') {
             . '</tr>';
     }
     if ($listRows === '') {
-        $listRows = '<tr><td colspan="9" style="text-align:center;color:#777;padding:18px">'
+        $listRows = '<tr><td colspan="' . ($isYsa ? 10 : 9) . '" style="text-align:center;color:#777;padding:18px">'
             . ($who === 'all' ? 'Nobody is registered for this day.' : 'No attendance has been recorded for this day yet.') . '</td></tr>';
     }
 
@@ -329,10 +364,10 @@ if ($export === 'daily') {
             'Organiser' => ($event['organizer'] ?? '') ?: '-',
             'Project/Program' => $projectText,
         ]) . '
-        <table><thead><tr><th>#</th><th>Name</th><th>Designation</th><th>Organisation</th><th>Gender</th><th>PWD (Y/N)</th><th>Refugee (Y/N)</th><th>Contact</th><th>Signature</th></tr></thead>
+        <table><thead>' . ($isYsa ? $ysaPdfHead : '<tr><th>#</th><th>Name</th><th>Designation</th><th>Organisation</th><th>Gender</th><th>PWD (Y/N)</th><th>Refugee (Y/N)</th><th>Contact</th><th>Signature</th></tr>') . '</thead>
         <tbody>' . $listRows . '</tbody></table>
         <div class="totals"><strong>Total: ' . count($list) . '</strong> &nbsp; Male: ' . $male . ' &nbsp; Female: ' . $female
-            . ' &nbsp; Other/not stated: ' . (count($list) - $male - $female) . ' &nbsp; PWD: ' . $pwd . ' &nbsp; Refugees: ' . $refugees . '</div>
+            . ' &nbsp; Other/not stated: ' . (count($list) - $male - $female) . ' &nbsp; ' . ($isYsa ? 'With a disability' : 'PWD') . ': ' . $pwd . ' &nbsp; Refugees: ' . $refugees . '</div>
         <div class="footer">Generated ' . $h(date('j M Y, H:i')) . '</div>
     </body></html>';
 
@@ -346,7 +381,8 @@ if ($export === 'daily') {
     if (is_file(__DIR__ . '/includes/pdf-branding.php')) {
         require_once __DIR__ . '/includes/pdf-branding.php';
         if (function_exists('ims_brand_pdf')) {
-            ims_brand_pdf($dompdf);
+            require_once __DIR__ . '/includes/partner-logos.php';
+            ims_brand_pdf($dompdf, pl_pdf_logos($conn, (int)($event['project_id'] ?? 0), (int)($event['program_id'] ?? 0)));
         }
     }
     $dompdf->stream($listFile . '.pdf', ['Attachment' => !$pdfInline]);
@@ -388,13 +424,14 @@ if ($export === 'csv') {
     }
     $put([]);
     $put(['Registrations']);
-    $put(['#', 'Name', 'Designation', 'Organisation', 'Gender', 'PWD (Y/N)', 'Refugee (Y/N)', 'District / Location', 'Phone', 'Email', 'Signed', 'Type', 'Event day', 'Registered at', 'Status', 'How recorded', 'Check-in time', 'Self-confirmation', 'Confirmed at', 'Reminders sent', 'Disability type', 'Photo consent', 'Signed with', 'Signed at', 'Feedback score']);
+    $put(['#', 'Name', 'Designation', 'Organisation', ...($isYsa ? ['Company planning to start'] : []), 'Gender', 'PWD (Y/N)', 'Refugee (Y/N)', 'District / Location', 'Phone', 'Email', 'Signed', 'Type', 'Event day', 'Registered at', 'Status', 'How recorded', 'Check-in time', 'Self-confirmation', 'Confirmed at', 'Reminders sent', 'Disability type', 'Photo consent', 'Signed with', 'Signed at', 'Feedback score']);
     foreach ($rows as $i => $r) {
         $put([
             $i + 1,
             $r['attendee_name'] ?? '',
             $r['designation'] ?? '',
             $r['organization'] ?? '',
+            ...($isYsa ? [(string)($r['planned_company'] ?? '')] : []),
             $genderOf($r),
             $pwdYn($r),
             $refYn($r),
@@ -450,6 +487,10 @@ if ($export === 'pdf') {
     }
     $listRows = '';
     foreach ($rows as $i => $r) {
+        if ($isYsa) {
+            $listRows .= $ysaPdfRow($i + 1, $r);
+            continue;
+        }
         $contact = array_filter([trim((string)($r['phone'] ?? '')), trim((string)($r['email'] ?? ''))], 'strlen');
         $sigUri = ev_signature_data_uri($r['signature_path'] ?? '');
         $listRows .= '<tr>'
@@ -498,7 +539,7 @@ if ($export === 'pdf') {
         <h2>By day</h2>
         <table><thead><tr><th>Day</th><th>Registered</th><th>Attended</th><th>No show</th><th>Awaiting</th><th>Cancelled</th><th>Rate</th></tr></thead><tbody>' . $dayRows . '</tbody></table>
         <h2>Attendance list (' . count($rows) . ')</h2>
-        <table class="att"><thead><tr><th>#</th><th>Name</th><th>Designation</th><th>Organisation</th><th>Gender</th><th>PWD (Y/N)</th><th>Refugee (Y/N)</th><th>District / Location</th><th>Contact</th><th>Signature</th></tr></thead><tbody>' . $listRows . '</tbody></table>
+        <table class="att"><thead>' . ($isYsa ? $ysaPdfHead : '<tr><th>#</th><th>Name</th><th>Designation</th><th>Organisation</th><th>Gender</th><th>PWD (Y/N)</th><th>Refugee (Y/N)</th><th>District / Location</th><th>Contact</th><th>Signature</th></tr>') . '</thead><tbody>' . $listRows . '</tbody></table>
         <div class="footer">Generated ' . $h(date('j M Y, H:i')) . '</div>
     </body></html>';
 
@@ -512,7 +553,8 @@ if ($export === 'pdf') {
     if (is_file(__DIR__ . '/includes/pdf-branding.php')) {
         require_once __DIR__ . '/includes/pdf-branding.php';
         if (function_exists('ims_brand_pdf')) {
-            ims_brand_pdf($dompdf);
+            require_once __DIR__ . '/includes/partner-logos.php';
+            ims_brand_pdf($dompdf, pl_pdf_logos($conn, (int)($event['project_id'] ?? 0), (int)($event['program_id'] ?? 0)));
         }
     }
     $dompdf->stream($fileName . '.pdf', ['Attachment' => !$pdfInline]);

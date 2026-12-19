@@ -211,8 +211,9 @@ function export_attendance_pdf(array $event, array $rows, string $attendance_dat
     $dompdf->loadHtml($html, 'UTF-8');
     $dompdf->setPaper('A4', 'landscape');
     $dompdf->render();
-require_once __DIR__ . '/pdf-branding.php';
-ims_brand_pdf($dompdf);
+    require_once __DIR__ . '/pdf-branding.php';
+    require_once __DIR__ . '/partner-logos.php';
+    ims_brand_pdf($dompdf, pl_pdf_logos($GLOBALS['conn'], (int)($event['project_id'] ?? 0), (int)($event['program_id'] ?? 0)));
 
     $filename = safe_filename(($event['event_title'] ?? 'event') . '_' . $attendance_date) . '.pdf';
     $dompdf->stream($filename, ['Attachment' => true]);
@@ -487,6 +488,11 @@ function update_attendee_details(mysqli $conn, int $event_id, int $registration_
         $sets[] = 'is_refugee = ?';
         $types .= 'i';
         $params[] = ev_yes_no($_POST['is_refugee'] ?? '');
+    }
+    if (array_key_exists('planned_company', $row) && isset($_POST['planned_company'])) {
+        $sets[] = "planned_company = NULLIF(?, '')";
+        $types .= 's';
+        $params[] = mb_substr(clean_value($_POST['planned_company']), 0, 255);
     }
     if (array_key_exists('district', $row)) {
         $sets[] = "district = NULLIF(?, '')";

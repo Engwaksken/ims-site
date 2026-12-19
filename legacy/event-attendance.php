@@ -59,6 +59,8 @@ if ($selected_day === '' || !in_array($selected_day, $eventDays, true)) {
 
 // Show names as they are now on the user / participant records.
 ev_links_ensure_schema($conn);
+// YSA-Create events also record the company each attendee plans to start.
+$eaIsYsa = ev_attendance_layout($event, $conn) === 'ysa';
 ev_refresh_event_names($conn, (int)$event_id);
 
 $attendance_records = [];
@@ -304,7 +306,7 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
                                     <?php if (!empty($record['email'])): ?><i class="fas fa-envelope"></i> <?= e($record['email']) ?><?php endif; ?>
                                     <?php if (empty($record['phone']) && empty($record['email'])): ?><span class="cell-muted">-</span><?php endif; ?>
                                 </td>
-                                <td><?= e(($record['organization'] ?? '') !== '' ? $record['organization'] : '-') ?></td>
+                                <td><?= e(($record['organization'] ?? '') !== '' ? $record['organization'] : '-') ?><?php if (trim((string)($record['planned_company'] ?? '')) !== ''): ?><br><small class="cell-muted" title="Company they plan to start">Planning: <?= e($record['planned_company']) ?></small><?php endif; ?></td>
                                 <td><?= isset($record['is_refugee']) ? ((int)$record['is_refugee'] === 1 ? 'Yes' : 'No') : '<span class="cell-muted" title="Not asked or not answered">-</span>' ?></td>
                                 <td><span class="badge badge-<?= e($badge) ?>"><?= e($record['registration_status']) ?></span><?php if (($record['attendance_status'] ?? '') === 'Checked In' && !empty($record['check_in_time'])): ?><br><span class="badge badge-info ea-tag-sm" title="Checked in with the emailed QR code (arrival only)"><i class="fas fa-door-open" aria-hidden="true"></i> Arrived <?= e(date('H:i', strtotime((string)$record['check_in_time']))) ?></span><?php endif; ?><?php if (!empty($record['attendance_confirmed_at'])): ?><br><span class="badge badge-success ea-tag-sm" title="Confirmed by scanning the event QR code again"><i class="fas fa-qrcode" aria-hidden="true"></i> Confirmed <?= e(date('H:i', strtotime((string)$record['attendance_confirmed_at']))) ?></span><?php endif; ?></td>
                                 <td>
@@ -429,6 +431,9 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
                         <div class="form-group"><label for="ua_email">Email</label><input type="email" id="ua_email" name="email" class="form-control" maxlength="255" value="<?= e($ua['email'] ?? '') ?>"></div>
                         <div class="form-group"><label for="ua_phone">Phone</label><input type="text" id="ua_phone" name="phone" class="form-control" maxlength="50" value="<?= e($ua['phone'] ?? '') ?>"></div>
                         <div class="form-group"><label for="ua_org">Organisation</label><input type="text" id="ua_org" name="organization" class="form-control" maxlength="255" value="<?= e($ua['organization'] ?? '') ?>"></div>
+                        <?php if (array_key_exists('planned_company', $ua) && ($eaIsYsa || trim((string)($ua['planned_company'] ?? '')) !== '')): ?>
+                            <div class="form-group"><label for="ua_planned">Company planning to start</label><input type="text" id="ua_planned" name="planned_company" class="form-control" maxlength="255" value="<?= e($ua['planned_company'] ?? '') ?>"></div>
+                        <?php endif; ?>
                         <?php if ($uaHasDg): ?>
                             <div class="form-group"><label for="ua_designation">Designation</label><input type="text" id="ua_designation" name="designation" class="form-control" maxlength="150" value="<?= e($ua['designation'] ?? '') ?>"></div>
                             <div class="form-group"><label for="ua_gender">Gender</label><select id="ua_gender" name="gender" class="form-control"><option value="">Not given</option><?php foreach (ev_genders() as $g): ?><option value="<?= e($g) ?>" <?= strcasecmp($uaGender, $g) === 0 ? 'selected' : '' ?>><?= e($g) ?></option><?php endforeach; ?></select></div>

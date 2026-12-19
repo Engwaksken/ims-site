@@ -377,7 +377,8 @@ if ($export === 'pdf') {
     $pdf->loadHtml($html);
     $pdf->setPaper('A4', 'landscape');
     $pdf->render();
-    ims_brand_pdf($pdf);
+    require_once __DIR__ . '/includes/partner-logos.php';
+    ims_brand_pdf($pdf, pl_pdf_logos($conn, (int)($opportunity['project_id'] ?? 0), (int)($opportunity['program_id'] ?? 0)));
 
     // Drop the page header HTML buffered by ob_start() so only the PDF is sent.
     while (ob_get_level() > 0) ob_end_clean();

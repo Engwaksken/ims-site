@@ -71,6 +71,9 @@ $recordTypeByAudience = ev_audience_record_types();
 $allowedRecordTypes = array_values(array_map(static fn($k) => $recordTypeByAudience[$k], $audienceKeys));
 $registrationMode = ev_registration_mode($event);    // 'register' | 'attend'
 $confirmWhen = ev_attendance_confirm($event);        // 'entry' | 'exit'
+// YSA-Create layout: no designation; asks the company they plan to start; phone required.
+$isYsa = ev_attendance_layout($event, $conn) === 'ysa';
+$plannedColumn = ev_has_column($conn, 'event_registrations', 'planned_company');
 
 /* =========================
    Get Multiple Event Days
@@ -219,6 +222,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
     $email = trim((string)($_POST['email'] ?? ''));
     $phone = trim((string)($_POST['phone'] ?? ''));
     $organization = trim((string)($_POST['organization'] ?? ''));
+    $planned_company = $isYsa && $plannedColumn ? mb_substr(trim((string)($_POST['planned_company'] ?? '')), 0, 255) : '';
     $special_requirements = trim((string)($_POST['special_requirements'] ?? ''));
     $designation = mb_substr(trim((string)($_POST['designation'] ?? '')), 0, 150);
     $gender = trim((string)($_POST['gender'] ?? ''));
@@ -381,7 +385,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
     // back to confirm attendance is not asked for these again.
     if ($error === '') {
         if ($organization === '') {
-            $error = 'Organisation / company is required. If you have none, write "Individual".';
+            $error = $isYsa
+                ? 'Name of your company / organisation is required. If you have none, write "None".'
+                : 'Organisation / company is required. If you have none, write "Individual".';
+        } elseif ($isYsa && $plannedColumn && $planned_company === '') {
+            $error = 'Please give the name of the company you are planning to start. If you have not decided yet, write "Not decided".';
+        } elseif ($isYsa && $phone === '') {
+            $error = 'Phone number is required.';
         } elseif ($refugeeColumn && $is_refugee === null) {
             $error = 'Please tell us whether you are a refugee.';
         } elseif ($sigColumns && trim($signature_data) === '') {
@@ -421,6 +431,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                 " . ($refugeeColumn ? "is_refugee," : "") . "
                 " . ($districtColumn ? "district," : "") . "
                 " . ($userIdColumn ? "user_id," : "") . "
+                " . ($plannedColumn ? "planned_company," : "") . "
                 registered_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
                 . ($pwdColumns ? "?, NULLIF(?, ''), ?, " : "")
@@ -429,6 +440,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                 . ($refugeeColumn ? "?, " : "")
                 . ($districtColumn ? "NULLIF(?, ''), " : "")
                 . ($userIdColumn ? "NULLIF(?, 0), " : "")
+                . ($plannedColumn ? "NULLIF(?, ''), " : "")
                 . "NOW())
         ");
 
@@ -475,6 +487,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
             if ($userIdColumn) {
                 $params[] = $staff_user_id;
                 $types .= "i";
+            }
+            if ($plannedColumn) {
+                $params[] = $planned_company;
+                $types .= "s";
             }
             $ins->bind_param($types, ...$params);
 
@@ -799,6 +815,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
 
             <?php if ($dgColumns): ?>
             <div class="form-row-2">
+                <?php if (!$isYsa): ?>
                 <div class="form-group">
                     <label class="form-label" for="designation">Designation / Position</label>
                     <input
@@ -811,6 +828,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                         placeholder="e.g. Founder, Programme Officer"
                     >
                 </div>
+                <?php endif; ?>
 
                 <div class="form-group">
                     <label class="form-label" for="gender">
@@ -830,7 +848,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
             <div class="form-row-2">
                 <div class="form-group">
                     <label class="form-label" for="email">
-                        Email <sup style="color:#b91c1c">*</sup>
+                        <?= $isYsa ? 'Email Address' : 'Email' ?> <sup style="color:#b91c1c">*</sup>
                     </label>
                     <input
                         type="email"
@@ -844,7 +862,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label" for="phone">Phone</label>
+                    <label class="form-label" for="phone"><?= $isYsa ? 'Phone Number <sup style="color:#b91c1c">*</sup>' : 'Phone' ?></label>
                     <input
                         type="tel"
                         id="phone"
@@ -852,12 +870,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                         class="form-control"
                         value="<?= e($_POST['phone'] ?? '') ?>"
                         placeholder="+256 ..."
+                        <?= $isYsa ? 'required' : '' ?>
                     >
                 </div>
             </div>
 
             <div class="form-group">
-                <label class="form-label" for="organization">Organisation / Company <sup style="color:#b91c1c">*</sup></label>
+                <label class="form-label" for="organization"><?= $isYsa ? 'Name of your Company/Organisation' : 'Organisation / Company' ?> <sup style="color:#b91c1c">*</sup></label>
                 <input
                     type="text"
                     id="organization"
@@ -868,8 +887,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                     value="<?= e($_POST['organization'] ?? '') ?>"
                     placeholder="Where you work, study or represent"
                 >
-                <small class="field-hint">If you have none, write "Individual".</small>
+                <small class="field-hint"><?= $isYsa ? 'If you have none, write "None".' : 'If you have none, write "Individual".' ?></small>
             </div>
+
+            <?php if ($isYsa && $plannedColumn): ?>
+            <div class="form-group">
+                <label class="form-label" for="planned_company">Name of your Company that you are planning to start <sup style="color:#b91c1c">*</sup></label>
+                <input
+                    type="text"
+                    id="planned_company"
+                    name="planned_company"
+                    class="form-control"
+                    maxlength="255"
+                    required
+                    value="<?= e($_POST['planned_company'] ?? '') ?>"
+                    placeholder="The business you plan to start"
+                >
+                <small class="field-hint">If you have not decided on a name yet, write "Not decided".</small>
+            </div>
+            <?php endif; ?>
 
             <div class="form-section">Additional information</div>
 

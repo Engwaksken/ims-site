@@ -42,6 +42,11 @@ $donors = [];
 $result = $conn->query("SELECT * FROM donors ORDER BY donor_name");
 while ($row = $result->fetch_assoc()) { $donors[] = $row; }
 
+/* -- Partners (assigned per program, logos on its PDF reports) ------- */
+require_once __DIR__ . '/includes/partner-logos.php';
+$plAllPartners = pl_all_partners($conn);
+$plEditAssigned = $edit_program ? pl_assigned($conn, 'program', (int)$edit_program['id']) : [];
+
 /* -- Stats ------------------------------------------------------------ */
 $stats = [
     'total'     => count($programs),
@@ -297,7 +302,7 @@ $currencies = [
             <button class="modal-close" onclick="closeModal('addProgramModal')" aria-label="Close">&times;</button>
         </div>
         <div class="modal-body">
-            <form method="POST" action="includes/programs-process.php">
+            <form method="POST" action="includes/programs-process.php" enctype="multipart/form-data">
 
                 <div class="modal-section-label">Identity</div>
                 <div class="form-grid">
@@ -389,6 +394,8 @@ $currencies = [
                     <textarea id="a_description" name="description" class="form-control" placeholder="Optional background or context..."></textarea>
                 </div>
 
+                <?php $plFormId = 'addProgram'; $plAssigned = []; $plLabel = 'program'; include __DIR__ . '/includes/partner-assign-fields.php'; ?>
+
                 <div class="modal-actions">
                     <button type="button" class="btn btn-secondary" onclick="closeModal('addProgramModal')">Cancel</button>
                     <button type="submit" name="add_program" class="btn btn-primary">
@@ -412,7 +419,7 @@ $currencies = [
         </div>
         <div class="modal-body">
             <?php if ($edit_program): ?>
-                <form method="POST" action="includes/programs-process.php">
+                <form method="POST" action="includes/programs-process.php" enctype="multipart/form-data">
                     <input type="hidden" name="id" value="<?= (int)$edit_program['id'] ?>">
 
                     <div class="modal-section-label">Identity</div>
@@ -496,6 +503,8 @@ $currencies = [
                         <label class="form-label" for="e_desc">Description</label>
                         <textarea id="e_desc" name="description" class="form-control"><?= h($edit_program['description'] ?? '') ?></textarea>
                     </div>
+
+                    <?php $plFormId = 'editProgram'; $plAssigned = $plEditAssigned; $plLabel = 'program'; include __DIR__ . '/includes/partner-assign-fields.php'; ?>
 
                     <div class="modal-actions">
                         <button type="button" class="btn btn-secondary" onclick="closeModal('editProgramModal')">Cancel</button>

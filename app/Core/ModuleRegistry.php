@@ -452,6 +452,8 @@ final class ModuleRegistry
         'participants.php' => 'participants.php',
         'payment-history' => 'payment-history.php',
         'payment-history.php' => 'payment-history.php',
+        'partner-logo' => 'partner-logo.php',
+        'partner-logo.php' => 'partner-logo.php',
         'payment-voucher' => 'payment-voucher.php',
         'payment-voucher.php' => 'payment-voucher.php',
         'performance-appraisal' => 'performance-appraisal.php',

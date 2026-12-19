@@ -1,6 +1,7 @@
 <?php
 
 require_once 'config.php';
+require_once __DIR__ . '/partner-logos.php';
 
 check_role(['Administrator', 'Programs Lead', 'MEAL Lead', 'Project Officer', 'Program Director','Program Manager']);
 
@@ -50,6 +51,9 @@ if (isset($_POST['add_project'])) {
     if ($stmt->execute()) {
         $new_project_id = $stmt->insert_id;
         log_action($_SESSION['user_id'], 'Add Project', 'projects', $new_project_id, "Added project: $project_name");
+        foreach (pl_save_assignments($conn, 'project', (int)$new_project_id, $_POST, $_FILES) as $problem) {
+            send_notification($_SESSION['user_id'], $problem, 'warning');
+        }
         send_notification($_SESSION['user_id'], 'Project added successfully', 'success');
     } else {
         send_notification($_SESSION['user_id'], 'Error adding project: ' . $conn->error, 'danger');
@@ -105,6 +109,9 @@ if (isset($_POST['edit_project'])) {
     
     if ($stmt->execute()) {
         log_action($_SESSION['user_id'], 'Edit Project', 'projects', $project_id, "Updated project: $project_name");
+        foreach (pl_save_assignments($conn, 'project', (int)$project_id, $_POST, $_FILES) as $problem) {
+            send_notification($_SESSION['user_id'], $problem, 'warning');
+        }
         send_notification($_SESSION['user_id'], 'Project updated successfully', 'success');
     } else {
         send_notification($_SESSION['user_id'], 'Error updating project: ' . $conn->error, 'danger');

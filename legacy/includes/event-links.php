@@ -97,6 +97,10 @@ if (!function_exists('ev_is_meeting_type')) {
             // Set when staff correct an attendee's details on the attendance
             // sheet; those rows keep the corrected details on page refresh.
             ['event_registrations', 'details_edited_at', 'DATETIME NULL'],
+            // Attendance form layout per event (see ev_attendance_layout() below)
+            // and the YSA-Create "company you are planning to start" answer.
+            ['hub_events', 'attendance_layout', 'VARCHAR(20) NULL'],
+            ['event_registrations', 'planned_company', 'VARCHAR(255) NULL'],
         ];
 
         $done = true;
@@ -542,9 +546,78 @@ if (!function_exists('ev_is_meeting_type')) {
         return array_key_exists($when, ev_attendance_confirm_options()) ? $when : 'entry';
     }
 
+    /*
+    | Attendance form layout. 'ysa' (YSA-Create) asks: Name, Name of your
+    | Company/Organisation, Name of the company you are planning to start,
+    | Gender, Phone, Email, Disability (Yes/No), Refugee (Yes/No), Signature,
+    | and the attendance lists / reports use those columns. '' = automatic:
+    | YSA when the event, its project or its program is named YSA.
+    */
+    function ev_attendance_layouts(): array
+    {
+        return [
+            ''         => 'Automatic (YSA-Create layout for YSA projects / programs)',
+            'standard' => 'Standard',
+            'ysa'      => 'YSA-Create',
+        ];
+    }
+
+    function ev_clean_attendance_layout(?string $layout): string
+    {
+        $layout = (string)$layout;
+        return in_array($layout, ['standard', 'ysa'], true) ? $layout : '';
+    }
+
+    /** True when a name refers to YSA (e.g. "YSA-Create", "YSA Cohort One"). */
+    function ev_is_ysa_name(?string $name): bool
+    {
+        return (bool)preg_match('/(?<![a-z])ysa(?![a-z])/i', (string)$name);
+    }
+
+    /**
+     * 'ysa' or 'standard' for an event. Pass project_name / program_name in
+     * $event when known; otherwise they are looked up when the setting is automatic.
+     */
+    function ev_attendance_layout(array $event, ?mysqli $conn = null): string
+    {
+        $set = ev_clean_attendance_layout($event['attendance_layout'] ?? '');
+        if ($set !== '') {
+            return $set;
+        }
+        $names = [(string)($event['event_title'] ?? ''), (string)($event['project_name'] ?? ''), (string)($event['program_name'] ?? '')];
+        if ($conn !== null && !array_key_exists('project_name', $event) && !array_key_exists('program_name', $event)) {
+            try {
+                if (!empty($event['project_id'])) {
+                    $names[] = (string)($conn->query('SELECT project_name FROM projects WHERE project_id = ' . (int)$event['project_id'])->fetch_assoc()['project_name'] ?? '');
+                }
+                if (!empty($event['program_id'])) {
+                    $names[] = (string)($conn->query('SELECT program_name FROM programs WHERE id = ' . (int)$event['program_id'])->fetch_assoc()['program_name'] ?? '');
+                }
+            } catch (Throwable $e) {
+                error_log('event-links: layout lookup failed: ' . $e->getMessage());
+            }
+        }
+        foreach ($names as $name) {
+            if (ev_is_ysa_name($name)) {
+                return 'ysa';
+            }
+        }
+        return 'standard';
+    }
+
     /** Save the registration settings posted with the event form. */
     function ev_save_registration_settings(mysqli $conn, int $eventId, array $post): void
     {
+        if (ev_has_column($conn, 'hub_events', 'attendance_layout') && array_key_exists('attendance_layout', $post)) {
+            $layout = ev_clean_attendance_layout(is_string($post['attendance_layout']) ? $post['attendance_layout'] : '');
+            $layout = $layout === '' ? null : $layout;
+            $stmt = $conn->prepare('UPDATE hub_events SET attendance_layout = ? WHERE event_id = ?');
+            if ($stmt) {
+                $stmt->bind_param('si', $layout, $eventId);
+                $stmt->execute();
+                $stmt->close();
+            }
+        }
         if (!ev_has_column($conn, 'hub_events', 'registration_audience')
             || !ev_has_column($conn, 'hub_events', 'registration_mode')
             || !ev_has_column($conn, 'hub_events', 'attendance_confirm')) {

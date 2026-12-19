@@ -1,5 +1,6 @@
 <?php
 require_once 'config.php';
+require_once __DIR__ . '/partner-logos.php';
 
 /**
  * Websites are rendered as links, so only http(s) URLs are kept; a bare
@@ -185,6 +186,20 @@ function upload_recommendation_letter($file, $existing = null) {
         : false;
 }
 
+/** Save an uploaded partner logo (field partner_logo), if one was chosen. */
+function dp_apply_partner_logo(mysqli $conn, int $partnerId): void
+{
+    $file = pl_uploaded($_FILES, 'partner_logo');
+    if ($file === null || $partnerId <= 0) {
+        return;
+    }
+    try {
+        pl_set_partner_logo($conn, $partnerId, $file);
+    } catch (InvalidArgumentException $e) {
+        send_notification($_SESSION['user_id'], $e->getMessage(), 'error');
+    }
+}
+
 /* ---------------------------------------------------------
    ADD PARTNER
 --------------------------------------------------------- */
@@ -254,6 +269,7 @@ if (isset($_POST['add_partner'])) {
             "Added partner: $partner_name"
         );
 
+        dp_apply_partner_logo($conn, (int)$partner_id);
         send_notification($_SESSION['user_id'], 'Partner added successfully!', 'success');
     } else {
         send_notification($_SESSION['user_id'], 'Error adding partner', 'error');
@@ -310,6 +326,7 @@ if (isset($_POST['edit_partner'])) {
 
     if ($stmt->execute()) {
         log_action($_SESSION['user_id'], 'Edit Partner', 'partners', $partner_id, "Updated partner: $partner_name");
+        dp_apply_partner_logo($conn, $partner_id);
         send_notification($_SESSION['user_id'], 'Partner updated successfully!', 'success');
     } else {
         send_notification($_SESSION['user_id'], 'Error updating partner', 'error');

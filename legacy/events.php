@@ -1427,6 +1427,7 @@ foreach ($imsEvents as $event) {
         'registration_audience' => ev_event_audience($event),
         'registration_mode' => ev_registration_mode($event),
         'attendance_confirm' => ev_attendance_confirm($event),
+        'attendance_layout' => ev_clean_attendance_layout($event['attendance_layout'] ?? ''),
     ];
 }
 
@@ -1509,6 +1510,16 @@ function ev_render_type_panels(string $prefix): void
                     <?php endforeach; ?>
                 </select>
                 <small class="ev-type-hint">At the entrance, participants scan the event QR code again or show the QR code from their confirmation email. Staff can still mark attendance on the attendance page.</small>
+            </div>
+
+            <div class="ev-reg-row">
+                <label class="form-label" for="<?= $p ?>AttendanceLayout">Attendance form</label>
+                <select name="attendance_layout" id="<?= $p ?>AttendanceLayout" class="form-control">
+                    <?php foreach (ev_attendance_layouts() as $value => $label): ?>
+                        <option value="<?= ev_h($value) ?>"><?= ev_h($label) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <small class="ev-type-hint">YSA-Create asks for Name, Company/Organisation, the company they plan to start, Gender, Phone, Email, Disability (Yes/No), Refugee (Yes/No) and a Signature, and the attendance lists use those columns.</small>
             </div>
         </fieldset>
     </div>
@@ -3488,6 +3499,7 @@ function setRegistrationSettings(prefix, event) {
     syncAudienceAll(prefix);
     setField(prefix + 'RegistrationMode', (event && event.registration_mode) || 'register');
     setField(prefix + 'AttendanceConfirm', (event && event.attendance_confirm) || 'entry');
+    setField(prefix + 'AttendanceLayout', (event && event.attendance_layout) || '');
     toggleRegistrationMode(prefix);
 }
 

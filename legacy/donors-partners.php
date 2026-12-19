@@ -85,6 +85,8 @@ while ($row = $result->fetch_assoc()) {
     $donors[] = $row;
 }
 
+require_once __DIR__ . '/includes/partner-logos.php';
+pl_ensure_schema($conn);
 // Fetch Partners
 $partners = [];
 $query = "SELECT p.*, 
@@ -104,6 +106,9 @@ while ($row = $result->fetch_assoc()) {
 @media (max-width: 768px) { .dp-funding-grid { grid-template-columns: 1fr; } }
 
 /* Detail modals: contact block, section headings and summary strip. */
+.dp-logo { max-height: 48px; max-width: 140px; object-fit: contain; background: #fff; border: 1px solid #e5e7eb; border-radius: 4px; padding: 2px; }
+.dp-logo-sm { max-height: 26px; max-width: 70px; vertical-align: middle; margin-right: 4px; }
+.dp-logo-current { margin-bottom: 6px; }
 .dp-tab-actions { display: flex; justify-content: flex-end; margin-bottom: 14px; }
 .dp-link-sm { font-size: 12px; }
 .dp-detail-box { padding: 20px; background: var(--ink-50); border-radius: var(--radius-lg); margin-bottom: 20px; }
@@ -311,7 +316,7 @@ $fixed_tab = $on_partners || isset($_GET['edit_donor']) || isset($_GET['view_don
                     <?php else: ?>
                         <?php foreach ($partners as $partner): ?>
                             <tr<?= $canBulkDeletePartners ? ' data-row-id="' . (int)$partner['partner_id'] . '"' : '' ?>>
-                                <td><strong><?php echo htmlspecialchars($partner['partner_name']); ?></strong>
+                                <td><?php $listLogoUrl = pl_logo_url($partner['logo'] ?? ''); if ($listLogoUrl !== ''): ?><img src="<?php echo htmlspecialchars($listLogoUrl); ?>" alt="" class="dp-logo dp-logo-sm"> <?php endif; ?><strong><?php echo htmlspecialchars($partner['partner_name']); ?></strong>
                                  <?php if ($partner['website']): ?>
                                         <br><a href="<?php echo htmlspecialchars($partner['website']); ?>" target="_blank" class="dp-link-sm">
                                             <i class="fas fa-external-link-alt"></i> Website
@@ -782,6 +787,12 @@ $fixed_tab = $on_partners || isset($_GET['edit_donor']) || isset($_GET['view_don
                 </div>
 
                 <div class="form-group">
+                    <label for="partner_logo">Logo</label>
+                    <input type="file" id="partner_logo" name="partner_logo" class="form-control" accept="image/png,image/jpeg,image/webp">
+                    <small class="text-muted">PNG, JPEG or WebP. Shown on the PDF reports of projects and programs this partner is assigned to.</small>
+                </div>
+
+                <div class="form-group">
                     <label for="partner_address">Address</label>
                     <textarea id="partner_address" name="address" class="form-control" rows="3"></textarea>
                 </div>
@@ -877,6 +888,15 @@ $fixed_tab = $on_partners || isset($_GET['edit_donor']) || isset($_GET['view_don
                             </small>
                         <?php endif; ?>
                     </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="edit_partner_logo">Logo</label>
+                    <?php $editLogoUrl = pl_logo_url($edit_partner['logo'] ?? ''); if ($editLogoUrl !== ''): ?>
+                        <div class="dp-logo-current"><img src="<?php echo htmlspecialchars($editLogoUrl); ?>" alt="Current logo" class="dp-logo"></div>
+                    <?php endif; ?>
+                    <input type="file" id="edit_partner_logo" name="partner_logo" class="form-control" accept="image/png,image/jpeg,image/webp">
+                    <small class="text-muted"><?php echo $editLogoUrl !== '' ? 'Choose a file to replace the current logo.' : 'PNG, JPEG or WebP.'; ?> Shown on the PDF reports of projects and programs this partner is assigned to.</small>
                 </div>
 
                 <div class="form-group">
