@@ -16,6 +16,7 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/event-reminders.php';
 require_once __DIR__ . '/includes/event-links.php';
 require_once __DIR__ . '/includes/event-people-sync.php';
+require_once __DIR__ . '/includes/event-summary.php';
 
 const EVENT_REPORT_ROLES = ['Administrator', 'Programs Lead', 'MEAL Lead', 'Operations/Admin', 'Project Officer', 'Program Director', 'Program Manager', 'Program Officer'];
 check_role(EVENT_REPORT_ROLES);
@@ -391,6 +392,145 @@ if ($export === 'daily') {
 
 /*
 |--------------------------------------------------------------------------
+| Summary (?export=summary&sday=Y-m-d|''&base=attended|registered&format=pdf|csv)
+|--------------------------------------------------------------------------
+| Per-day figures with attendance percentage, plus pie charts (attendance
+| outcome, gender, disability, refugee status, attendee type) for all days
+| or one day. Covers every registration (the Registrations filters do not apply).
+*/
+$sumDay = in_array((string)($_GET['sday'] ?? ''), $days, true) ? (string)$_GET['sday'] : '';
+$sumBase = ($_GET['base'] ?? '') === 'registered' ? 'registered' : 'attended';
+$sumSet = $sumDay === '' ? $all : array_values(array_filter($all, static fn($r) => substr((string)($r['attendance_date'] ?? ''), 0, 10) === $sumDay));
+$sumDayRows = evs_day_rows($all, $sumDay === '' ? $days : [$sumDay], $genderOf);
+$sumTotals = evs_day_totals($sumDayRows);
+$sumCharts = evs_charts($sumSet, $genderOf, $sumBase);
+$sumScope = $sumDay === '' ? 'All days' : date('l, j F Y', strtotime($sumDay));
+$sumUrl = static fn(string $format, bool $preview = false): string => 'event-report?' . http_build_query(array_filter([
+    'id' => $eventId, 'export' => 'summary', 'sday' => $sumDay, 'base' => $sumBase === 'registered' ? 'registered' : '',
+    'format' => $format, 'preview' => $preview ? '1' : '',
+], static fn($v) => $v !== '' && $v !== null));
+
+/** PDF block of pie charts, $perRow per row. */
+$pdfCharts = static function (array $charts, int $perRow = 3) use ($h): string {
+    $cells = [];
+    foreach ($charts as $title => $c) {
+        $cells[] = '<td class="chart"><div class="ct">' . $h($title) . '</div><div class="cn">' . $h($c['note']) . ' (' . (int)$c['total'] . ')</div>'
+            . '<img src="' . evs_svg_uri(evs_pie_svg($c['slices'], 150, false)) . '" width="100" height="100" alt="">'
+            . evs_legend_html($c['slices'], (int)$c['total'], 'lg') . '</td>';
+    }
+    $rows = '';
+    foreach (array_chunk($cells, $perRow) as $chunk) {
+        $rows .= '<tr>' . implode('', $chunk) . str_repeat('<td class="chart"></td>', $perRow - count($chunk)) . '</tr>';
+    }
+    return '<table class="charts">' . $rows . '</table>';
+};
+$pdfChartCss = '.charts{width:100%;border-collapse:collapse;margin:6px 0 4px} .charts td.chart{border:1px solid #e5e5e5;vertical-align:top;padding:8px;text-align:center}
+    .charts .ct{font-weight:bold;font-size:11px} .charts .cn{color:#666;font-size:8.5px;margin-bottom:4px}
+    .lg{margin:6px auto 0;border-collapse:collapse;width:auto} .lg td{border:none;padding:1px 4px;font-size:9px;text-align:left} .lg td.n{text-align:right} .lg td.sw{width:12px}';
+
+if ($export === 'summary') {
+    if (function_exists('log_action')) {
+        log_action((int)($_SESSION['user_id'] ?? 0), 'Export Event Report', 'hub_events', $eventId, 'Summary ' . strtoupper((string)($_GET['format'] ?? 'pdf')) . ' · ' . $sumScope);
+    }
+    $sumFile = $baseName . '-summary-' . ($sumDay !== '' ? $sumDay : 'all-days');
+    if (($_GET['format'] ?? '') === 'csv') {
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $sumFile . '.csv"');
+        header('Cache-Control: no-store');
+        $out = fopen('php://output', 'w');
+        fwrite($out, "\xEF\xBB\xBF");
+        $put = static fn(array $fields) => function_exists('ims_fputcsv') ? ims_fputcsv($out, $fields) : fputcsv($out, $fields);
+        $put([$event['event_title'] . ' - Summary']);
+        $put(['Days', $sumScope]);
+        $put([]);
+        $put(['Day', 'Registered', 'Attended', 'Attendance %', 'No show', 'Female attended', 'Male attended', 'PWD attended', 'Refugees attended']);
+        foreach ($sumDayRows as $day => $r) {
+            $put([$day, $r['registered'], $r['attended'], $r['rate'], $r['no_show'], $r['female'], $r['male'], $r['pwd'], $r['refugee']]);
+        }
+        if (count($sumDayRows) > 1) {
+            $put(['Total', $sumTotals['registered'], $sumTotals['attended'], $sumTotals['rate'], $sumTotals['no_show'], $sumTotals['female'], $sumTotals['male'], $sumTotals['pwd'], $sumTotals['refugee']]);
+        }
+        foreach ($sumCharts as $title => $c) {
+            $put([]);
+            $put([$title, $c['note']]);
+            foreach ($c['slices'] as $s) {
+                $put([$s['label'], $s['count'], evs_pct((int)$s['count'], (int)$c['total']) . '%']);
+            }
+        }
+        fclose($out);
+        exit;
+    }
+
+    foreach ([__DIR__ . '/vendor/autoload.php', dirname(__DIR__) . '/vendor/autoload.php'] as $autoload) {
+        if (is_file($autoload)) {
+            require_once $autoload;
+            break;
+        }
+    }
+    if (!class_exists('Dompdf\\Dompdf')) {
+        $_SESSION['notification'] = ['message' => 'PDF export is unavailable: the Dompdf library is not installed.', 'type' => 'danger'];
+        header('Location: event-report?id=' . $eventId);
+        exit;
+    }
+    $dayRowsHtml = '';
+    foreach ($sumDayRows as $day => $r) {
+        $dayRowsHtml .= '<tr><td>' . $h(date('D j M Y', strtotime($day))) . '</td><td>' . $r['registered'] . '</td><td>' . $r['attended'] . '</td><td><strong>' . $r['rate'] . '%</strong></td><td>' . $r['no_show']
+            . '</td><td>' . $r['female'] . '</td><td>' . $r['male'] . '</td><td>' . $r['pwd'] . '</td><td>' . $r['refugee'] . '</td></tr>';
+    }
+    if (count($sumDayRows) > 1) {
+        $t = $sumTotals;
+        $dayRowsHtml .= '<tr class="tot"><td>Total</td><td>' . $t['registered'] . '</td><td>' . $t['attended'] . '</td><td>' . $t['rate'] . '%</td><td>' . $t['no_show']
+            . '</td><td>' . $t['female'] . '</td><td>' . $t['male'] . '</td><td>' . $t['pwd'] . '</td><td>' . $t['refugee'] . '</td></tr>';
+    }
+    if ($dayRowsHtml === '') {
+        $dayRowsHtml = '<tr><td colspan="9" style="text-align:center;color:#777">No event days.</td></tr>';
+    }
+    $stat = static fn(string $label, $value): string => '<td><strong>' . $h($value) . '</strong><br>' . $h($label) . '</td>';
+    $html = '<!doctype html><html><head><meta charset="utf-8"><style>
+        body{font-family:"DejaVu Sans",Arial,sans-serif;font-size:10px;color:#222;margin:20px}
+        h1{font-size:17px;margin:0 0 2px} h2{font-size:12px;margin:14px 0 6px}
+        .muted{color:#666} .meta{width:auto;margin:8px 0 10px;border-collapse:collapse} .meta td{border:none;padding:1px 10px 1px 0} .meta td.k{font-weight:bold;white-space:nowrap}
+        table.days,table.stats{width:100%;border-collapse:collapse} table.days th,table.days td,table.stats td{border:1px solid #ddd;padding:5px 6px;text-align:left}
+        table.days th{background:#f2f2f2} table.stats td{text-align:center} table.stats strong{font-size:14px} tr.tot td{font-weight:bold;background:#fafafa}
+        ' . $pdfChartCss . '
+        .footer{margin-top:10px;font-size:8.5px;color:#777;text-align:right}
+    </style></head><body>
+        <h1>' . $h($event['event_title']) . '</h1>
+        <div class="muted">Attendance summary &middot; ' . $h($sumScope) . '</div>
+        ' . $metaTable([
+            'Venue' => ($event['venue'] ?? '') ?: '-',
+            'Time' => $timeText,
+            'Organiser' => ($event['organizer'] ?? '') ?: '-',
+            'Project/Program' => $projectText,
+        ]) . '
+        <table class="stats"><tr>' . $stat('Registered', $sumTotals['registered']) . $stat('Attended', $sumTotals['attended'])
+            . $stat('Attendance rate', $sumTotals['rate'] . '%') . $stat('No show', $sumTotals['no_show'])
+            . $stat('With a disability (attended)', $sumTotals['pwd']) . $stat('Refugees (attended)', $sumTotals['refugee']) . '</tr></table>
+        <h2>Summary per day</h2>
+        <table class="days"><thead><tr><th>Day</th><th>Registered</th><th>Attended</th><th>Attendance %</th><th>No show</th><th>Female (attended)</th><th>Male (attended)</th><th>PWD (attended)</th><th>Refugees (attended)</th></tr></thead><tbody>' . $dayRowsHtml . '</tbody></table>
+        <h2>Charts</h2>
+        ' . $pdfCharts($sumCharts) . '
+        <div class="footer">Generated ' . $h(date('j M Y, H:i')) . '</div>
+    </body></html>';
+
+    $options = new Dompdf\Options();
+    $options->set('isRemoteEnabled', true);
+    $options->set('defaultFont', 'DejaVu Sans');
+    $dompdf = new Dompdf\Dompdf($options);
+    $dompdf->loadHtml($html, 'UTF-8');
+    $dompdf->setPaper('A4', 'portrait');
+    $dompdf->render();
+    if (is_file(__DIR__ . '/includes/pdf-branding.php')) {
+        require_once __DIR__ . '/includes/pdf-branding.php';
+        require_once __DIR__ . '/includes/partner-logos.php';
+        ims_brand_pdf($dompdf, pl_pdf_logos($conn, (int)($event['project_id'] ?? 0), (int)($event['program_id'] ?? 0)));
+    }
+    $dompdf->stream($sumFile . '.pdf', ['Attachment' => !$pdfInline]);
+    exit;
+}
+
+/*
+|--------------------------------------------------------------------------
 | CSV export
 |--------------------------------------------------------------------------
 */
@@ -518,6 +658,7 @@ if ($export === 'pdf') {
         th{background:#f2f2f2} .stats td{text-align:center}
         .att td{vertical-align:middle} .att .num,.att .yn{text-align:center;width:28px}
         .att .sig{width:130px;height:40px;text-align:center} .att .sig img{max-width:120px;max-height:36px} .footer{margin-top:14px;font-size:9px;color:#777;text-align:right}
+        ' . $pdfChartCss . '
     </style></head><body>
         <h1>' . $h($event['event_title']) . '</h1>
         <div class="muted">Registration &amp; attendance report · ' . $h($filterText) . '</div>
@@ -536,6 +677,8 @@ if ($export === 'pdf') {
             . $stat('Arrived (QR check-in)', $totals['checked_in']) . $stat('Said attending', $totals['said_yes']) . $stat('Said not attending', $totals['said_no'])
             . $stat('No answer', $totals['no_answer']) . $stat('PWD', $totals['pwd']) . $stat('Refugees', $totals['refugee']) . $stat('Photo consent', $totals['photo_consent'])
         . '</tr></table>
+        <h2>Charts</h2>
+        ' . $pdfCharts(evs_charts($rows, $genderOf), 5) . '
         <h2>By day</h2>
         <table><thead><tr><th>Day</th><th>Registered</th><th>Attended</th><th>No show</th><th>Awaiting</th><th>Cancelled</th><th>Rate</th></tr></thead><tbody>' . $dayRows . '</tbody></table>
         <h2>Attendance list (' . count($rows) . ')</h2>
@@ -573,8 +716,8 @@ $query = static fn(array $extra = []): string => 'event-report?' . http_build_qu
 // Tabs: "By day" (every day, all registrations) and "Registrations" (filtered list).
 // A filtered link (e.g. ?status=Registered) opens the Registrations tab.
 $tab = (string)($_GET['tab'] ?? '');
-if (!in_array($tab, ['days', 'registrations'], true)) {
-    $tab = array_filter($filters, static fn($v) => $v !== '') ? 'registrations' : 'days';
+if (!in_array($tab, ['summary', 'days', 'registrations'], true)) {
+    $tab = array_filter($filters, static fn($v) => $v !== '') ? 'registrations' : 'summary';
 }
 $byDayAll = [];
 foreach ($days as $day) {
@@ -595,6 +738,28 @@ include 'includes/header.php';
 .er-pdf-body iframe{display:block;width:100%;height:100%;border:0}
 .er-pdf-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:8px;color:#fff;font-size:14px}
 .er-pdf-loading[hidden]{display:none}
+.er-sum-bar{margin-bottom:16px}
+.er-sum-bar .form-label{margin:0;font-weight:600}
+.er-sum-bar .form-control{flex:0 1 220px}
+.er-sum-actions{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.er-sum-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.er-sum-stats>div{border:1px solid var(--border,#e5e7eb);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.er-sum-v{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text-primary,#191919)}
+.er-sum-l{font-size:13px;color:var(--text-secondary,#666)}
+.er-sum-rate .meter{margin-top:6px}
+.er-sum-h{font-size:16px;margin:18px 0 10px}
+.er-sum-total td{font-weight:700}
+.er-charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.er-chart{margin:0;border:1px solid var(--border,#e5e7eb);border-radius:10px;padding:14px}
+.er-chart figcaption{display:flex;flex-direction:column;margin-bottom:10px}
+.er-chart figcaption span{font-size:12px;color:var(--text-secondary,#666)}
+.er-chart-body{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.er-chart-body svg{flex:0 0 auto;max-width:150px;height:auto}
+.er-chart-body svg polygon:hover,.er-chart-body svg circle:hover{opacity:.85}
+.evs-legend{border-collapse:collapse;font-size:13px}
+.evs-legend td{padding:3px 6px;border:none}
+.evs-legend td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--text-secondary,#666)}
+.evs-legend td.sw{padding-right:0}
 </style>
 
 <div class="page-stack">
@@ -625,11 +790,96 @@ include 'includes/header.php';
 
     <div class="card">
         <nav class="tab-nav" aria-label="Report sections">
+            <a class="tab-btn<?= $tab === 'summary' ? ' active' : '' ?>" href="<?= $h($query(['tab' => 'summary'])) ?>"<?= $tab === 'summary' ? ' aria-current="page"' : '' ?>><i class="fas fa-chart-pie" aria-hidden="true"></i> Summary</a>
             <a class="tab-btn<?= $tab === 'days' ? ' active' : '' ?>" href="<?= $h($query(['tab' => 'days'])) ?>"<?= $tab === 'days' ? ' aria-current="page"' : '' ?>><i class="fas fa-calendar-days" aria-hidden="true"></i> By day <span class="badge"><?= count($byDayAll) ?></span></a>
             <a class="tab-btn<?= $tab === 'registrations' ? ' active' : '' ?>" href="<?= $h($query(['tab' => 'registrations'])) ?>"<?= $tab === 'registrations' ? ' aria-current="page"' : '' ?>><i class="fas fa-list" aria-hidden="true"></i> Registrations <span class="badge"><?= count($rows) ?></span></a>
         </nav>
 
-    <?php if ($tab === 'days'): ?>
+    <?php if ($tab === 'summary'): ?>
+        <div class="card-body">
+            <form method="GET" action="event-report" class="er-filters er-sum-bar" data-no-autofilter>
+                <input type="hidden" name="id" value="<?= $eventId ?>">
+                <input type="hidden" name="tab" value="summary">
+                <label class="form-label" for="erSumDay">Show</label>
+                <select id="erSumDay" name="sday" class="form-control" onchange="this.form.submit()">
+                    <option value="">All days (<?= count($days) ?>)</option>
+                    <?php foreach ($days as $day): ?><option value="<?= $h($day) ?>"<?= $sumDay === $day ? ' selected' : '' ?>><?= $h(date('D j M Y', strtotime($day))) ?></option><?php endforeach; ?>
+                </select>
+                <label class="form-label" for="erSumBase">Charts count</label>
+                <select id="erSumBase" name="base" class="form-control" onchange="this.form.submit()">
+                    <option value="attended"<?= $sumBase === 'attended' ? ' selected' : '' ?>>People who attended</option>
+                    <option value="registered"<?= $sumBase === 'registered' ? ' selected' : '' ?>>Everyone registered</option>
+                </select>
+                <noscript><button type="submit" class="btn btn-secondary">Show</button></noscript>
+                <span class="er-sum-actions">
+                    <button type="button" class="btn btn-soft" data-pdf-preview="<?= $h($sumUrl('pdf', true)) ?>" data-pdf-title="<?= $h('Summary · ' . $sumScope) ?>"><i class="fas fa-eye" aria-hidden="true"></i> Preview</button>
+                    <a href="<?= $h($sumUrl('pdf')) ?>" class="btn btn-primary"><i class="fas fa-file-pdf" aria-hidden="true"></i> Summary PDF</a>
+                    <a href="<?= $h($sumUrl('csv')) ?>" class="btn btn-secondary"><i class="fas fa-file-csv" aria-hidden="true"></i> CSV</a>
+                </span>
+            </form>
+
+            <div class="er-sum-stats">
+                <div><span class="er-sum-v"><?= $sumTotals['registered'] ?></span><span class="er-sum-l">Registered</span></div>
+                <div><span class="er-sum-v"><?= $sumTotals['attended'] ?></span><span class="er-sum-l">Attended</span></div>
+                <div class="er-sum-rate">
+                    <span class="er-sum-v"><?= $sumTotals['rate'] ?>%</span><span class="er-sum-l">Attendance rate</span>
+                    <div class="meter" role="img" aria-label="<?= $sumTotals['rate'] ?>% attended"><div class="meter-fill tone-<?= $sumTotals['rate'] >= 70 ? 'green' : ($sumTotals['rate'] >= 40 ? 'amber' : 'red') ?>" style="width:<?= min(100, $sumTotals['rate']) ?>%"></div></div>
+                </div>
+                <div><span class="er-sum-v"><?= $sumTotals['no_show'] ?></span><span class="er-sum-l">No show</span></div>
+                <div><span class="er-sum-v"><?= $sumTotals['female'] ?> / <?= $sumTotals['male'] ?></span><span class="er-sum-l">Female / male attended</span></div>
+                <div><span class="er-sum-v"><?= $sumTotals['pwd'] ?> · <?= $sumTotals['refugee'] ?></span><span class="er-sum-l">PWD · refugees attended</span></div>
+            </div>
+
+            <h3 class="er-sum-h">Summary per day</h3>
+            <div class="table-responsive">
+                <table class="table table-stack">
+                    <thead><tr><th scope="col">Day</th><th scope="col">Registered</th><th scope="col">Attended</th><th scope="col">Attendance</th><th scope="col">No show</th><th scope="col">Female</th><th scope="col">Male</th><th scope="col">PWD</th><th scope="col">Refugees</th></tr></thead>
+                    <tbody>
+                        <?php foreach ($sumDayRows as $day => $r): ?>
+                            <tr>
+                                <td data-label="Day"><a href="<?= $h('event-report?' . http_build_query(['id' => $eventId, 'tab' => 'summary', 'sday' => $day])) ?>" title="Summary for this day"><?= $h(date('D j M Y', strtotime($day))) ?></a></td>
+                                <td data-label="Registered"><?= $r['registered'] ?></td>
+                                <td data-label="Attended"><?= $r['attended'] ?></td>
+                                <td data-label="Attendance" style="min-width:140px">
+                                    <div class="meter" role="img" aria-label="<?= $r['rate'] ?>% attended"><div class="meter-fill tone-<?= $r['rate'] >= 70 ? 'green' : ($r['rate'] >= 40 ? 'amber' : 'red') ?>" style="width:<?= min(100, $r['rate']) ?>%"></div></div>
+                                    <span class="cell-muted"><?= $r['rate'] ?>%</span>
+                                </td>
+                                <td data-label="No show"><?= $r['no_show'] ?></td>
+                                <td data-label="Female"><?= $r['female'] ?></td>
+                                <td data-label="Male"><?= $r['male'] ?></td>
+                                <td data-label="PWD"><?= $r['pwd'] ?></td>
+                                <td data-label="Refugees"><?= $r['refugee'] ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        <?php if (count($sumDayRows) > 1): ?>
+                            <tr class="er-sum-total">
+                                <td data-label="Day">Total</td><td data-label="Registered"><?= $sumTotals['registered'] ?></td><td data-label="Attended"><?= $sumTotals['attended'] ?></td>
+                                <td data-label="Attendance"><?= $sumTotals['rate'] ?>%</td><td data-label="No show"><?= $sumTotals['no_show'] ?></td>
+                                <td data-label="Female"><?= $sumTotals['female'] ?></td><td data-label="Male"><?= $sumTotals['male'] ?></td><td data-label="PWD"><?= $sumTotals['pwd'] ?></td><td data-label="Refugees"><?= $sumTotals['refugee'] ?></td>
+                            </tr>
+                        <?php endif; ?>
+                        <?php if (!$sumDayRows): ?><tr><td colspan="9" class="cell-muted">No event days.</td></tr><?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+            <p class="form-hint">Female, male, PWD and refugee figures count people who attended. Cancelled registrations are left out.</p>
+
+            <h3 class="er-sum-h">Charts &middot; <?= $h($sumScope) ?></h3>
+            <div class="er-charts">
+                <?php foreach ($sumCharts as $title => $c): ?>
+                    <figure class="er-chart">
+                        <figcaption><strong><?= $h($title) ?></strong><span><?= $h($c['note']) ?> (<?= (int)$c['total'] ?>)</span></figcaption>
+                        <div class="er-chart-body">
+                            <?= evs_pie_svg($c['slices'], 150) ?>
+                            <?= evs_legend_html($c['slices'], (int)$c['total']) ?>
+                        </div>
+                    </figure>
+                <?php endforeach; ?>
+            </div>
+            <p class="form-hint">Hover a slice for its figure. The same charts are in the Summary PDF and the report PDF.</p>
+        </div>
+
+    <?php elseif ($tab === 'days'): ?>
         <div class="card-body">
             <div class="table-responsive">
                 <table class="table table-stack">
