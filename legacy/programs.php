@@ -1,4 +1,5 @@
 <?php
+ob_start(); // lets the summary export drop the page header (see SUMMARY below)
 $page_title = 'Programs Management';
 include 'includes/header.php';
 require_once __DIR__ . '/includes/auth.php';
@@ -54,6 +55,15 @@ $stats = [
     'pending'   => count(array_filter($programs, fn($p) => $p['status'] === 'Pending')),
     'completed' => count(array_filter($programs, fn($p) => $p['status'] === 'Completed')),
 ];
+
+/*
+| SUMMARY (?view=summary): figures per program, rates and pie charts for the
+| programs matching the filters. Export: ?export=summary&format=pdf|csv.
+| Shared with projects.php: includes/project-summary-page.php + -view.php.
+*/
+$prs_kind = 'program';
+$prs_items = $programs;
+require __DIR__ . '/includes/project-summary-page.php';
 
 /* -- Status ? badge class map ----------------------------------------- */
 $status_badge = [
@@ -124,6 +134,7 @@ $currencies = [
 
     <!-- -- Filter Bar --------------------------------------------------- -->
     <form method="GET" action="" class="controls-bar filters-bar">
+        <?php if ($prs_view === 'summary'): ?><input type="hidden" name="view" value="summary"><?php endif; ?>
 
         <div class="form-group search-group filters-grow">
             <label class="form-label">Search</label>
@@ -170,6 +181,9 @@ $currencies = [
         </div>
 
     </form>
+
+    <?php $prs_list_count = $stats['total']; include __DIR__ . '/includes/project-summary-view.php'; ?>
+    <?php if ($prs_view !== 'summary'): ?>
 
     <!-- -- Programs Table ----------------------------------------------- -->
     <div class="panel">
@@ -288,6 +302,7 @@ $currencies = [
             </table>
         </div><!-- /.table-responsive -->
     </div><!-- /.panel -->
+    <?php endif; ?>
 
 </div><!-- /.page-stack -->
 

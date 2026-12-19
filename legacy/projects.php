@@ -58,91 +58,12 @@ $stats = [
 
 /*
 | SUMMARY (?view=summary): figures per project, rates and pie charts for the
-| projects matching the filters (includes/project-summary.php).
-| Export: ?export=summary&format=pdf|csv.
+| projects matching the filters. Export: ?export=summary&format=pdf|csv.
+| Shared with programs.php: includes/project-summary-page.php + -view.php.
 */
-require_once __DIR__ . '/includes/project-summary.php';
-$pj_view = ($_GET['view'] ?? '') === 'summary' ? 'summary' : 'list';
-$pj_keep = array_filter(['search' => $search, 'status' => $filter_status, 'donor' => $filter_donor ?: ''], static fn($v) => $v !== '');
-$pj_tab_url = static fn(string $view): string => 'projects?' . http_build_query($pj_keep + ($view === 'summary' ? ['view' => 'summary'] : []));
-if ($pj_view === 'summary' || ($_GET['export'] ?? '') === 'summary') {
-    $prs_data = prs_collect($conn, 'project', $projects);
-    $prs_t = prs_totals($projects, $prs_data);
-    $prs_charts = prs_charts('project', $projects, $prs_data);
-    $prs_filters = array_filter([
-        $filter_status !== '' ? 'Status: ' . $filter_status : '',
-        $filter_donor ? 'Donor: ' . (string)(array_column($donors, 'donor_name', 'donor_id')[$filter_donor] ?? ('#' . $filter_donor)) : '',
-        $search !== '' ? 'Search: "' . $search . '"' : '',
-    ]);
-    $prs_head = ['Project', 'Status', 'Donor', 'Budget', 'Participants', 'Female %', 'PWD', 'Events', 'Registered', 'Attended', 'Attendance %', 'Applications'];
-    $prs_cells = static function (array $p) use ($prs_data): array {
-        $f = $prs_data[(int)$p['project_id']] ?? ['participants' => 0, 'female_pct' => 0, 'pwd' => 0, 'events' => 0, 'registered' => 0, 'attended' => 0, 'attended_pct' => 0, 'applications' => 0];
-        return [$p['project_name'], $p['status'], $p['donor_name'] ?: '-', ($p['currency'] ?: 'UGX') . ' ' . number_format((float)$p['budget']),
-            $f['participants'], $f['female_pct'] . '%', $f['pwd'], $f['events'], $f['registered'], $f['attended'], $f['registered'] ? $f['attended_pct'] . '%' : '-', $f['applications']];
-    };
-    $prs_total_cells = ['Total (' . $prs_t['items'] . ')', $prs_t['ongoing'] . ' ongoing', '', $prs_t['budget'], $prs_t['participants'], $prs_t['female_pct'] . '%', $prs_t['pwd'],
-        $prs_t['events'], $prs_t['registered'], $prs_t['attended'], $prs_t['registered'] ? $prs_t['attended_pct'] . '%' : '-', $prs_t['applications']];
-}
-
-if (($_GET['export'] ?? '') === 'summary') {
-    while (ob_get_level() > 0) ob_end_clean();
-    log_action($_SESSION['user_id'], 'Export Data', 'projects', null, 'Project summary ' . strtoupper((string)($_GET['format'] ?? 'pdf')));
-    if (($_GET['format'] ?? '') === 'csv') {
-        header('Content-Type: text/csv; charset=utf-8');
-        header('Content-Disposition: attachment; filename=projects-summary.csv');
-        $out = fopen('php://output', 'w');
-        fwrite($out, "\xEF\xBB\xBF");
-        ims_fputcsv($out, ['Projects - Summary']);
-        if ($prs_filters) ims_fputcsv($out, ['Filters', implode(', ', $prs_filters)]);
-        ims_fputcsv($out, []);
-        ims_fputcsv($out, $prs_head);
-        foreach ($projects as $p) ims_fputcsv($out, $prs_cells($p));
-        if (count($projects) > 1) ims_fputcsv($out, $prs_total_cells);
-        foreach ($prs_charts as $title => $c) {
-            ims_fputcsv($out, []);
-            ims_fputcsv($out, [$title, $c['note']]);
-            foreach ($c['slices'] as $s) ims_fputcsv($out, [$s['label'], $s['count'], evs_pct((int)$s['count'], (int)$c['total']) . '%']);
-        }
-        fclose($out);
-        exit();
-    }
-    require_once __DIR__ . '/../vendor/autoload.php';
-    require_once __DIR__ . '/includes/pdf-branding.php';
-    $rowsHtml = '';
-    foreach ($projects as $p) $rowsHtml .= '<tr>' . implode('', array_map(static fn($v) => '<td>' . h($v) . '</td>', $prs_cells($p))) . '</tr>';
-    if (count($projects) > 1) $rowsHtml .= '<tr class="tot">' . implode('', array_map(static fn($v) => '<td>' . h($v) . '</td>', $prs_total_cells)) . '</tr>';
-    if ($rowsHtml === '') $rowsHtml = '<tr><td colspan="12" style="text-align:center;color:#777">No projects.</td></tr>';
-    $stat = static fn(string $label, $value): string => '<td><strong>' . h($value) . '</strong><br>' . h($label) . '</td>';
-    $t = $prs_t;
-    $html = '<!doctype html><html><head><meta charset="utf-8"><style>
-        @page { margin: 70px 26px 40px 26px; }
-        body{font-family:"DejaVu Sans",Arial,sans-serif;font-size:9px;color:#222}
-        h1{font-size:16px;margin:0 0 2px} h2{font-size:12px;margin:14px 0 6px} .muted{color:#666}
-        table.days,table.stats{width:100%;border-collapse:collapse} table.days th,table.days td,table.stats td{border:1px solid #ddd;padding:4px 5px;text-align:left}
-        table.days th{background:#f2f2f2} table.stats td{text-align:center} table.stats strong{font-size:13px} tr.tot td{font-weight:bold;background:#fafafa}
-        tr{page-break-inside:avoid} table.days thead{display:table-header-group}
-        ' . evs_pdf_chart_css() . '
-        .footer{margin-top:10px;font-size:8.5px;color:#777;text-align:right}
-    </style></head><body>
-        <h1>Projects summary</h1>
-        <div class="muted">' . h($t['items']) . ' project' . ($t['items'] === 1 ? '' : 's') . ($prs_filters ? ' &middot; ' . h(implode(', ', $prs_filters)) : '') . '</div>
-        <h2>Overview</h2>
-        <table class="stats"><tr>' . $stat('Projects', $t['items'] . ' (' . $t['ongoing'] . ' ongoing)') . $stat('Budget', $t['budget']) . $stat('Participants', $t['participants'] . ' (' . $t['female_pct'] . '% female)')
-            . $stat('With a disability', $t['pwd'] . ' (' . $t['pwd_pct'] . '%)') . $stat('Events', $t['events']) . $stat('Event attendance', $t['registered'] ? $t['attended_pct'] . '%' : '-') . $stat('Applications', $t['applications']) . '</tr></table>
-        <h2>Charts</h2>
-        ' . evs_pdf_charts($prs_charts, 4) . '
-        <h2>Summary per project</h2>
-        <table class="days"><thead><tr>' . implode('', array_map(static fn($x) => '<th>' . h($x) . '</th>', $prs_head)) . '</tr></thead><tbody>' . $rowsHtml . '</tbody></table>
-        <div class="footer">' . h(ims_brand_name()) . ' &middot; Generated ' . h(date('j M Y, H:i')) . '</div>
-    </body></html>';
-    $pdf = new \Dompdf\Dompdf();
-    $pdf->loadHtml($html, 'UTF-8');
-    $pdf->setPaper('A4', 'landscape');
-    $pdf->render();
-    ims_brand_pdf($pdf);
-    $pdf->stream('projects-summary.pdf', ['Attachment' => ($_GET['preview'] ?? '') !== '1']);
-    exit();
-}
+$prs_kind = 'project';
+$prs_items = $projects;
+require __DIR__ . '/includes/project-summary-page.php';
 
 /* -- Status ? badge class map ----------------------------------------- */
 $status_badge = [
@@ -205,7 +126,7 @@ $status_badge = [
 
     <!-- -- Filter Bar --------------------------------------------------- -->
     <form method="GET" action="" class="controls-bar filters-bar">
-        <?php if ($pj_view === 'summary'): ?><input type="hidden" name="view" value="summary"><?php endif; ?>
+        <?php if ($prs_view === 'summary'): ?><input type="hidden" name="view" value="summary"><?php endif; ?>
 
         <div class="form-group search-group filters-grow">
             <label class="form-label">Search</label>
@@ -253,66 +174,8 @@ $status_badge = [
 
     </form>
 
-    <nav class="tab-nav pj-view-tabs" aria-label="Projects views">
-        <a class="tab-btn<?= $pj_view === 'list' ? ' active' : '' ?>" href="<?= h($pj_tab_url('list')) ?>"<?= $pj_view === 'list' ? ' aria-current="page"' : '' ?>><i class="fas fa-table" aria-hidden="true"></i> Project list <span class="badge"><?= $stats['total'] ?></span></a>
-        <a class="tab-btn<?= $pj_view === 'summary' ? ' active' : '' ?>" href="<?= h($pj_tab_url('summary')) ?>"<?= $pj_view === 'summary' ? ' aria-current="page"' : '' ?>><i class="fas fa-chart-pie" aria-hidden="true"></i> Summary</a>
-    </nav>
-
-    <?php if ($pj_view === 'summary'): ?>
-    <style><?= evs_page_css() ?>
-    .pj-view-tabs{margin-bottom:12px}
-    .pj-sum-actions{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
-    </style>
-    <div class="panel">
-        <div class="panel-head">
-            <h3><i class="fas fa-chart-pie" style="color:var(--brand-500);margin-right:8px;"></i>Projects summary</h3>
-            <span class="pj-sum-actions">
-                <?php $pjx = static fn(array $e): string => 'projects?' . http_build_query($pj_keep + ['view' => 'summary', 'export' => 'summary'] + $e); ?>
-                <a href="<?= h($pjx(['format' => 'pdf', 'preview' => '1'])) ?>" class="btn btn-soft btn-sm" target="_blank" rel="noopener"><i class="fas fa-eye" aria-hidden="true"></i> Preview</a>
-                <a href="<?= h($pjx(['format' => 'pdf'])) ?>" class="btn btn-primary btn-sm"><i class="fas fa-file-pdf" aria-hidden="true"></i> Summary PDF</a>
-                <a href="<?= h($pjx(['format' => 'csv'])) ?>" class="btn btn-secondary btn-sm"><i class="fas fa-file-csv" aria-hidden="true"></i> CSV</a>
-            </span>
-        </div>
-        <div class="panel-body" style="padding:16px">
-            <?php if ($prs_filters): ?><p class="form-hint">Follows the filters above: <?= h(implode(', ', $prs_filters)) ?>.</p><?php endif; ?>
-            <?php $t = $prs_t; ?>
-            <div class="stats-grid reports-stats">
-                <?= evs_stat_card('fa-diagram-project', 'blue', 'Projects (' . $t['ongoing'] . ' ongoing)', $t['items']) ?>
-                <?php $pjCur = (string)(array_key_first($t['budget_parts']) ?? 'UGX'); $pjOther = array_slice($t['budget_parts'], 1, null, true); ?>
-                <?= evs_stat_card('fa-coins', 'amber', 'Total budget' . ($pjOther ? ' (+ ' . implode(', ', array_map(static fn($c, $v) => $c . ' ' . number_format($v), array_keys($pjOther), $pjOther)) . ')' : ''), number_format((float)($t['budget_parts'][$pjCur] ?? 0)), '', $pjCur) ?>
-                <?= evs_stat_card('fa-users', 'purple', 'Participants', number_format($t['participants']), $t['female_pct'] . '% female') ?>
-                <?= evs_stat_card('fa-wheelchair', 'teal', 'With a disability', $t['pwd'], $t['pwd_pct'] . '%') ?>
-                <?= evs_stat_card('fa-calendar-days', 'slate', 'Events (' . $t['registered'] . ' registrations)', $t['events']) ?>
-                <?= evs_stat_card('fa-user-check', 'green', 'Event attendance (' . $t['attended'] . ' attended)', $t['registered'] ? $t['attended_pct'] . '%' : '-') ?>
-                <?= evs_stat_card('fa-file-lines', 'red', 'Applications received', $t['applications']) ?>
-            </div>
-
-            <h3 class="evs-h">Charts</h3>
-            <?php if ($projects): ?>
-                <?= evs_charts_html($prs_charts) ?>
-                <p class="form-hint">Hover a slice for its figure. A participant in two projects counts once in the gender and disability charts, and once per project in "Participants by project". Budget share uses the most common currency only.</p>
-            <?php else: ?>
-                <p class="cell-muted">No projects match.</p>
-            <?php endif; ?>
-
-            <h3 class="evs-h">Summary per project</h3>
-            <div class="table-responsive">
-                <table class="table table-stack">
-                    <thead><tr><?php foreach ($prs_head as $hd): ?><th scope="col"><?= h($hd) ?></th><?php endforeach; ?></tr></thead>
-                    <tbody>
-                        <?php foreach ($projects as $p): ?>
-                            <tr><?php foreach ($prs_cells($p) as $i => $v): ?><td data-label="<?= h($prs_head[$i]) ?>"><?= $i === 0 ? '<a href="project-details?id=' . (int)$p['project_id'] . '">' . h($v) . '</a>' : h($v) ?></td><?php endforeach; ?></tr>
-                        <?php endforeach; ?>
-                        <?php if (count($projects) > 1): ?>
-                            <tr class="evs-total"><?php foreach ($prs_total_cells as $i => $v): ?><td data-label="<?= h($prs_head[$i]) ?>"><?= h($v) ?></td><?php endforeach; ?></tr>
-                        <?php endif; ?>
-                        <?php if (!$projects): ?><tr><td colspan="12" class="cell-muted">No projects match.</td></tr><?php endif; ?>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-    <?php else: ?>
+    <?php $prs_list_count = $stats['total']; include __DIR__ . '/includes/project-summary-view.php'; ?>
+    <?php if ($prs_view !== 'summary'): ?>
 
     <!-- -- Projects Table ----------------------------------------------- -->
     <div class="panel">
