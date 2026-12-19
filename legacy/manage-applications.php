@@ -221,6 +221,110 @@ if ($sort === 'location' || $sort === 'dob') {
 
 /*
 |--------------------------------------------------------------------------
+| SUMMARY: per-day submissions, rates and pie charts (includes/application-summary.php)
+|--------------------------------------------------------------------------
+| Follows the filters of the Applications tab; ?aday=Y-m-d narrows to one day.
+| Export: ?export=summary&format=pdf|csv.
+*/
+require_once __DIR__ . '/includes/application-summary.php';
+$aps_days = aps_days($applications);
+$aps_day = in_array((string)($_GET['aday'] ?? ''), $aps_days, true) ? (string)$_GET['aday'] : '';
+$aps_sent = aps_sent($applications, $aps_day);
+$aps_totals = aps_figures($aps_sent);
+$aps_day_rows = aps_day_rows($applications, $aps_day === '' ? $aps_days : [$aps_day]);
+$aps_charts = aps_charts($aps_sent);
+$aps_drafts = count(array_filter($applications, 'aps_is_draft'));
+$aps_scope = $aps_day === '' ? 'All days' : date('l, j F Y', strtotime($aps_day));
+$aps_filters = [];
+if ($filter_status !== '') $aps_filters[] = 'Status: ' . $filter_status;
+if ($filter_stage  !== '') $aps_filters[] = 'Stage: ' . $filter_stage;
+if ($filter_location !== '') $aps_filters[] = 'District / Location: ' . ($filter_location === '-' ? 'Not given' : $filter_location);
+if ($attendance_text !== '') $aps_filters[] = $attendance_text;
+if ($search !== '') $aps_filters[] = 'Search: "' . $search . '"';
+$aps_keep = array_filter([
+    'opportunity_id' => $opportunity_id, 'status' => $filter_status, 'stage' => $filter_stage, 'location' => $filter_location,
+    'attendance' => $filter_attendance, 'search' => $search,
+], static fn($v) => $v !== '' && $v !== 0);
+$aps_url = static fn(array $extra): string => 'manage-applications?' . http_build_query($aps_keep + array_filter(['aday' => $aps_day]) + $extra);
+
+if ($export === 'summary') {
+    while (ob_get_level() > 0) ob_end_clean();
+    $aps_file = 'applications_' . $opportunity_id . '_summary_' . ($aps_day !== '' ? $aps_day : 'all-days');
+    log_action($_SESSION['user_id'], 'Export Data', 'applications', $opportunity_id, 'Application summary ' . strtoupper((string)($_GET['format'] ?? 'pdf')) . ' · ' . $aps_scope);
+    if (($_GET['format'] ?? '') === 'csv') {
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename=' . $aps_file . '.csv');
+        $out = fopen('php://output', 'w');
+        fwrite($out, "\xEF\xBB\xBF");
+        ims_fputcsv($out, ['Applications: ' . ($opportunity['opportunity_title'] ?? '') . ' - Summary']);
+        ims_fputcsv($out, ['Days', $aps_scope]);
+        if ($aps_filters) ims_fputcsv($out, ['Filters', implode(', ', $aps_filters)]);
+        ims_fputcsv($out, ['Drafts not sent', $aps_drafts]);
+        ims_fputcsv($out, []);
+        ims_fputcsv($out, ['Day', 'Received', 'Female', 'Male', 'Female %', 'PWD', 'Refugees', 'Attended an event', 'Attended %', 'Shortlisted', 'Accepted', 'Rejected']);
+        $line = static fn(string $label, array $r): array => [$label, $r['received'], $r['female'], $r['male'], $r['female_pct'], $r['pwd'], $r['refugee'], $r['attended'], $r['attended_pct'], $r['shortlisted'], $r['accepted'], $r['rejected']];
+        foreach ($aps_day_rows as $day => $r) ims_fputcsv($out, $line($day, $r));
+        if (count($aps_day_rows) > 1) ims_fputcsv($out, $line('Total', $aps_totals));
+        foreach ($aps_charts as $title => $c) {
+            ims_fputcsv($out, []);
+            ims_fputcsv($out, [$title, $c['note']]);
+            foreach ($c['slices'] as $s) ims_fputcsv($out, [$s['label'], $s['count'], evs_pct((int)$s['count'], (int)$c['total']) . '%']);
+        }
+        fclose($out);
+        exit();
+    }
+
+    require_once __DIR__ . '/../vendor/autoload.php';
+    require_once __DIR__ . '/includes/pdf-branding.php';
+    require_once __DIR__ . '/includes/partner-logos.php';
+    $cell = static fn($v): string => '<td>' . h($v) . '</td>';
+    $dayRowsHtml = '';
+    foreach ($aps_day_rows as $day => $r) {
+        $dayRowsHtml .= '<tr><td>' . h(date('D j M Y', strtotime($day))) . '</td>' . $cell($r['received']) . $cell($r['female']) . $cell($r['male'])
+            . $cell($r['pwd']) . $cell($r['refugee']) . $cell($r['attended'] . ' (' . $r['attended_pct'] . '%)') . $cell($r['shortlisted']) . $cell($r['accepted']) . $cell($r['rejected']) . '</tr>';
+    }
+    if (count($aps_day_rows) > 1) {
+        $t = $aps_totals;
+        $dayRowsHtml .= '<tr class="tot"><td>Total</td>' . $cell($t['received']) . $cell($t['female']) . $cell($t['male']) . $cell($t['pwd']) . $cell($t['refugee'])
+            . $cell($t['attended'] . ' (' . $t['attended_pct'] . '%)') . $cell($t['shortlisted']) . $cell($t['accepted']) . $cell($t['rejected']) . '</tr>';
+    }
+    if ($dayRowsHtml === '') {
+        $dayRowsHtml = '<tr><td colspan="10" style="text-align:center;color:#777">No applications received.</td></tr>';
+    }
+    $stat = static fn(string $label, $value): string => '<td><strong>' . h($value) . '</strong><br>' . h($label) . '</td>';
+    $html = '<!doctype html><html><head><meta charset="utf-8"><style>
+        @page { margin: 70px 28px 40px 28px; }
+        body{font-family:"DejaVu Sans",Arial,sans-serif;font-size:10px;color:#222}
+        h1{font-size:16px;margin:0 0 2px} h2{font-size:12px;margin:14px 0 6px} .muted{color:#666}
+        table.days,table.stats{width:100%;border-collapse:collapse} table.days th,table.days td,table.stats td{border:1px solid #ddd;padding:5px 6px;text-align:left}
+        table.days th{background:#f2f2f2} table.stats td{text-align:center} table.stats strong{font-size:14px} tr.tot td{font-weight:bold;background:#fafafa}
+        tr{page-break-inside:avoid}
+        ' . evs_pdf_chart_css() . '
+        .footer{margin-top:10px;font-size:8.5px;color:#777;text-align:right}
+    </style></head><body>
+        <h1>Applications: ' . h($opportunity['opportunity_title'] ?? '') . '</h1>
+        <div class="muted">Application summary &middot; ' . h($aps_scope) . ($aps_filters ? ' &middot; ' . h(implode(', ', $aps_filters)) : '') . '</div>
+        <h2>Overview</h2>
+        <table class="stats"><tr>' . $stat('Received', $aps_totals['received']) . $stat('Female', $aps_totals['female'] . ' (' . $aps_totals['female_pct'] . '%)')
+            . $stat('Attended an event', $aps_totals['attended_pct'] . '%') . $stat('Shortlisted', $aps_totals['shortlisted'])
+            . $stat('Accepted', $aps_totals['accepted'] . ' (' . $aps_totals['accepted_pct'] . '%)') . $stat('Drafts not sent', $aps_drafts) . '</tr></table>
+        <h2>Summary per day</h2>
+        <table class="days"><thead><tr><th>Day</th><th>Received</th><th>Female</th><th>Male</th><th>PWD</th><th>Refugees</th><th>Attended an event</th><th>Shortlisted</th><th>Accepted</th><th>Rejected</th></tr></thead><tbody>' . $dayRowsHtml . '</tbody></table>
+        <h2>Charts</h2>
+        ' . evs_pdf_charts($aps_charts, 3) . '
+        <div class="footer">' . h(ims_brand_name()) . ' &middot; Generated ' . h(date('j M Y, H:i')) . '</div>
+    </body></html>';
+    $pdf = new \Dompdf\Dompdf();
+    $pdf->loadHtml($html, 'UTF-8');
+    $pdf->setPaper('A4', 'portrait');
+    $pdf->render();
+    ims_brand_pdf($pdf, pl_pdf_logos($conn, (int)($opportunity['project_id'] ?? 0), (int)($opportunity['program_id'] ?? 0)));
+    $pdf->stream($aps_file . '.pdf', ['Attachment' => ($_GET['preview'] ?? '') !== '1']);
+    exit();
+}
+
+/*
+|--------------------------------------------------------------------------
 | CSV EXPORT
 |--------------------------------------------------------------------------
 */
@@ -365,11 +469,13 @@ if ($export === 'pdf') {
         table.list thead { display: table-header-group; }
         tr { page-break-inside: avoid; }
         .num { text-align: right; } .empty { text-align: center; color: #6b7280; padding: 12px; }
+        ' . evs_pdf_chart_css() . ' .charts-wrap { margin-bottom: 12px; }
     </style></head><body>'
         . '<h1>Applications: ' . h($opportunity['opportunity_title'] ?? '') . '</h1>'
         . '<p class="meta">' . h(ims_brand_name()) . ' &middot; Generated ' . h(date('d M Y H:i'))
         . ($filters ? ' &middot; ' . h(implode(', ', $filters)) : '') . '</p>'
         . '<table class="sum"><tr>' . $summaryHtml . '</tr></table>'
+        . (aps_sent($applications) ? '<div class="charts-wrap">' . evs_pdf_charts(aps_charts(aps_sent($applications)), 4) . '</div>' : '')
         . '<table class="list"><thead><tr>' . $headHtml . '</tr></thead>'
         . '<tbody>' . $rows . '</tbody></table></body></html>';
 
@@ -586,6 +692,11 @@ $rem_days_text = $rem_settings['days_before']
     .ma-bulk-bar { flex-direction: column; align-items: stretch; }
     .ma-bulk-bar .form-control { min-width: 0; width: 100%; }
 }
+<?= evs_page_css() ?>
+.ma-sum-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px}
+.ma-sum-bar .form-label{margin:0;font-weight:600}
+.ma-sum-bar .form-control{flex:0 1 220px;width:auto}
+.ma-sum-actions{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
 </style>
 
 <div class="page-stack">
@@ -685,6 +796,7 @@ $rem_days_text = $rem_settings['days_before']
 <!-- -- Tabs ---------------------------------------------------- -->
 <?php
 $ma_tabs = ['applications' => ['fa-list', 'Applications', (int)$stats['total']],
+            'summary' => ['fa-chart-pie', 'Summary', count(aps_sent($applications))],
             'communication' => ['fa-envelope-open-text', 'Decision communication', count($se_pending)]];
 if ($rem_ready) {
     $ma_tabs['reminders'] = ['fa-bell', 'Draft reminders', count($rem_open)];
@@ -1075,6 +1187,81 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
 <?php endif; ?>
 
 </div><!-- /#ma-tab-applications -->
+
+<div id="ma-tab-summary" class="tab-panel ma-tab-panel<?= $ma_tab === 'summary' ? ' active' : '' ?>" role="tabpanel" aria-labelledby="ma-tabbtn-summary">
+<div class="card"><div class="card-body">
+    <form method="GET" action="manage-applications" class="ma-sum-bar" data-no-autofilter>
+        <?php foreach ($aps_keep as $k => $v): ?><input type="hidden" name="<?= h($k) ?>" value="<?= h($v) ?>"><?php endforeach; ?>
+        <input type="hidden" name="tab" value="summary">
+        <label class="form-label" for="maSumDay">Show</label>
+        <select id="maSumDay" name="aday" class="form-control" onchange="this.form.submit()">
+            <option value="">All days (<?= count($aps_days) ?>)</option>
+            <?php foreach (array_reverse($aps_days) as $d): ?><option value="<?= h($d) ?>"<?= $aps_day === $d ? ' selected' : '' ?>><?= h(date('D j M Y', strtotime($d))) ?></option><?php endforeach; ?>
+        </select>
+        <noscript><button type="submit" class="btn btn-secondary">Show</button></noscript>
+        <span class="ma-sum-actions">
+            <a href="<?= h($aps_url(['export' => 'summary', 'format' => 'pdf', 'preview' => '1'])) ?>" class="btn btn-soft" target="_blank" rel="noopener"><i class="fas fa-eye" aria-hidden="true"></i> Preview</a>
+            <a href="<?= h($aps_url(['export' => 'summary', 'format' => 'pdf'])) ?>" class="btn btn-primary"><i class="fas fa-file-pdf" aria-hidden="true"></i> Summary PDF</a>
+            <a href="<?= h($aps_url(['export' => 'summary', 'format' => 'csv'])) ?>" class="btn btn-secondary"><i class="fas fa-file-csv" aria-hidden="true"></i> CSV</a>
+        </span>
+    </form>
+    <?php if ($aps_filters): ?>
+        <p class="form-hint">Follows the filters set on the Applications tab: <?= h(implode(', ', $aps_filters)) ?>. <a href="manage-applications?opportunity_id=<?= (int)$opportunity_id ?>&amp;tab=summary">Clear filters</a></p>
+    <?php endif; ?>
+
+    <div class="evs-stats">
+        <div><span class="evs-v"><?= $aps_totals['received'] ?></span><span class="evs-l">Applications received</span></div>
+        <div><span class="evs-v"><?= $aps_totals['female'] ?> / <?= $aps_totals['male'] ?></span><span class="evs-l">Female / male (<?= $aps_totals['female_pct'] ?>% female)</span></div>
+        <div><span class="evs-v"><?= $aps_totals['pwd'] ?> · <?= $aps_totals['refugee'] ?></span><span class="evs-l">PWD · refugees</span></div>
+        <div>
+            <span class="evs-v"><?= $aps_totals['attended_pct'] ?>%</span><span class="evs-l">Attended an event (<?= $aps_totals['attended'] ?>)</span>
+            <div class="meter" role="img" aria-label="<?= $aps_totals['attended_pct'] ?>% attended an event"><div class="meter-fill tone-<?= $aps_totals['attended_pct'] >= 70 ? 'green' : ($aps_totals['attended_pct'] >= 40 ? 'amber' : 'red') ?>" style="width:<?= min(100, $aps_totals['attended_pct']) ?>%"></div></div>
+        </div>
+        <div><span class="evs-v"><?= $aps_totals['shortlisted'] ?> · <?= $aps_totals['accepted'] ?></span><span class="evs-l">Shortlisted · accepted (<?= $aps_totals['accepted_pct'] ?>%)</span></div>
+        <div><span class="evs-v"><?= $aps_drafts ?></span><span class="evs-l">Drafts not sent</span></div>
+    </div>
+
+    <h3 class="evs-h">Summary per day</h3>
+    <div class="table-responsive">
+        <table class="table table-stack">
+            <thead><tr><th scope="col">Day</th><th scope="col">Received</th><th scope="col">Female</th><th scope="col">Male</th><th scope="col">PWD</th><th scope="col">Refugees</th><th scope="col">Attended an event</th><th scope="col">Shortlisted</th><th scope="col">Accepted</th><th scope="col">Rejected</th></tr></thead>
+            <tbody>
+                <?php foreach ($aps_day_rows as $d => $r): ?>
+                    <tr>
+                        <td data-label="Day"><a href="<?= h('manage-applications?' . http_build_query($aps_keep + ['tab' => 'summary', 'aday' => $d])) ?>"><?= h(date('D j M Y', strtotime($d))) ?></a></td>
+                        <td data-label="Received"><?= $r['received'] ?></td>
+                        <td data-label="Female"><?= $r['female'] ?></td>
+                        <td data-label="Male"><?= $r['male'] ?></td>
+                        <td data-label="PWD"><?= $r['pwd'] ?></td>
+                        <td data-label="Refugees"><?= $r['refugee'] ?></td>
+                        <td data-label="Attended an event"><?= $r['attended'] ?> <span class="cell-muted">(<?= $r['attended_pct'] ?>%)</span></td>
+                        <td data-label="Shortlisted"><?= $r['shortlisted'] ?></td>
+                        <td data-label="Accepted"><?= $r['accepted'] ?></td>
+                        <td data-label="Rejected"><?= $r['rejected'] ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                <?php if (count($aps_day_rows) > 1): $t = $aps_totals; ?>
+                    <tr class="evs-total">
+                        <td data-label="Day">Total</td><td data-label="Received"><?= $t['received'] ?></td><td data-label="Female"><?= $t['female'] ?></td><td data-label="Male"><?= $t['male'] ?></td>
+                        <td data-label="PWD"><?= $t['pwd'] ?></td><td data-label="Refugees"><?= $t['refugee'] ?></td><td data-label="Attended an event"><?= $t['attended'] ?> (<?= $t['attended_pct'] ?>%)</td>
+                        <td data-label="Shortlisted"><?= $t['shortlisted'] ?></td><td data-label="Accepted"><?= $t['accepted'] ?></td><td data-label="Rejected"><?= $t['rejected'] ?></td>
+                    </tr>
+                <?php endif; ?>
+                <?php if (!$aps_day_rows): ?><tr><td colspan="10" class="cell-muted">No applications received yet.</td></tr><?php endif; ?>
+            </tbody>
+        </table>
+    </div>
+    <p class="form-hint">Days are when applications were sent; drafts are not counted. Gender, disability and refugee status come from the applicants' answers; "Not stated" means the form did not ask or they left it blank.</p>
+
+    <h3 class="evs-h">Charts &middot; <?= h($aps_scope) ?></h3>
+    <?php if ($aps_sent): ?>
+        <?= evs_charts_html($aps_charts) ?>
+        <p class="form-hint">Hover a slice for its figure. The same charts are in the Summary PDF and the applications PDF.</p>
+    <?php else: ?>
+        <p class="cell-muted">No applications received<?= $aps_day !== '' ? ' on this day' : '' ?>.</p>
+    <?php endif; ?>
+</div></div>
+</div><!-- /#ma-tab-summary -->
 
 <div id="ma-tab-communication" class="tab-panel ma-tab-panel<?= $ma_tab === 'communication' ? ' active' : '' ?>" role="tabpanel" aria-labelledby="ma-tabbtn-communication">
 <!-- -- Decision communication lock ------------------------- -->

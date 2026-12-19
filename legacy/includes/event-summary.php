@@ -172,6 +172,77 @@ if (!function_exists('evs_colors')) {
         return $t;
     }
 
+    /** Keep the $keep largest categories; the rest fold into "Other". */
+    function evs_top(array $counts, int $keep = 5, string $other = 'Other'): array
+    {
+        arsort($counts);
+        if (count($counts) <= $keep + 1) {
+            return $counts;
+        }
+        $top = array_slice($counts, 0, $keep, true);
+        $top[$other] = ($top[$other] ?? 0) + array_sum(array_slice($counts, $keep, null, true));
+        return $top;
+    }
+
+    /** PDF block of pie charts (Dompdf), $perRow per row. Pair with evs_pdf_chart_css(). */
+    function evs_pdf_charts(array $charts, int $perRow = 3): string
+    {
+        $esc = static fn($v): string => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+        $cells = [];
+        foreach ($charts as $title => $c) {
+            $cells[] = '<td class="chart"><div class="ct">' . $esc($title) . '</div><div class="cn">' . $esc($c['note']) . ' (' . (int)$c['total'] . ')</div>'
+                . '<img src="' . evs_svg_uri(evs_pie_svg($c['slices'], 150, false)) . '" width="100" height="100" alt="">'
+                . evs_legend_html($c['slices'], (int)$c['total'], 'lg') . '</td>';
+        }
+        $rows = '';
+        foreach (array_chunk($cells, $perRow) as $chunk) {
+            $rows .= '<tr>' . implode('', $chunk) . str_repeat('<td class="chart"></td>', $perRow - count($chunk)) . '</tr>';
+        }
+        return '<table class="charts">' . $rows . '</table>';
+    }
+
+    function evs_pdf_chart_css(): string
+    {
+        return '.charts{width:100%;border-collapse:collapse;margin:6px 0 4px} .charts td.chart{border:1px solid #e5e5e5;vertical-align:top;padding:8px;text-align:center}
+    .charts .ct{font-weight:bold;font-size:11px} .charts .cn{color:#666;font-size:8.5px;margin-bottom:4px}
+    .lg{margin:6px auto 0;border-collapse:collapse;width:auto} .lg td{border:none;padding:1px 4px;font-size:9px;text-align:left} .lg td.n{text-align:right} .lg td.sw{width:12px}';
+    }
+
+    /** Page CSS for the summary cards, per-day table and chart grid (class prefix evs-). */
+    function evs_page_css(): string
+    {
+        return '.evs-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.evs-stats>div{border:1px solid var(--border,#e5e7eb);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.evs-v{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text-primary,#191919)}
+.evs-l{font-size:13px;color:var(--text-secondary,#666)}
+.evs-stats .meter{margin-top:6px}
+.evs-h{font-size:16px;margin:18px 0 10px}
+.evs-total td{font-weight:700}
+.evs-charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.evs-chart{margin:0;border:1px solid var(--border,#e5e7eb);border-radius:10px;padding:14px}
+.evs-chart figcaption{display:flex;flex-direction:column;margin-bottom:10px}
+.evs-chart figcaption span{font-size:12px;color:var(--text-secondary,#666)}
+.evs-chart-body{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.evs-chart-body svg{flex:0 0 auto;max-width:150px;height:auto}
+.evs-chart-body svg polygon:hover,.evs-chart-body svg circle:hover{opacity:.85}
+.evs-legend{border-collapse:collapse;font-size:13px}
+.evs-legend td{padding:3px 6px;border:none}
+.evs-legend td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--text-secondary,#666)}
+.evs-legend td.sw{padding-right:0}';
+    }
+
+    /** Chart cards for the page. */
+    function evs_charts_html(array $charts): string
+    {
+        $esc = static fn($v): string => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+        $html = '<div class="evs-charts">';
+        foreach ($charts as $title => $c) {
+            $html .= '<figure class="evs-chart"><figcaption><strong>' . $esc($title) . '</strong><span>' . $esc($c['note']) . ' (' . (int)$c['total'] . ')</span></figcaption>'
+                . '<div class="evs-chart-body">' . evs_pie_svg($c['slices'], 150) . evs_legend_html($c['slices'], (int)$c['total']) . '</div></figure>';
+        }
+        return $html . '</div>';
+    }
+
     /** Legend table: swatch, label, count, percentage. */
     function evs_legend_html(array $slices, int $total, string $class = 'evs-legend'): string
     {

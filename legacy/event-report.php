@@ -410,23 +410,9 @@ $sumUrl = static fn(string $format, bool $preview = false): string => 'event-rep
     'format' => $format, 'preview' => $preview ? '1' : '',
 ], static fn($v) => $v !== '' && $v !== null));
 
-/** PDF block of pie charts, $perRow per row. */
-$pdfCharts = static function (array $charts, int $perRow = 3) use ($h): string {
-    $cells = [];
-    foreach ($charts as $title => $c) {
-        $cells[] = '<td class="chart"><div class="ct">' . $h($title) . '</div><div class="cn">' . $h($c['note']) . ' (' . (int)$c['total'] . ')</div>'
-            . '<img src="' . evs_svg_uri(evs_pie_svg($c['slices'], 150, false)) . '" width="100" height="100" alt="">'
-            . evs_legend_html($c['slices'], (int)$c['total'], 'lg') . '</td>';
-    }
-    $rows = '';
-    foreach (array_chunk($cells, $perRow) as $chunk) {
-        $rows .= '<tr>' . implode('', $chunk) . str_repeat('<td class="chart"></td>', $perRow - count($chunk)) . '</tr>';
-    }
-    return '<table class="charts">' . $rows . '</table>';
-};
-$pdfChartCss = '.charts{width:100%;border-collapse:collapse;margin:6px 0 4px} .charts td.chart{border:1px solid #e5e5e5;vertical-align:top;padding:8px;text-align:center}
-    .charts .ct{font-weight:bold;font-size:11px} .charts .cn{color:#666;font-size:8.5px;margin-bottom:4px}
-    .lg{margin:6px auto 0;border-collapse:collapse;width:auto} .lg td{border:none;padding:1px 4px;font-size:9px;text-align:left} .lg td.n{text-align:right} .lg td.sw{width:12px}';
+// PDF pie-chart block and its CSS (includes/event-summary.php).
+$pdfCharts = static fn(array $charts, int $perRow = 3): string => evs_pdf_charts($charts, $perRow);
+$pdfChartCss = evs_pdf_chart_css();
 
 if ($export === 'summary') {
     if (function_exists('log_action')) {
