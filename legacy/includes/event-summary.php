@@ -41,7 +41,7 @@ if (!function_exists('evs_colors')) {
             if ($count <= 0) {
                 continue;
             }
-            $tip = $tooltips ? '<title>' . $esc($s['label'] . ': ' . $count . ' (' . evs_pct($count, $total) . '%)') . '</title>' : '';
+            $tip = $tooltips ? '<title>' . $esc($s['label'] . ': ' . number_format($count) . ' (' . evs_pct($count, $total) . '%)') . '</title>' : '';
             if ($count === $total) {
                 $svg .= '<circle cx="' . $c . '" cy="' . $c . '" r="' . $r . '" fill="' . $esc($s['color']) . '">' . $tip . '</circle>';
                 break;
@@ -190,7 +190,7 @@ if (!function_exists('evs_colors')) {
         $esc = static fn($v): string => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
         $cells = [];
         foreach ($charts as $title => $c) {
-            $cells[] = '<td class="chart"><div class="ct">' . $esc($title) . '</div><div class="cn">' . $esc($c['note']) . ' (' . (int)$c['total'] . ')</div>'
+            $cells[] = '<td class="chart"><div class="ct">' . $esc($title) . '</div><div class="cn">' . $esc($c['note']) . ' (' . number_format((int)$c['total']) . ')</div>'
                 . '<img src="' . evs_svg_uri(evs_pie_svg($c['slices'], 150, false)) . '" width="100" height="100" alt="">'
                 . evs_legend_html($c['slices'], (int)$c['total'], 'lg') . '</td>';
         }
@@ -209,14 +209,25 @@ if (!function_exists('evs_colors')) {
     }
 
     /** Page CSS for the summary cards, per-day table and chart grid (class prefix evs-). */
+    /**
+     * One summary figure in the site's global stat card (.stats-grid > .stat-card,
+     * sizes and colours from the global CSS). $tone: blue, green, red, amber,
+     * purple, slate, teal. $sub is a short figure shown beside the value (the
+     * global .stat-sub, e.g. "3 60%"); $unit a currency or unit before it
+     * (.stat-unit, e.g. "UGX 1,200,000").
+     */
+    function evs_stat_card(string $icon, string $tone, string $label, $value, string $sub = '', string $unit = ''): string
+    {
+        $e = static fn($v): string => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+        return '<div class="stat-card"><div class="stat-icon bg-' . $e($tone) . '"><i class="fas ' . $e($icon) . '" aria-hidden="true"></i></div>'
+            . '<div class="stat-info"><span class="stat-label">' . $e($label) . '</span><span class="stat-value">'
+            . ($unit !== '' ? '<span class="stat-unit">' . $e($unit) . '</span> ' : '') . $e($value)
+            . ($sub !== '' ? '<span class="stat-sub">' . $e($sub) . '</span>' : '') . '</span></div></div>';
+    }
+
     function evs_page_css(): string
     {
-        return '.evs-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
-.evs-stats>div{border:1px solid var(--border,#e5e7eb);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
-.evs-v{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text-primary,#191919)}
-.evs-l{font-size:13px;color:var(--text-secondary,#666)}
-.evs-stats .meter{margin-top:6px}
-.evs-h{font-size:16px;margin:18px 0 10px}
+        return '.evs-h{font-size:16px;margin:18px 0 10px}
 .evs-total td{font-weight:700}
 .evs-charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
 .evs-chart{margin:0;border:1px solid var(--border,#e5e7eb);border-radius:10px;padding:14px}
@@ -237,7 +248,7 @@ if (!function_exists('evs_colors')) {
         $esc = static fn($v): string => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
         $html = '<div class="evs-charts">';
         foreach ($charts as $title => $c) {
-            $html .= '<figure class="evs-chart"><figcaption><strong>' . $esc($title) . '</strong><span>' . $esc($c['note']) . ' (' . (int)$c['total'] . ')</span></figcaption>'
+            $html .= '<figure class="evs-chart"><figcaption><strong>' . $esc($title) . '</strong><span>' . $esc($c['note']) . ' (' . number_format((int)$c['total']) . ')</span></figcaption>'
                 . '<div class="evs-chart-body">' . evs_pie_svg($c['slices'], 150) . evs_legend_html($c['slices'], (int)$c['total']) . '</div></figure>';
         }
         return $html . '</div>';
@@ -250,7 +261,7 @@ if (!function_exists('evs_colors')) {
         $rows = '';
         foreach ($slices as $s) {
             $rows .= '<tr><td class="sw"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:' . $esc($s['color']) . '"></span></td>'
-                . '<td>' . $esc($s['label']) . '</td><td class="n">' . (int)$s['count'] . '</td><td class="n">' . evs_pct((int)$s['count'], $total) . '%</td></tr>';
+                . '<td>' . $esc($s['label']) . '</td><td class="n">' . number_format((int)$s['count']) . '</td><td class="n">' . evs_pct((int)$s['count'], $total) . '%</td></tr>';
         }
         return '<table class="' . $esc($class) . '">' . $rows . '</table>';
     }

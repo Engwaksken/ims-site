@@ -1209,16 +1209,13 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
         <p class="form-hint">Follows the filters set on the Applications tab: <?= h(implode(', ', $aps_filters)) ?>. <a href="manage-applications?opportunity_id=<?= (int)$opportunity_id ?>&amp;tab=summary">Clear filters</a></p>
     <?php endif; ?>
 
-    <div class="evs-stats">
-        <div><span class="evs-v"><?= $aps_totals['received'] ?></span><span class="evs-l">Applications received</span></div>
-        <div><span class="evs-v"><?= $aps_totals['female'] ?> / <?= $aps_totals['male'] ?></span><span class="evs-l">Female / male (<?= $aps_totals['female_pct'] ?>% female)</span></div>
-        <div><span class="evs-v"><?= $aps_totals['pwd'] ?> · <?= $aps_totals['refugee'] ?></span><span class="evs-l">PWD · refugees</span></div>
-        <div>
-            <span class="evs-v"><?= $aps_totals['attended_pct'] ?>%</span><span class="evs-l">Attended an event (<?= $aps_totals['attended'] ?>)</span>
-            <div class="meter" role="img" aria-label="<?= $aps_totals['attended_pct'] ?>% attended an event"><div class="meter-fill tone-<?= $aps_totals['attended_pct'] >= 70 ? 'green' : ($aps_totals['attended_pct'] >= 40 ? 'amber' : 'red') ?>" style="width:<?= min(100, $aps_totals['attended_pct']) ?>%"></div></div>
-        </div>
-        <div><span class="evs-v"><?= $aps_totals['shortlisted'] ?> · <?= $aps_totals['accepted'] ?></span><span class="evs-l">Shortlisted · accepted (<?= $aps_totals['accepted_pct'] ?>%)</span></div>
-        <div><span class="evs-v"><?= $aps_drafts ?></span><span class="evs-l">Drafts not sent</span></div>
+    <div class="stats-grid reports-stats">
+        <?= evs_stat_card('fa-file-lines', 'blue', 'Applications received', number_format($aps_totals['received'])) ?>
+        <?= evs_stat_card('fa-venus-mars', 'purple', 'Female / male', $aps_totals['female'] . ' / ' . $aps_totals['male'], $aps_totals['female_pct'] . '% female') ?>
+        <?= evs_stat_card('fa-wheelchair', 'teal', 'PWD / refugees', $aps_totals['pwd'] . ' / ' . $aps_totals['refugee']) ?>
+        <?= evs_stat_card('fa-user-check', 'green', 'Attended an event (' . $aps_totals['attended'] . ')', $aps_totals['attended_pct'] . '%') ?>
+        <?= evs_stat_card('fa-star', 'amber', 'Shortlisted / accepted', $aps_totals['shortlisted'] . ' / ' . $aps_totals['accepted'], $aps_totals['accepted_pct'] . '%') ?>
+        <?= evs_stat_card('fa-pen-to-square', 'slate', 'Drafts not sent', $aps_drafts) ?>
     </div>
 
     <h3 class="evs-h">Summary per day</h3>

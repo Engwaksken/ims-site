@@ -521,16 +521,13 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
         <?php if ($pts_filters): ?><p class="form-hint">Follows the filters above: <?= htmlspecialchars(implode(', ', $pts_filters)) ?>.</p><?php endif; ?>
 
         <?php $t = $pts_totals; ?>
-        <div class="evs-stats">
-            <div><span class="evs-v"><?= number_format($t['total']) ?></span><span class="evs-l">Participants</span></div>
-            <div><span class="evs-v"><?= $t['female'] ?> / <?= $t['male'] ?></span><span class="evs-l">Female / male (<?= $t['female_pct'] ?>% female)</span></div>
-            <div><span class="evs-v"><?= $t['pwd'] ?></span><span class="evs-l">With a disability (<?= $t['pwd_pct'] ?>%)</span></div>
-            <div><span class="evs-v"><?= $t['youth'] ?></span><span class="evs-l">Youth 18-35 (<?= $t['youth_pct'] ?>%)<?= $t['avg_age'] !== null ? ' · average age ' . $t['avg_age'] : '' ?></span></div>
-            <div><span class="evs-v"><?= $t['applied'] ?></span><span class="evs-l">Applied through an opportunity</span></div>
-            <div>
-                <span class="evs-v"><?= $t['attended_pct'] ?>%</span><span class="evs-l">Attended an event (<?= $t['attended'] ?>)</span>
-                <div class="meter" role="img" aria-label="<?= $t['attended_pct'] ?>% attended an event"><div class="meter-fill tone-<?= $t['attended_pct'] >= 70 ? 'green' : ($t['attended_pct'] >= 40 ? 'amber' : 'red') ?>" style="width:<?= min(100, $t['attended_pct']) ?>%"></div></div>
-            </div>
+        <div class="stats-grid reports-stats">
+            <?= evs_stat_card('fa-users', 'blue', 'Participants', number_format($t['total'])) ?>
+            <?= evs_stat_card('fa-venus-mars', 'purple', 'Female / male', $t['female'] . ' / ' . $t['male'], $t['female_pct'] . '% female') ?>
+            <?= evs_stat_card('fa-wheelchair', 'teal', 'With a disability', $t['pwd'], $t['pwd_pct'] . '%') ?>
+            <?= evs_stat_card('fa-user-graduate', 'amber', 'Youth 18-35' . ($t['avg_age'] !== null ? ' · avg age ' . $t['avg_age'] : ''), $t['youth'], $t['youth_pct'] . '%') ?>
+            <?= evs_stat_card('fa-file-lines', 'slate', 'Applied through an opportunity', $t['applied']) ?>
+            <?= evs_stat_card('fa-user-check', 'green', 'Attended an event (' . $t['attended'] . ')', $t['attended_pct'] . '%') ?>
         </div>
 
         <h3 class="evs-h">Charts &middot; <?= htmlspecialchars($pts_scope) ?></h3>
