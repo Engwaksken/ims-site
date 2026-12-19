@@ -1,4 +1,5 @@
 <?php
+ob_start(); // lets the summary export drop the page header (see SUMMARY below)
 $page_title = 'Participants Management';
 include 'includes/header.php';
 
@@ -207,6 +208,110 @@ if ($project_info) {
 } elseif ($program_info) {
     $context_query = "program=$filter_program_id";
 }
+
+/*
+| SUMMARY (?view=summary): registrations per day or month, rates and pie
+| charts for the participants matching the filters above
+| (includes/participant-summary.php). Export: ?export=summary&format=pdf|csv.
+*/
+require_once __DIR__ . '/includes/participant-summary.php';
+$pt_view = ($_GET['view'] ?? '') === 'summary' ? 'summary' : 'list';
+$pts_per = ($_GET['per'] ?? '') === 'month' ? 'month' : 'day';
+$pts_applied = array_fill_keys(array_keys($memberships['opportunities'] ?? []), true);
+$pts_events = pts_event_status($conn);
+$pts_periods = pts_periods($beneficiaries, $pts_per);
+$pts_period = in_array((string)($_GET['period'] ?? ''), $pts_periods, true) ? (string)$_GET['period'] : '';
+$pts_people = $pts_period === '' ? $beneficiaries : array_values(array_filter($beneficiaries, static fn($x) => pts_period($x, $pts_per) === $pts_period));
+$pts_totals = pts_figures($pts_people, $pts_applied, $pts_events);
+$pts_rows = pts_period_rows($beneficiaries, $pts_period === '' ? $pts_periods : [$pts_period], $pts_per, $pts_applied, $pts_events);
+$pts_charts = pts_charts($pts_people, $pts_applied, $pts_events);
+$pts_scope = $pts_period === '' ? ($pts_per === 'month' ? 'All months' : 'All days') : pts_period_label($pts_period);
+$pts_keep = array_filter([
+    'search' => $search, 'project' => $filter_project_id ?: '', 'program' => $filter_program_id ?: '', 'source' => $filter_source,
+    'opportunity' => $filter_opportunity_id ?: '', 'gender' => $filter_gender, 'district' => $filter_district,
+], static fn($v) => $v !== '' && $v !== null);
+$pts_url = static fn(array $extra): string => 'participants?' . http_build_query($pts_keep + ['view' => 'summary', 'per' => $pts_per] + array_filter(['period' => $pts_period]) + $extra);
+$pts_filters = [];
+if ($project_info) $pts_filters[] = 'Project: ' . $project_info['project_name'];
+if ($program_info) $pts_filters[] = 'Program: ' . $program_info['program_name'];
+if ($filter_source !== '') $pts_filters[] = 'Source: ' . $filter_source;
+if ($filter_opportunity_id) $pts_filters[] = 'Applied to: ' . (string)($opportunities[$filter_opportunity_id]['title'] ?? ('#' . $filter_opportunity_id));
+if ($filter_gender !== '') $pts_filters[] = 'Gender: ' . ($filter_gender === 'none' ? 'Not stated' : $filter_gender);
+if ($filter_district !== '') $pts_filters[] = 'District: ' . $filter_district;
+if ($search !== '') $pts_filters[] = 'Search: "' . $search . '"';
+$pts_head = ['Registered', 'Female', 'Male', 'Female %', 'PWD', 'Youth 18-35', 'Average age', 'Applied', 'Attended an event', 'Attended %'];
+$pts_cells = static fn(array $r): array => [$r['total'], $r['female'], $r['male'], $r['female_pct'] . '%', $r['pwd'], $r['youth'], $r['avg_age'] ?? '-', $r['applied'], $r['attended'], $r['attended_pct'] . '%'];
+
+if (($_GET['export'] ?? '') === 'summary') {
+    while (ob_get_level() > 0) ob_end_clean();
+    $pts_file = 'participants-summary-' . ($pts_period !== '' ? $pts_period : ($pts_per === 'month' ? 'all-months' : 'all-days'));
+    log_action($_SESSION['user_id'], 'Export Data', 'beneficiaries', null, 'Participant summary ' . strtoupper((string)($_GET['format'] ?? 'pdf')) . ' · ' . $pts_scope);
+    if (($_GET['format'] ?? '') === 'csv') {
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename=' . $pts_file . '.csv');
+        $out = fopen('php://output', 'w');
+        fwrite($out, "\xEF\xBB\xBF");
+        ims_fputcsv($out, ['Participants - Summary']);
+        ims_fputcsv($out, [$pts_per === 'month' ? 'Months' : 'Days', $pts_scope]);
+        if ($pts_filters) ims_fputcsv($out, ['Filters', implode(', ', $pts_filters)]);
+        ims_fputcsv($out, []);
+        ims_fputcsv($out, array_merge([$pts_per === 'month' ? 'Month' : 'Day'], $pts_head));
+        foreach ($pts_rows as $period => $r) ims_fputcsv($out, array_merge([$period], $pts_cells($r)));
+        if (count($pts_rows) > 1) ims_fputcsv($out, array_merge(['Total'], $pts_cells($pts_totals)));
+        foreach ($pts_charts as $title => $c) {
+            ims_fputcsv($out, []);
+            ims_fputcsv($out, [$title, $c['note']]);
+            foreach ($c['slices'] as $s) ims_fputcsv($out, [$s['label'], $s['count'], evs_pct((int)$s['count'], (int)$c['total']) . '%']);
+        }
+        fclose($out);
+        exit();
+    }
+
+    require_once __DIR__ . '/../vendor/autoload.php';
+    require_once __DIR__ . '/includes/pdf-branding.php';
+    require_once __DIR__ . '/includes/partner-logos.php';
+    $esc = static fn($v): string => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+    $rowsHtml = '';
+    foreach ($pts_rows as $period => $r) {
+        $rowsHtml .= '<tr><td>' . $esc(pts_period_label($period)) . '</td>' . implode('', array_map(static fn($v) => '<td>' . $esc($v) . '</td>', $pts_cells($r))) . '</tr>';
+    }
+    if (count($pts_rows) > 1) {
+        $rowsHtml .= '<tr class="tot"><td>Total</td>' . implode('', array_map(static fn($v) => '<td>' . $esc($v) . '</td>', $pts_cells($pts_totals))) . '</tr>';
+    }
+    if ($rowsHtml === '') {
+        $rowsHtml = '<tr><td colspan="11" style="text-align:center;color:#777">No participants.</td></tr>';
+    }
+    $stat = static fn(string $label, $value): string => '<td><strong>' . $esc($value) . '</strong><br>' . $esc($label) . '</td>';
+    $t = $pts_totals;
+    $html = '<!doctype html><html><head><meta charset="utf-8"><style>
+        @page { margin: 70px 28px 40px 28px; }
+        body{font-family:"DejaVu Sans",Arial,sans-serif;font-size:9.5px;color:#222}
+        h1{font-size:16px;margin:0 0 2px} h2{font-size:12px;margin:14px 0 6px} .muted{color:#666}
+        table.days,table.stats{width:100%;border-collapse:collapse} table.days th,table.days td,table.stats td{border:1px solid #ddd;padding:4px 5px;text-align:left}
+        table.days th{background:#f2f2f2} table.stats td{text-align:center} table.stats strong{font-size:14px} tr.tot td{font-weight:bold;background:#fafafa}
+        tr{page-break-inside:avoid} table.days thead{display:table-header-group}
+        ' . evs_pdf_chart_css() . '
+        .footer{margin-top:10px;font-size:8.5px;color:#777;text-align:right}
+    </style></head><body>
+        <h1>Participants' . ($project_info ? ': ' . $esc($project_info['project_name']) : ($program_info ? ': ' . $esc($program_info['program_name']) : '')) . '</h1>
+        <div class="muted">Participant summary &middot; ' . $esc($pts_scope) . ($pts_filters ? ' &middot; ' . $esc(implode(', ', $pts_filters)) : '') . '</div>
+        <h2>Overview</h2>
+        <table class="stats"><tr>' . $stat('Participants', $t['total']) . $stat('Female', $t['female'] . ' (' . $t['female_pct'] . '%)') . $stat('With a disability', $t['pwd'] . ' (' . $t['pwd_pct'] . '%)')
+            . $stat('Youth 18-35', $t['youth'] . ' (' . $t['youth_pct'] . '%)') . $stat('Average age', $t['avg_age'] ?? '-') . $stat('Attended an event', $t['attended_pct'] . '%') . '</tr></table>
+        <h2>Charts</h2>
+        ' . evs_pdf_charts($pts_charts, 3) . '
+        <h2>Summary per ' . ($pts_per === 'month' ? 'month' : 'day') . ' of registration</h2>
+        <table class="days"><thead><tr><th>' . ($pts_per === 'month' ? 'Month' : 'Day') . '</th>' . implode('', array_map(static fn($h) => '<th>' . $esc($h) . '</th>', $pts_head)) . '</tr></thead><tbody>' . $rowsHtml . '</tbody></table>
+        <div class="footer">' . $esc(ims_brand_name()) . ' &middot; Generated ' . $esc(date('j M Y, H:i')) . '</div>
+    </body></html>';
+    $pdf = new \Dompdf\Dompdf();
+    $pdf->loadHtml($html, 'UTF-8');
+    $pdf->setPaper('A4', 'portrait');
+    $pdf->render();
+    ims_brand_pdf($pdf, pl_pdf_logos($conn, $filter_project_id, $filter_program_id));
+    $pdf->stream($pts_file . '.pdf', ['Attachment' => ($_GET['preview'] ?? '') !== '1']);
+    exit();
+}
 ?>
 
 <!-- Page header -->
@@ -301,14 +406,21 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
     </div>
 </div>
 
+<?php $pt_tab_url = static fn(string $view): string => 'participants?' . http_build_query($pts_keep + ($view === 'summary' ? ['view' => 'summary'] : [])); ?>
+<nav class="tab-nav pt-view-tabs" aria-label="Participants views">
+    <a class="tab-btn<?= $pt_view === 'list' ? ' active' : '' ?>" href="<?= htmlspecialchars($pt_tab_url('list')) ?>"<?= $pt_view === 'list' ? ' aria-current="page"' : '' ?>><i class="fas fa-list" aria-hidden="true"></i> Participants <span class="badge"><?= count($beneficiaries) ?></span></a>
+    <a class="tab-btn<?= $pt_view === 'summary' ? ' active' : '' ?>" href="<?= htmlspecialchars($pt_tab_url('summary')) ?>"<?= $pt_view === 'summary' ? ' aria-current="page"' : '' ?>><i class="fas fa-chart-pie" aria-hidden="true"></i> Summary</a>
+</nav>
+
 <div class="card">
     <div class="card-header">
-        <h3><i class="fas fa-users" aria-hidden="true"></i> Participants Management</h3>
+        <h3><i class="fas <?= $pt_view === 'summary' ? 'fa-chart-pie' : 'fa-users' ?>" aria-hidden="true"></i> <?= $pt_view === 'summary' ? 'Participant summary' : 'Participants Management' ?></h3>
     </div>
     
     <div class="card-body">
         <!-- Filters -->
         <form method="GET" action="" class="filters-bar" role="search" aria-label="Filter participants">
+            <?php if ($pt_view === 'summary'): ?><input type="hidden" name="view" value="summary"><input type="hidden" name="per" value="<?= htmlspecialchars($pts_per) ?>"><?php endif; ?>
             <div class="form-group filters-grow">
                 <input type="text" name="search" class="form-control" placeholder="Search by name, phone, email or company..." value="<?php echo htmlspecialchars($search); ?>">
             </div>
@@ -384,7 +496,71 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
                 </a>
             </div>
         </form>
-        
+
+        <?php if ($pt_view === 'summary'): ?>
+        <form method="GET" action="participants" class="pt-sum-bar" data-no-autofilter>
+            <?php foreach ($pts_keep as $k => $v): ?><input type="hidden" name="<?= htmlspecialchars($k) ?>" value="<?= htmlspecialchars((string)$v) ?>"><?php endforeach; ?>
+            <input type="hidden" name="view" value="summary">
+            <label class="form-label" for="ptPer">Group by</label>
+            <select id="ptPer" name="per" class="form-control" onchange="this.form.period.value='';this.form.submit()">
+                <option value="day"<?= $pts_per === 'day' ? ' selected' : '' ?>>Day registered</option>
+                <option value="month"<?= $pts_per === 'month' ? ' selected' : '' ?>>Month registered</option>
+            </select>
+            <label class="form-label" for="ptPeriod">Show</label>
+            <select id="ptPeriod" name="period" class="form-control" onchange="this.form.submit()">
+                <option value=""><?= $pts_per === 'month' ? 'All months' : 'All days' ?> (<?= count($pts_periods) ?>)</option>
+                <?php foreach (array_reverse($pts_periods) as $pp): ?><option value="<?= htmlspecialchars($pp) ?>"<?= $pts_period === $pp ? ' selected' : '' ?>><?= htmlspecialchars(pts_period_label($pp)) ?></option><?php endforeach; ?>
+            </select>
+            <noscript><button type="submit" class="btn btn-secondary">Show</button></noscript>
+            <span class="pt-sum-actions">
+                <a href="<?= htmlspecialchars($pts_url(['export' => 'summary', 'format' => 'pdf', 'preview' => '1'])) ?>" class="btn btn-soft" target="_blank" rel="noopener"><i class="fas fa-eye" aria-hidden="true"></i> Preview</a>
+                <a href="<?= htmlspecialchars($pts_url(['export' => 'summary', 'format' => 'pdf'])) ?>" class="btn btn-primary"><i class="fas fa-file-pdf" aria-hidden="true"></i> Summary PDF</a>
+                <a href="<?= htmlspecialchars($pts_url(['export' => 'summary', 'format' => 'csv'])) ?>" class="btn btn-secondary"><i class="fas fa-file-csv" aria-hidden="true"></i> CSV</a>
+            </span>
+        </form>
+        <?php if ($pts_filters): ?><p class="form-hint">Follows the filters above: <?= htmlspecialchars(implode(', ', $pts_filters)) ?>.</p><?php endif; ?>
+
+        <?php $t = $pts_totals; ?>
+        <div class="evs-stats">
+            <div><span class="evs-v"><?= number_format($t['total']) ?></span><span class="evs-l">Participants</span></div>
+            <div><span class="evs-v"><?= $t['female'] ?> / <?= $t['male'] ?></span><span class="evs-l">Female / male (<?= $t['female_pct'] ?>% female)</span></div>
+            <div><span class="evs-v"><?= $t['pwd'] ?></span><span class="evs-l">With a disability (<?= $t['pwd_pct'] ?>%)</span></div>
+            <div><span class="evs-v"><?= $t['youth'] ?></span><span class="evs-l">Youth 18-35 (<?= $t['youth_pct'] ?>%)<?= $t['avg_age'] !== null ? ' · average age ' . $t['avg_age'] : '' ?></span></div>
+            <div><span class="evs-v"><?= $t['applied'] ?></span><span class="evs-l">Applied through an opportunity</span></div>
+            <div>
+                <span class="evs-v"><?= $t['attended_pct'] ?>%</span><span class="evs-l">Attended an event (<?= $t['attended'] ?>)</span>
+                <div class="meter" role="img" aria-label="<?= $t['attended_pct'] ?>% attended an event"><div class="meter-fill tone-<?= $t['attended_pct'] >= 70 ? 'green' : ($t['attended_pct'] >= 40 ? 'amber' : 'red') ?>" style="width:<?= min(100, $t['attended_pct']) ?>%"></div></div>
+            </div>
+        </div>
+
+        <h3 class="evs-h">Charts &middot; <?= htmlspecialchars($pts_scope) ?></h3>
+        <?php if ($pts_people): ?>
+            <?= evs_charts_html($pts_charts) ?>
+            <p class="form-hint">Hover a slice for its figure. Youth means aged 18-35; age comes from the date of birth.</p>
+        <?php else: ?>
+            <p class="cell-muted">No participants match.</p>
+        <?php endif; ?>
+
+        <h3 class="evs-h">Summary per <?= $pts_per === 'month' ? 'month' : 'day' ?> of registration</h3>
+        <div class="table-responsive">
+            <table class="table table-stack">
+                <thead><tr><th scope="col"><?= $pts_per === 'month' ? 'Month' : 'Day' ?></th><?php foreach ($pts_head as $hd): ?><th scope="col"><?= htmlspecialchars($hd) ?></th><?php endforeach; ?></tr></thead>
+                <tbody>
+                    <?php foreach ($pts_rows as $pp => $r): ?>
+                        <tr>
+                            <td data-label="<?= $pts_per === 'month' ? 'Month' : 'Day' ?>"><a href="<?= htmlspecialchars('participants?' . http_build_query($pts_keep + ['view' => 'summary', 'per' => $pts_per, 'period' => $pp])) ?>"><?= htmlspecialchars(pts_period_label($pp)) ?></a></td>
+                            <?php foreach ($pts_cells($r) as $i => $v): ?><td data-label="<?= htmlspecialchars($pts_head[$i]) ?>"><?= htmlspecialchars((string)$v) ?></td><?php endforeach; ?>
+                        </tr>
+                    <?php endforeach; ?>
+                    <?php if (count($pts_rows) > 1): ?>
+                        <tr class="evs-total"><td data-label="Total">Total</td><?php foreach ($pts_cells($pts_totals) as $i => $v): ?><td data-label="<?= htmlspecialchars($pts_head[$i]) ?>"><?= htmlspecialchars((string)$v) ?></td><?php endforeach; ?></tr>
+                    <?php endif; ?>
+                    <?php if (!$pts_rows): ?><tr><td colspan="11" class="cell-muted">No participants match.</td></tr><?php endif; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php else: ?>
+
         <!-- Beneficiaries Table -->
         <div class="table-responsive">
             <?php
@@ -517,6 +693,7 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
                 </tbody>
             </table>
         </div>
+        <?php endif; ?>
     </div>
 </div>
 
@@ -1146,6 +1323,12 @@ function openDeleteModal(beneficiaryId, beneficiaryName) {
 .pt-lead { margin-bottom: 20px; font-size: var(--fs-md); }
 .pt-c-male { color: var(--blue-fg); }
 .pt-c-female { color: var(--purple-fg); }
+<?= evs_page_css() ?>
+.pt-view-tabs{margin-bottom:12px}
+.pt-sum-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:4px 0 16px}
+.pt-sum-bar .form-label{margin:0;font-weight:600}
+.pt-sum-bar .form-control{flex:0 1 200px;width:auto}
+.pt-sum-actions{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
 </style>
 
 <?php include 'includes/footer.php'; ?>
