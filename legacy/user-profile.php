@@ -279,6 +279,7 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
 
 /* Password fields with a show/hide toggle inside the input. */
 [data-app-only][hidden], [data-not-app][hidden], [data-app-show][hidden] { display: none !important; }
+.up-get-app { margin-top: 8px; }
 .up-app-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .np-form { display: grid; gap: 14px; }
 .np-master { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line, #e5e7eb); border-radius: 10px; }
@@ -485,6 +486,10 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
                 <i class="fas fa-shield-alt" aria-hidden="true"></i> Account Status
             </button>
             <button class="tab-btn prof-tab-btn" role="tab" aria-selected="false"
+                    aria-controls="tab-fingerprint" onclick="switchTab(event,'tab-fingerprint')">
+                <i class="fas fa-fingerprint" aria-hidden="true"></i> Fingerprint
+            </button>
+            <button class="tab-btn prof-tab-btn" role="tab" aria-selected="false"
                     aria-controls="tab-notifications" onclick="switchTab(event,'tab-notifications')">
                 <i class="fas fa-bell" aria-hidden="true"></i> Notifications
             </button>
@@ -600,6 +605,9 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
                     </div>
                 </div>
 
+        </div>
+
+        <div id="tab-fingerprint" class="tab-panel prof-tab-panel" role="tabpanel">
                 <?php
                 // Fingerprint sign-in on the phone app (includes/app-device-keys.php).
                 require_once __DIR__ . '/includes/app-device-keys.php';
@@ -613,7 +621,17 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
                     <div class="up-field-value">
                         <?php if (!$up_phones): ?>
                             <span class="none">Not set up on any phone</span>
-                            <small>Install the phone app, sign in once with your password, then open My Profile in the app and tap "Turn on for this phone".</small>
+                            <small data-not-app>Fingerprint sign-in works in the IMS phone app: sign in there once with your password, open My Profile &gt; Fingerprint and tap "Turn on for this phone". Phones you turn on are listed here, and you can turn them off from any computer.</small>
+                        <?php endif; ?>
+                        <?php
+                        require_once __DIR__ . '/includes/pwa.php';
+                        $up_app = ims_mobile_app_settings($conn);
+                        if ($up_app['play_url_set']): ?>
+                            <a data-not-app href="<?= h($up_app['play_url']) ?>" target="_blank" rel="noopener" class="btn btn-secondary btn-sm up-get-app">
+                                <i class="fab fa-google-play" aria-hidden="true"></i> Get the app on Google Play
+                            </a>
+                        <?php endif; ?>
+                        <?php if (!$up_phones): ?>
                         <?php else: ?>
                             <ul class="up-phones">
                                 <?php foreach ($up_phones as $ph): ?>
@@ -638,6 +656,7 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
                             </form>
                             <?php endif; ?>
                             <small>Lost a phone? Turn it off here. Changing your password also turns off every phone.</small>
+                            <small data-not-app>To add another phone, open My Profile &gt; Fingerprint in the IMS app on that phone.</small>
                         <?php endif; ?>
                         <!-- Shown only inside the phone app (it sets window.IMSApp); see mobile/lib/web_shell.dart -->
                         <div class="up-app-actions" data-app-only hidden>

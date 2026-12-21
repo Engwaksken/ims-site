@@ -1856,10 +1856,20 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
             </small>
         </div>
 
-        <p class="settings-hint">
-            Play Store link: <a href="<?php echo htmlspecialchars($mobile_app['play_url']); ?>" target="_blank" rel="noopener"><?php echo htmlspecialchars($mobile_app['play_url']); ?></a>
-            &middot; What the app reads: <a href="app-config" target="_blank" rel="noopener">/app-config</a>
-        </p>
+        <div class="form-group">
+            <label for="app_play_store_url">Play Store link</label>
+            <input type="url" id="app_play_store_url" name="app_play_store_url" class="form-control" inputmode="url"
+                   autocapitalize="off" spellcheck="false"
+                   value="<?php echo htmlspecialchars($mobile_app['play_url_set'] ? $mobile_app['play_url'] : ''); ?>"
+                   placeholder="https://play.google.com/store/apps/details?id=<?php echo htmlspecialchars($mobile_app['package']); ?>">
+            <small class="settings-hint">
+                The app's page on Google Play, from the Play Console once the app is published. When set, people see a
+                "Get the app" link on My Profile &gt; Fingerprint, and phones are told the app exists. Leave blank until the
+                app is published; the link is then built from the package name.
+                Current link: <a href="<?php echo htmlspecialchars($mobile_app['play_url']); ?>" target="_blank" rel="noopener"><?php echo htmlspecialchars($mobile_app['play_url']); ?></a>
+                &middot; What the app reads: <a href="app-config" target="_blank" rel="noopener">/app-config</a>
+            </small>
+        </div>
 
         <div class="settings-actions">
             <button type="submit" name="update_mobile_app" class="btn btn-primary">

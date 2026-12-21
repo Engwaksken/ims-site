@@ -78,6 +78,7 @@ function ims_pwa_short_name(string $name): string
 |   app_api_url          server the app talks to (https://host, no path); the app moves to it after
 |                        checking that it answers /app-config
 |   app_android_package  the Android package name (applicationId) of the published app
+|   app_play_store_url   the app's Google Play page; blank = built from the package name
 */
 
 const IMS_APP_DEFAULT_PACKAGE = 'com.hivecolab.ims_mobile';
@@ -110,6 +111,20 @@ function ims_app_clean_package(string $package): ?string
         ? $package : null;
 }
 
+/** Valid Google Play link (https://play.google.com/store/apps/...), or null. */
+function ims_app_clean_play_url(string $url): ?string
+{
+    $url = trim($url);
+    $parts = parse_url($url);
+    if (strlen($url) > 500 || !is_array($parts) || strtolower((string)($parts['scheme'] ?? '')) !== 'https'
+        || strtolower((string)($parts['host'] ?? '')) !== 'play.google.com' || isset($parts['user']) || isset($parts['pass'])
+        || isset($parts['port']) || !str_starts_with((string)($parts['path'] ?? ''), '/store/apps/')
+        || preg_match('~[\s"<>\\\\]~', $url)) {
+        return null;
+    }
+    return 'https://play.google.com' . $parts['path'] . (isset($parts['query']) ? '?' . $parts['query'] : '');
+}
+
 /** ['api_url' => ..., 'package' => ..., 'play_url' => ...] with defaults for unset values. */
 function ims_mobile_app_settings(?mysqli $conn = null): array
 {
@@ -121,7 +136,7 @@ function ims_mobile_app_settings(?mysqli $conn = null): array
     $stored = [];
     if ($conn instanceof mysqli) {
         try {
-            $res = $conn->query("SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('app_api_url','app_android_package')");
+            $res = $conn->query("SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('app_api_url','app_android_package','app_play_store_url')");
             while ($res && ($row = $res->fetch_assoc())) {
                 $stored[(string)$row['setting_key']] = trim((string)$row['setting_value']);
             }
@@ -132,10 +147,13 @@ function ims_mobile_app_settings(?mysqli $conn = null): array
     $fallbackUrl = ims_app_clean_api_url(defined('APP_URL') ? (string)APP_URL : '') ?? '';
     $api = ims_app_clean_api_url($stored['app_api_url'] ?? '') ?? $fallbackUrl;
     $package = ims_app_clean_package($stored['app_android_package'] ?? '') ?? IMS_APP_DEFAULT_PACKAGE;
+    $play = ims_app_clean_play_url($stored['app_play_store_url'] ?? '');
     return $cache = [
         'api_url' => $api,
         'package' => $package,
-        'play_url' => 'https://play.google.com/store/apps/details?id=' . rawurlencode($package),
+        'play_url' => $play ?? 'https://play.google.com/store/apps/details?id=' . rawurlencode($package),
+        // Set by a Super Admin: the app is published, so pages may show a "Get the app" link.
+        'play_url_set' => $play !== null,
         'api_url_set' => isset($stored['app_api_url']) && $stored['app_api_url'] !== '',
         'package_set' => isset($stored['app_android_package']) && $stored['app_android_package'] !== '',
     ];

@@ -163,6 +163,10 @@ $panel = static fn(string $key, string $title, string $intro): string => '<secti
         <a href="employee-profile-view" class="btn"><i class="fas fa-eye" aria-hidden="true"></i> View profile</a>
     </div>
     <?php endif; ?>
+    <div class="hero-actions">
+        <a href="user-profile#tab-fingerprint" class="btn"><i class="fas fa-fingerprint" aria-hidden="true"></i> Fingerprint</a>
+        <a href="user-profile#tab-notifications" class="btn"><i class="fas fa-bell" aria-hidden="true"></i> Notifications</a>
+    </div>
 </div>
 
 <!-- Status and progress -->

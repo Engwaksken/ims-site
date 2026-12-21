@@ -135,7 +135,7 @@ if ($action === 'revoke') {
     $n = appdev_revoke($conn, $uid, $id);
     appdev_log($uid, 'Fingerprint Sign-in Off', $id > 0 ? 'Fingerprint sign-in turned off for one phone' : 'Fingerprint sign-in turned off for all phones');
     $_SESSION['success'] = $n > 0 ? 'Fingerprint sign-in turned off.' : 'That phone was already turned off.';
-    header('Location: /user-profile#tab-account', true, 303);
+    header('Location: /user-profile#tab-fingerprint', true, 303);
     exit;
 }
 

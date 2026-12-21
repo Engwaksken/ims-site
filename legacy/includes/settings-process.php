@@ -408,6 +408,8 @@ if (isset($_POST['update_mobile_app'])) {
     }
     $apiInput = settings_post('app_api_url');
     $packageInput = settings_post('app_android_package');
+    $playInput = settings_post('app_play_store_url');
+    $play = $playInput === '' ? '' : ims_app_clean_play_url($playInput);
     $api = $apiInput === '' ? '' : ims_app_clean_api_url($apiInput);
     $package = $packageInput === '' ? '' : ims_app_clean_package($packageInput);
     if ($api === null) {
@@ -416,8 +418,11 @@ if (isset($_POST['update_mobile_app'])) {
     if ($package === null) {
         settings_error($userId, 'Android package name must look like org.example.app: letters, numbers and _ in two or more parts.', 'mobile');
     }
+    if ($play === null) {
+        settings_error($userId, 'Play Store link must be a Google Play address such as https://play.google.com/store/apps/details?id=org.example.app.', 'mobile');
+    }
     try {
-        settings_upsert_many($conn, ['app_api_url' => $api, 'app_android_package' => $package], $userId);
+        settings_upsert_many($conn, ['app_api_url' => $api, 'app_android_package' => $package, 'app_play_store_url' => $play], $userId);
         settings_success($userId, 'Mobile app settings updated.', 'mobile', 'Update Mobile App Settings');
     } catch (Throwable $e) {
         error_log('Mobile app settings update failed: ' . $e->getMessage());
