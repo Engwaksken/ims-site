@@ -278,6 +278,11 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
 }
 
 /* Password fields with a show/hide toggle inside the input. */
+.up-phones { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
+.up-phones li { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.up-phones li small { display: block; }
+.up-phones form, .up-field-value > form { margin: 0; }
+
 .profile-password-wrap {
     position: relative;
 }
@@ -576,6 +581,48 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
                     </div>
                 </div>
 
+                <?php
+                // Fingerprint sign-in on the phone app (includes/app-device-keys.php).
+                require_once __DIR__ . '/includes/app-device-keys.php';
+                $up_phones = [];
+                try { $up_phones = appdev_list($conn, $user_id); } catch (Throwable $e) { $up_phones = []; }
+                ?>
+                <div class="up-field">
+                    <div class="up-field-label">
+                        <i class="fas fa-fingerprint" aria-hidden="true"></i> Fingerprint Sign-in
+                    </div>
+                    <div class="up-field-value">
+                        <?php if (!$up_phones): ?>
+                            <span class="none">Not set up on any phone</span>
+                            <small>Install the phone app, sign in once with your password, then choose "Use fingerprint".</small>
+                        <?php else: ?>
+                            <ul class="up-phones">
+                                <?php foreach ($up_phones as $ph): ?>
+                                <li>
+                                    <span><strong><?= h($ph['device_name']) ?></strong>
+                                        <small>Last used <?= h(profile_date($ph['last_used_at'] ?? $ph['created_at'] ?? null, 'd M Y H:i')) ?></small></span>
+                                    <form method="POST" action="app-device">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="action" value="revoke">
+                                        <input type="hidden" name="id" value="<?= (int)$ph['id'] ?>">
+                                        <button type="submit" class="btn btn-secondary btn-sm">Turn off</button>
+                                    </form>
+                                </li>
+                                <?php endforeach; ?>
+                            </ul>
+                            <?php if (count($up_phones) > 1): ?>
+                            <form method="POST" action="app-device">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="action" value="revoke">
+                                <input type="hidden" name="id" value="0">
+                                <button type="submit" class="btn btn-danger btn-sm">Turn off on all phones</button>
+                            </form>
+                            <?php endif; ?>
+                            <small>Lost a phone? Turn it off here. Changing your password also turns off every phone.</small>
+                        <?php endif; ?>
+                    </div>
+                </div>
+
         </div>
 
         <div id="tab-activity" class="tab-panel prof-tab-panel" role="tabpanel">
@@ -776,6 +823,10 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
         }
         document.getElementById(targetId).classList.add('active');
     };
+
+    // Links such as user-profile#tab-account open that tab.
+    var hashBtn = location.hash ? document.querySelector('.prof-tab-btn[aria-controls="' + location.hash.slice(1).replace(/[^\w-]/g, '') + '"]') : null;
+    if (hashBtn) hashBtn.click();
 
     // -- Profile modal helpers -----------------------------------------------
     var activeProfileModal = null;

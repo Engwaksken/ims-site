@@ -2,7 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 	<dict>
-		<key>NSCameraUsageDescription</key>
+		<key>NSFaceIDUsageDescription</key>
+	<string>Sign in with Face ID instead of your password.</string>
+	<key>NSCameraUsageDescription</key>
 		<string>Take a photo to attach to a form, such as a receipt or ID.</string>
 		<key>NSPhotoLibraryUsageDescription</key>
 		<string>Choose a photo to attach to a form.</string>

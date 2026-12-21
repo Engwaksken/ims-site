@@ -1,5 +1,6 @@
 package com.hivecolab.ims_mobile
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// FlutterFragmentActivity: local_auth (fingerprint sign-in) needs a FragmentActivity.
+class MainActivity : FlutterFragmentActivity()

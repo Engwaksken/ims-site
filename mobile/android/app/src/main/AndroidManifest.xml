@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Release builds need this; the WebView loads the IMS website. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Fingerprint sign-in (local_auth). -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <application
         android:label="IMS"
         android:name="${applicationName}"

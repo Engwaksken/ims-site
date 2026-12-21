@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Debug builds only: allow http:// so a build can point at a local test server
+         (set IMS_BASE_URL to http://127.0.0.1:8899 and use adb reverse; see README). -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>

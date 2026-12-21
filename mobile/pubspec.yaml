@@ -39,6 +39,9 @@ dependencies:
   webview_flutter_android: ^4.14.1
   url_launcher: ^6.3.3
   file_picker: ^13.6.3
+  local_auth: ^3.0.4
+  flutter_secure_storage: ^11.2.0
+  device_info_plus: ^13.3.0
 
 dev_dependencies:
   flutter_test:

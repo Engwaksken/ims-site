@@ -485,6 +485,12 @@ if (!function_exists('ims_csrf_auto_enforce')) {
             return;
         }
 
+        // Phone app fingerprint sign-in: login/forget carry a device key and may arrive with an old
+        // session cookie; enrol/revoke call csrf_protect() themselves (legacy/app-device.php).
+        if (ims_script_name() === 'app-device.php') {
+            return;
+        }
+
         // pfSense hub internet agent: HMAC-signed body (legacy/hub-network-agent.php).
         if (ims_script_name() === 'hub-network-agent.php') {
             return;

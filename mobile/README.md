@@ -11,6 +11,10 @@ What the app adds on top of the website:
 - Links to other sites, `mailto:` and `tel:` open in the phone's own apps
 - File uploads (`<input type="file">`) on Android
 - `IMSApp/1.0` in the user agent: the website hides its "Install app" buttons inside the app
+- Fingerprint sign-in (`lib/fingerprint.dart`, server `legacy/app-device.php`): offered once after a
+  password sign-in; the device key stays in the phone's secure storage and is released only after a
+  fingerprint. Phones are listed and turned off on My Profile > Account Status; a password change,
+  deactivation or 90 days unused also turns a key off.
 
 ## Run
 
@@ -22,6 +26,14 @@ flutter run --dart-define=IMS_BASE_URL=https://staging.example.org   # another s
 ```
 
 Android builds need the SDK licences accepted once: `flutter doctor --android-licenses`.
+
+Test against a server on this computer (debug builds allow plain http):
+
+```sh
+adb reverse tcp:8899 tcp:8899
+flutter run --dart-define=IMS_BASE_URL=http://127.0.0.1:8899
+```
+
 iOS builds need a Mac with Xcode.
 
 ## Rebranding
