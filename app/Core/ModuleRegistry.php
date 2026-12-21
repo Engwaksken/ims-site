@@ -50,6 +50,8 @@ final class ModuleRegistry
         'nsp-webhook.php' => 'nsp-webhook.php',
         'notification-feed' => 'notification-feed.php',
         'notification-feed.php' => 'notification-feed.php',
+        'passkey' => 'passkey.php',
+        'passkey.php' => 'passkey.php',
         'app-config' => 'app-config.php',
         'app-config.php' => 'app-config.php',
         'app-device' => 'app-device.php',

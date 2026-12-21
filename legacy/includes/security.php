@@ -487,7 +487,9 @@ if (!function_exists('ims_csrf_auto_enforce')) {
 
         // Phone app fingerprint sign-in: login/forget carry a device key and may arrive with an old
         // session cookie; enrol/revoke call csrf_protect() themselves (legacy/app-device.php).
-        if (ims_script_name() === 'app-device.php') {
+        // Computer fingerprint sign-in (passkeys) likewise: the one-time challenge protects sign-in,
+        // and register/revoke call csrf_protect() (legacy/passkey.php).
+        if (ims_script_name() === 'app-device.php' || ims_script_name() === 'passkey.php') {
             return;
         }
 

@@ -280,6 +280,9 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
 /* Password fields with a show/hide toggle inside the input. */
 [data-app-only][hidden], [data-not-app][hidden], [data-app-show][hidden] { display: none !important; }
 .up-get-app { margin-top: 8px; }
+.up-passkey-status { display: block; margin-top: 6px; }
+.up-passkey-status.passkey-error { color: var(--red-fg, #b91c1c); }
+.up-field[data-not-app][hidden], [data-passkey-only][hidden], [data-passkey-none][hidden] { display: none !important; }
 .up-app-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .np-form { display: grid; gap: 14px; }
 .np-master { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line, #e5e7eb); border-radius: 10px; }
@@ -616,7 +619,7 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
                 ?>
                 <div class="up-field">
                     <div class="up-field-label">
-                        <i class="fas fa-fingerprint" aria-hidden="true"></i> Fingerprint Sign-in
+                        <i class="fas fa-mobile-screen-button" aria-hidden="true"></i> Phones (IMS app)
                     </div>
                     <div class="up-field-value">
                         <?php if (!$up_phones): ?>
@@ -668,6 +671,46 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
                             </button>
                             <small data-app-show="fingerprint-unavailable">This phone has no fingerprint set up. Add one in the phone's settings, then come back here.</small>
                         </div>
+                    </div>
+                </div>
+
+                <?php
+                // Fingerprint sign-in on computers: Windows Hello, Touch ID (includes/passkeys.php, js/passkey.js).
+                require_once __DIR__ . '/includes/passkeys.php';
+                $up_pcs = [];
+                try { $up_pcs = pk_list($conn, $user_id); } catch (Throwable $e) { $up_pcs = []; }
+                ?>
+                <div class="up-field" data-not-app>
+                    <div class="up-field-label">
+                        <i class="fas fa-laptop" aria-hidden="true"></i> Computers
+                    </div>
+                    <div class="up-field-value">
+                        <?php if (!$up_pcs): ?>
+                            <span class="none">Not set up on any computer</span>
+                        <?php else: ?>
+                            <ul class="up-phones">
+                                <?php foreach ($up_pcs as $pc): ?>
+                                <li>
+                                    <span><strong><?= h($pc['device_name']) ?></strong>
+                                        <small>Set up <?= h(profile_date($pc['created_at'] ?? null, 'd M Y')) ?>, last used <?= h(profile_date($pc['last_used_at'] ?? $pc['created_at'] ?? null, 'd M Y H:i')) ?></small></span>
+                                    <form method="POST" action="passkey">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="action" value="revoke">
+                                        <input type="hidden" name="id" value="<?= (int)$pc['id'] ?>">
+                                        <button type="submit" class="btn btn-secondary btn-sm">Turn off</button>
+                                    </form>
+                                </li>
+                                <?php endforeach; ?>
+                            </ul>
+                        <?php endif; ?>
+                        <div class="up-app-actions" data-passkey-only hidden>
+                            <button type="button" class="btn btn-primary btn-sm" data-passkey-setup>
+                                <i class="fas fa-fingerprint" aria-hidden="true"></i> Set up fingerprint on this computer
+                            </button>
+                            <small>Uses this computer's fingerprint reader (Windows Hello, Touch ID). Then choose "Sign in with fingerprint" on the login page: no password or email code.</small>
+                        </div>
+                        <small data-passkey-none hidden>This computer or browser has no fingerprint reader we can use. On a laptop with one, set it up in Windows Hello (or Touch ID), then open this page there.</small>
+                        <small class="up-passkey-status" data-passkey-status role="status" aria-live="polite"></small>
                     </div>
                 </div>
 
@@ -1091,6 +1134,7 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
 }());
 </script>
 
+<script src="/js/passkey.js" defer></script>
 <!-- Browser pop-ups (Notifications tab) -->
 <script src="../js/push.js" defer></script>
 <script>

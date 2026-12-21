@@ -97,6 +97,24 @@ $faviconType = strtolower(pathinfo($faviconFile, PATHINFO_EXTENSION)) === 'ico' 
                 </button>
             </form>
 
+            <!-- Fingerprint sign-in on computers with Windows Hello / Touch ID (js/passkey.js) -->
+            <div class="login-passkey" data-passkey-only hidden>
+                <div class="login-passkey-or"><span>or</span></div>
+                <button type="button" class="btn btn-secondary btn-block" data-passkey-login>
+                    <i class="fas fa-fingerprint" aria-hidden="true"></i> Sign in with fingerprint
+                </button>
+                <p class="login-passkey-status" data-passkey-status role="status" aria-live="polite"></p>
+            </div>
+            <style>
+                .login-passkey { margin-top: 14px; }
+                .login-passkey[hidden] { display: none; }
+                .login-passkey-or { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; color: #6b7280; font-size: 13px; }
+                .login-passkey-or::before, .login-passkey-or::after { content: ""; flex: 1; border-top: 1px solid #e5e7eb; }
+                .login-passkey-status { margin: 8px 0 0; font-size: 13px; color: #4b5563; text-align: center; min-height: 1em; }
+                .login-passkey-status.passkey-error { color: #b91c1c; }
+            </style>
+            <script src="/js/passkey.js" defer></script>
+
             <div class="login-forgot">
                 <a href="forgot-password">Forgot your password?</a>
             </div>
