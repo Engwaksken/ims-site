@@ -6,12 +6,16 @@ plugins {
 
 android {
     namespace = "com.hivecolab.ims_mobile"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications (pop-ups) needs Android 37 APIs to compile against;
+    // the phones it runs on are still set by minSdk.
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // Needed by flutter_local_notifications (pop-ups).
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -53,4 +57,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

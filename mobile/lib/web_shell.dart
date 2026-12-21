@@ -10,6 +10,7 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import 'config.dart';
 import 'fingerprint.dart';
+import 'popups.dart';
 
 /// The IMS website in a branded native shell.
 /// Pages, sign-in and permissions all stay on the server; the shell adds a
@@ -36,6 +37,10 @@ class _WebShellState extends State<WebShell> {
   bool _onLoginPage = false;
   bool _offered = false; // asked "use fingerprint next time?" during this run
   bool _busy = false;
+
+  // Pop-up notifications on this phone (popups.dart)
+  bool _popups = false;
+  String? _pendingUrl; // page of a tapped pop-up, opened once signed in
 
   @override
   void initState() {
@@ -66,6 +71,14 @@ class _WebShellState extends State<WebShell> {
       // <input type="file"> does nothing in an Android WebView without this.
       await platform.setOnShowFileSelector(_pickFiles);
       await platform.setMediaPlaybackRequiresUserGesture(true);
+    }
+
+    try {
+      await Popups.init(_openFromPopup);
+      _popups = await Popups.enabled();
+      _pendingUrl = await Popups.launchUrl();
+    } catch (_) {
+      _popups = false; // notifications unavailable on this phone: the rest still works
     }
 
     _fingerprintReady = await Fingerprint.available();
@@ -125,6 +138,20 @@ class _WebShellState extends State<WebShell> {
     final uri = Uri.tryParse(url);
     final path = uri?.path ?? '';
     setState(() => _onLoginPage = path == '/login' || path == '/login.php');
+    if (uri != null && _isOwnSite(uri)) {
+      // Tell the page what this phone can do (My Profile shows phone-only buttons from it).
+      _controller.runJavaScript(
+        'window.IMSApp=${jsonEncode({'fingerprintAvailable': _fingerprintReady, 'fingerprint': _hasKey, 'popups': _popups})};'
+        "document.dispatchEvent(new Event('imsapp'));",
+      );
+      // Opened from a pop-up: go to its page once past the sign-in pages.
+      final pending = _pendingUrl;
+      if (pending != null && !_onLoginPage && path != '/verify' && path != '/app-device') {
+        _pendingUrl = null;
+        _controller.loadRequest(_resolve(pending));
+        return;
+      }
+    }
     // After a password sign-in, offer fingerprint sign-in once per run.
     if (_fingerprintReady && !_hasKey && !_offered && !_onLoginPage && uri != null && _isOwnSite(uri)) {
       _controller.runJavaScript(
@@ -147,12 +174,37 @@ class _WebShellState extends State<WebShell> {
       _offered = true;
       if (await Fingerprint.declined()) return;
       await _offerFingerprint();
+    } else if (data['type'] == 'enable-fingerprint') {
+      await _enrolFingerprint();
+    } else if (data['type'] == 'disable-fingerprint') {
+      await Fingerprint.turnOff();
+      setState(() => _hasKey = false);
+      _snack('Fingerprint sign-in is off on this phone.');
+      await _controller.reload();
+    } else if (data['type'] == 'enable-popups') {
+      await _enablePopups();
+    } else if (data['type'] == 'disable-popups') {
+      await Popups.turnOff();
+      setState(() => _popups = false);
+      _snack('Pop-ups are off on this phone.');
+      await _controller.reload();
+    } else if (data['type'] == 'popups-key') {
+      final token = data['token'];
+      if (data['ok'] == true && token is String && token.isNotEmpty) {
+        await Popups.turnOn(token, (data['latest_id'] as num?)?.toInt() ?? 0);
+        setState(() => _popups = true);
+        _snack('Pop-ups are on. New notifications will show on this phone.');
+        await _controller.reload();
+      } else {
+        _snack((data['error'] as String?) ?? 'Pop-ups could not be turned on.');
+      }
     } else if (data['type'] == 'enrol') {
       final key = data['key'];
       if (data['ok'] == true && key is String && key.isNotEmpty) {
         await Fingerprint.saveKey(key);
         setState(() => _hasKey = true);
         _snack('Fingerprint sign-in is on. Next time, just use your finger.');
+        await _controller.reload(); // My Profile lists this phone now
       } else {
         _snack((data['error'] as String?) ?? 'Fingerprint sign-in could not be turned on.');
       }
@@ -198,17 +250,57 @@ class _WebShellState extends State<WebShell> {
       return;
     }
     if (choice != 'yes') return;
+    await _enrolFingerprint();
+  }
+
+  /// Fingerprint check, then ask the server (with this page's session) for a device key.
+  Future<void> _enrolFingerprint() async {
+    if (!_fingerprintReady) {
+      _snack('Add a fingerprint in the phone settings first.');
+      return;
+    }
     // Confirm the finger before the server hands out a key.
     if (!await Fingerprint.check('Confirm your fingerprint to turn on fingerprint sign-in')) return;
-    final name = jsonEncode(await Fingerprint.deviceName());
-    await _controller.runJavaScript(
-      "(function(){var m=document.querySelector('meta[name=\"csrf-token\"]');var t=m?m.getAttribute('content'):'';"
-      "var b=new URLSearchParams();b.set('action','enrol');b.set('device_name',$name);b.set('csrf_token',t);"
-      "fetch('/app-device',{method:'POST',credentials:'include',headers:{'X-CSRF-Token':t},body:b})"
+    await _postFromPage('/app-device', 'enrol', 'enrol', await Fingerprint.deviceName(),
+        'Fingerprint sign-in could not be turned on');
+  }
+
+  Future<void> _enablePopups() async {
+    if (!await Popups.askPermission()) {
+      _snack('Allow notifications for this app in the phone settings, then try again.');
+      return;
+    }
+    await _postFromPage('/notification-feed', 'app_on', 'popups-key', await Fingerprint.deviceName(),
+        'Pop-ups could not be turned on');
+  }
+
+  /// POST from inside the page (so the request carries the signed-in session and CSRF token);
+  /// the JSON answer comes back through IMSAppBridge as {type: [reply], ...}.
+  Future<void> _postFromPage(String path, String action, String reply, String deviceName, String failText) {
+    final args = jsonEncode({'path': path, 'action': action, 'reply': reply, 'name': deviceName, 'fail': failText});
+    return _controller.runJavaScript(
+      "(function(a){var m=document.querySelector('meta[name=\"csrf-token\"]');var t=m?m.getAttribute('content'):'';"
+      "var b=new URLSearchParams();b.set('action',a.action);b.set('device_name',a.name);b.set('csrf_token',t);"
+      "fetch(a.path,{method:'POST',credentials:'include',headers:{'X-CSRF-Token':t},body:b})"
       ".then(function(r){return r.json();})"
-      ".then(function(d){d.type='enrol';IMSAppBridge.postMessage(JSON.stringify(d));})"
-      ".catch(function(e){IMSAppBridge.postMessage(JSON.stringify({type:'enrol',ok:false,error:'Fingerprint sign-in could not be turned on: '+e}));});})();",
+      ".then(function(d){d.type=a.reply;IMSAppBridge.postMessage(JSON.stringify(d));})"
+      ".catch(function(e){IMSAppBridge.postMessage(JSON.stringify({type:a.reply,ok:false,error:a.fail+': '+e}));});})($args);",
     );
+  }
+
+  /// A tapped pop-up while the app is running: open its page.
+  void _openFromPopup(String url) {
+    if (_locked) {
+      _pendingUrl = url; // after the fingerprint
+      return;
+    }
+    _controller.loadRequest(_resolve(url));
+  }
+
+  Uri _resolve(String url) {
+    final u = Uri.tryParse(url);
+    if (u != null && u.hasScheme) return _isOwnSite(u) ? u : Uri.parse('${AppConfig.baseUrl}/notifications');
+    return Uri.parse('${AppConfig.baseUrl}/${url.replaceFirst(RegExp(r'^/+'), '')}');
   }
 
   void _snack(String text) {

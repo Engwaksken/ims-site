@@ -278,6 +278,21 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
 }
 
 /* Password fields with a show/hide toggle inside the input. */
+[data-app-only][hidden], [data-not-app][hidden], [data-app-show][hidden] { display: none !important; }
+.up-app-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.np-form { display: grid; gap: 14px; }
+.np-master { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line, #e5e7eb); border-radius: 10px; }
+.np-master input { margin-top: 3px; width: 18px; height: 18px; }
+.np-master small, .np-table th small { display: block; color: var(--ink-400, #6b7280); font-weight: 400; }
+.np-table td { text-align: center; vertical-align: middle; }
+.np-table td small { display: block; color: var(--ink-400, #6b7280); }
+.np-table input[type=checkbox] { width: 18px; height: 18px; }
+.np-hint { margin: 0; color: var(--ink-400, #6b7280); font-size: 13px; }
+.np-devices-title { margin: 28px 0 10px; font-size: 16px; }
+.np-device { margin-bottom: 12px; }
+.np-device p { margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.np-device small { flex-basis: 100%; color: var(--ink-400, #6b7280); }
+
 .up-phones { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
 .up-phones li { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .up-phones li small { display: block; }
@@ -470,6 +485,10 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
                 <i class="fas fa-shield-alt" aria-hidden="true"></i> Account Status
             </button>
             <button class="tab-btn prof-tab-btn" role="tab" aria-selected="false"
+                    aria-controls="tab-notifications" onclick="switchTab(event,'tab-notifications')">
+                <i class="fas fa-bell" aria-hidden="true"></i> Notifications
+            </button>
+            <button class="tab-btn prof-tab-btn" role="tab" aria-selected="false"
                     aria-controls="tab-activity" onclick="switchTab(event,'tab-activity')">
                 <i class="fas fa-history" aria-hidden="true"></i> Recent Activity
                 <?php if (!empty($recent_activity)): ?>
@@ -594,7 +613,7 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
                     <div class="up-field-value">
                         <?php if (!$up_phones): ?>
                             <span class="none">Not set up on any phone</span>
-                            <small>Install the phone app, sign in once with your password, then choose "Use fingerprint".</small>
+                            <small>Install the phone app, sign in once with your password, then open My Profile in the app and tap "Turn on for this phone".</small>
                         <?php else: ?>
                             <ul class="up-phones">
                                 <?php foreach ($up_phones as $ph): ?>
@@ -620,9 +639,95 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
                             <?php endif; ?>
                             <small>Lost a phone? Turn it off here. Changing your password also turns off every phone.</small>
                         <?php endif; ?>
+                        <!-- Shown only inside the phone app (it sets window.IMSApp); see mobile/lib/web_shell.dart -->
+                        <div class="up-app-actions" data-app-only hidden>
+                            <button type="button" class="btn btn-primary btn-sm" data-app-action="enable-fingerprint" data-app-show="fingerprint-off">
+                                <i class="fas fa-fingerprint" aria-hidden="true"></i> Turn on for this phone
+                            </button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-app-action="disable-fingerprint" data-app-show="fingerprint-on">
+                                Turn off on this phone
+                            </button>
+                            <small data-app-show="fingerprint-unavailable">This phone has no fingerprint set up. Add one in the phone's settings, then come back here.</small>
+                        </div>
                     </div>
                 </div>
 
+        </div>
+
+        <?php
+        // Personal notification settings (includes/notification-prefs.php, saved by notification-feed).
+        require_once __DIR__ . '/includes/notification-prefs.php';
+        $np = np_get($conn, $user_id);
+        $np_phones = [];
+        try { $np_phones = appnt_list($conn, $user_id); } catch (Throwable $e) { $np_phones = []; }
+        ?>
+        <div id="tab-notifications" class="tab-panel prof-tab-panel" role="tabpanel">
+            <form method="POST" action="notification-feed" class="np-form">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="save">
+
+                <label class="np-master">
+                    <input type="checkbox" name="popups_enabled" value="1"<?= $np['popups'] ? ' checked' : '' ?>>
+                    <span><strong>Pop-up notifications</strong>
+                        <small>Show new notifications as a pop-up: on screen while the site or app is open, and on the devices you turn on below.</small></span>
+                </label>
+
+                <div class="table-responsive">
+                    <table class="table np-table">
+                        <thead>
+                            <tr><th scope="col">Notifications about</th><th scope="col">Show in bell</th><th scope="col">Pop up</th></tr>
+                        </thead>
+                        <tbody>
+                        <?php foreach (NP_GROUPS as $g => [$label, $about, $canMute]): $gp = $np['groups'][$g]; ?>
+                            <tr>
+                                <th scope="row"><?= h($label) ?><small><?= h($about) ?></small></th>
+                                <td>
+                                    <input type="checkbox" name="bell[<?= h($g) ?>]" value="1" aria-label="Show <?= h($label) ?> in bell"
+                                        <?= $gp['bell'] ? 'checked' : '' ?><?= $canMute ? '' : ' disabled' ?>>
+                                    <?php if (!$canMute): ?><input type="hidden" name="bell[<?= h($g) ?>]" value="1"><small>Always</small><?php endif; ?>
+                                </td>
+                                <td><input type="checkbox" name="popup[<?= h($g) ?>]" value="1" aria-label="Pop up <?= h($label) ?>"<?= $gp['popup'] ? ' checked' : '' ?>></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <p class="np-hint">Turned off in the bell: still listed on the Notifications page, but marked as read, with no badge and no pop-up.</p>
+                <button type="submit" class="btn btn-primary"><i class="fas fa-save" aria-hidden="true"></i> Save notification settings</button>
+            </form>
+
+            <h3 class="np-devices-title">Pop-ups on your devices</h3>
+            <div class="np-device" data-not-app>
+                <strong>This browser</strong>
+                <p><button type="button" class="btn btn-secondary btn-sm" data-push-toggle data-csrf="<?= h(csrf_token()) ?>">Turn on pop-ups on this device</button>
+                    <span data-push-status></span></p>
+            </div>
+            <div class="np-device" data-app-only hidden>
+                <strong>This phone</strong>
+                <p>
+                    <button type="button" class="btn btn-primary btn-sm" data-app-action="enable-popups" data-app-show="popups-off">
+                        <i class="fas fa-bell" aria-hidden="true"></i> Turn on pop-ups on this phone
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-app-action="disable-popups" data-app-show="popups-on">Turn off pop-ups on this phone</button>
+                    <small>The phone checks for new notifications about every 15 minutes, even when the app is closed.</small>
+                </p>
+            </div>
+            <?php if ($np_phones): ?>
+            <ul class="up-phones np-phones">
+                <?php foreach ($np_phones as $ph): ?>
+                <li>
+                    <span><strong><?= h($ph['device_name']) ?></strong>
+                        <small>Last checked <?= h(profile_date($ph['last_used_at'] ?? $ph['created_at'] ?? null, 'd M Y H:i')) ?></small></span>
+                    <form method="POST" action="notification-feed">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="app_remove">
+                        <input type="hidden" name="id" value="<?= (int)$ph['id'] ?>">
+                        <button type="submit" class="btn btn-secondary btn-sm">Turn off</button>
+                    </form>
+                </li>
+                <?php endforeach; ?>
+            </ul>
+            <?php endif; ?>
         </div>
 
         <div id="tab-activity" class="tab-panel prof-tab-panel" role="tabpanel">
@@ -964,6 +1069,42 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
             }, 320);
         }, 5000);
     }
+}());
+</script>
+
+<!-- Browser pop-ups (Notifications tab) -->
+<script src="../js/push.js" defer></script>
+<script>
+/* Phone-only buttons: the app (mobile/lib/web_shell.dart) sets window.IMSApp and fires "imsapp";
+   a tap is sent to the app, which asks for the fingerprint / permission and reloads this page. */
+(function () {
+    'use strict';
+    function apply() {
+        var a = window.IMSApp;
+        if (!a) return;
+        document.querySelectorAll('[data-app-only]').forEach(function (e) { e.hidden = false; });
+        document.querySelectorAll('[data-not-app]').forEach(function (e) { e.hidden = true; });
+        document.querySelectorAll('[data-app-show]').forEach(function (e) {
+            var s = e.getAttribute('data-app-show');
+            var on = {
+                'fingerprint-on': a.fingerprintAvailable && a.fingerprint,
+                'fingerprint-off': a.fingerprintAvailable && !a.fingerprint,
+                'fingerprint-unavailable': !a.fingerprintAvailable,
+                'popups-on': !!a.popups,
+                'popups-off': !a.popups
+            }[s];
+            e.hidden = !on;
+        });
+    }
+    document.addEventListener('imsapp', apply);
+    apply();
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest ? e.target.closest('[data-app-action]') : null;
+        if (!b || !window.IMSAppBridge) return;
+        b.disabled = true;
+        window.IMSAppBridge.postMessage(JSON.stringify({ type: b.getAttribute('data-app-action') }));
+        setTimeout(function () { b.disabled = false; }, 4000);
+    });
 }());
 </script>
 

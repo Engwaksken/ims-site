@@ -1053,8 +1053,10 @@ if (!function_exists('notify_user')) {
         string $message,
         string $type = 'info',
         int $referenceId = 0,
-        ?string $referenceType = null
+        ?string $referenceType = null,
+        bool $popup = true
     ): bool {
+        // $popup = false: the caller sends its own push (application-comms, reviewer assignment).
         if ($userId <= 0) {
             return false;
         }
@@ -1070,18 +1072,43 @@ if (!function_exists('notify_user')) {
                 return false;
             }
 
+            // Personal settings (My Profile > Notifications): a muted group is kept on the
+            // Notifications page but saved as read, so it adds no badge and no pop-up.
+            require_once __DIR__ . '/notification-prefs.php';
+            $isRead = 0;
+            try {
+                $isRead = np_shows_in_bell($database, $userId, $referenceType) ? 0 : 1;
+            } catch (Throwable $e) {
+                $isRead = 0;
+            }
+
             $stmt = $database->prepare(
-                'INSERT INTO notifications (user_id, title, message, type, reference_id, reference_type)
-                 VALUES (?, ?, ?, ?, ?, ?)'
+                'INSERT INTO notifications (user_id, title, message, type, reference_id, reference_type, is_read)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)'
             );
 
             if (!$stmt) {
                 return false;
             }
 
-            $stmt->bind_param('isssis', $userId, $title, $message, $type, $referenceId, $referenceType);
+            $stmt->bind_param('isssisi', $userId, $title, $message, $type, $referenceId, $referenceType, $isRead);
             $ok = $stmt->execute();
             $stmt->close();
+
+            // Pop-up on the person's browsers with push turned on (open pages and the phone
+            // app read notification-feed themselves). Never fails the notification.
+            if ($ok && $popup && $isRead === 0) {
+                try {
+                    if (np_popup_allowed($database, $userId, $referenceType)) {
+                        require_once __DIR__ . '/web-push.php';
+                        require_once __DIR__ . '/notification-links.php';
+                        $link = ims_notification_link($referenceType, $referenceId);
+                        wp_push_user($database, $userId, $title, $message, $link[0] ?? 'notifications');
+                    }
+                } catch (Throwable $e) {
+                    error_log('notify_user push failed: ' . $e->getMessage());
+                }
+            }
 
             return $ok;
         } catch (Throwable $exception) {

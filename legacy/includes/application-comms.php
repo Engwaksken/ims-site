@@ -790,10 +790,10 @@ function acg_notify(array $userIds, string $title, string $message, int $batchId
         if ($uid > 0 && !in_array($uid, $exclude, true)) {
             try {
                 if (function_exists('notify_user')) {
-                    notify_user($uid, $title, $message, 'info', $batchId, $refType);
+                    notify_user($uid, $title, $message, 'info', $batchId, $refType, false); // push below, with its own link
                 }
-                // Browser push to the staff member's subscribed devices (if any).
-                if ($conn instanceof mysqli) {
+                // Browser push to the person's subscribed devices (if any), unless they turned pop-ups off.
+                if ($conn instanceof mysqli && (!function_exists('np_popup_allowed') || np_popup_allowed($conn, $uid, $refType))) {
                     wp_push_user($conn, $uid, $title, $message, $url);
                 }
             } catch (Throwable $e) {

@@ -508,9 +508,9 @@ try {
             $names = implode(', ', array_map(static fn($r) => (string)($r['startup_name'] ?? 'an application'), $apps));
             $firstApp = (int)($apps[0]['application_id'] ?? 0);
             if (function_exists('notify_user')) {
-                notify_user((int)$rev_id, 'New application to review', 'You were assigned: ' . $names . '.', 'info', $firstApp, 'application_review');
+                notify_user((int)$rev_id, 'New application to review', 'You were assigned: ' . $names . '.', 'info', $firstApp, 'application_review', false);
             }
-            if (function_exists('wp_push_user')) {
+            if (function_exists('wp_push_user') && (!function_exists('np_popup_allowed') || np_popup_allowed($conn, (int)$rev_id, 'application_review'))) {
                 wp_push_user($conn, (int)$rev_id, 'New application to review', 'You were assigned: ' . $names . '.', 'review-applicant?id=' . $firstApp);
             }
 

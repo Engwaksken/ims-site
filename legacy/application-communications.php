@@ -266,7 +266,7 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
         <h1><i class="fas fa-envelope-open-text" aria-hidden="true"></i> Application Communications</h1>
         <p class="acp-muted">Applicants learn an outcome only from here: after the deadline, once screening is confirmed finished,
             independently approved and explicitly released.</p>
-        <p class="acp-muted" style="margin:6px 0 0"><button type="button" class="btn btn-secondary btn-sm" data-push-toggle data-csrf="<?= h(csrf_token()) ?>">Turn on push alerts on this device</button>
+        <p class="acp-muted" style="margin:6px 0 0"><button type="button" class="btn btn-secondary btn-sm" data-push-toggle data-csrf="<?= h(csrf_token()) ?>">Turn on pop-ups on this device</button>
             <span data-push-status></span></p>
     </div>
     <?php if ($opp): ?>

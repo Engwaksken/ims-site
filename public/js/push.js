@@ -1,4 +1,4 @@
-/* "Push alerts on this device" button: <button data-push-toggle data-csrf="..."> */
+/* "Pop-ups on this device" button: <button data-push-toggle data-csrf="..."> */
 (function () {
     const btn = document.querySelector('[data-push-toggle]');
     if (!btn) return;
@@ -6,7 +6,7 @@
     const say = (t) => { if (status) status.textContent = t; };
     if (!('serviceWorker' in navigator) || !('PushManager' in window) || !window.isSecureContext) {
         btn.disabled = true;
-        say('This browser or connection does not support push alerts (they need HTTPS).');
+        say('This browser or connection does not support pop-ups (they need HTTPS).');
         return;
     }
     const csrf = btn.dataset.csrf || '';
@@ -23,9 +23,9 @@
 
     let reg, sub, key;
     const render = () => {
-        btn.textContent = sub ? 'Turn off push alerts on this device' : 'Turn on push alerts on this device';
-        say(sub ? 'This device gets an alert when something needs your action.' : (Notification.permission === 'denied'
-            ? 'Notifications are blocked for this site in your browser settings.' : 'Get an alert on this device when something needs your action.'));
+        btn.textContent = sub ? 'Turn off pop-ups on this device' : 'Turn on pop-ups on this device';
+        say(sub ? 'This device shows a pop-up for new notifications.' : (Notification.permission === 'denied'
+            ? 'Notifications are blocked for this site in your browser settings.' : 'Get a pop-up on this device for new notifications, even when the site is closed.'));
     };
     (async () => {
         try {
@@ -36,7 +36,7 @@
             sub = await reg.pushManager.getSubscription();
             if (sub) await post('subscribe', { endpoint: sub.endpoint }); // keep it linked to this user
             render();
-        } catch (e) { btn.disabled = true; say('Push alerts could not be set up: ' + e.message); }
+        } catch (e) { btn.disabled = true; say('Pop-ups could not be set up: ' + e.message); }
     })();
     btn.addEventListener('click', async () => {
         btn.disabled = true;
@@ -52,7 +52,7 @@
                 if (!r.ok) throw new Error(r.error || 'not saved');
             }
             render();
-        } catch (e) { say('Could not change push alerts: ' + e.message); }
+        } catch (e) { say('Could not change pop-ups: ' + e.message); }
         finally { btn.disabled = false; }
     });
 })();

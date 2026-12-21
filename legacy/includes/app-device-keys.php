@@ -175,3 +175,140 @@ function appdev_home(string $role): string
         default => '/dashboard',
     };
 }
+
+/*
+| Pop-up key for the phone app's background check (notification-feed?action=poll).
+| Separate from the fingerprint key: it can only read pop-up titles, never sign anyone in, so the
+| app may use it without a fingerprint. Same rules: hashed, retired by a password change,
+| deactivation, 90 days unused, or turning pop-ups off on the phone.
+*/
+
+function appnt_ensure_table(mysqli $conn): bool
+{
+    static $ok = null;
+    if ($ok !== null) {
+        return $ok;
+    }
+    try {
+        $ok = (bool)$conn->query("CREATE TABLE IF NOT EXISTS app_notify_tokens (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            user_id INT NOT NULL,
+            selector CHAR(24) NOT NULL,
+            secret_hash CHAR(64) NOT NULL,
+            password_tag CHAR(64) NOT NULL,
+            device_name VARCHAR(100) NOT NULL DEFAULT '',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            last_used_at DATETIME NULL,
+            revoked_at DATETIME NULL,
+            UNIQUE KEY uq_app_notify_selector (selector),
+            KEY idx_app_notify_user (user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    } catch (Throwable $e) {
+        error_log('app_notify_tokens table: ' . $e->getMessage());
+        $ok = false;
+    }
+    return $ok;
+}
+
+function appnt_create(mysqli $conn, int $userId, string $deviceName): ?string
+{
+    if ($userId <= 0 || !appnt_ensure_table($conn)) {
+        return null;
+    }
+    $stmt = $conn->prepare('SELECT password_hash FROM users WHERE user_id = ? AND is_active = 1');
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    $hash = (string)($stmt->get_result()->fetch_column() ?? '');
+    $stmt->close();
+    if ($hash === '') {
+        return null;
+    }
+    $selector = bin2hex(random_bytes(12));
+    $secret = bin2hex(random_bytes(32));
+    $secretHash = hash('sha256', $secret);
+    $tag = appdev_password_tag($hash);
+    $name = mb_substr(trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $deviceName) ?? ''), 0, 100, 'UTF-8') ?: 'Phone';
+    // Turning pop-ups on again on the same phone replaces its old key.
+    $stmt = $conn->prepare('UPDATE app_notify_tokens SET revoked_at = NOW() WHERE user_id = ? AND device_name = ? AND revoked_at IS NULL');
+    $stmt->bind_param('is', $userId, $name);
+    $stmt->execute();
+    $stmt->close();
+    $stmt = $conn->prepare('INSERT INTO app_notify_tokens (user_id, selector, secret_hash, password_tag, device_name) VALUES (?, ?, ?, ?, ?)');
+    $stmt->bind_param('issss', $userId, $selector, $secretHash, $tag, $name);
+    $ok = $stmt->execute();
+    $stmt->close();
+    if (!$ok) {
+        return null;
+    }
+    // At most APPDEV_MAX_KEYS phones per person.
+    $stmt = $conn->prepare('SELECT id FROM app_notify_tokens WHERE user_id = ? AND revoked_at IS NULL ORDER BY COALESCE(last_used_at, created_at) DESC, id DESC');
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    $ids = array_map('intval', array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'id'));
+    $stmt->close();
+    foreach (array_slice($ids, APPDEV_MAX_KEYS) as $old) {
+        $conn->query('UPDATE app_notify_tokens SET revoked_at = NOW() WHERE id = ' . (int)$old);
+    }
+    return $selector . '.' . $secret;
+}
+
+/** User id for a valid pop-up key (and marks it used), or 0. */
+function appnt_user(mysqli $conn, string $token): int
+{
+    if (!preg_match('/\A([a-f0-9]{24})\.([a-f0-9]{64})\z/', $token, $m) || !appnt_ensure_table($conn)) {
+        return 0;
+    }
+    $stmt = $conn->prepare('SELECT t.id, t.user_id, t.secret_hash, t.password_tag, t.created_at, t.last_used_at, u.password_hash, u.is_active
+        FROM app_notify_tokens t JOIN users u ON u.user_id = t.user_id WHERE t.selector = ? AND t.revoked_at IS NULL LIMIT 1');
+    $stmt->bind_param('s', $m[1]);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    if (!$row || !hash_equals((string)$row['secret_hash'], hash('sha256', $m[2]))) {
+        return 0;
+    }
+    $lastUse = strtotime((string)($row['last_used_at'] ?? $row['created_at'] ?? '')) ?: 0;
+    $stale = $lastUse > 0 && $lastUse < time() - APPDEV_IDLE_DAYS * 86400;
+    if ((int)$row['is_active'] !== 1 || $stale
+        || !hash_equals((string)$row['password_tag'], appdev_password_tag((string)$row['password_hash']))) {
+        $conn->query('UPDATE app_notify_tokens SET revoked_at = NOW() WHERE id = ' . (int)$row['id']);
+        return 0;
+    }
+    $conn->query('UPDATE app_notify_tokens SET last_used_at = NOW() WHERE id = ' . (int)$row['id']);
+    return (int)$row['user_id'];
+}
+
+function appnt_revoke_token(mysqli $conn, string $token): void
+{
+    if (preg_match('/\A([a-f0-9]{24})\.([a-f0-9]{64})\z/', $token, $m) && appnt_ensure_table($conn)) {
+        $stmt = $conn->prepare('UPDATE app_notify_tokens SET revoked_at = NOW() WHERE selector = ? AND secret_hash = ? AND revoked_at IS NULL');
+        $h = hash('sha256', $m[2]);
+        $stmt->bind_param('ss', $m[1], $h);
+        $stmt->execute();
+        $stmt->close();
+    }
+}
+
+/** Phones with pop-ups on, for My Profile. */
+function appnt_list(mysqli $conn, int $userId): array
+{
+    if ($userId <= 0 || !appnt_ensure_table($conn)) {
+        return [];
+    }
+    $stmt = $conn->prepare('SELECT id, device_name, created_at, last_used_at FROM app_notify_tokens WHERE user_id = ? AND revoked_at IS NULL ORDER BY COALESCE(last_used_at, created_at) DESC');
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+    return $rows;
+}
+
+function appnt_revoke_id(mysqli $conn, int $userId, int $id): void
+{
+    if (appnt_ensure_table($conn)) {
+        $stmt = $conn->prepare('UPDATE app_notify_tokens SET revoked_at = NOW() WHERE id = ? AND user_id = ? AND revoked_at IS NULL');
+        $stmt->bind_param('ii', $id, $userId);
+        $stmt->execute();
+        $stmt->close();
+    }
+}

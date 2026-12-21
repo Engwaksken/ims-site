@@ -7,7 +7,7 @@ declare(strict_types=1);
 |   POST push-api  action=subscribe   {endpoint}  (X-CSRF-Token header)
 |   POST push-api  action=unsubscribe {endpoint}
 |   GET  push-api?action=pending      queued alerts for the signed-in user (service worker)
-| Applicants and other people outside the organisation cannot subscribe.
+| Anyone signed in can subscribe their own devices; what pops up follows notification-prefs.php.
 */
 
 if (session_status() === PHP_SESSION_NONE) {
@@ -36,8 +36,8 @@ if ($action === 'pending') {
     pushapi_out(['signed_in' => $uid > 0, 'items' => ($uid > 0 && $conn instanceof mysqli) ? wp_take_pending($conn, $uid) : []]);
 }
 
-$nonStaff = ['Applicant', 'Member', 'Visitor', 'Event Attendee', 'Guest', 'Donor/Partner', 'Beneficiary'];
-if ($uid <= 0 || in_array($role, $nonStaff, true) || !$conn instanceof mysqli) {
+// Anyone signed in may turn on pop-ups for their own devices (My Profile > Notifications).
+if ($uid <= 0 || !$conn instanceof mysqli) {
     pushapi_out(['ok' => false, 'error' => 'Not available.'], 403);
 }
 
@@ -55,6 +55,14 @@ $endpoint = (string)(is_array($in) ? ($in['endpoint'] ?? '') : ($_POST['endpoint
 
 if ($action === 'subscribe') {
     $r = wp_subscribe($conn, $uid, $endpoint, (string)($_SERVER['HTTP_USER_AGENT'] ?? ''));
+    if ($r === true) {
+        // Turning pop-ups on for a device also turns on the master switch (My Profile > Notifications).
+        require_once __DIR__ . '/includes/notification-prefs.php';
+        $np = np_get($conn, $uid);
+        if (!$np['popups']) {
+            np_save($conn, $uid, true, $np['groups']);
+        }
+    }
     pushapi_out($r === true ? ['ok' => true] : ['ok' => false, 'error' => $r], $r === true ? 200 : 422);
 }
 if ($action === 'unsubscribe') {

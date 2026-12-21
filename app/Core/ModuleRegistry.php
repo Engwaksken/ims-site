@@ -48,6 +48,8 @@ final class ModuleRegistry
         'nsp-integration.php' => 'nsp-integration.php',
         'nsp-webhook' => 'nsp-webhook.php',
         'nsp-webhook.php' => 'nsp-webhook.php',
+        'notification-feed' => 'notification-feed.php',
+        'notification-feed.php' => 'notification-feed.php',
         'app-config' => 'app-config.php',
         'app-config.php' => 'app-config.php',
         'app-device' => 'app-device.php',

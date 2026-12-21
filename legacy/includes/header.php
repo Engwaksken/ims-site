@@ -74,6 +74,10 @@ $hdr_bell_label = $hdr_unread > 0
     <!-- Favicon -->
     <link rel="icon" type="<?php echo $hdr_favicon_type; ?>" href="<?php echo $hdr_favicon; ?>">
     <?php echo ims_pwa_head_tags($hdr_branding); ?>
+    <?php if (!empty($_SESSION['user_id'])): ?>
+    <!-- On-screen pop-ups for new notifications (My Profile > Notifications) -->
+    <script src="/js/notify-popup.js?v=<?php echo (int)@filemtime(dirname(__DIR__, 2) . '/public/js/notify-popup.js'); ?>" data-user="<?php echo (int)$_SESSION['user_id']; ?>" defer></script>
+    <?php endif; ?>
 
     <!-- Fonts (DM Sans is requested by reports.css; preconnect speeds it up) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
