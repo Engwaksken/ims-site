@@ -29,6 +29,13 @@ android {
         versionName = flutter.versionName
     }
 
+    // Release builds run Android "lint vital", which crashes inside the lint tool on
+    // webview_flutter_android (NoSuchMethodError in JavaDocParser). Code checks run in
+    // `flutter analyze` instead.
+    lint {
+        checkReleaseBuilds = false
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
