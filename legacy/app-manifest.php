@@ -31,6 +31,13 @@ $manifest = [
         ['src' => ims_pwa_icon_url($branding, 512), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
         ['src' => ims_pwa_icon_url($branding, 512, true), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
     ],
+    // The phone app (Settings > Mobile App), so browsers know the site has one.
+    'related_applications' => [[
+        'platform' => 'play',
+        'id' => ims_mobile_app_settings($conn ?? null)['package'],
+        'url' => ims_mobile_app_settings($conn ?? null)['play_url'],
+    ]],
+    'prefer_related_applications' => false,
     'shortcuts' => [
         ['name' => 'Dashboard', 'url' => '/dashboard', 'icons' => [['src' => ims_pwa_icon_url($branding, 192), 'sizes' => '192x192']]],
         ['name' => 'Notifications', 'url' => '/notifications', 'icons' => [['src' => ims_pwa_icon_url($branding, 192), 'sizes' => '192x192']]],

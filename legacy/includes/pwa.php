@@ -72,3 +72,71 @@ function ims_pwa_short_name(string $name): string
     $first = (string)preg_split('/\s+/u', $name)[0];
     return mb_substr($first, 0, 12, 'UTF-8');
 }
+
+/*
+| Phone app settings (Settings > Mobile App, Super Admin only). Served to the app by /app-config.
+|   app_api_url          server the app talks to (https://host, no path); the app moves to it after
+|                        checking that it answers /app-config
+|   app_android_package  the Android package name (applicationId) of the published app
+*/
+
+const IMS_APP_DEFAULT_PACKAGE = 'com.hivecolab.ims_mobile';
+
+/** True for a Super Admin: the built-in Administrator role or a role added on top of it. */
+function ims_is_super_admin(): bool
+{
+    return (string)($_SESSION['role'] ?? '') === 'Administrator';
+}
+
+/** Valid API URL ("https://host[:port]", trailing slash removed), or null. */
+function ims_app_clean_api_url(string $url): ?string
+{
+    $url = rtrim(trim($url), '/');
+    $parts = parse_url($url);
+    if (!is_array($parts) || strtolower((string)($parts['scheme'] ?? '')) !== 'https' || empty($parts['host'])
+        || isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])
+        || (($parts['path'] ?? '') !== '')
+        || !preg_match('/\A[a-z0-9.-]+\z/i', (string)$parts['host'])) {
+        return null;
+    }
+    return 'https://' . strtolower((string)$parts['host']) . (isset($parts['port']) ? ':' . (int)$parts['port'] : '');
+}
+
+/** Valid Android package name such as com.example.app, or null. */
+function ims_app_clean_package(string $package): ?string
+{
+    $package = trim($package);
+    return strlen($package) <= 150 && preg_match('/\A[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+\z/', $package)
+        ? $package : null;
+}
+
+/** ['api_url' => ..., 'package' => ..., 'play_url' => ...] with defaults for unset values. */
+function ims_mobile_app_settings(?mysqli $conn = null): array
+{
+    static $cache = null;
+    if ($cache !== null) {
+        return $cache;
+    }
+    $conn = $conn ?? (($GLOBALS['conn'] ?? null) instanceof mysqli ? $GLOBALS['conn'] : null);
+    $stored = [];
+    if ($conn instanceof mysqli) {
+        try {
+            $res = $conn->query("SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('app_api_url','app_android_package')");
+            while ($res && ($row = $res->fetch_assoc())) {
+                $stored[(string)$row['setting_key']] = trim((string)$row['setting_value']);
+            }
+        } catch (Throwable $e) {
+            $stored = [];
+        }
+    }
+    $fallbackUrl = ims_app_clean_api_url(defined('APP_URL') ? (string)APP_URL : '') ?? '';
+    $api = ims_app_clean_api_url($stored['app_api_url'] ?? '') ?? $fallbackUrl;
+    $package = ims_app_clean_package($stored['app_android_package'] ?? '') ?? IMS_APP_DEFAULT_PACKAGE;
+    return $cache = [
+        'api_url' => $api,
+        'package' => $package,
+        'play_url' => 'https://play.google.com/store/apps/details?id=' . rawurlencode($package),
+        'api_url_set' => isset($stored['app_api_url']) && $stored['app_api_url'] !== '',
+        'package_set' => isset($stored['app_android_package']) && $stored['app_android_package'] !== '',
+    ];
+}

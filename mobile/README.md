@@ -25,6 +25,11 @@ flutter run                                   # live site, https://ims.hivecolab
 flutter run --dart-define=IMS_BASE_URL=https://staging.example.org   # another server
 ```
 
+The server address can also be changed without a new build: a Super Admin sets **App API URL** on
+Settings > Mobile App. The app reads `/app-config` when it opens and moves to the new address once
+that address answers `/app-config` too. A build made with `--dart-define=IMS_BASE_URL` ignores it.
+The **Android package name** set there must match `applicationId` in `android/app/build.gradle.kts`.
+
 Android builds need the SDK licences accepted once: `flutter doctor --android-licenses`.
 
 Test against a server on this computer (debug builds allow plain http):

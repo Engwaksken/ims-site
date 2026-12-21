@@ -3,8 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'config.dart';
 import 'web_shell.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AppConfig.load(); // server address from Settings > Mobile App (via /app-config)
   runApp(const ImsApp());
 }
 

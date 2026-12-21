@@ -5,6 +5,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/backup-service.php';
 require_once __DIR__ . '/documents-drive-backup.php';
+require_once __DIR__ . '/pwa.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -394,6 +395,35 @@ if (isset($_POST['update_settings'])) {
 | POWER BI SETTINGS
 |--------------------------------------------------------------------------
 */
+
+/*
+|--------------------------------------------------------------------------
+| MOBILE APP (Super Admin only)
+|--------------------------------------------------------------------------
+*/
+
+if (isset($_POST['update_mobile_app'])) {
+    if (!ims_is_super_admin()) {
+        settings_error($userId, 'Only a Super Admin can change the mobile app settings.', 'general');
+    }
+    $apiInput = settings_post('app_api_url');
+    $packageInput = settings_post('app_android_package');
+    $api = $apiInput === '' ? '' : ims_app_clean_api_url($apiInput);
+    $package = $packageInput === '' ? '' : ims_app_clean_package($packageInput);
+    if ($api === null) {
+        settings_error($userId, 'App API URL must be https:// and an address only, such as https://ims.example.org.', 'mobile');
+    }
+    if ($package === null) {
+        settings_error($userId, 'Android package name must look like org.example.app: letters, numbers and _ in two or more parts.', 'mobile');
+    }
+    try {
+        settings_upsert_many($conn, ['app_api_url' => $api, 'app_android_package' => $package], $userId);
+        settings_success($userId, 'Mobile app settings updated.', 'mobile', 'Update Mobile App Settings');
+    } catch (Throwable $e) {
+        error_log('Mobile app settings update failed: ' . $e->getMessage());
+        settings_error($userId, 'Could not update the mobile app settings.', 'mobile');
+    }
+}
 
 if (isset($_POST['update_powerbi'])) {
     try {

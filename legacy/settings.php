@@ -164,6 +164,10 @@ $allowed_tabs = [
     'backup',
     'system',
 ];
+// Mobile App: Super Admin only (Administrator or a role added on top of it).
+if (ims_is_super_admin()) {
+    $allowed_tabs[] = 'mobile';
+}
 
 if (!in_array($active_tab, $allowed_tabs, true)) {
     $active_tab = 'general';
@@ -346,6 +350,11 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
     <a href="settings?tab=backup" class="tab-btn <?php echo $active_tab == 'backup' ? 'active' : ''; ?>">
         <i class="fas fa-database" aria-hidden="true"></i> Backup
     </a>
+    <?php if (ims_is_super_admin()): ?>
+    <a href="settings?tab=mobile" class="tab-btn <?php echo $active_tab == 'mobile' ? 'active' : ''; ?>">
+        <i class="fas fa-mobile-screen-button" aria-hidden="true"></i> Mobile App
+    </a>
+    <?php endif; ?>
     <a href="settings?tab=system" class="tab-btn <?php echo $active_tab == 'system' ? 'active' : ''; ?>">
         <i class="fas fa-server" aria-hidden="true"></i> System Info
     </a>
@@ -1812,6 +1821,56 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
 <?php endif; ?>
 
 <!-- System Information -->
+<?php if ($active_tab == 'mobile' && ims_is_super_admin()):
+    $mobile_app = ims_mobile_app_settings($conn); ?>
+<div class="card">
+    <div class="card-header"><h3><i class="fas fa-mobile-screen-button" aria-hidden="true"></i> Mobile App</h3></div>
+    <div class="card-body">
+    <p class="settings-hint">Settings for the Android/iPhone app. Only Super Admins can see and change them.</p>
+
+    <form method="POST" action="includes/settings-process.php">
+        <div class="form-group">
+            <label for="app_api_url">App API URL</label>
+            <input type="url" id="app_api_url" name="app_api_url" class="form-control" inputmode="url"
+                   value="<?php echo htmlspecialchars($mobile_app['api_url_set'] ? $mobile_app['api_url'] : ''); ?>"
+                   placeholder="<?php echo htmlspecialchars($mobile_app['api_url'] !== '' ? $mobile_app['api_url'] : 'https://ims.example.org'); ?>">
+            <small class="settings-hint">
+                The server the app signs in to and loads pages from: <code>https://</code> and the address only, no path.
+                Installed apps pick up a change the next time they open, but only once the new address answers
+                <code>/app-config</code>, so move the site there first. Leave blank to use this site's address
+                (<?php echo htmlspecialchars($mobile_app['api_url'] !== '' && !$mobile_app['api_url_set'] ? $mobile_app['api_url'] : 'APP_URL'); ?>).
+            </small>
+        </div>
+
+        <div class="form-group">
+            <label for="app_android_package">Android package name</label>
+            <input type="text" id="app_android_package" name="app_android_package" class="form-control"
+                   autocapitalize="off" spellcheck="false" pattern="[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+"
+                   value="<?php echo htmlspecialchars($mobile_app['package_set'] ? $mobile_app['package'] : ''); ?>"
+                   placeholder="<?php echo htmlspecialchars(IMS_APP_DEFAULT_PACKAGE); ?>">
+            <small class="settings-hint">
+                The app's ID on Google Play, for example <code>org.example.ims</code>. Used for the Play Store link and so
+                browsers know the website has an app. It must match the ID the app was built with
+                (<code>applicationId</code> in <code>mobile/android/app/build.gradle.kts</code>); changing it here does not
+                rename an app that is already built. Leave blank for <code><?php echo htmlspecialchars(IMS_APP_DEFAULT_PACKAGE); ?></code>.
+            </small>
+        </div>
+
+        <p class="settings-hint">
+            Play Store link: <a href="<?php echo htmlspecialchars($mobile_app['play_url']); ?>" target="_blank" rel="noopener"><?php echo htmlspecialchars($mobile_app['play_url']); ?></a>
+            &middot; What the app reads: <a href="app-config" target="_blank" rel="noopener">/app-config</a>
+        </p>
+
+        <div class="settings-actions">
+            <button type="submit" name="update_mobile_app" class="btn btn-primary">
+                <i class="fas fa-save" aria-hidden="true"></i> Save Mobile App Settings
+            </button>
+        </div>
+    </form>
+    </div>
+</div>
+<?php endif; ?>
+
 <?php if ($active_tab == 'system'): ?>
 <div class="card">
     <div class="card-header"><h3><i class="fas fa-server" aria-hidden="true"></i> System Information</h3></div>
