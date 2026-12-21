@@ -31,7 +31,7 @@ RewriteRule ^(?:legacy/)?(?:storage|database|tests|node_modules|bootstrap/cache)
 
 # Block application source / config / tooling directories when the
 # project root is the document root (public/ uses its own .htaccess)
-RewriteRule ^(?:app|config|routes|vendor|storage|database|tests)(?:/|$) - [F,L,NC]
+RewriteRule ^(?:app|config|routes|vendor|storage|database|tests|mobile)(?:/|$) - [F,L,NC]
 RewriteRule ^legacy/(?:cron|database|helpers|services|partials|cgi-bin|vendor)(?:/|$) - [F,L,NC]
 
 # Library-only include files are never valid web entry points

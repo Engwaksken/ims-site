@@ -1,6 +1,7 @@
 <?php
 require_once 'includes/config.php';
 require_once 'helpers/auth_redirect.php';
+require_once 'includes/pwa.php';
 //session_start();
 
 // Redirect if already logged in (role-based)
@@ -25,6 +26,7 @@ $faviconType = strtolower(pathinfo($faviconFile, PATHINFO_EXTENSION)) === 'ico' 
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - <?= htmlspecialchars($globalSiteName, ENT_QUOTES, 'UTF-8') ?></title>
     <link rel="icon" href="<?= htmlspecialchars((string)$siteBranding['favicon'], ENT_QUOTES, 'UTF-8') ?>" type="<?= $faviconType ?>">
+    <?php echo ims_pwa_head_tags($siteBranding); ?>
     <link rel="stylesheet" href="css/style.css">
     <?php echo ims_theme_style_tag((array)($siteBranding['theme'] ?? [])); ?>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous" referrerpolicy="no-referrer">
@@ -97,6 +99,12 @@ $faviconType = strtolower(pathinfo($faviconFile, PATHINFO_EXTENSION)) === 'ico' 
 
             <div class="login-forgot">
                 <a href="forgot-password">Forgot your password?</a>
+            </div>
+
+            <div class="login-install">
+                <button type="button" class="btn btn-secondary btn-sm" data-pwa-install hidden>
+                    <i class="fas fa-mobile-screen-button" aria-hidden="true"></i> Install the app on this device
+                </button>
             </div>
         </div>
     </div>

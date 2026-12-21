@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/pwa.php';
 check_login();
 
 $user_name = $_SESSION['full_name'] ?? $_SESSION['username'] ?? 'User';
@@ -72,6 +73,7 @@ $hdr_bell_label = $hdr_unread > 0
 
     <!-- Favicon -->
     <link rel="icon" type="<?php echo $hdr_favicon_type; ?>" href="<?php echo $hdr_favicon; ?>">
+    <?php echo ims_pwa_head_tags($hdr_branding); ?>
 
     <!-- Fonts (DM Sans is requested by reports.css; preconnect speeds it up) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -139,6 +141,11 @@ $hdr_bell_label = $hdr_unread > 0
             </div>
 
             <div class="top-bar-right">
+                <!-- Install as an app: js/pwa.js shows it only where the browser can install -->
+                <button type="button" class="btn-icon" data-pwa-install hidden title="Install app on this device" aria-label="Install app on this device">
+                    <i class="fas fa-download" aria-hidden="true"></i>
+                </button>
+
                 <!-- Notifications -->
                 <div class="notifications">
                     <a href="notifications" class="btn-icon" id="hdrBell" aria-haspopup="true" aria-expanded="false" aria-controls="hdrNotes" title="<?php echo $hdr_bell_label; ?>" aria-label="<?php echo $hdr_bell_label; ?>">
