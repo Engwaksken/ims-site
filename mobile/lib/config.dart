@@ -14,7 +14,7 @@ import 'package:material_ui/material_ui.dart';
 class AppConfig {
   AppConfig._();
 
-  static const String appName = String.fromEnvironment('IMS_APP_NAME', defaultValue: 'IMS');
+  static const String appName = String.fromEnvironment('IMS_APP_NAME', defaultValue: 'Hive IMS');
 
   static const String defaultBaseUrl = String.fromEnvironment(
     'IMS_BASE_URL',

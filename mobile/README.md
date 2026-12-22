@@ -53,8 +53,13 @@ dart run flutter_native_splash:create
 
 ## Before a store release
 
-- Set the release signing key (`android/app/build.gradle.kts`) and Apple team (Xcode).
-- Application id is `com.hivecolab.ims_mobile`; change it before the first upload if needed.
+- Signing: create `android/key.properties` (git-ignored) with `storeFile`, `storePassword`,
+  `keyAlias` and `keyPassword` for the upload keystore. Keep a backup of both files.
+- Raise `version` in `pubspec.yaml` (the number after `+` must go up with every upload).
+- Google Play: `flutter build appbundle --release`
+- Direct install: `flutter build apk --release --target-platform android-arm,android-arm64`
+- Application id is `com.hivecolab.ims_mobile`; it cannot change after the first upload.
+- iOS: set the Apple team in Xcode (needs a Mac).
 - Store listings need a privacy policy URL.
 
 ## Next steps (native features)

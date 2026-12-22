@@ -4,7 +4,8 @@
     <!-- Fingerprint sign-in (local_auth). -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <application
-        android:label="IMS"
+        android:label="Hive IMS"
+        android:allowBackup="false"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

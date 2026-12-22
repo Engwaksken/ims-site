@@ -25,7 +25,7 @@ class Popups {
   static const _channel = AndroidNotificationDetails(
     'ims_notifications',
     'Notifications',
-    channelDescription: 'New notifications from IMS',
+    channelDescription: 'New notifications from Hive IMS',
     importance: Importance.high,
     priority: Priority.high,
   );
