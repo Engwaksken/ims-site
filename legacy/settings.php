@@ -352,7 +352,7 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
         <i class="fas fa-database" aria-hidden="true"></i> Backup
     </a>
     <a href="settings?tab=privacy" class="tab-btn <?php echo $active_tab == 'privacy' ? 'active' : ''; ?>">
-        <i class="fas fa-user-shield" aria-hidden="true"></i> Privacy
+        <i class="fas fa-user-shield" aria-hidden="true"></i> Privacy &amp; Terms
     </a>
     <?php if (ims_is_super_admin()): ?>
     <a href="settings?tab=mobile" class="tab-btn <?php echo $active_tab == 'mobile' ? 'active' : ''; ?>">
@@ -1885,16 +1885,16 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
 </div>
 <?php endif; ?>
 
-<!-- Privacy policy + account deletion requests (includes/account-privacy.php) -->
+<!-- Privacy policy, terms of service + account deletion requests (includes/account-privacy.php) -->
 <?php if ($active_tab == 'privacy'):
     require_once __DIR__ . '/includes/account-privacy.php';
-    $policy = apv_policy($conn);
-    if (isset($_SESSION['policy_draft'])) { // text that could not be saved, so nothing typed is lost
-        $policy['body'] = (string)$_SESSION['policy_draft'];
-        unset($_SESSION['policy_draft']);
-    } ?>
+    $unsaved = is_array($_SESSION['policy_draft'] ?? null) ? $_SESSION['policy_draft'] : []; // refused text, so nothing typed is lost
+    unset($_SESSION['policy_draft']);
+    foreach (APV_PAGES as $page_key => [$page_name, $page_url]):
+        $policy = apv_page($conn, $page_key);
+        $policy['body'] = (string)($unsaved[$page_key] ?? $policy['body']); ?>
 <div class="card">
-    <div class="card-header"><h3><i class="fas fa-user-shield" aria-hidden="true"></i> Privacy Policy</h3></div>
+    <div class="card-header"><h3><i class="fas <?php echo $page_key === 'privacy_policy' ? 'fa-user-shield' : 'fa-file-contract'; ?>" aria-hidden="true"></i> <?php echo $page_name; ?></h3></div>
     <div class="card-body">
     <p class="settings-hint">
         <?php if ($policy['published']): ?>
@@ -1902,22 +1902,24 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
         <?php else: ?>
             <span class="badge badge-warning">Draft</span> Only administrators can see it. Check every statement and fill in the parts in [brackets] before publishing.
         <?php endif; ?>
-        <a href="privacy-policy" target="_blank" rel="noopener">View the page</a>
+        <a href="<?php echo $page_url; ?>" target="_blank" rel="noopener">View the page</a>
     </p>
     <form method="POST" action="includes/settings-process.php">
         <?php echo csrf_field(); ?>
         <div class="form-group">
-            <label for="policy_body">Policy text</label>
-            <textarea id="policy_body" name="policy_body" class="form-control" rows="24" maxlength="<?php echo APV_MAX_POLICY; ?>" required><?php echo htmlspecialchars($policy['body']); ?></textarea>
+            <input type="hidden" name="page_key" value="<?php echo $page_key; ?>">
+            <label for="body_<?php echo $page_key; ?>">Text</label>
+            <textarea id="body_<?php echo $page_key; ?>" name="policy_body" class="form-control" rows="24" maxlength="<?php echo APV_MAX_POLICY; ?>" required><?php echo htmlspecialchars($policy['body']); ?></textarea>
             <small class="settings-hint">Start a line with <code>##</code> and a space for a heading, or <code>-</code> and a space for a list item. Leave an empty line between paragraphs. Web and email addresses become links.</small>
         </div>
         <div class="settings-actions">
-            <button type="submit" name="save_privacy_policy" value="publish" class="btn btn-primary"><i class="fas fa-globe" aria-hidden="true"></i> Save &amp; Publish</button>
-            <button type="submit" name="save_privacy_policy" value="draft" class="btn btn-secondary"><i class="fas fa-save" aria-hidden="true"></i> <?php echo $policy['published'] ? 'Unpublish &amp; save as draft' : 'Save draft'; ?></button>
+            <button type="submit" name="save_site_page" value="publish" class="btn btn-primary"><i class="fas fa-globe" aria-hidden="true"></i> Save &amp; Publish</button>
+            <button type="submit" name="save_site_page" value="draft" class="btn btn-secondary"><i class="fas fa-save" aria-hidden="true"></i> <?php echo $policy['published'] ? 'Unpublish &amp; save as draft' : 'Save draft'; ?></button>
         </div>
     </form>
     </div>
 </div>
+<?php endforeach; ?>
 
 <?php if (ims_is_super_admin()): $deletions = apv_pending($conn); ?>
 <div class="card">

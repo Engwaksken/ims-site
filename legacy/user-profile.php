@@ -614,7 +614,7 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
                     </div>
                     <div class="up-field-value">
                         <a href="delete-account" class="btn btn-sm btn-danger">Delete my account</a>
-                        <small>Closes your account and erases your account details. <a href="privacy-policy">Privacy policy</a></small>
+                        <small>Closes your account and erases your account details. <a href="privacy-policy">Privacy policy</a> &middot; <a href="terms-of-service">Terms of Service</a></small>
                     </div>
                 </div>
 

@@ -430,24 +430,29 @@ if (isset($_POST['update_mobile_app'])) {
     }
 }
 
-if (isset($_POST['save_privacy_policy'])) {
+if (isset($_POST['save_site_page'])) {
     require_once __DIR__ . '/account-privacy.php';
+    $pageKey = settings_post('page_key');
+    if (!isset(APV_PAGES[$pageKey])) {
+        settings_error($userId, 'Unknown page.', 'privacy');
+    }
+    $pageTitle = APV_PAGES[$pageKey][0];
     $policyBody = settings_post('policy_body');
-    $publish = $_POST['save_privacy_policy'] === 'publish';
-    $policyError = apv_policy_error($policyBody, $publish);
+    $publish = $_POST['save_site_page'] === 'publish';
+    $policyError = apv_page_error($policyBody, $publish);
     if ($policyError === null) {
         try {
-            apv_save_policy($conn, $policyBody, $publish, $userId);
+            apv_save_page($conn, $pageKey, $policyBody, $publish, $userId);
         } catch (Throwable $e) {
-            error_log('Privacy policy save failed: ' . $e->getMessage());
-            $policyError = 'Could not save the privacy policy.';
+            error_log($pageTitle . ' save failed: ' . $e->getMessage());
+            $policyError = 'Could not save the text.';
         }
     }
     if ($policyError !== null) {
-        $_SESSION['policy_draft'] = mb_substr($policyBody, 0, APV_MAX_POLICY);
-        settings_error($userId, $policyError, 'privacy');
+        $_SESSION['policy_draft'] = [$pageKey => mb_substr($policyBody, 0, APV_MAX_POLICY)];
+        settings_error($userId, $pageTitle . ': ' . $policyError, 'privacy');
     }
-    settings_success($userId, $publish ? 'Privacy policy published.' : 'Privacy policy saved as a draft.', 'privacy', 'Update Privacy Policy', 'site_pages');
+    settings_success($userId, $pageTitle . ($publish ? ' published.' : ' saved as a draft.'), 'privacy', 'Update ' . $pageTitle, 'site_pages');
 }
 
 if (isset($_POST['account_deletion'])) {

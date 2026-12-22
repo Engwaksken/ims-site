@@ -2,18 +2,25 @@
 declare(strict_types=1);
 
 /*
-| Privacy policy page and "Delete my account".
-|   - /privacy-policy   public page; text written on Settings > Privacy (admin roles)
+| Privacy policy and terms of service pages, and "Delete my account".
+|   - /privacy-policy, /terms-of-service   public pages; text written on Settings > Privacy & Terms
+|                      (admin roles)
 |   - /delete-account   anyone signed in closes their own account (password asked)
-|   - Settings > Privacy > Account deletion requests (Super Admin): erase or restore
+|   - Settings > Privacy & Terms > Account deletion requests (Super Admin): erase or restore
 | Closing switches the account off at once, which also ends every session, phone fingerprint
 | key and passkey. Erasing blanks the personal details on the users row instead of deleting
 | it: vouchers, approvals, HR and programme records point to that row.
-| Google Play asks for both page addresses.
+| Google Play asks for the privacy policy and delete account addresses.
 */
 
 const APV_ERASE_DAYS = 30;
 const APV_MAX_POLICY = 60000;
+
+/** page_key => [title, address] of the public pages admins write themselves. */
+const APV_PAGES = [
+    'privacy_policy' => ['Privacy Policy', 'privacy-policy'],
+    'terms_of_service' => ['Terms of Service', 'terms-of-service'],
+];
 
 function apv_ensure_tables(mysqli $conn): bool
 {
@@ -47,29 +54,35 @@ function apv_ensure_tables(mysqli $conn): bool
     return $ok;
 }
 
-/* ---- Privacy policy ------------------------------------------------------ */
+/* ---- Privacy policy and terms of service --------------------------------- */
 
 /** ['body' => text, 'published' => bool, 'updated_at' => ?string]; the starter draft when nothing is saved. */
-function apv_policy(mysqli $conn): array
+function apv_page(mysqli $conn, string $key): array
 {
     if (apv_ensure_tables($conn)) {
-        $row = $conn->query("SELECT body, is_published, updated_at FROM site_pages WHERE page_key = 'privacy_policy'")->fetch_assoc();
+        $stmt = $conn->prepare('SELECT body, is_published, updated_at FROM site_pages WHERE page_key = ?');
+        $stmt->bind_param('s', $key);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
         if ($row) {
             return ['body' => (string)$row['body'], 'published' => (int)$row['is_published'] === 1, 'updated_at' => (string)$row['updated_at']];
         }
     }
     $brand = function_exists('ims_brand') ? (string)(ims_brand()['name'] ?? '') : '';
-    return ['body' => apv_starter_policy($brand !== '' ? $brand : 'our organisation'), 'published' => false, 'updated_at' => null];
+    $brand = $brand !== '' ? $brand : 'our organisation';
+    $starter = $key === 'terms_of_service' ? apv_starter_terms($brand) : apv_starter_policy($brand);
+    return ['body' => $starter, 'published' => false, 'updated_at' => null];
 }
 
 /** Message for the admin when the text cannot be saved, else null. */
-function apv_policy_error(string $body, bool $publish): ?string
+function apv_page_error(string $body, bool $publish): ?string
 {
     if (trim($body) === '') {
-        return 'The privacy policy cannot be empty.';
+        return 'The text cannot be empty.';
     }
     if (strlen($body) > APV_MAX_POLICY) {
-        return 'The privacy policy is too long.';
+        return 'The text is too long.';
     }
     if ($publish && preg_match('/\[[^\]\r\n]{2,80}\]/u', $body, $m)) {
         return 'Fill in ' . $m[0] . ' before publishing, or save it as a draft.';
@@ -77,7 +90,7 @@ function apv_policy_error(string $body, bool $publish): ?string
     return null;
 }
 
-function apv_save_policy(mysqli $conn, string $body, bool $publish, int $userId): void
+function apv_save_page(mysqli $conn, string $key, string $body, bool $publish, int $userId): void
 {
     if (!apv_ensure_tables($conn)) {
         throw new RuntimeException('site_pages table is not available');
@@ -86,10 +99,10 @@ function apv_save_policy(mysqli $conn, string $body, bool $publish, int $userId)
     $published = $publish ? 1 : 0;
     $now = date('Y-m-d H:i:s');
     $stmt = $conn->prepare("INSERT INTO site_pages (page_key, body, is_published, updated_by, updated_at)
-        VALUES ('privacy_policy', ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE body = VALUES(body), is_published = VALUES(is_published),
             updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)");
-    $stmt->bind_param('siis', $body, $published, $userId, $now);
+    $stmt->bind_param('ssiis', $key, $body, $published, $userId, $now);
     $stmt->execute();
     $stmt->close();
 }
@@ -188,6 +201,60 @@ You can ask us for a copy of your information, ask us to correct or delete it, o
 
 ## Changes
 We will update this page when our practices change. The date of the last update is shown at the top.
+TXT;
+}
+
+/** Starting point for the terms of service; same [bracket] rule. */
+function apv_starter_terms(string $org): string
+{
+    return <<<TXT
+These terms apply when you use the {$org} information management system: the website and the Hive IMS mobile app. By using it you agree to them. If you do not agree, please do not use it.
+
+## Who can use it
+- You need an account to use most of the system. Some pages, such as application and event forms, can be used without one.
+- Give correct information and keep it up to date.
+- [Minimum age, and what applies to people under 18]
+
+## Your account
+- Keep your password and sign-in codes to yourself. Do not let anyone else use your account.
+- Only turn on fingerprint sign-in on a device that is yours.
+- Tell us straight away if you think someone else has used your account.
+
+## Using the system properly
+You must not:
+- look at, copy or share information you are not allowed to see;
+- upload anything unlawful, harmful, false or misleading, or that belongs to someone else without their permission;
+- try to break, overload or get around the security of the system;
+- use the system for anything other than its purpose.
+
+If your work gives you access to other people's information, use it only for that work and keep it confidential.
+
+## What you send us
+Applications, reports, documents and other content you send stay yours. You allow us to store, review and use them to run our programmes, workplace and hub, and for the reporting described in our privacy policy.
+
+## Applications and requests
+Sending an application or request does not mean it will be accepted. Decisions follow the rules of each programme or process.
+
+## Electronic signatures
+When you sign a document in the system, you confirm that the signature is yours and that you agree to what you are signing.
+
+## Privacy
+Our privacy policy explains how we handle personal information. You can find it through the "Privacy policy" link on the sign-in page.
+
+## Availability
+We work to keep the system running, but it may be unavailable at times for maintenance or reasons we do not control. Keep your own copies of important documents. The system links to other websites and apps, which have their own terms.
+
+## Closing accounts
+You can delete your account at any time from My Profile > Account Status. We may suspend or close an account that breaks these terms or is no longer needed.
+
+## Responsibility
+[Limits of the organisation's responsibility, checked by a legal adviser]
+
+## Law
+These terms follow the laws of [country].
+
+## Changes and contact
+We may update these terms. The date of the last update is shown at the top. Questions: [contact email].
 TXT;
 }
 

@@ -554,6 +554,8 @@ final class ModuleRegistry
         'upload-receipt.php' => 'upload-receipt.php',
         'privacy-policy' => 'privacy-policy.php',
         'privacy-policy.php' => 'privacy-policy.php',
+        'terms-of-service' => 'terms-of-service.php',
+        'terms-of-service.php' => 'terms-of-service.php',
         'delete-account' => 'delete-account.php',
         'delete-account.php' => 'delete-account.php',
         'user-add' => 'user-add.php',
