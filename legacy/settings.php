@@ -162,6 +162,7 @@ $allowed_tabs = [
     'google',
     'workspace',
     'backup',
+    'privacy',
     'system',
 ];
 // Mobile App: Super Admin only (Administrator or a role added on top of it).
@@ -349,6 +350,9 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
     </a>
     <a href="settings?tab=backup" class="tab-btn <?php echo $active_tab == 'backup' ? 'active' : ''; ?>">
         <i class="fas fa-database" aria-hidden="true"></i> Backup
+    </a>
+    <a href="settings?tab=privacy" class="tab-btn <?php echo $active_tab == 'privacy' ? 'active' : ''; ?>">
+        <i class="fas fa-user-shield" aria-hidden="true"></i> Privacy
     </a>
     <?php if (ims_is_super_admin()): ?>
     <a href="settings?tab=mobile" class="tab-btn <?php echo $active_tab == 'mobile' ? 'active' : ''; ?>">
@@ -1879,6 +1883,86 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
     </form>
     </div>
 </div>
+<?php endif; ?>
+
+<!-- Privacy policy + account deletion requests (includes/account-privacy.php) -->
+<?php if ($active_tab == 'privacy'):
+    require_once __DIR__ . '/includes/account-privacy.php';
+    $policy = apv_policy($conn);
+    if (isset($_SESSION['policy_draft'])) { // text that could not be saved, so nothing typed is lost
+        $policy['body'] = (string)$_SESSION['policy_draft'];
+        unset($_SESSION['policy_draft']);
+    } ?>
+<div class="card">
+    <div class="card-header"><h3><i class="fas fa-user-shield" aria-hidden="true"></i> Privacy Policy</h3></div>
+    <div class="card-body">
+    <p class="settings-hint">
+        <?php if ($policy['published']): ?>
+            <span class="badge badge-success">Published</span> Last updated <?php echo date('d M Y H:i', strtotime($policy['updated_at'])); ?>.
+        <?php else: ?>
+            <span class="badge badge-warning">Draft</span> Only administrators can see it. Check every statement and fill in the parts in [brackets] before publishing.
+        <?php endif; ?>
+        <a href="privacy-policy" target="_blank" rel="noopener">View the page</a>
+    </p>
+    <form method="POST" action="includes/settings-process.php">
+        <?php echo csrf_field(); ?>
+        <div class="form-group">
+            <label for="policy_body">Policy text</label>
+            <textarea id="policy_body" name="policy_body" class="form-control" rows="24" maxlength="<?php echo APV_MAX_POLICY; ?>" required><?php echo htmlspecialchars($policy['body']); ?></textarea>
+            <small class="settings-hint">Start a line with <code>##</code> and a space for a heading, or <code>-</code> and a space for a list item. Leave an empty line between paragraphs. Web and email addresses become links.</small>
+        </div>
+        <div class="settings-actions">
+            <button type="submit" name="save_privacy_policy" value="publish" class="btn btn-primary"><i class="fas fa-globe" aria-hidden="true"></i> Save &amp; Publish</button>
+            <button type="submit" name="save_privacy_policy" value="draft" class="btn btn-secondary"><i class="fas fa-save" aria-hidden="true"></i> <?php echo $policy['published'] ? 'Unpublish &amp; save as draft' : 'Save draft'; ?></button>
+        </div>
+    </form>
+    </div>
+</div>
+
+<?php if (ims_is_super_admin()): $deletions = apv_pending($conn); ?>
+<div class="card">
+    <div class="card-header"><h3><i class="fas fa-user-slash" aria-hidden="true"></i> Account Deletion Requests (<?php echo count($deletions); ?>)</h3></div>
+    <div class="card-body">
+    <p class="settings-hint">
+        These people closed their own account. <strong>Erase</strong> removes the name, username, email, phone, sign-in keys and notifications for good, within <?php echo APV_ERASE_DAYS; ?> days of the request.
+        Applications, HR, finance and programme records are not changed; remove personal details there yourself if you no longer need to keep them.
+        Public page for Google Play: <a href="delete-account" target="_blank" rel="noopener">/delete-account</a>
+    </p>
+    <?php if (!$deletions): ?>
+        <p class="cell-muted">No requests waiting.</p>
+    <?php else: ?>
+    <div class="table-responsive">
+        <table class="table">
+            <thead><tr><th>Person</th><th>Role</th><th>Asked on</th><th>Erase by</th><th>Reason</th><th>Action</th></tr></thead>
+            <tbody>
+            <?php foreach ($deletions as $d): $askedAt = strtotime($d['requested_at']); $eraseBy = $askedAt + APV_ERASE_DAYS * 86400; ?>
+                <tr>
+                    <td><?php echo htmlspecialchars((string)$d['full_name']); ?><br><small class="cell-muted"><?php echo htmlspecialchars((string)$d['email']); ?></small></td>
+                    <td><?php echo htmlspecialchars((string)$d['role']); ?></td>
+                    <td><?php echo date('d M Y', $askedAt); ?></td>
+                    <td><?php echo date('d M Y', $eraseBy); ?><?php if ($eraseBy < time()): ?> <span class="badge badge-danger">Overdue</span><?php endif; ?></td>
+                    <td><?php echo htmlspecialchars((string)($d['reason'] ?? '')); ?></td>
+                    <td>
+                        <form method="POST" action="includes/settings-process.php">
+                            <?php echo csrf_field(); ?>
+                            <input type="hidden" name="request_id" value="<?php echo (int)$d['request_id']; ?>">
+                            <?php if ((int)$d['is_active'] === 1): ?>
+                                <small class="cell-muted">Switched back on from Users.</small>
+                            <?php else: ?>
+                                <button type="submit" name="account_deletion" value="erase" class="btn btn-sm btn-danger" onclick="return confirm('Erase this account for good? This cannot be undone.');">Erase</button>
+                            <?php endif; ?>
+                            <button type="submit" name="account_deletion" value="restore" class="btn btn-sm btn-secondary"><?php echo (int)$d['is_active'] === 1 ? 'Close request' : 'Restore'; ?></button>
+                        </form>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+    <?php endif; ?>
+    </div>
+</div>
+<?php endif; ?>
 <?php endif; ?>
 
 <?php if ($active_tab == 'system'): ?>

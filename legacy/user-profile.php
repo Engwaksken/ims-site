@@ -608,6 +608,16 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
                     </div>
                 </div>
 
+                <div class="up-field">
+                    <div class="up-field-label">
+                        <i class="fas fa-user-slash" aria-hidden="true"></i> Delete Account
+                    </div>
+                    <div class="up-field-value">
+                        <a href="delete-account" class="btn btn-sm btn-danger">Delete my account</a>
+                        <small>Closes your account and erases your account details. <a href="privacy-policy">Privacy policy</a></small>
+                    </div>
+                </div>
+
         </div>
 
         <div id="tab-fingerprint" class="tab-panel prof-tab-panel" role="tabpanel">

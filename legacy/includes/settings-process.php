@@ -430,6 +430,51 @@ if (isset($_POST['update_mobile_app'])) {
     }
 }
 
+if (isset($_POST['save_privacy_policy'])) {
+    require_once __DIR__ . '/account-privacy.php';
+    $policyBody = settings_post('policy_body');
+    $publish = $_POST['save_privacy_policy'] === 'publish';
+    $policyError = apv_policy_error($policyBody, $publish);
+    if ($policyError === null) {
+        try {
+            apv_save_policy($conn, $policyBody, $publish, $userId);
+        } catch (Throwable $e) {
+            error_log('Privacy policy save failed: ' . $e->getMessage());
+            $policyError = 'Could not save the privacy policy.';
+        }
+    }
+    if ($policyError !== null) {
+        $_SESSION['policy_draft'] = mb_substr($policyBody, 0, APV_MAX_POLICY);
+        settings_error($userId, $policyError, 'privacy');
+    }
+    settings_success($userId, $publish ? 'Privacy policy published.' : 'Privacy policy saved as a draft.', 'privacy', 'Update Privacy Policy', 'site_pages');
+}
+
+if (isset($_POST['account_deletion'])) {
+    if (!ims_is_super_admin()) {
+        settings_error($userId, 'Only a Super Admin can handle account deletion requests.', 'privacy');
+    }
+    require_once __DIR__ . '/account-privacy.php';
+    $erase = $_POST['account_deletion'] === 'erase';
+    try {
+        $person = apv_decide($conn, (int)settings_post('request_id'), $erase, $userId);
+    } catch (Throwable $e) {
+        error_log('Account deletion request failed: ' . $e->getMessage());
+        settings_error($userId, 'Could not update the account. Nothing was changed.', 'privacy');
+    }
+    if ($person === null) {
+        settings_error($userId, 'That request is no longer waiting, or the account is in use again.', 'privacy');
+    }
+    require_once __DIR__ . '/mail-function.php';
+    $personName = htmlspecialchars($person['name'], ENT_QUOTES, 'UTF-8');
+    sendMail($person['email'], $person['name'], $erase ? 'Your account has been deleted' : 'Your account is open again',
+        "<p>Dear {$personName},</p><p>" . ($erase
+            ? 'Your account has been deleted and your account details erased, as you asked.'
+            : 'Your account is open again and you can sign in as before.') . '</p>');
+    settings_success($userId, $erase ? 'Account #' . $person['user_id'] . ' erased.' : 'Account restored.', 'privacy',
+        $erase ? 'Erase Account' : 'Restore Account', 'users');
+}
+
 if (isset($_POST['update_powerbi'])) {
     try {
         $powerbiData = [

@@ -118,6 +118,9 @@ $faviconType = strtolower(pathinfo($faviconFile, PATHINFO_EXTENSION)) === 'ico' 
             <div class="login-forgot">
                 <a href="forgot-password">Forgot your password?</a>
             </div>
+            <div class="login-forgot">
+                <a href="privacy-policy">Privacy policy</a> &middot; <a href="delete-account">Delete account</a>
+            </div>
 
             <div class="login-install">
                 <button type="button" class="btn btn-secondary btn-sm" data-pwa-install hidden>

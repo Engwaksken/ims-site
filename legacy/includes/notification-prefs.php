@@ -27,7 +27,7 @@ const NP_GROUPS = [
 const NP_TYPE_GROUP = [
     'payment_voucher' => 'approvals', 'requisition' => 'approvals', 'asset_request' => 'approvals',
     'purchase_request' => 'approvals', 'activity_event_request' => 'approvals', 'esign' => 'approvals',
-    'leave' => 'approvals', 'app_comm_batch' => 'approvals', 'app_comm_scope' => 'approvals',
+    'account_deletion' => 'approvals', 'leave' => 'approvals', 'app_comm_batch' => 'approvals', 'app_comm_scope' => 'approvals',
     'employee_task' => 'tasks', 'portfolio' => 'tasks', 'kpi' => 'tasks', 'monthly_report' => 'tasks',
     'monthly_report_home' => 'tasks', 'monthly_report_team' => 'tasks', 'performance_appraisal' => 'tasks',
     'it_support' => 'tasks',
