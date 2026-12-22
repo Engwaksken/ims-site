@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io' show Platform;
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/services.dart' show SystemNavigator;
+import 'package:flutter/services.dart' show MethodChannel, SystemNavigator;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -26,6 +26,10 @@ class WebShell extends StatefulWidget {
 }
 
 class _WebShellState extends State<WebShell> {
+  /// Reports and other files (android FileOpener.kt): Android's WebView cannot show a PDF,
+  /// so files are downloaded with the signed-in session and opened in the phone's own app.
+  static const _files = MethodChannel('ims/files');
+
   late final WebViewController _controller;
   int _progress = 0;
   bool _offline = false;
@@ -71,6 +75,14 @@ class _WebShellState extends State<WebShell> {
       // <input type="file"> does nothing in an Android WebView without this.
       await platform.setOnShowFileSelector(_pickFiles);
       await platform.setMediaPlaybackRequiresUserGesture(true);
+      // After setNavigationDelegate: this replaces the plugin's own download handling,
+      // which only loads the file's address again and never opens it.
+      _files.setMethodCallHandler((call) async {
+        if (!mounted) return;
+        setState(() => _progress = 100); // the page itself is not changing
+        _snack('${call.arguments}');
+      });
+      await _files.invokeMethod<void>('attach', platform.webViewIdentifier);
     }
 
     try {
@@ -144,6 +156,7 @@ class _WebShellState extends State<WebShell> {
         'window.IMSApp=${jsonEncode({'fingerprintAvailable': _fingerprintReady, 'fingerprint': _hasKey, 'popups': _popups})};'
         "document.dispatchEvent(new Event('imsapp'));",
       );
+      if (Platform.isAndroid) _controller.runJavaScript(_filesScript);
       // Opened from a pop-up: go to its page once past the sign-in pages.
       final pending = _pendingUrl;
       if (pending != null && !_onLoginPage && path != '/verify' && path != '/app-device') {
@@ -174,6 +187,8 @@ class _WebShellState extends State<WebShell> {
       _offered = true;
       if (await Fingerprint.declined()) return;
       await _offerFingerprint();
+    } else if (data['type'] == 'print') {
+      await _files.invokeMethod<void>('print');
     } else if (data['type'] == 'enable-fingerprint') {
       await _enrolFingerprint();
     } else if (data['type'] == 'disable-fingerprint') {
@@ -307,6 +322,28 @@ class _WebShellState extends State<WebShell> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
+
+  /// Two things the WebView lacks: window.print() (the Print / Save as PDF buttons), and the
+  /// fields of a form whose answer is a file. The fields stay in the page; FileOpener.kt reads
+  /// them only when a download starts. Forms with a password or an upload are left out.
+  static const _filesScript = '''
+(function(){
+  if (window.__imsFiles) return;
+  window.__imsFiles = true;
+  window.print = function(){ IMSAppBridge.postMessage(JSON.stringify({type: 'print'})); };
+  window.addEventListener('submit', function(e){
+    window.__imsPost = null;
+    var f = e.target;
+    if (e.defaultPrevented || (f.method || '').toLowerCase() !== 'post') return;
+    if (f.querySelector('input[type=password],input[type=file]')) return;
+    var b = new URLSearchParams();
+    new FormData(f).forEach(function(v, k){ b.append(k, v); });
+    var s = e.submitter;
+    if (s && s.name) b.append(s.name, s.value);
+    var to = (s && s.getAttribute('formaction')) || f.getAttribute('action') || location.href;
+    window.__imsPost = {url: new URL(to, document.baseURI).href.split('#')[0], body: b.toString(), at: Date.now()};
+  });
+})();''';
 
   // ---- Website plumbing ----------------------------------------------------
 

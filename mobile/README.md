@@ -10,6 +10,8 @@ What the app adds on top of the website:
 - Android back button goes back a page; leaves the app on the first page
 - Links to other sites, `mailto:` and `tel:` open in the phone's own apps
 - File uploads (`<input type="file">`) on Android
+- PDF, Excel and other files open in the phone's own app, and Print buttons open Android's print
+  screen, which can also save as PDF (`FileOpener.kt`)
 - `IMSApp/1.0` in the user agent: the website hides its "Install app" buttons inside the app
 - Fingerprint sign-in (`lib/fingerprint.dart`, server `legacy/app-device.php`): offered once after a
   password sign-in; the device key stays in the phone's secure storage and is released only after a
@@ -68,4 +70,4 @@ dart run flutter_native_splash:create
    web push alerts (`legacy/includes/web-push.php`).
 2. A small JSON API with token sign-in for screens that should work natively/offline
    (approvals "waiting for your response", leave requests, attendance check-in).
-3. File downloads (PDF exports) saved to the phone.
+3. Opening files and printing on iOS (Android only for now).

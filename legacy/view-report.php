@@ -1027,9 +1027,18 @@ $vr_ach_cls = static fn(float $pct): string => $pct >= 100 ? 'vr-ach-high' : ($p
             <button type="button" onclick="window.print()" class="btn">
                 <i class="fas fa-print" aria-hidden="true"></i> Print
             </button>
-            <a href="report-process.php?type=<?= urlencode($report_type) ?>&start_date=<?= urlencode($start_date) ?>&end_date=<?= urlencode($end_date) ?>&project_id=<?= (int)($project_id ?? 0) ?>&program_id=<?= (int)($program_id ?? 0) ?>&export=pdf" target="_blank" rel="noopener" class="btn btn-primary">
-                <i class="fas fa-file-pdf" aria-hidden="true"></i> PDF
-            </a>
+            <form method="POST" action="includes/report-process.php" style="display:contents">
+                <?= function_exists('csrf_field') ? csrf_field() : '' ?>
+                <input type="hidden" name="report_type" value="<?= h($report_type) ?>">
+                <input type="hidden" name="start_date" value="<?= h($start_date) ?>">
+                <input type="hidden" name="end_date" value="<?= h($end_date) ?>">
+                <input type="hidden" name="project_id" value="<?= (int)($project_id ?? 0) ?>">
+                <input type="hidden" name="program_id" value="<?= (int)($program_id ?? 0) ?>">
+                <input type="hidden" name="format" value="pdf">
+                <button type="submit" name="generate_report" value="1" class="btn btn-primary">
+                    <i class="fas fa-file-pdf" aria-hidden="true"></i> PDF
+                </button>
+            </form>
         </div>
     </div>
 
