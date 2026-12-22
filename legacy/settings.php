@@ -1883,6 +1883,51 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
     </form>
     </div>
 </div>
+
+<?php require_once __DIR__ . '/includes/app-review-login.php';
+    $review = arl_settings($conn);
+    $review_user = null;
+    if ($review['user_id'] > 0) {
+        $stmt = $conn->prepare('SELECT username FROM users WHERE user_id = ?');
+        $stmt->bind_param('i', $review['user_id']);
+        $stmt->execute();
+        $review_user = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+    }
+    $review_works = arl_hash_for($conn, $review['user_id']) !== ''; ?>
+<div class="card">
+    <div class="card-header"><h3><i class="fas fa-user-check" aria-hidden="true"></i> App Review Sign-in</h3></div>
+    <div class="card-body">
+    <p class="settings-hint">
+        <?php if ($review_works): ?><span class="badge badge-success">On</span>
+        <?php elseif ($review['enabled']): ?><span class="badge badge-warning">Not working</span> The account is closed or its role is no longer allowed.
+        <?php else: ?><span class="badge badge-secondary">Off</span><?php endif; ?>
+        Google's reviewers cannot read the sign-in code we email. This lets <strong>one demo account</strong> use a fixed code instead; its password is still needed.
+        Create a new account with sample data only, never a real person's. Applicant or Member is safest, because Staff can see internal pages.
+    </p>
+    <form method="POST" action="includes/settings-process.php" autocomplete="off">
+        <?php echo csrf_field(); ?>
+        <div class="form-group">
+            <label><input type="checkbox" name="app_review_enabled" value="1" <?php echo $review['enabled'] ? 'checked' : ''; ?>> Allow a fixed code for the demo account</label>
+        </div>
+        <div class="form-group">
+            <label for="app_review_username">Demo account username</label>
+            <input type="text" id="app_review_username" name="app_review_username" class="form-control" autocapitalize="off" spellcheck="false"
+                   value="<?php echo htmlspecialchars((string)($review_user['username'] ?? '')); ?>">
+            <small class="settings-hint">Role must be <?php echo implode(', ', ARL_ROLES); ?>.</small>
+        </div>
+        <div class="form-group">
+            <label for="app_review_code">Fixed code (6 digits)</label>
+            <input type="text" id="app_review_code" name="app_review_code" class="form-control" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="off"
+                   placeholder="<?php echo $review['hash'] !== '' ? 'Saved. Leave blank to keep it' : ''; ?>">
+            <small class="settings-hint">Write it down for the Play Console: it is stored scrambled and cannot be shown again. Turning this off deletes the code.</small>
+        </div>
+        <div class="settings-actions">
+            <button type="submit" name="update_app_review" class="btn btn-primary"><i class="fas fa-save" aria-hidden="true"></i> Save App Review Sign-in</button>
+        </div>
+    </form>
+    </div>
+</div>
 <?php endif; ?>
 
 <!-- Privacy policy, terms of service + account deletion requests (includes/account-privacy.php) -->

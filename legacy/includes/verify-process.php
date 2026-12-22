@@ -55,8 +55,15 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         exit();
     }
     
-    // Verify code
-    if (is_string($stored_code) && $stored_code !== '' && hash_equals($stored_code, (string)$entered_code)) {
+    // Verify code: the emailed one, or the fixed one of the app store reviewers' demo account
+    $fixed_code = !empty($_SESSION['verification_fixed']);
+    if ($fixed_code) {
+        require_once __DIR__ . '/app-review-login.php';
+        $code_ok = arl_verify($conn, (int)$_SESSION['pending_user_id'], (string)$entered_code);
+    } else {
+        $code_ok = is_string($stored_code) && $stored_code !== '' && hash_equals($stored_code, (string)$entered_code);
+    }
+    if ($code_ok) {
         // Code is correct - Complete login
         $user_id = $_SESSION['pending_user_id'];
         $username = $_SESSION['pending_username'];
@@ -81,7 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         unset($_SESSION['pending_user_id']);
         unset($_SESSION['pending_username']);
         unset($_SESSION['pending_full_name']);
-        unset($_SESSION['pending_role']);
+        unset($_SESSION['pending_role'], $_SESSION['verification_fixed']);
         
         // Update last login
         $update_stmt = $conn->prepare("UPDATE users SET last_login = NOW() WHERE user_id = ?");
@@ -89,7 +96,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $update_stmt->execute();
         
         // Log successful login
-        log_action($user_id, 'Login', 'users', $user_id, 'User logged in successfully after email verification');
+        log_action($user_id, 'Login', 'users', $user_id, $fixed_code ? 'App review demo account signed in with its fixed code' : 'User logged in successfully after email verification');
         
         // Send notification
         send_notification($user_id, 'Login successful! Welcome back.', 'success');

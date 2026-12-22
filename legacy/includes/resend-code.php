@@ -15,6 +15,12 @@ if (!isset($_SESSION['pending_user_id'])) {
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     $user_id = $_SESSION['pending_user_id'];
 
+    // App store reviewers' demo account: its code is fixed, nothing is emailed.
+    if (!empty($_SESSION['verification_fixed'])) {
+        echo json_encode(['success' => false, 'message' => 'This account uses the fixed code you were given.']);
+        exit();
+    }
+
     // Limit resends (mail flooding / code farming): 3 per 10 minutes.
     $resendKey = 'resend:' . (int) $user_id;
     if (ims_rate_limit_too_many($resendKey, 3, 600)) {

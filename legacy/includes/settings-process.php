@@ -480,6 +480,51 @@ if (isset($_POST['account_deletion'])) {
         $erase ? 'Erase Account' : 'Restore Account', 'users');
 }
 
+if (isset($_POST['update_app_review'])) {
+    if (!ims_is_super_admin()) {
+        settings_error($userId, 'Only a Super Admin can change the app review account.', 'general');
+    }
+    require_once __DIR__ . '/app-review-login.php';
+    $reviewOn = settings_bool('app_review_enabled');
+    if ($reviewOn === '0') {
+        // Off also forgets the code, so an old one can never come back to life.
+        settings_upsert_many($conn, ['app_review_enabled' => '0', 'app_review_code_hash' => ''], $userId);
+        settings_success($userId, 'App review sign-in is off.', 'mobile', 'Turn Off App Review Sign-in');
+    }
+    $reviewName = settings_post('app_review_username');
+    $reviewCode = settings_post('app_review_code');
+    $current = arl_settings($conn);
+    $stmt = $conn->prepare('SELECT user_id, role FROM users WHERE username = ? AND is_active = 1 LIMIT 1');
+    $stmt->bind_param('s', $reviewName);
+    $stmt->execute();
+    $reviewUser = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    if (!$reviewUser) {
+        settings_error($userId, 'No active account has that username.', 'mobile');
+    }
+    if (!in_array((string)$reviewUser['role'], ARL_ROLES, true)) {
+        settings_error($userId, 'That account has the role ' . $reviewUser['role'] . '. Use an account with the role ' . implode(', ', ARL_ROLES) . '.', 'mobile');
+    }
+    $sameAccount = $current['enabled'] && $current['hash'] !== '' && $current['user_id'] === (int)$reviewUser['user_id'];
+    if ($reviewCode !== '' || !$sameAccount) {
+        $codeError = arl_code_error($reviewCode);
+        if ($codeError !== null) {
+            settings_error($userId, $codeError, 'mobile');
+        }
+    }
+    try {
+        $values = ['app_review_user_id' => (string)(int)$reviewUser['user_id'], 'app_review_enabled' => '1'];
+        if ($reviewCode !== '') {
+            $values = ['app_review_code_hash' => password_hash($reviewCode, PASSWORD_DEFAULT)] + $values;
+        }
+        settings_upsert_many($conn, $values, $userId);
+    } catch (Throwable $e) {
+        error_log('App review settings failed: ' . $e->getMessage());
+        settings_error($userId, 'Could not save the app review account.', 'mobile');
+    }
+    settings_success($userId, 'App review sign-in is on for ' . $reviewName . '.', 'mobile', 'Update App Review Sign-in');
+}
+
 if (isset($_POST['update_powerbi'])) {
     try {
         $powerbiData = [

@@ -420,6 +420,21 @@ $_SESSION['pending_full_name']   = $fullName;
 $_SESSION['pending_role']        = $userRole;
 
 /*
+| App store reviewers' demo account: a fixed code instead of an email (app-review-login.php).
+| The random code above stays in the session but is never sent and never accepted for it.
+*/
+require_once __DIR__ . '/app-review-login.php';
+$_SESSION['verification_fixed'] = arl_hash_for($conn, $userId) !== '' && !arl_locked($userId);
+if ($_SESSION['verification_fixed']) {
+    safeLogAction($userId, 'Fixed Code Login Started', 'users', $userId, 'App review demo account: no code emailed');
+    $response['success']  = true;
+    $response['message']  = 'Enter your verification code.';
+    $response['redirect'] = '../verify';
+
+    sendLoginResponse($response);
+}
+
+/*
 |--------------------------------------------------------------------------
 | Build verification email
 |--------------------------------------------------------------------------
