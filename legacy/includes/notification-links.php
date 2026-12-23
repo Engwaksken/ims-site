@@ -36,6 +36,7 @@ function ims_notification_link(?string $type, int $id): ?array
         'app_comm_batch'         => ['application-communications?batch_id=', 'Open communication'],
         'app_comm_scope'         => ['application-communications?opportunity_id=', 'Open opportunity'],
         'application_review'     => ['review-applicant?id=', 'Open review'],
+        'member_payment'         => ['view-payment?id=', 'Open payment'],
         'kpi'                    => ['view-kpi?id=', 'Open KPI'],
         'monthly_report'         => ['monthly-reports?view=report&id=', 'Open monthly report'],
         'performance_appraisal'  => ['view-appraisal?id=', 'Open appraisal'],

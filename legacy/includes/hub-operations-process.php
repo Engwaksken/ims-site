@@ -35,11 +35,12 @@ $ip      = $_SERVER['REMOTE_ADDR'] ?? 'UNKNOWN';
 
 function redirect_tab(string $tab, ?string $error = null, ?string $success = null): never
 {
-    if ($error !== null) {
-        $_SESSION['error'] = $error;
-    }
-    if ($success !== null) {
-        $_SESSION['success'] = $success;
+    // header.php shows (and escapes) this one; it does not read $_SESSION['success'] or ['error'].
+    if ($error !== null || $success !== null) {
+        $_SESSION['notification'] = [
+            'message' => html_entity_decode((string)($error ?? $success), ENT_QUOTES, 'UTF-8'),
+            'type' => $error !== null ? 'danger' : 'success',
+        ];
     }
 
     header("Location: ../hub-operations?tab=" . urlencode($tab));
@@ -116,6 +117,82 @@ function valid_datetime_or_null(string $datetime): ?string
     }
 
     return null;
+}
+
+/**
+ * Tells the member that a payment is now Paid: a notification and an email. Call it only when
+ * the status changes to Paid. Never fails the save. Returns a sentence for the staff message.
+ */
+function hub_tell_member_paid(mysqli $conn, int $paymentId): string
+{
+    try {
+        $p = fetch_one(
+            $conn,
+            'SELECT sp.*, u.user_id, u.full_name, u.email FROM subscription_payments sp
+               JOIN members m ON m.member_id = sp.member_id
+               JOIN users u ON u.user_id = m.user_id AND u.is_active = 1
+              WHERE sp.payment_id = ? LIMIT 1',
+            'i',
+            [$paymentId]
+        );
+        if (!$p) {
+            return ' The member has no active account, so they were not told.';
+        }
+
+        $amount = format_currency($p['amount'], 'UGX', 0);
+        $invoice = (string)$p['invoice_number'];
+        $period = $p['payment_period_start'] && $p['payment_period_end']
+            ? date('j F Y', strtotime($p['payment_period_start'])) . ' to ' . date('j F Y', strtotime($p['payment_period_end']))
+            : '';
+        $told = notify_user(
+            (int)$p['user_id'],
+            'Payment confirmed',
+            "We have confirmed your payment of $amount for invoice $invoice. Thank you.",
+            'success',
+            $paymentId,
+            'member_payment'
+        );
+
+        $mailed = false;
+        if (filter_var((string)$p['email'], FILTER_VALIDATE_EMAIL)) {
+            // Names and plans are saved already escaped by sanitize_input().
+            $plain = static fn($v): string => html_entity_decode((string)$v, ENT_QUOTES, 'UTF-8');
+            $rows = array_filter([
+                'Invoice' => $plain($invoice),
+                'Amount' => $amount,
+                'Plan' => $plain($p['subscription_plan']),
+                'Period' => $period,
+                'Payment reference' => $plain($p['payment_reference']),
+            ], static fn(string $v): bool => $v !== '');
+            $html = $text = '';
+            foreach ($rows as $label => $value) {
+                $html .= "<div><strong>$label:</strong> " . email_h($value) . '</div>';
+                $text .= "$label: $value\n";
+            }
+            $link = email_app_url() . 'view-payment?id=' . $paymentId;
+            $name = $plain($p['full_name']);
+            $sent = sendEmail(
+                (string)$p['email'],
+                'Payment confirmed - ' . $plain($invoice),
+                email_wrapper('<h3>Payment confirmed</h3><p>Dear ' . email_h($name) . ',</p><p>We have confirmed your payment. Thank you.</p>'
+                    . "<div class='info-box'>$html</div><a href='" . email_h($link) . "' class='btn'>View my payment</a>"
+                    . email_questions_line() . email_signoff()),
+                "Payment confirmed\n\nDear $name,\n\nWe have confirmed your payment. Thank you.\n\n$text\nView my payment: $link"
+            );
+            $mailed = $sent === true;
+            if (!$mailed) {
+                error_log("Payment #$paymentId confirmation email failed: " . (is_string($sent) ? $sent : 'unknown'));
+            }
+        }
+
+        if ($mailed) {
+            return ' The member has been emailed.';
+        }
+        return $told ? ' The member has a notification, but the email could not be sent.' : ' The member could not be told.';
+    } catch (Throwable $e) {
+        error_log("Payment #$paymentId confirmation failed: " . $e->getMessage());
+        return ' The member could not be told.';
+    }
 }
 
 function logActivity(mysqli $conn, int $user_id, string $action, string $description, string $ip): void
@@ -653,10 +730,12 @@ if (isset($_POST['add_subscription'])) {
             ]
         );
         $stmt->close();
+        $new_payment_id = (int)$conn->insert_id;
 
         logActivity($conn, $user_id, 'Add Subscription Payment', "Added subscription payment: $invoice_number", $ip);
 
-        redirect_tab('subscriptions', null, "Subscription payment added successfully! Invoice #: $invoice_number");
+        $told = $payment_status === 'Paid' ? hub_tell_member_paid($conn, $new_payment_id) : '';
+        redirect_tab('subscriptions', null, "Subscription payment added successfully! Invoice #: $invoice_number." . $told);
     } catch (Exception $e) {
         redirect_tab('subscriptions', 'Error adding subscription payment: ' . $e->getMessage());
     }
@@ -684,7 +763,7 @@ if (isset($_POST['edit_subscription'])) {
 
     $payment = fetch_one(
         $conn,
-        "SELECT invoice_number FROM subscription_payments WHERE payment_id = ? LIMIT 1",
+        "SELECT invoice_number, payment_status FROM subscription_payments WHERE payment_id = ? LIMIT 1",
         "i",
         [$payment_id]
     );
@@ -729,7 +808,9 @@ if (isset($_POST['edit_subscription'])) {
 
         logActivity($conn, $user_id, 'Edit Subscription Payment', "Updated subscription payment: $invoice_number", $ip);
 
-        redirect_tab('subscriptions', null, 'Subscription payment updated successfully!');
+        // Only when it becomes Paid, not on later edits of a paid one.
+        $told = $payment_status === 'Paid' && $payment['payment_status'] !== 'Paid' ? hub_tell_member_paid($conn, $payment_id) : '';
+        redirect_tab('subscriptions', null, 'Subscription payment updated successfully!' . $told);
     } catch (Exception $e) {
         redirect_tab('subscriptions', 'Error updating subscription payment: ' . $e->getMessage());
     }
