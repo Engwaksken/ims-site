@@ -10,6 +10,7 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import 'config.dart';
 import 'fingerprint.dart';
+import 'load_failure.dart';
 import 'popups.dart';
 
 /// The IMS website in a branded native shell.
@@ -33,6 +34,9 @@ class _WebShellState extends State<WebShell> {
   late final WebViewController _controller;
   int _progress = 0;
   bool _offline = false;
+  late final _loadFailure = LoadFailure((offline) {
+    if (mounted && _offline != offline) setState(() => _offline = offline);
+  });
 
   // Fingerprint sign-in
   bool _fingerprintReady = false; // reader present with a finger enrolled
@@ -59,7 +63,7 @@ class _WebShellState extends State<WebShell> {
         onPageFinished: _onPageFinished,
         onWebResourceError: (error) {
           // Only a failed page load means "offline"; a missing image does not.
-          if (error.isForMainFrame ?? true) setState(() => _offline = true);
+          if (error.isForMainFrame ?? true) _loadFailure.failed();
         },
         onNavigationRequest: _onNavigationRequest,
       ));
@@ -80,6 +84,10 @@ class _WebShellState extends State<WebShell> {
       _files.setMethodCallHandler((call) async {
         if (!mounted) return;
         setState(() => _progress = 100); // the page itself is not changing
+        if (call.method == 'opening') {
+          _loadFailure.fileOpening();
+          return;
+        }
         _snack('${call.arguments}');
       });
       await _files.invokeMethod<void>('attach', platform.webViewIdentifier);
@@ -137,7 +145,7 @@ class _WebShellState extends State<WebShell> {
   }
 
   void _onPageStarted(String url) {
-    setState(() => _offline = false);
+    _loadFailure.clear();
     final uri = Uri.tryParse(url);
     // The server turned the key off (password changed, phone removed on My Profile, ...).
     if (uri != null && uri.queryParameters['app_key'] == 'invalid' && _hasKey) {
@@ -375,11 +383,17 @@ class _WebShellState extends State<WebShell> {
   }
 
   Future<void> _retry() async {
-    setState(() => _offline = false);
+    _loadFailure.clear();
     final current = await _controller.currentUrl();
     final uri = current != null ? Uri.tryParse(current) : null;
     // A failed fingerprint POST cannot be repeated by URL: go back to the start instead.
     await _controller.loadRequest(uri == null || uri.path == '/app-device' ? widget.startUri : uri);
+  }
+
+  @override
+  void dispose() {
+    _loadFailure.dispose();
+    super.dispose();
   }
 
   @override

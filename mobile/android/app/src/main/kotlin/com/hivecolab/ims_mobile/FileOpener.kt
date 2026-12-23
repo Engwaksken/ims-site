@@ -59,6 +59,7 @@ class FileOpener(private val activity: Activity, private val engine: FlutterEngi
         webView = view
         worker.execute { removeOldFiles() }
         view.setDownloadListener { url, userAgent, disposition, mime, _ ->
+            channel.invokeMethod("opening", null) // the page load ended for a file: not offline
             if (!URLUtil.isNetworkUrl(url)) {
                 say("This file cannot be opened in the app. Please use the website in a browser.")
             } else if (busyUrl != url) { // a second tap while the same file is on its way
