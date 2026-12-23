@@ -63,7 +63,7 @@ class FileOpener(private val activity: Activity, private val engine: FlutterEngi
                 say("This file cannot be opened in the app. Please use the website in a browser.")
             } else if (busyUrl != url) { // a second tap while the same file is on its way
                 busyUrl = url
-                say("Opening file…")
+                say("Opening file...")
                 lastForm(view, url) { form ->
                     val referer = view.url
                     worker.execute { fetchAndOpen(url, userAgent, disposition, mime, referer, form) }
