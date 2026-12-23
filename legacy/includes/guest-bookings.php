@@ -608,8 +608,8 @@ if (!function_exists('gb_e')) {
     }
 
     /**
-     * Emails a sign-in code and remembers what it is for. $person is null when signing in to an
-     * existing account; nothing is sent then if there is none, but the page does not say so.
+     * Emails a sign-in code and remembers what it is for. $person is null when only the address was
+     * given. Every address gets a code, except a blocked guest's, which the page does not reveal.
      */
     function gb_send_code(mysqli $conn, string $email, ?array $person, ?array $request): ?string
     {
@@ -627,7 +627,7 @@ if (!function_exists('gb_e')) {
             'email' => $email, 'person' => $person, 'request' => $request, 'hash' => password_hash($code, PASSWORD_DEFAULT),
             'expires' => time() + GB_CODE_MINUTES * 60, 'tries' => 0,
         ];
-        if (($known && (int)$known['is_blocked'] === 1) || (!$known && !$person)) {
+        if ($known && (int)$known['is_blocked'] === 1) {
             return null;
         }
         require_once __DIR__ . '/mail-function.php';
@@ -637,7 +637,8 @@ if (!function_exists('gb_e')) {
             "Your code: $code\nIt works for " . GB_CODE_MINUTES . ' minutes.');
         if ($sent !== true) {
             unset($_SESSION['guest_pending']);
-            return 'We could not send the email. Please check the address and try again.';
+            error_log('guest-bookings: a sign-in code could not be emailed: ' . (string)$sent);
+            return 'We could not send the email. Please check the address and try again. If it keeps happening, contact us.';
         }
         return null;
     }
@@ -660,24 +661,43 @@ if (!function_exists('gb_e')) {
             ims_rate_limit_hit($key, 3600);
             return [null, 'That code is not right. Please check the email and try again.'];
         }
+        unset($_SESSION['guest_pending']);
+        ims_rate_limit_clear($key);
+        if (!$pending['person'] && !gb_rows($conn, 'SELECT guest_id FROM guest_accounts WHERE email = ?', 's', [$pending['email']])) {
+            // A real address without an account yet: my-guest-bookings asks for their name and phone.
+            $_SESSION['guest_verified'] = ['email' => $pending['email'], 'until' => time() + 1800];
+            return [null, null];
+        }
+        $error = gb_open_account($conn, $pending['email'], $pending['person']);
+        return [$error ? null : $pending['request'], $error];
+    }
+
+    /** The address confirmed by a code that has no guest account yet, or null. */
+    function gb_verified_email(): ?string
+    {
+        $v = $_SESSION['guest_verified'] ?? null;
+        return is_array($v) && time() < (int)$v['until'] ? (string)$v['email'] : null;
+    }
+
+    /** Signs a confirmed address in, saving $person first when given. Returns null or a message. */
+    function gb_open_account(mysqli $conn, string $email, ?array $person): ?string
+    {
         $now = date('Y-m-d H:i:s');
-        if ($pending['person']) {
-            $p = $pending['person'];
+        if ($person) {
             gb_run($conn, 'INSERT INTO guest_accounts (email, full_name, phone, organisation, created_at, last_login_at) VALUES (?, ?, ?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE full_name = VALUES(full_name), phone = VALUES(phone), organisation = VALUES(organisation), last_login_at = VALUES(last_login_at)',
-                'ssssss', [$pending['email'], $p['full_name'], $p['phone'], $p['organisation'], $now, $now]);
+                'ssssss', [$email, $person['full_name'], $person['phone'], $person['organisation'], $now, $now]);
         } else {
-            gb_run($conn, 'UPDATE guest_accounts SET last_login_at = ? WHERE email = ?', 'ss', [$now, $pending['email']]);
+            gb_run($conn, 'UPDATE guest_accounts SET last_login_at = ? WHERE email = ?', 'ss', [$now, $email]);
         }
-        $guest = gb_rows($conn, 'SELECT guest_id FROM guest_accounts WHERE email = ? AND is_blocked = 0', 's', [$pending['email']])[0] ?? null;
-        unset($_SESSION['guest_pending']);
+        $guest = gb_rows($conn, 'SELECT guest_id FROM guest_accounts WHERE email = ? AND is_blocked = 0', 's', [$email])[0] ?? null;
+        unset($_SESSION['guest_verified']);
         if (!$guest) {
-            return [null, 'We could not sign you in. Please contact us.'];
+            return 'We could not sign you in. Please contact us.';
         }
         session_regenerate_id(true);
         $_SESSION['guest_id'] = (int)$guest['guest_id'];
-        ims_rate_limit_clear($key);
-        return [$pending['request'], null];
+        return null;
     }
 
     /**

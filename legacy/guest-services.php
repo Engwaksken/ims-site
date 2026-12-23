@@ -70,6 +70,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'code') {
         [$request, $error] = gb_use_code($conn, is_string($_POST['code'] ?? null) ? $_POST['code'] : '');
         $guest = gb_guest($conn);
+        if (!$error && !$guest) {
+            header('Location: my-guest-bookings?join=1');
+            exit;
+        }
         if (!$error && $guest) {
             $request ? $book($guest, $request) : gb_flash('success', 'You are signed in.', 'my-guest-bookings');
         }

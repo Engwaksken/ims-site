@@ -11,6 +11,10 @@ const GB_HERE = 'my-guest-bookings';
 $guest = gb_guest($conn);
 $error = '';
 $joining = isset($_GET['join']);
+if (isset($_GET['other'])) {
+    unset($_SESSION['guest_verified']);
+}
+$verified = gb_verified_email();
 
 if (isset($_GET['receipt'])) {
     gb_send_receipt($guest ? gb_booking($conn, (int)$_GET['receipt'], (int)$guest['guest_id']) : null);
@@ -23,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_protect();
     $action = $_POST['action'] ?? '';
     if ($action === 'sign_out') {
-        unset($_SESSION['guest_id'], $_SESSION['guest_pending']);
+        unset($_SESSION['guest_id'], $_SESSION['guest_pending'], $_SESSION['guest_verified']);
         session_regenerate_id(true);
         gb_flash('success', 'You are signed out.', 'services');
     }
@@ -31,6 +35,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         unset($_SESSION['guest_pending']);
         header('Location: ' . GB_HERE);
         exit;
+    }
+    if ($action === 'resend' && !$guest) {
+        $p = $_SESSION['guest_pending'] ?? null;
+        $error = is_array($p) ? gb_send_code($conn, $p['email'], $p['person'], $p['request']) : 'Please enter your email again.';
+        if (!$error) {
+            gb_flash('success', 'We are sending a new code. Use the newest one.', GB_HERE);
+        }
     }
     if ($action === 'sign_in' && !$guest) {
         $email = mb_strtolower(trim(is_string($_POST['email'] ?? null) ? $_POST['email'] : ''));
@@ -43,8 +54,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($action === 'join' && !$guest) {
         $joining = true;
-        [$person, $error] = gb_ready($conn) ? gb_check_person($_POST) : [null, 'Guest accounts are not open at the moment.'];
-        $error = $person ? gb_send_code($conn, $person['email'], $person, null) : $error;
+        [$person, $error] = gb_ready($conn) ? gb_check_person(($verified ? ['email' => $verified] : []) + $_POST) : [null, 'Guest accounts are not open at the moment.'];
+        if ($person && $verified) {
+            $error = gb_open_account($conn, $verified, $person);
+            if (!$error) {
+                gb_flash('success', 'Your guest account is ready. Next time, sign in with your email and a code.', gb_spaces($conn, gb_settings($conn)) ? 'services' : GB_HERE);
+            }
+            $verified = gb_verified_email();
+        } elseif ($person) {
+            $error = gb_send_code($conn, $person['email'], $person, null);
+        }
         if (!$error) {
             header('Location: ' . GB_HERE);
             exit;
@@ -53,6 +72,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'code' && !$guest) {
         $isNew = !empty($_SESSION['guest_pending']['person']);
         [, $error] = gb_use_code($conn, is_string($_POST['code'] ?? null) ? $_POST['code'] : '');
+        if (!$error && gb_verified_email()) {
+            header('Location: ' . GB_HERE . '?join=1');
+            exit;
+        }
         if (!$error) {
             $spacesOpen = (bool)gb_spaces($conn, gb_settings($conn));
             gb_flash('success', $isNew ? 'Your guest account is ready. Next time, sign in with your email and a code.' : 'You are signed in.', $isNew && $spacesOpen ? 'services' : GB_HERE);
@@ -91,14 +114,15 @@ if (!$guest):
         $was = static fn(string $k): string => gb_e(is_string($_POST[$k] ?? null) ? $_POST[$k] : ''); ?>
         <section class="card gb-narrow">
             <img class="gb-form-logo" src="<?= gb_e(ims_brand()['logo']) ?>" alt="<?= gb_e(ims_brand()['name']) ?>" onerror="this.remove()">
-            <div class="card-header"><h2>Create a guest account</h2></div>
+            <div class="card-header"><h2><?= $verified ? 'Finish your guest account' : 'Create a guest account' ?></h2></div>
             <div class="card-body">
-                <p>We will email you a code to check your address. You sign in with your email and a new code each time, so there is no password.</p>
+                <?php if ($verified): ?><p>Your email <strong><?= gb_e($verified) ?></strong> is confirmed. It has no guest account yet, so tell us who you are to finish. <a href="<?= GB_HERE ?>?join=1&amp;other=1">Use another email</a></p>
+                <?php else: ?><p>We will email you a code to check your address. You sign in with your email and a new code each time, so there is no password.</p><?php endif; ?>
                 <form method="post" action="<?= GB_HERE ?>?join=1">
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="join">
                     <div class="form-group"><label for="f-name">Full name</label><input class="form-control" id="f-name" name="full_name" autocomplete="name" maxlength="150" required value="<?= $was('full_name') ?>"></div>
-                    <div class="form-group"><label for="f-email">Email</label><input class="form-control" type="email" id="f-email" name="email" autocomplete="email" maxlength="190" required value="<?= $was('email') ?>"></div>
+                    <?php if (!$verified): ?><div class="form-group"><label for="f-email">Email</label><input class="form-control" type="email" id="f-email" name="email" autocomplete="email" maxlength="190" required value="<?= $was('email') ?>"></div><?php endif; ?>
                     <div class="form-group"><label for="f-phone">Phone</label><input class="form-control" type="tel" id="f-phone" name="phone" autocomplete="tel" maxlength="20" required value="<?= $was('phone') ?>"></div>
                     <div class="form-group"><label for="f-org">Organisation (optional)</label><input class="form-control" id="f-org" name="organisation" autocomplete="organization" maxlength="150" value="<?= $was('organisation') ?>"></div>
                     <button class="btn btn-primary btn-block" type="submit">Create my account</button>
@@ -111,7 +135,7 @@ if (!$guest):
             <img class="gb-form-logo" src="<?= gb_e(ims_brand()['logo']) ?>" alt="<?= gb_e(ims_brand()['name']) ?>" onerror="this.remove()">
             <div class="card-header"><h2>Sign in as a guest</h2></div>
             <div class="card-body">
-                <p>Enter the email of your guest account, or the one you booked with. We will send you a code, so there is no password to remember.</p>
+                <p>Enter your email and we will send you a code. There is no password to remember.</p>
                 <form method="post" action="<?= GB_HERE ?>">
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="sign_in">

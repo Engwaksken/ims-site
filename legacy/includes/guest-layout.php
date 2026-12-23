@@ -89,7 +89,7 @@ function gb_code_form(string $action, string $email): void
         <img class="gb-form-logo" src="<?= gb_e(ims_brand()['logo']) ?>" alt="<?= gb_e(ims_brand()['name']) ?>" onerror="this.remove()">
         <div class="card-header"><h2>Enter your code</h2></div>
         <div class="card-body">
-            <p>If <strong><?= gb_e($email) ?></strong> can receive a code, we have just emailed it. It works for <?= GB_CODE_MINUTES ?> minutes. Check your spam folder too.</p>
+            <p>We are emailing a code to <strong><?= gb_e($email) ?></strong>. It works for <?= GB_CODE_MINUTES ?> minutes. If you do not see it after a minute, check your spam folder and that the address is right.</p>
             <form method="post" action="<?= gb_e($action) ?>">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="code">
@@ -98,6 +98,11 @@ function gb_code_form(string $action, string $email): void
                     <input class="form-control gb-code" id="gb-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,8}" maxlength="8" required autofocus>
                 </div>
                 <button class="btn btn-primary btn-block" type="submit">Continue</button>
+            </form>
+            <form method="post" action="my-guest-bookings" class="gb-again">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="resend">
+                <button class="btn btn-secondary btn-block" type="submit">Send a new code</button>
             </form>
             <form method="post" action="<?= gb_e($action) ?>" class="gb-again">
                 <?= csrf_field() ?>
