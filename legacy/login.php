@@ -31,8 +31,39 @@ $faviconType = strtolower(pathinfo($faviconFile, PATHINFO_EXTENSION)) === 'ico' 
     <?php echo ims_theme_style_tag((array)($siteBranding['theme'] ?? [])); ?>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous" referrerpolicy="no-referrer">
 <script src="js/accessibility.js"></script>
+    <style>
+        /* Compact, so the whole form fits a phone screen without scrolling. */
+        .login-page .login-card { padding: 24px 28px 18px; }
+        .login-page .login-header { margin-bottom: 14px; }
+        .login-page .login-header h1 { margin: 0; line-height: 1; }
+        .login-page .login-header h1 img { display: block; height: 60px; width: auto; max-width: 70%; object-fit: contain; margin: 0 auto; }
+        .login-page .login-header p { margin: 0; }
+        .login-page .alert { margin-bottom: 14px; padding: 10px 12px; }
+        .login-page .form-group { margin-bottom: 14px; }
+        .login-page .form-group label { margin-bottom: 5px; }
+        .login-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+        .login-row a { font-size: 13px; }
+        .login-page a { color: var(--brand-700, #c2410c); }
+        .login-page .btn-block { font-family: inherit; font-size: 15px; font-weight: 600; min-height: 44px; margin: 0; padding-top: 9px; padding-bottom: 9px; }
+        .login-hint { margin: 8px 0 0; font-size: 13px; color: #4b5563; text-align: center; }
+        .login-or { display: flex; align-items: center; gap: 10px; margin: 12px 0; color: #6b7280; font-size: 13px; }
+        .login-or::before, .login-or::after { content: ""; flex: 1; border-top: 1px solid #e5e7eb; }
+        .login-page .login-passkey { margin: 0 0 8px; }
+        .login-passkey[hidden] { display: none; }
+        .login-passkey-status { margin: 6px 0 0; font-size: 13px; color: #4b5563; text-align: center; }
+        .login-passkey-status:empty { display: none; }
+        .login-passkey-status.passkey-error { color: #b91c1c; }
+        .login-page a.btn-secondary { color: #fff; }
+        .login-links { margin: 14px 0 0; font-size: 12px; text-align: center; color: #4b5563; }
+        .login-links a { display: inline-block; padding: 6px 2px; }
+        .login-page .login-install { margin-top: 4px; }
+        @media (max-width: 480px) {
+            .login-page .login-container { padding: 12px 14px; }
+            .login-page .login-card { padding: 20px 18px 14px; }
+        }
+    </style>
 </head>
-<body>
+<body class="login-page">
     <div class="login-container">
         <div class="login-card">
             <div class="login-header">
@@ -57,11 +88,6 @@ $faviconType = strtolower(pathinfo($faviconFile, PATHINFO_EXTENSION)) === 'ico' 
                 </div>
             <?php endif; ?>
             
-            <div class="alert alert-info" style="margin-bottom: 20px;">
-                
-                <span>You'll receive a verification code via email after login.</span>
-            </div>
-            
             <form method="POST" action="includes/login-process.php" id="loginForm">
                 <div class="form-group">
                     <label for="username">Username or Email</label>
@@ -75,7 +101,7 @@ $faviconType = strtolower(pathinfo($faviconFile, PATHINFO_EXTENSION)) === 'ico' 
                 </div>
                 
                 <div class="form-group">
-                    <label for="password">Password</label>
+                    <div class="login-row"><label for="password">Password</label><a href="forgot-password">Forgot your password?</a></div>
                     <div class="password-input-wrapper">
                         <input type="password" 
                                id="password" 
@@ -96,40 +122,21 @@ $faviconType = strtolower(pathinfo($faviconFile, PATHINFO_EXTENSION)) === 'ico' 
                 <button type="submit" class="btn btn-primary btn-block" id="loginBtn">
                     <i class="fas fa-sign-in-alt"></i> Login
                 </button>
+                <p class="login-hint">We will email you a code to finish signing in.</p>
             </form>
 
+            <div class="login-or"><span>or</span></div>
             <!-- Fingerprint sign-in on computers with Windows Hello / Touch ID (js/passkey.js) -->
             <div class="login-passkey" data-passkey-only hidden>
-                <div class="login-passkey-or"><span>or</span></div>
                 <button type="button" class="btn btn-secondary btn-block" data-passkey-login>
                     <i class="fas fa-fingerprint" aria-hidden="true"></i> Sign in with fingerprint
                 </button>
                 <p class="login-passkey-status" data-passkey-status role="status" aria-live="polite"></p>
             </div>
-            <style>
-                .login-passkey { margin-top: 14px; }
-                .login-passkey[hidden] { display: none; }
-                .login-passkey-or { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; color: #6b7280; font-size: 13px; }
-                .login-passkey-or::before, .login-passkey-or::after { content: ""; flex: 1; border-top: 1px solid #e5e7eb; }
-                .login-passkey-status { margin: 8px 0 0; font-size: 13px; color: #4b5563; text-align: center; min-height: 1em; }
-                .login-passkey-status.passkey-error { color: #b91c1c; }
-            </style>
             <script src="/js/passkey.js" defer></script>
+            <a href="guest" class="btn btn-secondary btn-block"><i class="fas fa-user" aria-hidden="true"></i> Continue as a guest</a>
 
-            <div class="login-forgot">
-                <a href="forgot-password">Forgot your password?</a>
-            </div>
-            <div class="login-guest">
-                <span>No account?</span>
-                <a href="guest" class="btn btn-secondary btn-block"><i class="fas fa-user" aria-hidden="true"></i> Continue as a guest</a>
-            </div>
-            <style>
-                .login-guest { margin-top: 18px; padding-top: 16px; border-top: 1px solid #e5e7eb; text-align: center; font-size: 14px; color: #4b5563; }
-                .login-guest .btn { margin-top: 8px; justify-content: center; }
-            </style>
-            <div class="login-forgot">
-                <a href="privacy-policy">Privacy policy</a> | <a href="terms-of-service">Terms</a> | <a href="delete-account">Delete account</a>
-            </div>
+            <p class="login-links"><a href="privacy-policy">Privacy policy</a> | <a href="terms-of-service">Terms</a> | <a href="delete-account">Delete account</a></p>
 
             <div class="login-install">
                 <button type="button" class="btn btn-secondary btn-sm" data-pwa-install hidden>
