@@ -389,7 +389,7 @@ $stats = $stats_result->fetch_assoc();
     <div class="modal-content" style="max-width: 500px;">
         <div class="modal-header">
             <h3 class="al-danger-title"><i class="fas fa-exclamation-triangle" aria-hidden="true"></i> Clear Old Logs</h3>
-            <span class="close" onclick="closeModal('clearLogsModal')">&times;</span>
+            <span class="close" onclick="closeModal('clearLogsModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="POST" action="activity-log-process">

@@ -230,7 +230,7 @@ $vbStatusClass = [
             <h1>
                 <i class="fas fa-calendar-check" aria-hidden="true"></i>
                 Booking #<?= (int)$booking['booking_id'] ?>
-                &middot;
+                |
                 <?= vb_e($booking['space_name'] ?? '') ?>
             </h1>
             <p>Full booking information and approval history.</p>

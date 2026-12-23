@@ -170,7 +170,7 @@ require_once 'includes/internet-plans.php';
     <div class="internet-modal-card">
         <div class="internet-modal-header">
             <h2 id="modalTitle">Add Internet Plan</h2>
-            <button type="button" class="internet-close" onclick="closePlanModal()">&times;</button>
+            <button aria-label="Close" type="button" class="internet-close" onclick="closePlanModal()"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <div class="internet-modal-body">

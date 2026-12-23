@@ -167,7 +167,7 @@ if (!isset($visible_tabs[$active_tab])) $active_tab = $first_tab;
     <div class="page-hero">
         <div>
             <h1><i class="fas fa-gauge-high"></i> Dashboard</h1>
-            <p>Welcome back, <?= htmlspecialchars($_SESSION['full_name'] ?? $role) ?> &mdash; <?= date('l, d F Y') ?></p>
+            <p>Welcome back, <?= htmlspecialchars($_SESSION['full_name'] ?? $role) ?>, <?= date('l, d F Y') ?></p>
         </div>
         <div class="hero-actions">
             <?php if ($is_admin): ?>

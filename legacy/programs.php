@@ -243,7 +243,7 @@ $currencies = [
                                     <div class="duration-cell">
                                         <span class="range">
                                             <?= date('M Y', strtotime($p['start_date'])) ?>
-                                            &rarr;
+                                            to
                                             <?= date('M Y', strtotime($p['end_date'])) ?>
                                         </span>
                                     </div>
@@ -314,7 +314,7 @@ $currencies = [
     <div class="modal-card">
         <div class="modal-head">
             <h3><i class="fas fa-plus-circle" style="color:var(--brand-500);margin-right:8px;"></i>Add New Program</h3>
-            <button class="modal-close" onclick="closeModal('addProgramModal')" aria-label="Close">&times;</button>
+            <button class="modal-close" onclick="closeModal('addProgramModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST" action="includes/programs-process.php" enctype="multipart/form-data">
@@ -430,7 +430,7 @@ $currencies = [
     <div class="modal-card">
         <div class="modal-head">
             <h3><i class="fas fa-edit" style="color:var(--brand-500);margin-right:8px;"></i>Edit Program</h3>
-            <button class="modal-close" onclick="closeModal('editProgramModal')" aria-label="Close">&times;</button>
+            <button class="modal-close" onclick="closeModal('editProgramModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <?php if ($edit_program): ?>
@@ -543,7 +543,7 @@ $currencies = [
     <div class="modal-card modal-sm">
         <div class="modal-head">
             <h3><i class="fas fa-trash" style="color:var(--red-fg);margin-right:8px;"></i>Delete Program</h3>
-            <button class="modal-close" onclick="closeModal('deleteModal')" aria-label="Close">&times;</button>
+            <button class="modal-close" onclick="closeModal('deleteModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST" action="includes/programs-process.php">

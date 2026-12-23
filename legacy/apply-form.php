@@ -655,7 +655,7 @@ $cssVersion = @filemtime(dirname(__DIR__) . '/public/css/apply-form.css') ?: 1;
     </form>
 <?php endif; ?>
 
-<p class="af-foot"><?= $canDraft ? 'Use Save draft to keep your answers in your applicant account.' : 'Your answers are kept on this device until you submit.' ?> &middot; <?= af_e($brandName) ?></p>
+<p class="af-foot"><?= $canDraft ? 'Use Save draft to keep your answers in your applicant account.' : 'Your answers are kept on this device until you submit.' ?> | <?= af_e($brandName) ?></p>
 </main>
 
 <script src="js/apply-form.js?v=<?= (int)(@filemtime(dirname(__DIR__) . '/public/js/apply-form.js') ?: 1) ?>"></script>

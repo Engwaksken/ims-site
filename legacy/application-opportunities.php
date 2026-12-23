@@ -329,7 +329,7 @@ function opp_link_label(array $opp, array $lists): string
     <div class="modal-content ao-modal-wide">
         <div class="modal-header">
             <h3><i class="fas fa-plus-circle" aria-hidden="true"></i> Create Application Opportunity</h3>
-            <button type="button" class="modal-close" onclick="closeModal('createOpportunityModal')">&times;</button>
+            <button aria-label="Close" type="button" class="modal-close" onclick="closeModal('createOpportunityModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <form method="POST" action="includes/opportunity-process.php" id="opportunityForm" data-form-tabs="label-sections">
@@ -358,7 +358,7 @@ function opp_link_label(array $opp, array $lists): string
                                 <option value="<?= (int)$cohort['cohort_id'] ?>">
                                     <?= h($cohort['cohort_name']) ?>
                                     <?php if (!empty($cohort['start_date'])): ?>
-                                        — <?= date('M Y', strtotime((string)$cohort['start_date'])) ?>
+                                        - <?= date('M Y', strtotime((string)$cohort['start_date'])) ?>
                                     <?php endif; ?>
                                 </option>
                             <?php endforeach; ?>
@@ -386,7 +386,7 @@ function opp_link_label(array $opp, array $lists): string
                         <div class="html-toolbar">
                             <button type="button" class="btn btn-soft btn-sm" onclick="wrapHtml('description','<strong>','</strong>')"><b>B</b></button>
                             <button type="button" class="btn btn-soft btn-sm" onclick="wrapHtml('description','<p>','</p>')">P</button>
-                            <button type="button" class="btn btn-soft btn-sm" onclick="wrapHtml('description','<ul><li>','</li></ul>')">• List</button>
+                            <button type="button" class="btn btn-soft btn-sm" onclick="wrapHtml('description','<ul><li>','</li></ul>')"><i class="fas fa-list-ul" aria-hidden="true"></i> List</button>
                         </div>
                         <textarea id="description" name="description" class="form-control" required placeholder="<p>Short introduction...</p>"></textarea>
                         <div class="form-hint">Allowed HTML: &lt;p&gt;, &lt;br&gt;, &lt;strong&gt;, &lt;b&gt;, &lt;em&gt;, &lt;i&gt;, &lt;ul&gt;, &lt;ol&gt;, &lt;li&gt;, &lt;a&gt;, &lt;h2&gt;, &lt;h3&gt;, &lt;h4&gt;.</div>
@@ -451,7 +451,7 @@ function opp_link_label(array $opp, array $lists): string
                     <div class="form-group full">
                         <label class="form-label" for="guide_url">Guide Link</label>
                         <input type="text" id="guide_url" name="guide_url" class="form-control" pattern="\s*(https?://.+|[^\s:]+\.[^\s]+|<iframe.+)" title="Enter a full web address starting with https://, or paste an iframe embed code" placeholder="https://...">
-                        <div class="form-hint">Shown inside the Details step of the application form, after Required Documents. Paste a link to a PDF, YouTube / Vimeo video, Google Doc, Slides or Drive file, Canva design or web page, or a full &lt;iframe&gt; embed code. Google files must be shared as &ldquo;Anyone with the link&rdquo;. Some websites do not allow embedding; applicants can always open the guide in a new tab.</div>
+                        <div class="form-hint">Shown inside the Details step of the application form, after Required Documents. Paste a link to a PDF, YouTube / Vimeo video, Google Doc, Slides or Drive file, Canva design or web page, or a full &lt;iframe&gt; embed code. Google files must be shared as &quot;Anyone with the link&quot;. Some websites do not allow embedding; applicants can always open the guide in a new tab.</div>
                     </div>
 
                     <div class="form-section-label">Dates &amp; Capacity</div>

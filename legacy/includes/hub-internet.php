@@ -152,7 +152,7 @@ function hubinet_online_picker(array $online): string
     if (!$online) {
         return $html . '<p class="dr-pick-empty">No unregistered devices are online right now. Type the MAC address above.</p></details>';
     }
-    $html .= '<input type="search" class="form-control dr-pick-search" placeholder="Search name, maker, IP or MAC…" aria-label="Search devices online now" autocomplete="off">'
+    $html .= '<input type="search" class="form-control dr-pick-search" placeholder="Search name, maker, IP or MAC..." aria-label="Search devices online now" autocomplete="off">'
         . '<div class="dr-pick-list">';
     foreach ($online as $o) {
         $mac = (string)$o['mac_address'];
@@ -161,7 +161,7 @@ function hubinet_online_picker(array $online): string
         $pfName = trim((string)($o['pf']['descr'] ?? ''));
         $name = $host ?: $pfName ?: ($vendor !== '' ? $vendor . ' device' : 'Unnamed device');
         $ip = (string)($o['ip_address'] ?? '');
-        $meta = $mac . ($ip !== '' ? ' · ' . $ip : '') . ($vendor !== '' ? ' · ' . $vendor : '') . (hubinet_is_random_mac($mac) ? ' · private MAC' : '');
+        $meta = $mac . ($ip !== '' ? ' | ' . $ip : '') . ($vendor !== '' ? ' | ' . $vendor : '') . (hubinet_is_random_mac($mac) ? ' | private MAC' : '');
         $search = mb_strtolower($name . ' ' . $vendor . ' ' . $ip . ' ' . str_replace([':', '-', '.'], '', $mac) . ' ' . $pfName);
         $html .= '<button type="button" class="dr-pick-dev" aria-pressed="false" data-mac="' . $h($mac) . '" data-label="' . $h($host ?: $pfName ?: $vendor) . '" data-search="' . $h($search) . '">'
             . '<span><strong>' . $h($name) . '</strong><small>' . $h($meta) . '</small></span>'
@@ -516,7 +516,7 @@ function hubinet_set_device_bw(mysqli $conn, array $deviceIds, ?int $downKbps, ?
     return $n;
 }
 
-/** "↓ 10 / ↑ 5 Mbps", or "No limit". */
+/** "Down 10 Mbps / Up 5 Mbps", or "No limit". */
 function hubinet_speed_label(array $device): string
 {
     $down = hubnet_mbps_label(isset($device['bw_down_kbps']) ? (int)$device['bw_down_kbps'] : null);
@@ -524,7 +524,7 @@ function hubinet_speed_label(array $device): string
     if ($down === '' && $up === '') {
         return 'No limit';
     }
-    return '↓ ' . ($down !== '' ? $down : '∞') . ' / ↑ ' . ($up !== '' ? $up : '∞') . ' Mbps';
+    return 'Down ' . ($down !== '' ? $down . ' Mbps' : 'no limit') . ' / Up ' . ($up !== '' ? $up . ' Mbps' : 'no limit');
 }
 
 /**
@@ -926,7 +926,7 @@ function hubinet_pfsense_page(array $settings, string $kind): string
     if ($contacts['email'] !== '') {
         $help[] = 'Email <strong>' . hubinet_h($contacts['email']) . '</strong>';
     }
-    $helpLine = 'Need help? Ask at reception' . ($help ? '<br>' . implode(' &middot; ', $help) : '') . '.';
+    $helpLine = 'Need help? Ask at reception' . ($help ? '<br>' . implode(' | ', $help) : '') . '.';
 
     $icon = [
         'wifi' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M2 9a15 15 0 0 1 20 0"/><circle cx="12" cy="19.5" r="1"/></svg>',
@@ -945,7 +945,7 @@ function hubinet_pfsense_page(array $settings, string $kind): string
         $noscript = '';
     } else {
         $body = '<div id="checking" class="state"><div class="ic wait">' . $icon['spin'] . '</div>'
-            . '<h2>Opening the Wi-Fi sign-in&hellip;</h2><p class="muted">One moment please.</p>'
+            . '<h2>Opening the Wi-Fi sign-in...</h2><p class="muted">One moment please.</p>'
             . '<a class="btn ghost" id="go" href="' . $signin . '">Continue to sign in</a></div>'
             . '<div id="offline" class="state" hidden><div class="ic off">' . $icon['off'] . '</div>'
             . '<h2>No internet connection right now</h2>'
@@ -975,7 +975,7 @@ function hubinet_pfsense_page(array $settings, string $kind): string
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>' . hubinet_h($title . ' · ' . $name) . '</title>
+<title>' . hubinet_h($title . ' | ' . $name) . '</title>
 ' . $noscript . '
 <style>
 :root { --brand: ' . $c . '; --brand-dark: ' . $cDark . '; --on-brand: ' . $onBrand . '; --ink: #111827; --muted: #6b7280; --line: #e5e7eb; --bg: #f3f4f6; --card: #fff; --soft: #f9fafb; }

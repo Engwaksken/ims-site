@@ -670,7 +670,7 @@ $avg_achievement = $quarters_completed > 0 ? round($total_achievement / $quarter
     <div class="modal-card vk-modal-md">
         <div class="modal-head">
             <h3><i class="fas fa-comment" aria-hidden="true"></i> Add Comment</h3>
-            <button type="button" class="modal-close" onclick="closeModal('addCommentModal')" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close" onclick="closeModal('addCommentModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST" action="kpi-process">
@@ -720,7 +720,7 @@ $avg_achievement = $quarters_completed > 0 ? round($total_achievement / $quarter
     <div class="modal-card vk-modal-md">
         <div class="modal-head">
             <h3><i class="fas fa-chart-line" aria-hidden="true"></i> Update Progress</h3>
-            <button type="button" class="modal-close" onclick="closeModal('updateProgressModal')" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close" onclick="closeModal('updateProgressModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST" action="kpi-process">
@@ -777,7 +777,7 @@ $avg_achievement = $quarters_completed > 0 ? round($total_achievement / $quarter
     <div class="modal-card vk-modal-sm">
         <div class="modal-head vk-approve-head">
             <h3><i class="fas fa-check-circle" aria-hidden="true"></i> Approve KPI</h3>
-            <button type="button" class="modal-close" onclick="closeModal('approveModal')" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close" onclick="closeModal('approveModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST" action="kpi-process">
@@ -811,7 +811,7 @@ $avg_achievement = $quarters_completed > 0 ? round($total_achievement / $quarter
     <div class="modal-card vk-modal-md">
         <div class="modal-head vk-reject-head">
             <h3><i class="fas fa-times-circle" aria-hidden="true"></i> Reject KPI</h3>
-            <button type="button" class="modal-close" onclick="closeModal('rejectModal')" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close" onclick="closeModal('rejectModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST" action="kpi-process">

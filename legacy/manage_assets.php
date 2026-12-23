@@ -670,7 +670,7 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
     <div class="modal-card">
         <div class="modal-head">
             <h3>Add Asset</h3>
-            <button class="modal-close" onclick="closeModal('addAssetModal')">&times;</button>
+            <button aria-label="Close" class="modal-close" onclick="closeModal('addAssetModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST">
@@ -743,7 +743,7 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
     <div class="modal-card">
         <div class="modal-head">
             <h3 id="importAssetsTitle"><i class="fas fa-file-import" aria-hidden="true"></i> Import Assets from CSV</h3>
-            <button type="button" class="modal-close" onclick="closeModal('importAssetsModal')" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close" onclick="closeModal('importAssetsModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <ol class="import-steps">
@@ -805,7 +805,7 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
     <div class="modal-card">
         <div class="modal-head">
             <h3>Edit Asset</h3>
-            <button class="modal-close" onclick="closeModal('editAssetModal')">&times;</button>
+            <button aria-label="Close" class="modal-close" onclick="closeModal('editAssetModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST">
@@ -887,7 +887,7 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
     <div class="modal-card modal-sm">
         <div class="modal-head">
             <h3>Request Asset</h3>
-            <button class="modal-close" onclick="closeModal('requestAssetModal')">&times;</button>
+            <button aria-label="Close" class="modal-close" onclick="closeModal('requestAssetModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST">
@@ -938,7 +938,7 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
     <div class="modal-card modal-sm">
         <div class="modal-head">
             <h3>Approve / Reject Request</h3>
-            <button class="modal-close" onclick="closeModal('approvalModal')">&times;</button>
+            <button aria-label="Close" class="modal-close" onclick="closeModal('approvalModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST">
@@ -984,7 +984,7 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
     <div class="modal-card modal-sm">
         <div class="modal-head">
             <h3>Return Asset</h3>
-            <button class="modal-close" onclick="closeModal('returnModal')">&times;</button>
+            <button aria-label="Close" class="modal-close" onclick="closeModal('returnModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST">
@@ -1011,7 +1011,7 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
     <div class="modal-card modal-sm">
         <div class="modal-head">
             <h3>Asset Depreciation</h3>
-            <button class="modal-close" onclick="closeModal('depreciationModal')">&times;</button>
+            <button aria-label="Close" class="modal-close" onclick="closeModal('depreciationModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <div class="modal-body">
@@ -1040,7 +1040,7 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
     <div class="modal-card modal-sm">
         <div class="modal-head">
             <h3>Offload Asset</h3>
-            <button class="modal-close" onclick="closeModal('offloadModal')">&times;</button>
+            <button aria-label="Close" class="modal-close" onclick="closeModal('offloadModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <div class="modal-body">

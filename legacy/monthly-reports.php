@@ -411,7 +411,7 @@ include 'includes/header.php';
                         <tbody>
                         <?php foreach ($waiting as $r): ?>
                             <tr>
-                                <td data-label="Staff"><strong><?= $e($r['user_name']) ?></strong><div class="hr-muted"><?= $e(trim(($r['job_title'] ?: '') . ($r['department_name'] ? ' · ' . $r['department_name'] : ''), ' ·')) ?></div></td>
+                                <td data-label="Staff"><strong><?= $e($r['user_name']) ?></strong><div class="hr-muted"><?= $e(trim(($r['job_title'] ?: '') . ($r['department_name'] ? ' | ' . $r['department_name'] : ''), ' |')) ?></div></td>
                                 <td data-label="Month"><?= $e(mr_period_label((string)$r['period'])) ?></td>
                                 <td data-label="Submitted"><?= $e($fmtDate($r['submitted_at'])) ?></td>
                                 <td data-label=""><a class="btn btn-sm btn-primary" href="monthly-reports?view=report&id=<?= (int)$r['report_id'] ?>"><i class="fas fa-clipboard-check" aria-hidden="true"></i> Review</a></td>
@@ -508,7 +508,7 @@ include 'includes/header.php';
                         <?php foreach ($staffList as $s): ?>
                             <tr>
                                 <td data-label="Select"><input type="checkbox" class="hr-sel" name="user_ids[]" value="<?= (int)$s['user_id'] ?>" aria-label="Select <?= $e($s['name']) ?>"></td>
-                                <td data-label="Staff"><strong><?= $e($s['name']) ?></strong><div class="hr-muted"><?= $e($s['role']) ?><?= empty($s['employee_id']) ? ' · no HR profile yet' : '' ?></div></td>
+                                <td data-label="Staff"><strong><?= $e($s['name']) ?></strong><div class="hr-muted"><?= $e($s['role']) ?><?= empty($s['employee_id']) ? ' | no HR profile yet' : '' ?></div></td>
                                 <td data-label="Job title"><?= $e($s['job_title'] ?: '-') ?></td>
                                 <td data-label="Department"><?= $e($s['department_name'] ?: '-') ?></td>
                                 <td data-label="Current supervisor"><?= $s['supervisor_name'] ? $e($s['supervisor_name']) : '<span class="badge badge-warning">None</span>' ?></td>

@@ -881,7 +881,7 @@ body.mb-modal-open { overflow: hidden; }
                                     'd M Y',
                                     strtotime((string)$booking['booking_date'])
                                 )
-                                : '—' ?>
+                                : '-' ?>
                         </td>
 
                         <td>
@@ -890,14 +890,14 @@ body.mb-modal-open { overflow: hidden; }
                                     'h:i A',
                                     strtotime((string)$booking['start_time'])
                                 )
-                                : '—' ?>
+                                : '-' ?>
                             -
                             <?= !empty($booking['end_time'])
                                 ? date(
                                     'h:i A',
                                     strtotime((string)$booking['end_time'])
                                 )
-                                : '—' ?>
+                                : '-' ?>
                         </td>
 
                         <td>
@@ -905,11 +905,11 @@ body.mb-modal-open { overflow: hidden; }
                                 mb_strimwidth(
                                     (string)(
                                         $booking['purpose']
-                                        ?? '—'
+                                        ?? '-'
                                     ),
                                     0,
                                     45,
-                                    '…'
+                                    '...'
                                 )
                             ) ?>
                         </td>
@@ -1104,7 +1104,7 @@ body.mb-modal-open { overflow: hidden; }
                 class="mb-modal-close"
                 onclick="closeBookingModal('bookingViewModal')"
             >
-                &times;
+                <i class="fas fa-times" aria-hidden="true"></i>
             </button>
         </div>
 
@@ -1156,7 +1156,7 @@ body.mb-modal-open { overflow: hidden; }
                 class="mb-modal-close"
                 onclick="closeBookingModal('emailMemberModal')"
             >
-                &times;
+                <i class="fas fa-times" aria-hidden="true"></i>
             </button>
         </div>
 
@@ -1245,7 +1245,7 @@ body.mb-modal-open { overflow: hidden; }
                 class="mb-modal-close"
                 onclick="closeBookingModal('rejectBookingModal')"
             >
-                &times;
+                <i class="fas fa-times" aria-hidden="true"></i>
             </button>
         </div>
 
@@ -1319,7 +1319,7 @@ function bookingEsc(value) {
 
 function formatDateValue(value) {
     if (!value) {
-        return '—';
+        return '-';
     }
 
     const date =
@@ -1354,7 +1354,7 @@ function formatDateValue(value) {
 
 function formatTimeValue(value) {
     if (!value) {
-        return '—';
+        return '-';
     }
 
     const parts =
@@ -1515,12 +1515,12 @@ function openBookingModal(data) {
 
             <div class="mb-detail">
                 <small>Email</small>
-                <strong>${bookingEsc(data.member_email || '—')}</strong>
+                <strong>${bookingEsc(data.member_email || '-')}</strong>
             </div>
 
             <div class="mb-detail">
                 <small>Phone</small>
-                <strong>${bookingEsc(data.member_phone || '—')}</strong>
+                <strong>${bookingEsc(data.member_phone || '-')}</strong>
             </div>
 
             <div class="mb-detail">
@@ -1540,7 +1540,7 @@ function openBookingModal(data) {
 
             <div class="mb-detail full">
                 <small>Purpose</small>
-                <div>${bookingEsc(data.purpose || '—')}</div>
+                <div>${bookingEsc(data.purpose || '-')}</div>
             </div>
 
             ${

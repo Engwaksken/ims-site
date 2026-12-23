@@ -483,7 +483,7 @@ if (isset($_GET['edit'])) {
     <div class="modal-content ms-modal">
         <div class="modal-header">
             <h3><?php echo $edit_space ? 'Edit Space' : 'Add New Space'; ?></h3>
-            <span class="close" onclick="closeModal('addSpaceModal')">&times;</span>
+            <span class="close" onclick="closeModal('addSpaceModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="POST" action="includes/process-space.php" enctype="multipart/form-data" id="spaceForm">

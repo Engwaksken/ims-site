@@ -311,7 +311,7 @@ if ($schemaReady && $_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($result === 'moved') {
             $when = date('l j M', strtotime($newDate)) . ($newTime !== '' ? ' at ' . $newTime : '');
             if ((int)$scopeTask['assigned_to'] !== $uid) {
-                notify_user((int)$scopeTask['assigned_to'], 'A task was moved', $scopeTask['title'] . ' · now ' . $when, 'info', $taskId, 'employee_task');
+                notify_user((int)$scopeTask['assigned_to'], 'A task was moved', $scopeTask['title'] . ' | now ' . $when, 'info', $taskId, 'employee_task');
             }
             $_SESSION['notification'] = ['message' => 'Task moved to ' . $when . '.', 'type' => 'success'];
         }
@@ -359,7 +359,7 @@ if ($schemaReady && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $reassign->execute(); $reassign->close();
             if ($collabReady) task_collab_remove($conn, [$taskId, $ruleId], [$newAssignee]);
             if ($newAssignee !== $uid) {
-                notify_user($newAssignee, 'A task was assigned to you', $taskTitle . ($wholeSeries ? ' · repeating' : ' · Due ' . $scopeTask['task_date']), 'info', $wholeSeries && $ruleId ? $ruleId : $taskId, 'employee_task');
+                notify_user($newAssignee, 'A task was assigned to you', $taskTitle . ($wholeSeries ? ' | repeating' : ' | Due ' . $scopeTask['task_date']), 'info', $wholeSeries && $ruleId ? $ruleId : $taskId, 'employee_task');
             }
             $messages[] = 'Task assigned.';
         }
@@ -471,7 +471,7 @@ if ($schemaReady && $_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($userId !== $uid) notify_user($userId, 'You were invited to tasks', $inviter . ' invited you to: ' . $summarise($titles), 'info', 0, 'employee_task');
         }
         foreach ($movedForOthers as $userId => $titles) {
-            notify_user($userId, 'Tasks were moved', $summarise($titles) . ' · now ' . date('D j M', strtotime($newDate)), 'info', 0, 'employee_task');
+            notify_user($userId, 'Tasks were moved', $summarise($titles) . ' | now ' . date('D j M', strtotime($newDate)), 'info', 0, 'employee_task');
         }
 
         $verb = ['Pending' => 'marked Pending', 'In Progress' => 'marked In Progress', 'Completed' => 'marked Completed', 'move' => 'moved to ' . ($newDate ? date('D j M', strtotime($newDate)) : ''), 'assign' => 'assigned', 'invite' => 'shared', 'delete' => 'deleted'][$bulk];
@@ -583,7 +583,7 @@ if ($schemaReady && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $conn->commit();
                 if ($assignedTo !== $uid) {
                     $summary = $created === 1 ? $items[0]['title'] : $created . ' tasks, starting with ' . $items[0]['title'];
-                    notify_user($assignedTo, $created === 1 ? 'A task was assigned to you' : 'Tasks were assigned to you', $summary . ' · ' . ($isRecurring ? task_repeat_label($recurrenceDays) : 'Due ' . $taskDate), 'info', $firstId, 'employee_task');
+                    notify_user($assignedTo, $created === 1 ? 'A task was assigned to you' : 'Tasks were assigned to you', $summary . ' | ' . ($isRecurring ? task_repeat_label($recurrenceDays) : 'Due ' . $taskDate), 'info', $firstId, 'employee_task');
                 }
                 task_generate_recurring_occurrences($conn, $today);
                 $_SESSION['notification'] = ['message' => $created === 1 ? 'Task added.' : $created . ' tasks added.', 'type' => 'success'];
@@ -610,7 +610,7 @@ if ($schemaReady && $_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($ok) {
                 $conn->commit();
                 if ($assignedTo !== (int)$scopeTask['assigned_to'] && $assignedTo !== $uid) {
-                    notify_user($assignedTo, 'A task was assigned to you', $title . ' · ' . ($isRecurring ? task_repeat_label($recurrenceDays) : 'Due ' . $taskDate), 'info', $taskId, 'employee_task');
+                    notify_user($assignedTo, 'A task was assigned to you', $title . ' | ' . ($isRecurring ? task_repeat_label($recurrenceDays) : 'Due ' . $taskDate), 'info', $taskId, 'employee_task');
                 }
                 task_generate_recurring_occurrences($conn, $today);
                 $_SESSION['notification'] = ['message' => 'Task updated.', 'type' => 'success'];
@@ -748,7 +748,7 @@ $taskJson = static fn(array $task): string => htmlspecialchars(json_encode([
     'due_time' => !empty($task['task_due_at']) ? substr((string)$task['task_due_at'], 11, 5) : '',
     'assigned_to' => (int)$task['assigned_to'], 'status' => $task['status'],
     'kpi_ref' => $task['kpi_source'] ? $task['kpi_source'] . ':' . $task['kpi_id'] . ($task['kra_id'] ? ':' . $task['kra_id'] : '') : '',
-    'kpi_label' => trim((string)$task['kpi_title'] . ($task['kra_title'] ? ' — KRA: ' . $task['kra_title'] : '')),
+    'kpi_label' => trim((string)$task['kpi_title'] . ($task['kra_title'] ? ' - KRA: ' . $task['kra_title'] : '')),
     'is_recurring' => (int)$task['is_recurring'], 'is_occurrence' => !empty($task['recurrence_parent_id']) ? 1 : 0,
     'repeat' => task_repeat_preset_for($task['recurrence_days'] ?? null),
     'recurrence_days' => array_map('intval', array_filter(explode(',', (string)($task['recurrence_days'] ?? '')))),
@@ -760,9 +760,9 @@ $rulesById = [];
 foreach ($rules as $rule) $rulesById[(int)$rule['task_id']] = $rule;
 $returnQueryString = http_build_query($currentQuery);
 $dayLabel = static function (string $date) use ($today): string {
-    if ($date === $today) return 'Today · ' . date('l j M', strtotime($date));
-    if ($date === date('Y-m-d', strtotime($today . ' +1 day'))) return 'Tomorrow · ' . date('l j M', strtotime($date));
-    if ($date === date('Y-m-d', strtotime($today . ' -1 day'))) return 'Yesterday · ' . date('l j M', strtotime($date));
+    if ($date === $today) return 'Today | ' . date('l j M', strtotime($date));
+    if ($date === date('Y-m-d', strtotime($today . ' +1 day'))) return 'Tomorrow | ' . date('l j M', strtotime($date));
+    if ($date === date('Y-m-d', strtotime($today . ' -1 day'))) return 'Yesterday | ' . date('l j M', strtotime($date));
     return date('l j M Y', strtotime($date));
 };
 $taskTotal = count($tasks) + count($upcoming);
@@ -907,16 +907,16 @@ if (!$schemaReady): ?>
         <div class="form-group">
             <label for="bulkAction">Action</label>
             <select id="bulkAction" name="bulk_action" class="form-control" required>
-                <option value="">Choose…</option>
+                <option value="">Choose...</option>
                 <optgroup label="Status">
                     <option value="Pending">Mark Pending</option>
                     <option value="In Progress">Mark In Progress</option>
                     <option value="Completed">Mark Completed</option>
                 </optgroup>
                 <optgroup label="Change">
-                    <option value="move" data-owner-only>Move to another day…</option>
-                    <option value="assign" data-owner-only>Assign to…</option>
-                    <?php if ($collabReady): ?><option value="invite" data-owner-only>Invite staff…</option><?php endif; ?>
+                    <option value="move" data-owner-only>Move to another day...</option>
+                    <option value="assign" data-owner-only>Assign to...</option>
+                    <?php if ($collabReady): ?><option value="invite" data-owner-only>Invite staff...</option><?php endif; ?>
                     <option value="delete" data-owner-only>Delete</option>
                 </optgroup>
             </select>
@@ -929,7 +929,7 @@ if (!$schemaReady): ?>
             </select>
         </div>
         <?php if ($collabReady): ?>
-        <div class="form-group task-hidden" data-bulk-for="invite"><label for="bulkInvite">Invite (hold Ctrl or ⌘ to pick several)</label>
+        <div class="form-group task-hidden" data-bulk-for="invite"><label for="bulkInvite">Invite (hold Ctrl or Command to pick several)</label>
             <select id="bulkInvite" name="bulk_invite[]" class="form-control" multiple size="4">
                 <?php foreach ($users as $user): if ((int)$user['user_id'] === $uid) continue; ?><option value="<?= (int)$user['user_id'] ?>"><?= $escape($user['full_name']) ?></option><?php endforeach; ?>
             </select>
@@ -969,7 +969,7 @@ if (!$schemaReady): ?>
                         if ($task['kpi_title']) $meta[] = 'KPI: ' . $task['kpi_title'];
                         if ($task['kra_title']) $meta[] = 'KRA: ' . $task['kra_title'];
                         if (!empty($task['reminder_at']) && !$upcomingTask) $meta[] = 'Reminder ' . date('d M, H:i', strtotime((string)$task['reminder_at']));
-                        echo $escape(implode(' · ', $meta));
+                        echo $escape(implode(' | ', $meta));
                         if ($task['details']) echo "\n" . $escape($task['details']);
                     ?></div>
                 </div>
@@ -1025,7 +1025,7 @@ if (!$schemaReady): ?>
         <div class="task-rule-row">
             <div>
                 <strong><?= $escape($rule['title']) ?></strong> <?php if ($ended): ?><span class="badge badge-secondary">Ended</span><?php endif; ?>
-                <div class="task-meta"><?= $escape(implode(' · ', array_filter([
+                <div class="task-meta"><?= $escape(implode(' | ', array_filter([
                     $personId !== $uid ? 'Assigned to ' . $rule['assignee_name'] : null,
                     task_repeat_label($rule['recurrence_days']),
                     $peopleFor($rule) ? 'With ' . implode(', ', array_column($peopleFor($rule), 'full_name')) : null,
@@ -1053,7 +1053,7 @@ if (!$schemaReady): ?>
 <div class="task-modal" id="taskFormModal" hidden>
 <div class="task-modal-backdrop" data-close-modal></div>
 <section class="task-modal-card" role="dialog" aria-modal="true" aria-labelledby="taskModalTitle">
-    <div class="task-modal-head"><h3 id="taskModalTitle">Add tasks</h3><button type="button" class="task-close" data-close-modal aria-label="Close">&times;</button></div>
+    <div class="task-modal-head"><h3 id="taskModalTitle">Add tasks</h3><button type="button" class="task-close" data-close-modal aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button></div>
     <form method="post" id="taskForm">
     <div class="task-modal-body">
         <?= csrf_field() ?>
@@ -1063,7 +1063,7 @@ if (!$schemaReady): ?>
 
         <div class="task-items" id="taskItems"></div>
         <button type="button" class="btn btn-secondary btn-sm" id="addTaskItem"><i class="fas fa-plus"></i> Add another task</button>
-        <p class="task-hidden" id="occurrenceNote" style="margin:10px 0 0;color:var(--ink-400)">This is one day of a repeating task. Changes here apply to this day only. To change every day, edit it under “Repeating tasks”.</p>
+        <p class="task-hidden" id="occurrenceNote" style="margin:10px 0 0;color:var(--ink-400)">This is one day of a repeating task. Changes here apply to this day only. To change every day, edit it under "Repeating tasks".</p>
         <hr>
         <p id="sharedNote" style="margin:0 0 10px;color:var(--ink-400)">These settings apply to every task above.</p>
         <div class="task-form-grid">
@@ -1080,7 +1080,7 @@ if (!$schemaReady): ?>
             <div class="form-group wide"><label for="kpiRef">Linked KPI / KRA</label>
                 <select id="kpiRef" name="kpi_ref" class="form-control">
                     <option value="">No KPI link</option>
-                    <?php foreach ($kpis as $kpi): ?><option value="<?= $escape($kpi['ref']) ?>"><?= $escape($kpi['title']) ?><?= $kpi['kra_title'] ? ' — KRA: ' . $escape($kpi['kra_title']) : '' ?> · <?= $escape($kpi['owner_name']) ?></option><?php endforeach; ?>
+                    <?php foreach ($kpis as $kpi): ?><option value="<?= $escape($kpi['ref']) ?>"><?= $escape($kpi['title']) ?><?= $kpi['kra_title'] ? ' - KRA: ' . $escape($kpi['kra_title']) : '' ?> | <?= $escape($kpi['owner_name']) ?></option><?php endforeach; ?>
                 </select>
             </div>
             <div class="form-group task-status-field"><label for="taskStatus">Status</label>
@@ -1090,8 +1090,8 @@ if (!$schemaReady): ?>
                 <select id="taskRepeat" name="repeat" class="form-control">
                     <option value="none">Does not repeat</option>
                     <option value="daily">Every day</option>
-                    <option value="weekdays">Every weekday (Mon–Fri)</option>
-                    <option value="custom">On chosen days…</option>
+                    <option value="weekdays">Every weekday (Mon-Fri)</option>
+                    <option value="custom">On chosen days...</option>
                 </select>
             </div>
             <fieldset class="form-group wide task-repeat-days-field task-hidden" style="border:0;padding:0;margin:0">
@@ -1125,7 +1125,7 @@ if (!$schemaReady): ?>
 <div class="task-modal" id="taskMoveModal" hidden>
 <div class="task-modal-backdrop" data-close-modal></div>
 <section class="task-modal-card" role="dialog" aria-modal="true" aria-labelledby="taskMoveTitle" style="max-width:480px">
-    <div class="task-modal-head"><h3 id="taskMoveTitle">Move task</h3><button type="button" class="task-close" data-close-modal aria-label="Close">&times;</button></div>
+    <div class="task-modal-head"><h3 id="taskMoveTitle">Move task</h3><button type="button" class="task-close" data-close-modal aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button></div>
     <form method="post">
     <div class="task-modal-body">
         <?= csrf_field() ?>
@@ -1153,7 +1153,7 @@ if (!$schemaReady): ?>
 <div class="task-modal" id="taskShareModal" hidden>
 <div class="task-modal-backdrop" data-close-modal></div>
 <section class="task-modal-card" role="dialog" aria-modal="true" aria-labelledby="taskShareTitle" style="max-width:560px">
-    <div class="task-modal-head"><h3 id="taskShareTitle">Assign &amp; invite staff</h3><button type="button" class="task-close" data-close-modal aria-label="Close">&times;</button></div>
+    <div class="task-modal-head"><h3 id="taskShareTitle">Assign &amp; invite staff</h3><button type="button" class="task-close" data-close-modal aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button></div>
     <form method="post">
     <div class="task-modal-body">
         <?= csrf_field() ?>
@@ -1201,7 +1201,7 @@ if (!$schemaReady): ?>
 <div class="task-modal" id="taskConfirmModal" hidden>
 <div class="task-modal-backdrop" data-close-modal></div>
 <section class="task-modal-card" role="dialog" aria-modal="true" aria-labelledby="taskConfirmTitle" style="max-width:470px">
-    <div class="task-modal-head"><h3 id="taskConfirmTitle">Confirm</h3><button type="button" class="task-close" data-close-modal aria-label="Close">&times;</button></div>
+    <div class="task-modal-head"><h3 id="taskConfirmTitle">Confirm</h3><button type="button" class="task-close" data-close-modal aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button></div>
     <form method="post" id="taskConfirmForm">
     <div class="task-modal-body">
         <?= csrf_field() ?>
@@ -1219,7 +1219,7 @@ if (!$schemaReady): ?>
 <div class="task-modal" id="taskImportModal" hidden>
 <div class="task-modal-backdrop" data-close-modal></div>
 <section class="task-modal-card" role="dialog" aria-modal="true" aria-labelledby="taskImportTitle" style="max-width:660px">
-    <div class="task-modal-head"><h3 id="taskImportTitle"><i class="fas fa-file-excel" style="color:var(--task-brand)"></i> Import tasks from Excel</h3><button type="button" class="task-close" data-close-modal aria-label="Close">&times;</button></div>
+    <div class="task-modal-head"><h3 id="taskImportTitle"><i class="fas fa-file-excel" style="color:var(--task-brand)"></i> Import tasks from Excel</h3><button type="button" class="task-close" data-close-modal aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button></div>
     <form method="post" enctype="multipart/form-data">
     <div class="task-modal-body">
         <?= csrf_field() ?>
@@ -1361,7 +1361,7 @@ if (!$schemaReady): ?>
         catch (e) { window.showNotification?.('Could not open this task for editing', 'danger'); }
     }));
     document.querySelectorAll('.task-confirm').forEach(button => button.addEventListener('click', () => {
-        const mode = button.dataset.mode, title = '“' + button.dataset.title + '”';
+        const mode = button.dataset.mode, title = '"' + button.dataset.title + '"';
         const text = {
             move: ['Move to today', 'Move ' + title + ' to today?', 'Move task', 'btn btn-primary'],
             leave: ['Leave task', 'Leave ' + title + '? It will no longer appear in your tasks.', 'Leave task', 'btn btn-danger'],

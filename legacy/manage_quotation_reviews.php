@@ -692,7 +692,7 @@ $stmt->close();
     <div class="modal-card modal-sm">
         <div class="modal-head">
             <h3>Invite Staff Reviewer</h3>
-            <button class="modal-close" onclick="closeModal('inviteReviewerModal')">&times;</button>
+            <button aria-label="Close" class="modal-close" onclick="closeModal('inviteReviewerModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <div class="modal-body">

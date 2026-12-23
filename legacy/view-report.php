@@ -190,13 +190,13 @@ $context_type = 'All';
 if ($program_id) {
     $res = vr_query($conn, "SELECT program_name, program_code FROM programs WHERE id = :program_id LIMIT 1", $vr_params);
     if ($res && $row = $res->fetch_assoc()) {
-        $context_name = h(($row['program_code'] ?? '') . ' — ' . ($row['program_name'] ?? ''));
+        $context_name = h(($row['program_code'] ?? '') . ' - ' . ($row['program_name'] ?? ''));
         $context_type = 'Program';
     }
 } elseif ($project_id) {
     $res = vr_query($conn, "SELECT project_name, project_code FROM projects WHERE project_id = :project_id LIMIT 1", $vr_params);
     if ($res && $row = $res->fetch_assoc()) {
-        $context_name = h(($row['project_code'] ?? '') . ' — ' . ($row['project_name'] ?? ''));
+        $context_name = h(($row['project_code'] ?? '') . ' - ' . ($row['project_name'] ?? ''));
         $context_type = 'Project';
     }
 }
@@ -709,7 +709,7 @@ td{padding:6px;border-bottom:1px solid #f3f4f6}
 <div class="cover">
     <h1><?= h($report_title) ?></h1>
     <div class="meta-row">
-        <div class="meta-pill">Period: <?= date('d M Y', strtotime($start_date)) ?> — <?= date('d M Y', strtotime($end_date)) ?></div>
+        <div class="meta-pill">Period: <?= date('d M Y', strtotime($start_date)) ?> to <?= date('d M Y', strtotime($end_date)) ?></div>
         <div class="meta-pill">Scope: <?= $context_name ?></div>
         <div class="meta-pill">Generated: <?= date('d M Y H:i') ?></div>
         <?php if (!empty($_SESSION['full_name'])): ?>
@@ -971,7 +971,7 @@ switch ($report_type):
 endswitch;
 ?>
 
-<div class="pdf-foot">Confidential · <?= h($report_title) ?> · <?= date('Y') ?></div>
+<div class="pdf-foot">Confidential | <?= h($report_title) ?> | <?= date('Y') ?></div>
 </body>
 </html>
 <?php
@@ -1015,9 +1015,9 @@ $vr_ach_cls = static fn(float $pct): string => $pct >= 100 ? 'vr-ach-high' : ($p
         <div>
             <h1><i class="fas fa-file-alt" aria-hidden="true"></i> <?= h($report_title) ?></h1>
             <p>
-                <i class="fas fa-calendar-alt" aria-hidden="true"></i> <?= date('d M Y', strtotime($start_date)) ?> &ndash; <?= date('d M Y', strtotime($end_date)) ?>
-                &middot; <i class="fas <?= $context_type === 'Program' ? 'fa-sitemap' : ($context_type === 'Project' ? 'fa-project-diagram' : 'fa-globe') ?>" aria-hidden="true"></i> <?= $context_name ?>
-                &middot; Generated <?= date('d M Y H:i') ?>
+                <i class="fas fa-calendar-alt" aria-hidden="true"></i> <?= date('d M Y', strtotime($start_date)) ?> - <?= date('d M Y', strtotime($end_date)) ?>
+                | <i class="fas <?= $context_type === 'Program' ? 'fa-sitemap' : ($context_type === 'Project' ? 'fa-project-diagram' : 'fa-globe') ?>" aria-hidden="true"></i> <?= $context_name ?>
+                | Generated <?= date('d M Y H:i') ?>
             </p>
         </div>
 
@@ -1660,7 +1660,7 @@ switch ($report_type):
                             <thead><tr><th>Category</th><th>Count</th></tr></thead>
                             <tbody>
                             <tr><td>Achieved (=100%)</td><td><strong class="vr-ach-high"><?= number_format((int)($ind['achieved'] ?? 0)) ?></strong></td></tr>
-                            <tr><td>Partial (50–99%)</td><td><strong class="vr-ach-mid"><?= number_format((int)($ind['partial'] ?? 0)) ?></strong></td></tr>
+                            <tr><td>Partial (50-99%)</td><td><strong class="vr-ach-mid"><?= number_format((int)($ind['partial'] ?? 0)) ?></strong></td></tr>
                             <tr><td>Low (&lt;50%)</td><td><strong class="vr-ach-low"><?= number_format((int)($ind['low'] ?? 0)) ?></strong></td></tr>
                             <tr class="vr-total-row">
                                 <td>Total</td>

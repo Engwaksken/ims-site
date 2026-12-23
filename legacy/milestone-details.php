@@ -157,10 +157,10 @@ $sql = "
         CASE
             WHEN (m.entity_type = 'Project' AND m.entity_id IS NOT NULL)
               OR (m.entity_type IS NULL AND m.project_id IS NOT NULL)
-                THEN CONCAT(COALESCE(p.project_code,''), ' – ', COALESCE(p.project_name,''))
+                THEN CONCAT(COALESCE(p.project_code,''), ' - ', COALESCE(p.project_name,''))
             WHEN (m.entity_type = 'Program' AND m.entity_id IS NOT NULL)
               OR (m.entity_type IS NULL AND m.program_id IS NOT NULL)
-                THEN CONCAT(COALESCE(pr.program_code,''), ' – ', COALESCE(pr.program_name,''))
+                THEN CONCAT(COALESCE(pr.program_code,''), ' - ', COALESCE(pr.program_name,''))
             ELSE 'Unknown'
         END AS entity_name,
         CASE

@@ -235,7 +235,7 @@ $status_badge = [
                                     <div class="duration-cell">
                                         <span class="range">
                                             <?= date('M Y', strtotime($p['start_date'])) ?>
-                                            &rarr;
+                                            to
                                             <?= date('M Y', strtotime($p['end_date'])) ?>
                                         </span>
                                     </div>
@@ -306,7 +306,7 @@ $status_badge = [
     <div class="modal-card">
         <div class="modal-head">
             <h3><i class="fas fa-plus-circle" style="color:var(--brand-500);margin-right:8px;"></i>Add New Project</h3>
-            <button class="modal-close" onclick="closeModal('addProjectModal')" aria-label="Close">&times;</button>
+            <button class="modal-close" onclick="closeModal('addProjectModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST" action="includes/projects-process.php" enctype="multipart/form-data">
@@ -421,7 +421,7 @@ $status_badge = [
     <div class="modal-card">
         <div class="modal-head">
             <h3><i class="fas fa-edit" style="color:var(--brand-500);margin-right:8px;"></i>Edit Project</h3>
-            <button class="modal-close" onclick="closeModal('editProjectModal')" aria-label="Close">&times;</button>
+            <button class="modal-close" onclick="closeModal('editProjectModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <?php if ($edit_project): ?>
@@ -533,7 +533,7 @@ $status_badge = [
     <div class="modal-card modal-sm">
         <div class="modal-head">
             <h3><i class="fas fa-trash" style="color:var(--red-fg);margin-right:8px;"></i>Delete Project</h3>
-            <button class="modal-close" onclick="closeModal('deleteModal')" aria-label="Close">&times;</button>
+            <button class="modal-close" onclick="closeModal('deleteModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST" action="includes/projects-process.php">

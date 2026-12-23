@@ -264,10 +264,10 @@ include 'includes/header.php';
                             ?>
                                 <li class="its-entry <?= $class ?>">
                                     <?php if ($c['kind'] === 'event'): ?>
-                                        <i class="fas fa-circle-info" aria-hidden="true"></i> <?= $escape($c['body']) ?> · <?= $escape($c['full_name'] ?? '') ?> · <time datetime="<?= $escape(date('c', (int)strtotime((string)$c['created_at']))) ?>"><?= $escape($when) ?></time>
+                                        <i class="fas fa-circle-info" aria-hidden="true"></i> <?= $escape($c['body']) ?> | <?= $escape($c['full_name'] ?? '') ?> | <time datetime="<?= $escape(date('c', (int)strtotime((string)$c['created_at']))) ?>"><?= $escape($when) ?></time>
                                     <?php else: ?>
                                         <div class="its-entry-head">
-                                            <span><strong><?= $escape((int)$c['user_id'] === $uid ? 'You' : ($c['full_name'] ?? 'Unknown')) ?></strong><?= $fromIt ? ' · IT support' : '' ?><?= $c['kind'] === 'note' ? ' · <i class="fas fa-lock" aria-hidden="true"></i> internal note' : '' ?></span>
+                                            <span><strong><?= $escape((int)$c['user_id'] === $uid ? 'You' : ($c['full_name'] ?? 'Unknown')) ?></strong><?= $fromIt ? ' | IT support' : '' ?><?= $c['kind'] === 'note' ? ' | <i class="fas fa-lock" aria-hidden="true"></i> internal note' : '' ?></span>
                                             <time datetime="<?= $escape(date('c', (int)strtotime((string)$c['created_at']))) ?>"><?= $escape($when) ?></time>
                                         </div>
                                         <div class="its-entry-body"><?= $escape($c['body']) ?></div>
@@ -288,7 +288,7 @@ include 'includes/header.php';
                         <input type="hidden" name="ticket_id" value="<?= $tid ?>">
                         <div class="form-group">
                             <label for="itsReply" class="sr-only">Message</label>
-                            <textarea id="itsReply" name="body" class="form-control" rows="4" maxlength="5000" required placeholder="<?= $isRequester ? 'Add details, answer a question from IT, or tell them it is still not working.' : 'Reply to ' . $escape($ticket['requester_name']) . '…' ?>"></textarea>
+                            <textarea id="itsReply" name="body" class="form-control" rows="4" maxlength="5000" required placeholder="<?= $isRequester ? 'Add details, answer a question from IT, or tell them it is still not working.' : 'Reply to ' . $escape($ticket['requester_name']) . '...' ?>"></textarea>
                             <?php if ($isRequester && !$active): ?><p class="form-hint">Sending a message reopens this request.</p><?php endif; ?>
                         </div>
                         <div class="its-actions">
@@ -340,7 +340,7 @@ include 'includes/header.php';
                                 <select id="itsAssignee" name="assigned_to" class="form-control">
                                     <option value="0">Unassigned</option>
                                     <?php foreach ($handlers as $h): ?>
-                                        <option value="<?= (int)$h['user_id'] ?>"<?= (int)$h['user_id'] === (int)$ticket['assigned_to'] ? ' selected' : '' ?>><?= $escape($h['full_name']) ?><?= (int)$h['user_id'] === $uid ? ' (me)' : '' ?> · <?= $escape($h['role']) ?></option>
+                                        <option value="<?= (int)$h['user_id'] ?>"<?= (int)$h['user_id'] === (int)$ticket['assigned_to'] ? ' selected' : '' ?>><?= $escape($h['full_name']) ?><?= (int)$h['user_id'] === $uid ? ' (me)' : '' ?> | <?= $escape($h['role']) ?></option>
                                     <?php endforeach; ?>
                                 </select>
                             </div>
@@ -447,7 +447,7 @@ include 'includes/header.php';
                         'mine' => 'Nothing is assigned to you right now.',
                         'unassigned' => 'Every active request has an owner.',
                         'done' => 'No resolved or closed requests yet.',
-                        default => 'You have no open IT requests. Use “New request” if something is not working.',
+                        default => 'You have no open IT requests. Use "New request" if something is not working.',
                     } ?></p>
                 </div>
             <?php else: ?>
@@ -468,7 +468,7 @@ include 'includes/header.php';
                                 <tr>
                                     <td data-label="Request">
                                         <a class="its-subject" href="it-support?id=<?= (int)$r['ticket_id'] ?>"><?= $escape($r['subject']) ?></a>
-                                        <div class="cell-muted"><?= $escape(its_ref((int)$r['ticket_id'])) ?> · <i class="fas <?= $escape($categories[$r['category']] ?? 'fa-circle-question') ?>" aria-hidden="true"></i> <?= $escape($r['category']) ?><?php if ((int)$r['replies'] > 0): ?> · <i class="fas fa-comment" aria-hidden="true"></i> <?= (int)$r['replies'] ?><?php endif; ?><?php if (!empty($r['attachment_path'])): ?> · <i class="fas fa-paperclip" aria-label="Has attachment"></i><?php endif; ?></div>
+                                        <div class="cell-muted"><?= $escape(its_ref((int)$r['ticket_id'])) ?> | <i class="fas <?= $escape($categories[$r['category']] ?? 'fa-circle-question') ?>" aria-hidden="true"></i> <?= $escape($r['category']) ?><?php if ((int)$r['replies'] > 0): ?> | <i class="fas fa-comment" aria-hidden="true"></i> <?= (int)$r['replies'] ?><?php endif; ?><?php if (!empty($r['attachment_path'])): ?> | <i class="fas fa-paperclip" aria-label="Has attachment"></i><?php endif; ?></div>
                                     </td>
                                     <td data-label="Priority"><?= $priorityBadge((string)$r['priority']) ?></td>
                                     <td data-label="Status"><?= $statusBadge((string)$r['status']) ?></td>
@@ -491,7 +491,7 @@ include 'includes/header.php';
     <div class="modal-content">
         <div class="modal-header">
             <h3 id="itsCreateTitle"><i class="fas fa-screwdriver-wrench" aria-hidden="true"></i> New IT support request</h3>
-            <button type="button" class="close" aria-label="Close">&times;</button>
+            <button type="button" class="close" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST" action="it-support" enctype="multipart/form-data">

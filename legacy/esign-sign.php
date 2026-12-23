@@ -195,7 +195,7 @@ $fileLink = static fn(string $type): string => 'esign-file?t=' . rawurlencode($t
                     <input type="hidden" name="action" value="verify_code">
                     <label for="esgCode">6-digit code</label>
                     <input id="esgCode" name="code" class="form-control esg-code-input" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7"
-                           autocomplete="one-time-code" required autofocus placeholder="••••••">
+                           autocomplete="one-time-code" required autofocus placeholder="000000">
                     <button type="submit" class="btn btn-primary"><i class="fas fa-unlock" aria-hidden="true"></i> Confirm and open</button>
                 </form>
             <?php endif; ?>
@@ -228,7 +228,7 @@ $fileLink = static fn(string $type): string => 'esign-file?t=' . rawurlencode($t
     <div class="esg-layout">
         <div class="esg-main">
             <div class="esg-pages" id="esgPages" aria-live="polite">
-                <div class="esg-loading"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Loading document…</div>
+                <div class="esg-loading"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Loading document...</div>
             </div>
         </div>
         <aside class="esg-side">
@@ -241,7 +241,7 @@ $fileLink = static fn(string $type): string => 'esign-file?t=' . rawurlencode($t
                     <div class="card-header"><h3><i class="fas fa-pen-nib" aria-hidden="true"></i> Your <?= $me['role'] === 'Approver' ? 'approval' : 'signature' ?>, <?= esg_h($me['full_name']) ?></h3></div>
                     <div class="card-body">
                         <form method="POST" action="esign-sign" enctype="multipart/form-data" id="esgSignForm"
-                              data-confirm-title="<?= $me['role'] === 'Approver' ? 'Approve and sign' : 'Sign' ?> “<?= esg_h($env['title']) ?>”?"
+                              data-confirm-title="<?= $me['role'] === 'Approver' ? 'Approve and sign' : 'Sign' ?> &quot;<?= esg_h($env['title']) ?>&quot;?"
                               data-confirm="Your signature will be added to the document and <?= esg_h($env['sender_name']) ?> will be notified. You will receive the completed copy by email."
                               data-confirm-ok="<?= $me['role'] === 'Approver' ? 'Approve and sign' : 'Sign' ?>" data-confirm-icon="fa-signature">
                             <?= csrf_field() ?>

@@ -72,7 +72,7 @@ $pwd_total           = $pwd_data['pwd'] + $pwd_data['non_pwd'];
 $pwd_pct             = $pwd_total > 0 ? round($pwd_data['pwd'] / $pwd_total * 100, 1) : 0;
 
 /* ══════════════════════════════════════════════════════════════════════
-   EXPORT HANDLERS  — must run before any HTML output
+   EXPORT HANDLERS  - must run before any HTML output
    ══════════════════════════════════════════════════════════════════════ */
 $export = $_GET['export'] ?? '';
 
@@ -181,8 +181,8 @@ if ($export === 'csv') {
             // Gender
             foreach ($gender_data as $g => $c) $rows[] = ['Participants by Gender', $g, $c];
             // Indicators
-            $rows[] = ['Indicators', 'Achieved (≥100%)',  $ind_data['achieved']];
-            $rows[] = ['Indicators', 'Partial (50–99%)',  $ind_data['partial']];
+            $rows[] = ['Indicators', 'Achieved (100% and above)',  $ind_data['achieved']];
+            $rows[] = ['Indicators', 'Partial (50-99%)',  $ind_data['partial']];
             $rows[] = ['Indicators', 'Low (<50%)',         $ind_data['low']];
             // PWD
             $rows[] = ['PWD', 'Persons with Disabilities', $pwd_data['pwd']];
@@ -307,7 +307,7 @@ if ($export === 'pdf') {
     <!-- Cover -->
     <div class="cover">
         <h1>Analytics &amp; Reports Overview</h1>
-        <p>Generated: <?= date('d M Y H:i') ?> &nbsp;·&nbsp; All data as of today</p>
+        <p>Generated: <?= date('d M Y H:i') ?> &nbsp;|&nbsp; All data as of today</p>
     </div>
 
     <!-- Summary stats -->
@@ -336,7 +336,7 @@ if ($export === 'pdf') {
 
             <!-- Programs -->
             <div class="section">
-                <div class="section-head">&#9724; Programs by Status</div>
+                <div class="section-head">Programs by Status</div>
                 <div class="section-body">
                     <?php if (empty($programs_data)): ?>
                         <p style="color:#9ca3af;font-style:italic;">No programs yet.</p>
@@ -365,7 +365,7 @@ if ($export === 'pdf') {
 
             <!-- Projects -->
             <div class="section">
-                <div class="section-head">&#9724; Projects by Status</div>
+                <div class="section-head">Projects by Status</div>
                 <div class="section-body">
                     <?php if (empty($projects_data)): ?>
                         <p style="color:#9ca3af;font-style:italic;">No projects yet.</p>
@@ -394,7 +394,7 @@ if ($export === 'pdf') {
 
             <!-- Events -->
             <div class="section">
-                <div class="section-head">&#9724; Events Summary</div>
+                <div class="section-head">Events Summary</div>
                 <div class="section-body">
                     <table>
                         <tr><th>Metric</th><th>Value</th></tr>
@@ -411,7 +411,7 @@ if ($export === 'pdf') {
 
             <!-- Participants by gender -->
             <div class="section">
-                <div class="section-head">&#9724; Participants by Gender</div>
+                <div class="section-head">Participants by Gender</div>
                 <div class="section-body">
                     <?php if (empty($gender_data)): ?>
                         <p style="color:#9ca3af;font-style:italic;">No participant data.</p>
@@ -439,14 +439,14 @@ if ($export === 'pdf') {
 
             <!-- Indicators -->
             <div class="section">
-                <div class="section-head">&#9724; Indicators Performance</div>
+                <div class="section-head">Indicators Performance</div>
                 <div class="section-body">
                     <table>
                         <tr><th>Category</th><th>Count</th><th>Progress</th></tr>
                         <?php
                         $ind_rows = [
-                            ['Achieved (≥100%)', $ind_data['achieved'], 'c-high'],
-                            ['Partial (50–99%)', $ind_data['partial'],  'c-mid'],
+                            ['Achieved (100% and above)', $ind_data['achieved'], 'c-high'],
+                            ['Partial (50-99%)', $ind_data['partial'],  'c-mid'],
                             ['Low (<50%)',        $ind_data['low'],      'c-low'],
                         ];
                         foreach ($ind_rows as [$label, $cnt, $cls]):
@@ -473,7 +473,7 @@ if ($export === 'pdf') {
 
             <!-- PWD -->
             <div class="section">
-                <div class="section-head">&#9724; PWD Statistics</div>
+                <div class="section-head">PWD Statistics</div>
                 <div class="section-body">
                     <table>
                         <tr><th>Category</th><th>Count</th></tr>
@@ -497,7 +497,7 @@ if ($export === 'pdf') {
     </div>
 
     <div class="pdf-footer">
-        Confidential &nbsp;·&nbsp; Analytics Overview &nbsp;·&nbsp; <?= date('Y') ?>
+        Confidential &nbsp;|&nbsp; Analytics Overview &nbsp;|&nbsp; <?= date('Y') ?>
     </div>
 
     </body>
@@ -803,13 +803,13 @@ $rp_plural = static function (int $n, string $one, string $many): string {
                                 <ul class="rp-list">
                                     <li class="rp-row">
                                         <span class="rp-dot rp-c-0" aria-hidden="true"></span>
-                                        <span class="rp-row-label">Achieved (≥ 100%)</span>
+                                        <span class="rp-row-label">Achieved (100% and above)</span>
                                         <span class="rp-row-value"><?= $ind_data['achieved'] ?></span>
                                         <span class="rp-row-pct"><?= $rp_pct($ind_data['achieved'], $total_indicators) ?>%</span>
                                     </li>
                                     <li class="rp-row">
                                         <span class="rp-dot rp-c-2" aria-hidden="true"></span>
-                                        <span class="rp-row-label">Partial (50 – 99%)</span>
+                                        <span class="rp-row-label">Partial (50 - 99%)</span>
                                         <span class="rp-row-value"><?= $ind_data['partial'] ?></span>
                                         <span class="rp-row-pct"><?= $rp_pct($ind_data['partial'], $total_indicators) ?>%</span>
                                     </li>
@@ -1088,8 +1088,8 @@ $rp_plural = static function (int $n, string $one, string $many): string {
                                     <tbody>
                                     <?php
                                     $rp_ind_rows = [
-                                        ['Achieved (≥ 100%)',  $ind_data['achieved'], 0],
-                                        ['Partial (50 – 99%)', $ind_data['partial'],  2],
+                                        ['Achieved (100% and above)',  $ind_data['achieved'], 0],
+                                        ['Partial (50 - 99%)', $ind_data['partial'],  2],
                                         ['Low (< 50%)',        $ind_data['low'],      3],
                                     ];
                                     foreach ($rp_ind_rows as [$label, $cnt, $k]): $p = $rp_pct($cnt, $total_indicators);

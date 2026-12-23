@@ -78,7 +78,7 @@
                 whoName.appendChild(document.createTextNode(' '));
                 whoName.appendChild(el('span', 'esg-tag is-member', 'Member'));
             }
-            who.appendChild(el('span', 'cell-muted', external ? entry.email + ' · outside signer (email link)' : (people[userId].meta || '')));
+            who.appendChild(el('span', 'cell-muted', external ? entry.email + ' | outside signer (email link)' : (people[userId].meta || '')));
             li.appendChild(who);
 
             [['recipient_user[]', external ? 'ext' : userId], ['recipient_name[]', external ? name : ''], ['recipient_email[]', external ? entry.email : '']].forEach(function (pair) {
@@ -151,7 +151,7 @@
             var on = document.querySelector('[data-people-group]:checked');
             return on ? on.value : 'staff';
         }
-        var searchHints = { staff: 'Type to filter staff…', member: 'Type to filter members…' };
+        var searchHints = { staff: 'Type to filter staff...', member: 'Type to filter members...' };
         function filter() {
             var term = search.value.trim().toLowerCase();
             var group = currentGroup();
@@ -171,8 +171,8 @@
             var selected = pick.options[pick.selectedIndex];
             if (selected && selected.value && selected.disabled) pick.value = '';
             if (term && first) pick.value = first.value;
-            search.placeholder = searchHints[group] || 'Type to filter people…';
-            pick.options[0].textContent = group === 'member' ? 'Choose a member…' : 'Choose a staff member…';
+            search.placeholder = searchHints[group] || 'Type to filter people...';
+            pick.options[0].textContent = group === 'member' ? 'Choose a member...' : 'Choose a staff member...';
         }
         Array.prototype.forEach.call(groupRadios, function (r) {
             r.addEventListener('change', function () {
@@ -232,7 +232,7 @@
             if (!window.PDFLib || typeof DataTransfer === 'undefined') return;
             processing = true;
             submit.disabled = true;
-            fileInfo.textContent = 'Checking the PDF…';
+            fileInfo.textContent = 'Checking the PDF...';
             file.arrayBuffer().then(function (bytes) {
                 return PDFLib.PDFDocument.load(bytes).then(function (doc) {
                     pageCount.value = String(doc.getPageCount());
@@ -434,8 +434,9 @@
 
             if (mode === 'prepare') {
                 box.classList.add('is-edit');
-                box.appendChild(el('span', 'esg-field-label', labels[f.kind] + ' · ' + r.name));
-                var del = el('button', 'esg-field-del', '×');
+                box.appendChild(el('span', 'esg-field-label', labels[f.kind] + ' | ' + r.name));
+                var del = el('button', 'esg-field-del', '');
+                del.innerHTML = '<i class="fas fa-times" aria-hidden="true"></i>';
                 del.type = 'button';
                 del.setAttribute('aria-label', 'Remove field');
                 box.appendChild(del);
@@ -454,7 +455,7 @@
                 box.classList.add('is-signed');
             } else {
                 box.classList.add('is-other');
-                box.appendChild(el('span', 'esg-field-label', labels[f.kind] + ' · ' + r.name));
+                box.appendChild(el('span', 'esg-field-label', labels[f.kind] + ' | ' + r.name));
             }
             if (mine && f.kind === 'signature') f.img = img;
             host.overlay.appendChild(box);

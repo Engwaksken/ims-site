@@ -240,7 +240,7 @@ $panel = static fn(string $key): string => '<section class="tab-panel' . ($tab =
     <div class="page-hero">
         <div>
             <h1><i class="fas fa-chart-bar" aria-hidden="true"></i> Employee Reports</h1>
-            <p><?= h($scope) ?> &middot; <?= $plural($total, 'employee') ?> &middot; as at <?= date('d M Y') ?></p>
+            <p><?= h($scope) ?> | <?= $plural($total, 'employee') ?> | as at <?= date('d M Y') ?></p>
         </div>
         <div class="hero-actions">
             <a href="hr-directory" class="btn"><i class="fas fa-address-book" aria-hidden="true"></i> HR Directory</a>

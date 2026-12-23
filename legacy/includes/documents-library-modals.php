@@ -11,7 +11,7 @@
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="spMoveTitle">
         <div class="modal-head">
             <h3 id="spMoveTitle"><i class="fas fa-arrow-right-to-bracket" style="color:var(--brand-500);" aria-hidden="true"></i> Move to</h3>
-            <button type="button" class="modal-close" onclick="closeModal('spMoveModal')" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close" onclick="closeModal('spMoveModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <form method="POST" action="includes/documents-handler.php" id="spMoveForm">
@@ -50,7 +50,7 @@
     <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="spConfirmTitle" aria-describedby="spConfirmMessage">
         <div class="modal-head">
             <h3 id="spConfirmTitle">Delete?</h3>
-            <button type="button" class="modal-close" onclick="closeModal('spConfirmModal')" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close" onclick="closeModal('spConfirmModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <form method="POST" action="includes/documents-handler.php" id="spConfirmForm">
@@ -76,7 +76,7 @@
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="spVersionTitle">
         <div class="modal-head">
             <h3 id="spVersionTitle"><i class="fas fa-file-arrow-up" style="color:var(--brand-500);" aria-hidden="true"></i> Upload new version</h3>
-            <button type="button" class="modal-close" onclick="closeModal('spVersionModal')" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close" onclick="closeModal('spVersionModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <form method="POST" action="includes/documents-handler.php" enctype="multipart/form-data">
@@ -119,7 +119,7 @@
     <div class="modal-card sp-modal-wide" role="dialog" aria-modal="true" aria-labelledby="spHistoryTitle">
         <div class="modal-head">
             <h3 id="spHistoryTitle"><i class="fas fa-clock-rotate-left" style="color:var(--brand-500);" aria-hidden="true"></i> Version history</h3>
-            <button type="button" class="modal-close" onclick="closeModal('spHistoryModal')" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close" onclick="closeModal('spHistoryModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <div class="modal-body">

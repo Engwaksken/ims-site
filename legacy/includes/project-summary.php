@@ -109,11 +109,11 @@ if (!function_exists('prs_keys')) {
         return $sum;
     }
 
-    /** "UGX 12,000,000 · USD 50,000" for the budgets of the listed items. */
+    /** "UGX 12,000,000 | USD 50,000" for the budgets of the listed items. */
     function prs_budget_text(array $items): string
     {
         $sum = prs_budget_parts($items);
-        return implode(' · ', array_map(static fn($c, $v) => $c . ' ' . number_format($v), array_keys($sum), $sum)) ?: '-';
+        return implode(' | ', array_map(static fn($c, $v) => $c . ' ' . number_format($v), array_keys($sum), $sum)) ?: '-';
     }
 
     /** Overview figures for the listed items. */

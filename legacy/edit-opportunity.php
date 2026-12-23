@@ -156,8 +156,8 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
         <h1><i class="fas fa-edit" aria-hidden="true"></i> Edit Opportunity</h1>
         <p>
             <?= h($opportunity['opportunity_title'] ?? '') ?>
-            &middot; <?= h($opportunity['opportunity_type'] ?? 'Opportunity') ?>
-            &middot; <span class="badge <?= h($badge_class) ?>"><?= h($status) ?></span>
+            | <?= h($opportunity['opportunity_type'] ?? 'Opportunity') ?>
+            | <span class="badge <?= h($badge_class) ?>"><?= h($status) ?></span>
         </p>
     </div>
 
@@ -210,7 +210,7 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
                     <?php foreach ($cohorts as $cohort): ?>
                         <option value="<?= (int)$cohort['id'] ?>" <?= (int)($opportunity['cohort_id'] ?? 0) === (int)$cohort['id'] ? 'selected' : '' ?>>
                             <?= h($cohort['name']) ?>
-                            <?= !empty($cohort['start_date']) ? ' — ' . h(date('M Y', strtotime((string)$cohort['start_date']))) : '' ?>
+                            <?= !empty($cohort['start_date']) ? ' - ' . h(date('M Y', strtotime((string)$cohort['start_date']))) : '' ?>
                         </option>
                     <?php endforeach; ?>
                 </select>
@@ -238,7 +238,7 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
                     <button type="button" class="btn btn-soft btn-sm" onclick="wrapHtml('description','<strong>','</strong>')"><strong>B</strong></button>
                     <button type="button" class="btn btn-soft btn-sm" onclick="wrapHtml('description','<p>','</p>')">P</button>
                     <button type="button" class="btn btn-soft btn-sm" onclick="wrapHtml('description','<h3>','</h3>')">H3</button>
-                    <button type="button" class="btn btn-soft btn-sm" onclick="wrapHtml('description','<ul><li>','</li></ul>')">• List</button>
+                    <button type="button" class="btn btn-soft btn-sm" onclick="wrapHtml('description','<ul><li>','</li></ul>')"><i class="fas fa-list-ul" aria-hidden="true"></i> List</button>
                 </div>
                 <textarea id="description" name="description" class="form-control" rows="7" required data-tab="basic"><?= h($opportunity['description']) ?></textarea>
                 <div class="form-hint">HTML supported: p, br, strong, b, em, i, u, ul, ol, li, a, h2, h3, h4, blockquote.</div>
@@ -336,7 +336,7 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
             <div class="rich-toolbar">
                 <button type="button" class="btn btn-soft btn-sm" onclick="wrapHtml('required_documents','<strong>','</strong>')"><strong>B</strong></button>
                 <button type="button" class="btn btn-soft btn-sm" onclick="wrapHtml('required_documents','<p>','</p>')">P</button>
-                <button type="button" class="btn btn-soft btn-sm" onclick="wrapHtml('required_documents','<ul><li>','</li></ul>')">• List</button>
+                <button type="button" class="btn btn-soft btn-sm" onclick="wrapHtml('required_documents','<ul><li>','</li></ul>')"><i class="fas fa-list-ul" aria-hidden="true"></i> List</button>
             </div>
             <textarea id="required_documents" name="required_documents" class="form-control" rows="7" data-tab="documents"><?= h($opportunity['required_documents'] ?? '') ?></textarea>
         </div>
@@ -349,7 +349,7 @@ $allowed_types = ['Incubation', 'Acceleration', 'Funding', 'Mentorship', 'Traini
         <div class="form-group">
             <label class="form-label" for="guide_url">Guide Link</label>
             <input type="text" id="guide_url" name="guide_url" class="form-control" value="<?= h($opportunity['guide_url'] ?? '') ?>" pattern="\s*(https?://.+|[^\s:]+\.[^\s]+|<iframe.+)" title="Enter a full web address starting with https://, or paste an iframe embed code" placeholder="https://..." data-tab="documents">
-            <div class="form-hint">Shown inside the Details step of the application form, after Required Documents. Paste a link to a PDF, YouTube / Vimeo video, Google Doc, Slides or Drive file, Canva design or web page, or a full &lt;iframe&gt; embed code. Google files must be shared as &ldquo;Anyone with the link&rdquo;. Some websites do not allow embedding; applicants can always open the guide in a new tab.</div>
+            <div class="form-hint">Shown inside the Details step of the application form, after Required Documents. Paste a link to a PDF, YouTube / Vimeo video, Google Doc, Slides or Drive file, Canva design or web page, or a full &lt;iframe&gt; embed code. Google files must be shared as &quot;Anyone with the link&quot;. Some websites do not allow embedding; applicants can always open the guide in a new tab.</div>
         </div>
     </section>
 

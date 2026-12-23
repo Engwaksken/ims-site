@@ -431,10 +431,10 @@ if ($result) {
                 </h4>
                 <div class="cell-muted">
                     <i class="fas fa-calendar" aria-hidden="true"></i> <?php echo date('d M Y', strtotime($pb['booking_date'])); ?>
-                    &nbsp;&middot;&nbsp;
+                    &nbsp;|&nbsp;
                     <i class="fas fa-clock" aria-hidden="true"></i> <?php echo date('h:i A', strtotime($pb['start_time'])); ?> - <?php echo date('h:i A', strtotime($pb['end_time'])); ?>
                     <?php if ($pb['purpose']): ?>
-                        &nbsp;&middot;&nbsp; <?php echo htmlspecialchars($pb['purpose']); ?>
+                        &nbsp;|&nbsp; <?php echo htmlspecialchars($pb['purpose']); ?>
                     <?php endif; ?>
                 </div>
             </div>
@@ -542,7 +542,7 @@ if ($result) {
     <div class="bk-modal" onclick="event.stopPropagation();">
         <div class="bk-modal-header">
             <h3 id="modalTitle"><i class="fas fa-calendar-plus"></i> Book Space</h3>
-            <button type="button" class="bk-close" onclick="closeBookingModal();" aria-label="Close">&times;</button>
+            <button type="button" class="bk-close" onclick="closeBookingModal();" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="bk-modal-body">
             <form method="POST" action="includes/process-booking.php" id="bookingForm" onsubmit="return handleBookingFormSubmit(event);">

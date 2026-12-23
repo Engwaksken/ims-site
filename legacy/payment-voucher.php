@@ -1832,7 +1832,7 @@ $endRow = min($offset + $perPage, $totalRows);
                             <i class="fas fa-cloud-upload-alt" aria-hidden="true"></i>
                             <span><strong>Add files</strong> or drop them here (invoices, receipts, quotations, delivery notes)</span>
                             <span class="pv-file-hint">
-                                PDF, images, Word, Excel, PowerPoint, CSV, TXT or ZIP &middot; up to <?= pvEsc(pvf_format_bytes(pvf_limit_bytes())) ?> each,
+                                PDF, images, Word, Excel, PowerPoint, CSV, TXT or ZIP | up to <?= pvEsc(pvf_format_bytes(pvf_limit_bytes())) ?> each,
                                 <?= PVF_MAX_FILES ?> per voucher. The approver can preview PDFs and images before signing.
                             </span>
                         </label>
@@ -1885,7 +1885,7 @@ $endRow = min($offset + $perPage, $totalRows);
                                     <?php foreach ($pvApprovers as $approver): ?>
                                         <option value="<?= (int)$approver['user_id'] ?>"
                                             <?= $approver['user_id'] === $pvDefaultApprover ? 'selected' : '' ?>>
-                                            <?= pvEsc($approver['full_name']) ?> &middot; <?= pvEsc($approver['role']) ?><?= $approver['department'] !== '' ? ' (' . pvEsc($approver['department']) . ')' : '' ?><?= $approver['user_id'] === $pvDefaultApprover ? ' - your HOD' : '' ?>
+                                            <?= pvEsc($approver['full_name']) ?> | <?= pvEsc($approver['role']) ?><?= $approver['department'] !== '' ? ' (' . pvEsc($approver['department']) . ')' : '' ?><?= $approver['user_id'] === $pvDefaultApprover ? ' - your HOD' : '' ?>
                                         </option>
                                     <?php endforeach; ?>
                                 </select>
@@ -2740,7 +2740,7 @@ function renderPendingFiles() {
         const meta = document.createElement('span');
         meta.className = 'pv-file-meta';
         meta.innerHTML = '<span class="pv-file-name">' + escapeHtml(file.name) + '</span>' +
-            '<span class="pv-file-sub">' + formatBytes(file.size) + ' &middot; new, uploads when you save</span>';
+            '<span class="pv-file-sub">' + formatBytes(file.size) + ' | new, uploads when you save</span>';
 
         const actions = document.createElement('span');
         actions.className = 'pv-file-actions';
@@ -2831,7 +2831,7 @@ function renderExistingFiles(files) {
             '<span class="pv-file-thumb">' + thumb + '</span>' +
             '<span class="pv-file-meta"><span class="pv-file-name">' + escapeHtml(file.name) + '</span>' +
                 '<span class="pv-file-sub">' + escapeHtml(file.size_label) +
-                (file.uploaded_by ? ' &middot; ' + escapeHtml(file.uploaded_by) : '') + '</span></span>' +
+                (file.uploaded_by ? ' | ' + escapeHtml(file.uploaded_by) : '') + '</span></span>' +
             '<span class="pv-file-actions">' +
                 '<a class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener" title="Open" href="' +
                     escapeHtml(file.kind === 'file' ? file.download_url : file.url) + '"><i class="fas ' +
@@ -2982,7 +2982,7 @@ function viewVoucher(id) {
             };
             const field = function (label, value, wide) {
                 return '<div class="pvv-field' + (wide ? ' is-wide' : '') + '"><div class="dk">' + escapeHtml(label) + '</div><div class="dv">' +
-                    (value !== null && value !== undefined && String(value).trim() !== '' ? escapeHtml(value) : '<span class="text-muted">—</span>') + '</div></div>';
+                    (value !== null && value !== undefined && String(value).trim() !== '' ? escapeHtml(value) : '<span class="text-muted">-</span>') + '</div></div>';
             };
             const dateText = voucher.voucher_date ? new Date(voucher.voucher_date + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '-';
             const sum = items.reduce(function (acc, item) { const n = Number(String(item.total_price || 0).replace(/,/g, '')); return acc + (isFinite(n) ? n : 0); }, 0);
@@ -3003,7 +3003,7 @@ function viewVoucher(id) {
                         '<div class="pvv-ref"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i> ' + escapeHtml(voucher.voucher_no || '-') +
                             (status ? ' <span class="pv-status pv-status-' + escapeHtml(status.toLowerCase().replace(/ /g, '-')) + '">' + escapeHtml(status) + '</span>' : '') + '</div>' +
                         '<div class="pvv-payee">' + escapeHtml(voucher.supplier || 'No supplier') + '</div>' +
-                        '<div class="pvv-sub">' + escapeHtml(dateText) + (voucher.project_code ? ' &middot; Project ' + escapeHtml(voucher.project_code) : '') + '</div>' +
+                        '<div class="pvv-sub">' + escapeHtml(dateText) + (voucher.project_code ? ' | Project ' + escapeHtml(voucher.project_code) : '') + '</div>' +
                     '</div>' +
                     '<div class="pvv-amount">' +
                         '<div class="dk">Total</div>' +

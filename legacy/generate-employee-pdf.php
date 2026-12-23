@@ -213,7 +213,7 @@ $html = '
     <div class="header">
         <h1>' . htmlspecialchars($employee['full_name']) . '</h1>
         <p>' . htmlspecialchars($employee['job_title']) . '</p>
-        <p>' . htmlspecialchars($employee['department_name']) . ' &bull; ' . htmlspecialchars($employee['contract_type']) . '</p>
+        <p>' . htmlspecialchars($employee['department_name']) . ' | ' . htmlspecialchars($employee['contract_type']) . '</p>
         <p><span class="status-badge badge-' . 
             ($employee['status'] == 'Approved' ? 'success' : 
             ($employee['status'] == 'Submitted' ? 'info' : 'warning')) . '">' . 

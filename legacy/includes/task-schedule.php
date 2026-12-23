@@ -62,7 +62,7 @@ if (!function_exists('task_repeat_label')) {
     {
         $preset = task_repeat_preset_for($recurrenceDays);
         if ($preset === 'daily') return 'Every day';
-        if ($preset === 'weekdays') return 'Every weekday (Mon–Fri)';
+        if ($preset === 'weekdays') return 'Every weekday (Mon-Fri)';
         $names = [1 => 'Mon', 2 => 'Tue', 3 => 'Wed', 4 => 'Thu', 5 => 'Fri', 6 => 'Sat', 7 => 'Sun'];
         $days = array_filter(array_map('intval', explode(',', (string)$recurrenceDays)));
         return 'Every ' . implode(', ', array_map(static fn(int $day): string => $names[$day] ?? '', $days));
@@ -108,7 +108,7 @@ if (!function_exists('task_period')) {
                 $end = $start->modify('+6 days');
                 return [
                     'view' => 'week', 'start' => $start->format('Y-m-d'), 'end' => $end->format('Y-m-d'),
-                    'label' => 'Week of ' . $start->format('j M') . ' – ' . $end->format('j M Y'),
+                    'label' => 'Week of ' . $start->format('j M') . ' - ' . $end->format('j M Y'),
                     'prev' => $start->modify('-7 days')->format('Y-m-d'), 'next' => $start->modify('+7 days')->format('Y-m-d'),
                     'anchor' => $start->format('Y-m-d'),
                 ];
@@ -129,7 +129,7 @@ if (!function_exists('task_period')) {
                 if ($start->diff($end)->days > 366) $end = $start->modify('+366 days');
                 return [
                     'view' => 'range', 'start' => $start->format('Y-m-d'), 'end' => $end->format('Y-m-d'),
-                    'label' => $start->format('j M Y') . ' – ' . $end->format('j M Y'),
+                    'label' => $start->format('j M Y') . ' - ' . $end->format('j M Y'),
                     'prev' => null, 'next' => null, 'anchor' => $start->format('Y-m-d'),
                 ];
             case 'overdue':

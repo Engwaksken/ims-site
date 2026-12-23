@@ -76,7 +76,7 @@ $assetBadge = static fn(string $status): string => match ($status) {
             <tr>
                 <td data-label="Item"><div>
                     <strong><?= e($r['asset_name']) ?></strong>
-                    <div class="note">REQ-<?= str_pad((string)$r['request_id'], 5, '0', STR_PAD_LEFT) ?> &middot; <?= e($r['category_name'] ?? 'No category') ?></div>
+                    <div class="note">REQ-<?= str_pad((string)$r['request_id'], 5, '0', STR_PAD_LEFT) ?> | <?= e($r['category_name'] ?? 'No category') ?></div>
                     <?php if (trim((string)($r['item_description'] ?? '')) !== ''): ?>
                         <div><?= nl2br(e($r['item_description'])) ?></div>
                     <?php endif; ?>
@@ -151,7 +151,7 @@ $assetBadge = static fn(string $status): string => match ($status) {
     <div class="modal-card modal-sm">
         <div class="modal-head">
             <h3 id="assetRequestTitle">Request an asset</h3>
-            <button type="button" class="modal-close" onclick="closeModal('assetRequestModal')" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close" onclick="closeModal('assetRequestModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST" action="manage_procurement" id="assetRequestForm">
@@ -205,7 +205,7 @@ $assetBadge = static fn(string $status): string => match ($status) {
     <div class="modal-card modal-sm">
         <div class="modal-head">
             <h3 id="assetReviewTitle">Review asset request</h3>
-            <button type="button" class="modal-close" onclick="closeModal('assetReviewModal')" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close" onclick="closeModal('assetReviewModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST" action="manage_procurement" id="assetReviewForm">

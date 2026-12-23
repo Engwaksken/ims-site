@@ -161,7 +161,7 @@ $usdHint = static function ($amount, string $cur) use ($fxRate): string {
         return '';
     }
     $usd = ims_convert_amount((float)$amount, 'UGX', 'USD', $fxRate);
-    return $usd === null ? '' : '≈ USD ' . number_format($usd, 2);
+    return $usd === null ? '' : 'about USD ' . number_format($usd, 2);
 };
 $mySignature = pva_profile_signature($conn, $uid);
 $mySignatureUri = $mySignature ? pva_data_uri($mySignature['data'], $mySignature['mime']) : '';
@@ -199,8 +199,8 @@ $tracker = static function (array $row, bool $compact = true) use ($e): string {
     $pending = aer_stage($row) !== null;
     $age = aer_age($t['since']);
     return $html . '</ol><div class="aer-track-note">' . $e($t['note'])
-        . ($pending && $t['holder'] !== '' ? ' · with <strong>' . $e($t['holder']) . '</strong>' : '')
-        . ($age !== '' ? ' · ' . $e($pending ? 'for ' . $age : ($age === 'just now' ? $age : $age . ' ago')) : '')
+        . ($pending && $t['holder'] !== '' ? ' | with <strong>' . $e($t['holder']) . '</strong>' : '')
+        . ($age !== '' ? ' | ' . $e($pending ? 'for ' . $age : ($age === 'just now' ? $age : $age . ' ago')) : '')
         . '</div></div>';
 };
 
@@ -303,7 +303,7 @@ include 'includes/header.php';
     $cur = strtoupper((string)$r['currency']);
     $status = (string)$r['status'];
     $isRequester = (int)$r['created_by'] === $uid;
-    $dates = $fmtDate($r['start_date']) . (!empty($r['end_date']) && $r['end_date'] !== $r['start_date'] ? ' – ' . $fmtDate($r['end_date']) : '');
+    $dates = $fmtDate($r['start_date']) . (!empty($r['end_date']) && $r['end_date'] !== $r['start_date'] ? ' - ' . $fmtDate($r['end_date']) : '');
     $track = aer_track($r);
     $lastApproved = [];
     foreach ($reviews as $v) {
@@ -318,9 +318,9 @@ include 'includes/header.php';
         <div class="card-body">
             <div class="aer-head">
                 <div>
-                    <div class="cell-muted"><?= $e($r['reference_code']) ?> · <?= $e($r['event_type']) ?> · <?= $statusBadge($status) ?></div>
+                    <div class="cell-muted"><?= $e($r['reference_code']) ?> | <?= $e($r['event_type']) ?> | <?= $statusBadge($status) ?></div>
                     <h2><?= $e($r['title']) ?></h2>
-                    <div class="cell-muted"><strong><?= $e($money($r['requested_amount'], $cur)) ?></strong><?= $usdHint($r['requested_amount'], $cur) !== '' ? ' (' . $e($usdHint($r['requested_amount'], $cur)) . ')' : '' ?> · <?= $e($dates) ?> · <?= $e($r['requester'] ?? 'Staff') ?></div>
+                    <div class="cell-muted"><strong><?= $e($money($r['requested_amount'], $cur)) ?></strong><?= $usdHint($r['requested_amount'], $cur) !== '' ? ' (' . $e($usdHint($r['requested_amount'], $cur)) . ')' : '' ?> | <?= $e($dates) ?> | <?= $e($r['requester'] ?? 'Staff') ?></div>
                 </div>
                 <div class="aer-actions">
                     <?php if ($myStage): ?>
@@ -360,24 +360,24 @@ include 'includes/header.php';
                 <div class="detail-item"><dt class="detail-label">Reference</dt><dd class="detail-value"><?= $e($r['reference_code']) ?></dd></div>
                 <div class="detail-item"><dt class="detail-label">Type</dt><dd class="detail-value"><?= $e($r['event_type']) ?></dd></div>
                 <div class="detail-item"><dt class="detail-label"><?= $e($r['entity_type']) ?></dt><dd class="detail-value"><?= $e($r['entity_name'] ?? ('#' . $r['entity_id'])) ?></dd></div>
-                <div class="detail-item"><dt class="detail-label">Workplan milestone</dt><dd class="detail-value"><?= $e(($r['milestone_name'] ?? '') ?: '—') ?></dd></div>
-                <div class="detail-item"><dt class="detail-label">Activity</dt><dd class="detail-value"><?= $e($r['activity_name'] ?: '—') ?></dd></div>
+                <div class="detail-item"><dt class="detail-label">Workplan milestone</dt><dd class="detail-value"><?= $e(($r['milestone_name'] ?? '') ?: '-') ?></dd></div>
+                <div class="detail-item"><dt class="detail-label">Activity</dt><dd class="detail-value"><?= $e($r['activity_name'] ?: '-') ?></dd></div>
                 <div class="detail-item"><dt class="detail-label">Dates</dt><dd class="detail-value"><?= $e($dates) ?></dd></div>
-                <div class="detail-item"><dt class="detail-label">Location</dt><dd class="detail-value"><?= $e(($r['location'] ?? '') ?: '—') ?></dd></div>
+                <div class="detail-item"><dt class="detail-label">Location</dt><dd class="detail-value"><?= $e(($r['location'] ?? '') ?: '-') ?></dd></div>
                 <div class="detail-item"><dt class="detail-label">Participants</dt><dd class="detail-value"><?= number_format((int)$r['participants']) ?></dd></div>
                 <div class="detail-item"><dt class="detail-label">Requested amount</dt><dd class="detail-value"><strong><?= $e($money($r['requested_amount'], $cur)) ?></strong><?php if ($usdHint($r['requested_amount'], $cur) !== ''): ?><br><span class="cell-muted"><?= $e($usdHint($r['requested_amount'], $cur)) ?></span><?php endif; ?></dd></div>
                 <div class="detail-item"><dt class="detail-label">Requested by</dt><dd class="detail-value"><?= $e($r['requester'] ?? 'Staff') ?><br><span class="cell-muted"><?= $e($fmtTime($r['created_at'])) ?></span></dd></div>
                 <?php foreach (aer_stages($r) as $stg): $nm = (string)($r[strtolower($stg['role']) . '_name'] ?? ''); ?>
-                    <div class="detail-item"><dt class="detail-label"><?= $e($stg['role']) ?></dt><dd class="detail-value"><?= $e($nm !== '' ? $nm : implode(' / ', AER_LEGACY_GROUPS[array_search($stg, aer_stages($r), true)] ?? ['—'])) ?></dd></div>
+                    <div class="detail-item"><dt class="detail-label"><?= $e($stg['role']) ?></dt><dd class="detail-value"><?= $e($nm !== '' ? $nm : implode(' / ', AER_LEGACY_GROUPS[array_search($stg, aer_stages($r), true)] ?? ['-'])) ?></dd></div>
                 <?php endforeach; ?>
             </dl>
         </div>
 
         <div class="aer-panel aer-concept" role="tabpanel" id="aerPanel-concept" aria-labelledby="aerTab-concept" hidden>
-            <div><p class="aer-section-title">1. Background and justification</p><div class="aer-text"><?= $e($parts['background'] ?: '—') ?></div></div>
+            <div><p class="aer-section-title">1. Background and justification</p><div class="aer-text"><?= $e($parts['background'] ?: '-') ?></div></div>
             <?php if ($parts['goal'] !== '' || $parts['objectives'] !== ''): ?>
-                <div><p class="aer-section-title">2. Goal</p><div class="aer-text"><?= $e($parts['goal'] ?: '—') ?></div></div>
-                <div><p class="aer-section-title">Objectives</p><div class="aer-text"><?= $e($parts['objectives'] ?: '—') ?></div></div>
+                <div><p class="aer-section-title">2. Goal</p><div class="aer-text"><?= $e($parts['goal'] ?: '-') ?></div></div>
+                <div><p class="aer-section-title">Objectives</p><div class="aer-text"><?= $e($parts['objectives'] ?: '-') ?></div></div>
             <?php endif; ?>
             <?php if ($parts['outcomes'] !== ''): ?><div><p class="aer-section-title">4. Expected outcomes</p><div class="aer-text"><?= $e($parts['outcomes']) ?></div></div><?php endif; ?>
         </div>
@@ -410,8 +410,8 @@ include 'includes/header.php';
                         : (isset($lastApproved[$sk]) ? ['data' => $lastApproved[$sk]['signature_data'], 'mime' => $lastApproved[$sk]['signature_mime'], 'at' => $lastApproved[$sk]['reviewed_at'], 'by' => $lastApproved[$sk]['reviewer'] ?? ''] : null); ?>
                     <li class="aer-step is-<?= $st['state'] ?>">
                         <span class="detail-label"><?= $i + 1 ?>. <?= $e($st['label']) ?> by</span>
-                        <strong><?= $e(($st['state'] === 'done' && $sig ? $sig['by'] : $st['who']) ?: ($i === 0 ? 'Requester' : ['Supervisor' => 'Supervisor / Operations', 'Verifier' => 'Verifier', 'Finance' => 'Finance', 'Director' => 'Director'][$sk] ?? '—')) ?></strong>
-                        <span class="cell-muted"><?= $e($stateText[$st['state']]) ?><?= $st['state'] === 'done' && $sig ? ' · ' . $e($fmtTime($sig['at'])) : '' ?><?= $st['state'] === 'now' && $track['since'] ? ' · for ' . $e(aer_age($track['since'])) : '' ?></span>
+                        <strong><?= $e(($st['state'] === 'done' && $sig ? $sig['by'] : $st['who']) ?: ($i === 0 ? 'Requester' : ['Supervisor' => 'Supervisor / Operations', 'Verifier' => 'Verifier', 'Finance' => 'Finance', 'Director' => 'Director'][$sk] ?? '-')) ?></strong>
+                        <span class="cell-muted"><?= $e($stateText[$st['state']]) ?><?= $st['state'] === 'done' && $sig ? ' | ' . $e($fmtTime($sig['at'])) : '' ?><?= $st['state'] === 'now' && $track['since'] ? ' | for ' . $e(aer_age($track['since'])) : '' ?></span>
                         <?php if ($st['state'] === 'done' && $sig && !empty($sig['data'])): ?><img src="<?= $e(pva_data_uri($sig['data'], $sig['mime'])) ?>" alt="Signature"><?php endif; ?>
                     </li>
                 <?php endforeach; ?>
@@ -421,12 +421,12 @@ include 'includes/header.php';
                     $stageLabel = ['Supervisor' => 'Review', 'Verifier' => 'Verification', 'Procurement' => 'Procurement', 'Finance' => 'Authorisation', 'Director' => 'Approval'][$v['stage']] ?? $v['stage'];
                     $icon = ['Approved' => 'fa-circle-check', 'Returned' => 'fa-rotate-left', 'Rejected' => 'fa-ban'][$v['action']] ?? 'fa-circle'; ?>
                     <li><i class="fas <?= $icon ?>" aria-hidden="true"></i><div>
-                        <strong><?= $e($v['reviewer'] ?? 'Someone') ?></strong> · <?= $e($stageLabel) ?>: <?= $e($v['action'] === 'Approved' ? 'signed' : strtolower((string)$v['action'])) ?>
-                        <span class="cell-muted"> · <?= $e($fmtTime($v['reviewed_at'])) ?></span>
+                        <strong><?= $e($v['reviewer'] ?? 'Someone') ?></strong> | <?= $e($stageLabel) ?>: <?= $e($v['action'] === 'Approved' ? 'signed' : strtolower((string)$v['action'])) ?>
+                        <span class="cell-muted"> | <?= $e($fmtTime($v['reviewed_at'])) ?></span>
                         <?php if (trim((string)$v['comments']) !== ''): ?><div class="cell-muted aer-text"><?= $e($v['comments']) ?></div><?php endif; ?>
                     </div></li>
                 <?php endforeach; ?>
-                <li><i class="fas fa-paper-plane" aria-hidden="true"></i><div><strong><?= $e($r['requester'] ?? 'Staff') ?></strong> · submitted and signed <span class="cell-muted"> · <?= $e($fmtTime($r['created_at'])) ?></span></div></li>
+                <li><i class="fas fa-paper-plane" aria-hidden="true"></i><div><strong><?= $e($r['requester'] ?? 'Staff') ?></strong> | submitted and signed <span class="cell-muted"> | <?= $e($fmtTime($r['created_at'])) ?></span></div></li>
             </ol>
         </div>
     </div>
@@ -437,7 +437,7 @@ include 'includes/header.php';
         <div class="modal-content">
             <div class="modal-header">
                 <h3 id="aerDecideTitle"><i class="fas fa-signature" aria-hidden="true"></i> <?= $e($myStage['verb']) ?> <?= $e($r['reference_code']) ?></h3>
-                <button type="button" class="close" aria-label="Close">&times;</button>
+                <button type="button" class="close" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
             </div>
             <form method="POST" action="activity-event-requests" enctype="multipart/form-data" id="aerDecide">
                 <div class="modal-body">
@@ -528,7 +528,7 @@ include 'includes/header.php';
                         'action' => 'Nothing is waiting for your signature.',
                         'involved' => 'No requests are assigned to you or signed by you yet.',
                         'all' => 'No concept notes yet.',
-                        default => 'You have not submitted any requests yet. Use “New request” to submit a concept.',
+                        default => 'You have not submitted any requests yet. Use "New request" to submit a concept.',
                     } ?></p>
                 </div>
             <?php else: ?>
@@ -549,7 +549,7 @@ include 'includes/header.php';
                             <tr data-aer-id="<?= $rid ?>" data-aer-status="<?= $e($row['status']) ?>">
                                 <td data-label="Request" class="aer-title-cell">
                                     <a href="activity-event-requests?id=<?= $rid ?>"><?= $e($row['title']) ?></a>
-                                    <div class="cell-muted"><?= $e($row['reference_code']) ?> · <?= $e($row['event_type']) ?> · <?= $e($fmtDate($row['start_date'])) ?></div>
+                                    <div class="cell-muted"><?= $e($row['reference_code']) ?> | <?= $e($row['event_type']) ?> | <?= $e($fmtDate($row['start_date'])) ?></div>
                                     <?php if ($view !== 'mine'): ?><div class="cell-muted"><?= $e($row['requester'] ?? 'Staff') ?></div><?php endif; ?>
                                 </td>
                                 <td data-label="Project / activity">
@@ -609,7 +609,7 @@ if (!$r || $canResubmit):
     }
     $people = pva_approvers($conn, $uid);
     $personOptions = static function (int $selected) use ($people, $e): string {
-        $html = '<option value="">Choose a person…</option>';
+        $html = '<option value="">Choose a person...</option>';
         foreach ($people as $p) {
             $meta = trim($p['role'] . ($p['department'] !== '' ? ', ' . $p['department'] : ''));
             $html .= '<option value="' . (int)$p['user_id'] . '"' . ($selected === (int)$p['user_id'] ? ' selected' : '') . '>'
@@ -632,7 +632,7 @@ if (!$r || $canResubmit):
     <div class="modal-content">
         <div class="modal-header">
             <h3 id="aerFormTitle"><i class="fas fa-calendar-plus" aria-hidden="true"></i> <?= $editing ? 'Edit &amp; resubmit ' . $e($r['reference_code']) : 'New concept note' ?></h3>
-            <button type="button" class="close" aria-label="Close">&times;</button>
+            <button type="button" class="close" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <form method="POST" action="activity-event-requests" enctype="multipart/form-data" id="aerForm">
             <div class="aer-mtabs" role="tablist" aria-label="Request form steps">
@@ -664,7 +664,7 @@ if (!$r || $canResubmit):
                             <div class="is-wide">
                                 <dl class="aer-readonly">
                                     <div><dt class="detail-label"><?= $e($r['entity_type']) ?></dt><dd class="detail-value"><?= $e($r['entity_name'] ?? ('#' . $r['entity_id'])) ?></dd></div>
-                                    <div><dt class="detail-label">Milestone</dt><dd class="detail-value"><?= $e(($r['milestone_name'] ?? '') ?: '—') ?></dd></div>
+                                    <div><dt class="detail-label">Milestone</dt><dd class="detail-value"><?= $e(($r['milestone_name'] ?? '') ?: '-') ?></dd></div>
                                     <div><dt class="detail-label">Activity</dt><dd class="detail-value"><?= $e($r['activity_name']) ?></dd></div>
                                 </dl>
                                 <p class="form-hint">The project/program and workplan activity cannot change. Submit a new request for a different activity.</p>
@@ -673,7 +673,7 @@ if (!$r || $canResubmit):
                             <div class="form-group">
                                 <label for="aerEntityType" class="required">Project or program</label>
                                 <select id="aerEntityType" name="entity_type" class="form-control" required>
-                                    <option value="">Choose…</option>
+                                    <option value="">Choose...</option>
                                     <option<?= $sel('entity_type', 'Project') ?>>Project</option>
                                     <option<?= $sel('entity_type', 'Program') ?>>Program</option>
                                 </select>
@@ -731,7 +731,7 @@ if (!$r || $canResubmit):
                         <div class="form-group">
                             <label for="aerCurrency">Currency</label>
                             <select id="aerCurrency" name="currency" class="form-control">
-                                <?php foreach (AER_CURRENCIES as $code => $name): ?><option value="<?= $code ?>"<?= ((string)($src['currency'] ?? 'UGX')) === $code ? ' selected' : '' ?>><?= $code ?> — <?= $e($name) ?></option><?php endforeach; ?>
+                                <?php foreach (AER_CURRENCIES as $code => $name): ?><option value="<?= $code ?>"<?= ((string)($src['currency'] ?? 'UGX')) === $code ? ' selected' : '' ?>><?= $code ?> - <?= $e($name) ?></option><?php endforeach; ?>
                             </select>
                         </div>
                     </div>

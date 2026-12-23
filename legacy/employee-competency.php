@@ -328,12 +328,12 @@ $current_year = date('Y');
         <div class="form-group">
             <label><i class="fas fa-user bc-icon-emp" aria-hidden="true"></i> Employee Overall Comments</label>
             <textarea name="emp_overall_comment" rows="4" class="form-control"
-                      placeholder="Provide an overall self-assessment and specific examples&hellip;"></textarea>
+                      placeholder="Provide an overall self-assessment and specific examples..."></textarea>
         </div>
         <div class="form-group">
             <label><i class="fas fa-user-tie bc-icon-mgr" aria-hidden="true"></i> Manager Overall Comments</label>
             <textarea name="mgr_overall_comment" rows="4" class="form-control"
-                      placeholder="Supervisor completes this section during review&hellip;"
+                      placeholder="Supervisor completes this section during review..."
                       readonly></textarea>
         </div>
     </div>
@@ -359,7 +359,7 @@ $current_year = date('Y');
     <div class="modal-card bc-preview-card">
         <div class="modal-head">
             <h3><i class="fas fa-print" aria-hidden="true"></i> Behavioral Competency Preview</h3>
-            <button type="button" class="modal-close" onclick="closePreview()" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close" onclick="closePreview()" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <div class="bc-preview-scroll" id="modalBody"></div>
@@ -496,9 +496,9 @@ function generatePreview() {
 
             html += `<tr>
         <td class="pt-ind">${esc(ind.indicator_text)}</td>
-        ${[1,2,3,4,5].map(n=>`<td class="pt-rating" style="background:#f5f5ff">${ev===n?'&#10003;':''}</td>`).join('')}
-        ${[1,2,3,4,5].map(n=>`<td class="pt-rating" style="background:#f0fdf4">${mv===n?'&#10003;':''}</td>`).join('')}
-        ${[1,2,3,4,5].map(n=>`<td class="pt-rating" style="background:#fffbeb">${av===n?'&#10003;':''}</td>`).join('')}
+        ${[1,2,3,4,5].map(n=>`<td class="pt-rating" style="background:#f5f5ff">${ev===n?'<i class="fas fa-check" aria-hidden="true"></i>':''}</td>`).join('')}
+        ${[1,2,3,4,5].map(n=>`<td class="pt-rating" style="background:#f0fdf4">${mv===n?'<i class="fas fa-check" aria-hidden="true"></i>':''}</td>`).join('')}
+        ${[1,2,3,4,5].map(n=>`<td class="pt-rating" style="background:#fffbeb">${av===n?'<i class="fas fa-check" aria-hidden="true"></i>':''}</td>`).join('')}
       </tr>`;
         });
     });

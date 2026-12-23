@@ -73,7 +73,7 @@ include 'includes/header.php';
     <div class="page-hero">
         <div>
             <h1><i class="fas fa-clipboard-list" aria-hidden="true"></i> <?= $e($interview['applicant_name']) ?></h1>
-            <p><?= $e($interview['job_title']) ?> · <?= $e(hr_interview_when($interview)) ?> · <?= $e($interview['mode']) ?><?= $interview['location'] ? ' · ' . $e($interview['location']) : '' ?></p>
+            <p><?= $e($interview['job_title']) ?> | <?= $e(hr_interview_when($interview)) ?> | <?= $e($interview['mode']) ?><?= $interview['location'] ? ' | ' . $e($interview['location']) : '' ?></p>
         </div>
         <div class="hero-actions">
             <?php if ($isManager): ?>
@@ -129,7 +129,7 @@ include 'includes/header.php';
                         <div class="form-group" style="margin-top:14px">
                             <label for="hrVerdict" class="required">Your recommendation</label>
                             <select id="hrVerdict" name="verdict" class="form-control">
-                                <option value="">Choose…</option>
+                                <option value="">Choose...</option>
                                 <?php foreach (HR_PANEL_VERDICTS as $v): ?><option<?= ($myPanel['verdict'] ?? '') === $v ? ' selected' : '' ?>><?= $e($v) ?></option><?php endforeach; ?>
                             </select>
                         </div>
@@ -168,7 +168,7 @@ include 'includes/header.php';
                                 <tbody>
                                 <?php foreach ($questions as $n => $q): $qid = (int)$q['question_id']; ?>
                                     <tr>
-                                        <td><?= $n + 1 ?>. <?= $e(mb_strimwidth((string)$q['question'], 0, 90, '…')) ?></td>
+                                        <td><?= $n + 1 ?>. <?= $e(mb_strimwidth((string)$q['question'], 0, 90, '...')) ?></td>
                                         <?php foreach ($panel as $p): $s = $allScores[(int)$p['user_id']][$qid] ?? null; ?>
                                             <td title="<?= $e($s['comment'] ?? '') ?>"><?= $s && $s['score'] !== null ? (int)$s['score'] . '/' . (int)$q['max_score'] : '<span class="hr-muted">-</span>' ?><?php if (!empty($s['comment'])): ?> <i class="fas fa-comment hr-muted" aria-label="Has comment"></i><?php endif; ?></td>
                                         <?php endforeach; ?>
@@ -207,7 +207,7 @@ include 'includes/header.php';
                     <dl class="hr-dl">
                         <dt>Position</dt><dd><?= $e($interview['job_title']) ?></dd>
                         <dt>When</dt><dd><?= $e(hr_interview_when($interview)) ?></dd>
-                        <dt>Format</dt><dd><?= $e($interview['mode']) ?><?= $interview['location'] ? ' · ' . $e($interview['location']) : '' ?></dd>
+                        <dt>Format</dt><dd><?= $e($interview['mode']) ?><?= $interview['location'] ? ' | ' . $e($interview['location']) : '' ?></dd>
                         <dt>Panel</dt><dd><?= $e(implode(', ', array_column($panel, 'full_name'))) ?></dd>
                     </dl>
                     <div class="hr-inline" style="margin-top:12px">

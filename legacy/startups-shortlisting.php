@@ -915,7 +915,7 @@ $slRecBadge = [
                                     <?php if ($review_n > 0): ?>
                                         <span class="score-num"><?= number_format((float)$app['avg_score'], 1) ?><small>%</small></span>
                                     <?php else: ?>
-                                        <span class="score-num">&ndash;</span>
+                                        <span class="score-num">-</span>
                                     <?php endif; ?>
                                 </div>
                                 <div class="score-lbl">
@@ -923,7 +923,7 @@ $slRecBadge = [
                                     <span><?= number_format((float)$app['avg_points'], 1) ?> / <?= number_format((float)$app['possible_points'], 1) ?> pts</span>
                                     <span><?= $review_n ?> review<?= $review_n !== 1 ? 's' : '' ?></span>
                                     <?php if ($review_n > 1): ?>
-                                        <span class="score-range">Range <?= number_format((float)$app['min_score'], 0) ?>&ndash;<?= number_format((float)$app['max_score'], 0) ?>%</span>
+                                        <span class="score-range">Range <?= number_format((float)$app['min_score'], 0) ?>-<?= number_format((float)$app['max_score'], 0) ?>%</span>
                                     <?php endif; ?>
                                 </div>
                             </div>
@@ -1117,8 +1117,8 @@ $slRecBadge = [
                                                     </span>
                                                     <span class="note-meta">
                                                         <?= !empty($rv['created_at']) ? date('d M Y', strtotime($rv['created_at'])) : '-' ?>
-                                                        &middot; <?= number_format((float)($rv['overall_score'] ?? 0), 1) ?>%
-                                                        &middot; <?= h($rv['recommendation'] ?? '-') ?>
+                                                        | <?= number_format((float)($rv['overall_score'] ?? 0), 1) ?>%
+                                                        | <?= h($rv['recommendation'] ?? '-') ?>
                                                     </span>
                                                 </div>
                                                 <div class="note-body"><?= nl2br(h($note)) ?></div>
@@ -1224,7 +1224,7 @@ $slRecBadge = [
                                                             <?php endif; ?>
                                                         </div>
                                                         <div class="history-meta">
-                                                            <?= h($hr['actor_name'] ?? 'System') ?> &middot; <?= h($hr['acted_at_formatted'] ?? 'N/A') ?>
+                                                            <?= h($hr['actor_name'] ?? 'System') ?> | <?= h($hr['acted_at_formatted'] ?? 'N/A') ?>
                                                         </div>
                                                     </div>
 
@@ -1261,7 +1261,7 @@ $slRecBadge = [
 
                 <nav class="pagination-wrap" aria-label="Applications pages">
                     <div class="pagination-info">
-                        Showing <strong><?= $total_rows > 0 ? ($offset + 1) : 0 ?>&ndash;<?= min($offset + $per_page, $total_rows) ?></strong> of <strong><?= $total_rows ?></strong>
+                        Showing <strong><?= $total_rows > 0 ? ($offset + 1) : 0 ?>-<?= min($offset + $per_page, $total_rows) ?></strong> of <strong><?= $total_rows ?></strong>
                     </div>
 
                     <?php if ($total_pages > 1): ?>

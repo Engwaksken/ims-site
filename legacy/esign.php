@@ -342,7 +342,7 @@ include 'includes/header.php';
                             <tr>
                                 <td data-label="Document">
                                     <a class="esg-title" href="esign?id=<?= (int)$r['envelope_id'] ?>"><?= esg_h($r['title']) ?></a>
-                                    <div class="cell-muted"><?= esg_h(esg_ref((int)$r['envelope_id'])) ?> · <?= esg_h($r['original_name']) ?><?php if ($r['due_date'] && $r['status'] === 'In Progress'): ?> · due <?= esg_h(date('j M Y', (int)strtotime((string)$r['due_date']))) ?><?php endif; ?></div>
+                                    <div class="cell-muted"><?= esg_h(esg_ref((int)$r['envelope_id'])) ?> | <?= esg_h($r['original_name']) ?><?php if ($r['due_date'] && $r['status'] === 'In Progress'): ?> | due <?= esg_h(date('j M Y', (int)strtotime((string)$r['due_date']))) ?><?php endif; ?></div>
                                 </td>
                                 <td data-label="Status">
                                     <?= $badge((string)$r['status'], $r['status'] === 'Declined' ? 'Returned' : null) ?>
@@ -418,14 +418,14 @@ include 'includes/header.php';
                     </div>
                     <div class="esg-add-row">
                         <label class="sr-only" for="esgPersonSearch">Find a person</label>
-                        <input type="search" id="esgPersonSearch" class="form-control" placeholder="Type to filter people…" autocomplete="off">
+                        <input type="search" id="esgPersonSearch" class="form-control" placeholder="Type to filter people..." autocomplete="off">
                         <label class="sr-only" for="esgPersonPick">Person</label>
                         <select id="esgPersonPick" class="form-control">
-                            <option value="">Choose a person…</option>
+                            <option value="">Choose a person...</option>
                             <?php foreach ($groupLabels as $gKey => $gLabel): if (!$peopleBy[$gKey]) continue; ?>
                                 <optgroup label="<?= $gLabel ?>" data-group="<?= $gKey ?>">
                                     <?php foreach ($peopleBy[$gKey] as $p): ?>
-                                        <option value="<?= (int)$p['user_id'] ?>" data-group="<?= $gKey ?>" data-name="<?= esg_h($p['full_name']) ?>" data-meta="<?= esg_h(trim($p['role'] . ($p['department'] !== '' ? ' · ' . $p['department'] : ''))) ?>"><?= esg_h($p['full_name']) ?><?= (int)$p['user_id'] === $uid ? ' (me)' : '' ?> — <?= esg_h($p['role']) ?><?= $p['department'] !== '' ? ' · ' . esg_h($p['department']) : '' ?></option>
+                                        <option value="<?= (int)$p['user_id'] ?>" data-group="<?= $gKey ?>" data-name="<?= esg_h($p['full_name']) ?>" data-meta="<?= esg_h(trim($p['role'] . ($p['department'] !== '' ? ' | ' . $p['department'] : ''))) ?>"><?= esg_h($p['full_name']) ?><?= (int)$p['user_id'] === $uid ? ' (me)' : '' ?> - <?= esg_h($p['role']) ?><?= $p['department'] !== '' ? ' | ' . esg_h($p['department']) : '' ?></option>
                                     <?php endforeach; ?>
                                 </optgroup>
                             <?php endforeach; ?>
@@ -505,7 +505,7 @@ include 'includes/header.php';
         <div class="esg-summary-main">
             <span class="esg-summary-icon" aria-hidden="true"><i class="fas fa-file-signature"></i></span>
             <div class="esg-summary-text">
-                <div class="esg-summary-kicker"><?= esg_h(esg_ref($eid)) ?> · <?= $badge($status, $status === 'Declined' ? 'Returned to sender' : null) ?></div>
+                <div class="esg-summary-kicker"><?= esg_h(esg_ref($eid)) ?> | <?= $badge($status, $status === 'Declined' ? 'Returned to sender' : null) ?></div>
                 <h2 id="esgDocTitle"><?= esg_h($envelope['title']) ?></h2>
                 <p class="esg-summary-status"><?= esg_h($statusText) ?></p>
                 <ul class="esg-meta">
@@ -557,7 +557,7 @@ include 'includes/header.php';
         <?php if ($status !== 'Draft'): ?>
             <ol class="esg-track" aria-label="Signing progress">
                 <?php foreach ($recipients as $i => $r): ?>
-                    <li class="is-<?= esg_h(strtolower($r['status'])) ?>" style="--c:<?= esg_h($palette[$i % count($palette)]) ?>" title="<?= esg_h($r['full_name'] . ' · ' . $stepLabel($r)) ?>">
+                    <li class="is-<?= esg_h(strtolower($r['status'])) ?>" style="--c:<?= esg_h($palette[$i % count($palette)]) ?>" title="<?= esg_h($r['full_name'] . ' | ' . $stepLabel($r)) ?>">
                         <span class="esg-track-dot"><?php if ($r['status'] === 'Signed'): ?><i class="fas fa-check" aria-hidden="true"></i><?php elseif ($r['status'] === 'Declined'): ?><i class="fas fa-xmark" aria-hidden="true"></i><?php else: ?><?= (int)$r['sign_order'] ?><?php endif; ?></span>
                         <span class="esg-track-name"><?= esg_h($r['full_name']) ?></span>
                         <span class="esg-track-state"><?= esg_h($stepLabel($r)) ?></span>
@@ -609,11 +609,11 @@ include 'includes/header.php';
                                     <button type="button" class="btn btn-primary btn-sm" data-submit-fields="send"><i class="fas fa-paper-plane" aria-hidden="true"></i> Send</button>
                                 </div>
                             </div>
-                            <p class="form-hint">Click on a page to drop the field. Drag to move, drag the corner to resize, × to remove.</p>
+                            <p class="form-hint">Click on a page to drop the field. Drag to move, drag the corner to resize, or use the X button to remove.</p>
                         </div>
                     <?php endif; ?>
                     <div class="esg-pages" id="esgPages" aria-live="polite">
-                        <div class="esg-loading"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Loading document…</div>
+                        <div class="esg-loading"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Loading document...</div>
                     </div>
                 </div>
 
@@ -655,7 +655,7 @@ include 'includes/header.php';
                                 $myFieldCount = count(array_filter($fields, static fn($f) => (int)$f['recipient_id'] === (int)$current['recipient_id']));
                             ?>
                             <form method="POST" action="esign" enctype="multipart/form-data" id="esgSignForm"
-                                  data-confirm-title="<?= $current['role'] === 'Approver' ? 'Approve and sign' : 'Sign' ?> “<?= esg_h($envelope['title']) ?>”?"
+                                  data-confirm-title="<?= $current['role'] === 'Approver' ? 'Approve and sign' : 'Sign' ?> &quot;<?= esg_h($envelope['title']) ?>&quot;?"
                                   data-confirm="<?= esg_h(($myFieldCount > 0 ? 'Your signature will be placed in ' . $myFieldCount . ' field(s) on the document' : 'Your signature will be recorded on the signing certificate') . ($nextUp ? ', then it goes to ' . $nextUp['full_name'] . '.' : '. You are the last person, so it will be completed and returned to ' . $envelope['sender_name'] . '.')) ?>"
                                   data-confirm-ok="<?= $current['role'] === 'Approver' ? 'Approve and sign' : 'Sign' ?>" data-confirm-icon="fa-signature">
                                 <?= csrf_field() ?><?= $hiddenInput ?>
@@ -722,7 +722,7 @@ include 'includes/header.php';
                                 <span class="esg-dot"><?= (int)$r['sign_order'] ?></span>
                                 <span class="esg-signer-who">
                                     <strong><?= esg_h($r['full_name']) ?></strong>
-                                    <span class="cell-muted"><?= $r['role'] === 'Approver' ? 'Needs to approve' : 'Needs to sign' ?><?= $isExternal ? ' · outside signer' : '' ?></span>
+                                    <span class="cell-muted"><?= $r['role'] === 'Approver' ? 'Needs to approve' : 'Needs to sign' ?><?= $isExternal ? ' | outside signer' : '' ?></span>
                                 </span>
                                 <span class="esg-signer-state">
                                     <?= $status === 'Draft' ? '<span class="badge badge-secondary">Not sent</span>' : $badge((string)$r['status'], $stepLabel($r)) ?>
@@ -732,8 +732,8 @@ include 'includes/header.php';
                             </summary>
                             <div class="esg-signer-body">
                                 <dl class="esg-kv">
-                                    <div><dt>Email</dt><dd><?= esg_h($r['email'] ?: '—') ?></dd></div>
-                                    <div><dt>Signs through</dt><dd><?= $isExternal ? 'Personal email link (no account)' : 'IMS account' . ($r['user_role'] ? ' · ' . esg_h($r['user_role']) : '') ?></dd></div>
+                                    <div><dt>Email</dt><dd><?= esg_h($r['email'] ?: '-') ?></dd></div>
+                                    <div><dt>Signs through</dt><dd><?= $isExternal ? 'Personal email link (no account)' : 'IMS account' . ($r['user_role'] ? ' | ' . esg_h($r['user_role']) : '') ?></dd></div>
                                     <div><dt>Fields on the document</dt><dd><?= $counts ? esg_h(implode(', ', array_map(static fn($k, $n) => $n . ' ' . ($k === 'date' ? 'date' : $k), array_keys($counts), $counts))) : 'None (signs on the certificate only)' ?></dd></div>
                                     <?php if ($r['notified_at']): ?><div><dt>Notified</dt><dd><?= esg_h($when($r['notified_at'])) ?></dd></div><?php endif; ?>
                                     <?php if ($r['reminded_at']): ?><div><dt>Last reminder</dt><dd><?= esg_h($when($r['reminded_at'])) ?></dd></div><?php endif; ?>
@@ -785,7 +785,7 @@ include 'includes/header.php';
                                 <li>
                                     <span class="esg-tl-icon"><i class="fas <?= $eventIcon((string)$ev['event']) ?>" aria-hidden="true"></i></span>
                                     <div>
-                                        <div><strong><?= esg_h($ev['event']) ?></strong> <span class="cell-muted">by <?= esg_h($ev['full_name'] ?? 'System') ?> · <?= esg_h(date('H:i', (int)strtotime((string)$ev['created_at']))) ?></span></div>
+                                        <div><strong><?= esg_h($ev['event']) ?></strong> <span class="cell-muted">by <?= esg_h($ev['full_name'] ?? 'System') ?> | <?= esg_h(date('H:i', (int)strtotime((string)$ev['created_at']))) ?></span></div>
                                         <?php if (trim((string)$ev['detail']) !== ''): ?><div class="esg-tl-detail"><?= esg_h($ev['detail']) ?></div><?php endif; ?>
                                         <?php if ($seeAudit && !empty($ev['ip_address'])): ?><div class="cell-muted esg-tl-ip">IP <?= esg_h($ev['ip_address']) ?></div><?php endif; ?>
                                     </div>
@@ -815,7 +815,7 @@ include 'includes/header.php';
                     <div class="esg-section-body">
                         <dl class="esg-kv">
                             <div><dt>File name</dt><dd><?= esg_h($envelope['original_name']) ?></dd></div>
-                            <div><dt>Size</dt><dd><?= esg_h(number_format((int)$envelope['file_size'] / 1048576, 2)) ?> MB<?= (int)$envelope['page_count'] > 0 ? ' · ' . (int)$envelope['page_count'] . ' page(s)' : '' ?></dd></div>
+                            <div><dt>Size</dt><dd><?= esg_h(number_format((int)$envelope['file_size'] / 1048576, 2)) ?> MB<?= (int)$envelope['page_count'] > 0 ? ' | ' . (int)$envelope['page_count'] . ' page(s)' : '' ?></dd></div>
                             <div><dt>Fields placed</dt><dd><?= count($fields) ?></dd></div>
                             <div><dt>Signed copy</dt><dd><?= $envelope['final_name'] ? 'Signatures stamped on the pages, certificate appended' : ($status === 'Completed' ? 'Original plus separate signing certificate' : 'Produced when everyone has signed') ?></dd></div>
                         </dl>

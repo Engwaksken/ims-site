@@ -83,7 +83,7 @@ function rcs_scope_label(?array $row, array $options): string
     if (!empty($row['cohort_id'])) {
         $parts[] = 'Cohort: ' . ($options['cohorts'][(int)$row['cohort_id']] ?? '#' . (int)$row['cohort_id']);
     }
-    return $parts ? implode(' · ', $parts) : 'All applications';
+    return $parts ? implode(' | ', $parts) : 'All applications';
 }
 
 /**

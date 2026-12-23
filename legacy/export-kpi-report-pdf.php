@@ -181,7 +181,7 @@ ob_start();
         <?php foreach (['q1', 'q2', 'q3', 'q4'] as $q): ?>
         <td>
             <?= $num($kpi[$q . '_target']) ?> / <?= $num($kpi[$q . '_actual']) ?>
-            <br><span class="muted"><?= $pct($kpi[$q . '_achievement']) ?> &middot; <?= $e($kpi[$q . '_status'] ?? '') ?></span>
+            <br><span class="muted"><?= $pct($kpi[$q . '_achievement']) ?> | <?= $e($kpi[$q . '_status'] ?? '') ?></span>
         </td>
         <?php endforeach; ?>
         <td><?= $pct($kpi['overall_achievement']) ?></td>

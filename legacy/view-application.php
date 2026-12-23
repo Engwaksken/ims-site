@@ -786,10 +786,10 @@ try {
                                 <tbody>
                                 <?php foreach ($incubation_programmes as $row): ?>
                                     <tr>
-                                        <td><?= h($row['programme'] ?? '—') ?></td>
-                                        <td><?= h($row['organisation'] ?? '—') ?></td>
-                                        <td><?= h($row['year'] ?? '—') ?></td>
-                                        <td><?= h($row['outcomes'] ?? '—') ?></td>
+                                        <td><?= h($row['programme'] ?? '-') ?></td>
+                                        <td><?= h($row['organisation'] ?? '-') ?></td>
+                                        <td><?= h($row['year'] ?? '-') ?></td>
+                                        <td><?= h($row['outcomes'] ?? '-') ?></td>
                                     </tr>
                                 <?php endforeach; ?>
                                 </tbody>
@@ -934,13 +934,13 @@ try {
                         <tbody>
                         <?php foreach ($founders as $row): ?>
                             <tr>
-                                <td><?= h($row['name'] ?? '—') ?></td>
-                                <td><?= h($row['role'] ?? '—') ?></td>
-                                <td><?= h($row['age'] ?? '—') ?></td>
-                                <td><?= h($row['gender'] ?? '—') ?></td>
-                                <td><?= h($row['shareholding'] ?? '—') ?></td>
-                                <td><?= h($row['full_time'] ?? '—') ?></td>
-                                <td><?= h($row['pwd_status'] ?? '—') ?></td>
+                                <td><?= h($row['name'] ?? '-') ?></td>
+                                <td><?= h($row['role'] ?? '-') ?></td>
+                                <td><?= h($row['age'] ?? '-') ?></td>
+                                <td><?= h($row['gender'] ?? '-') ?></td>
+                                <td><?= h($row['shareholding'] ?? '-') ?></td>
+                                <td><?= h($row['full_time'] ?? '-') ?></td>
+                                <td><?= h($row['pwd_status'] ?? '-') ?></td>
                             </tr>
                         <?php endforeach; ?>
                         </tbody>
@@ -965,11 +965,11 @@ try {
                         <tbody>
                         <?php foreach ($other_team_members as $row): ?>
                             <tr>
-                                <td><?= h($row['name'] ?? '—') ?></td>
-                                <td><?= h($row['role'] ?? '—') ?></td>
-                                <td><?= h($row['age'] ?? '—') ?></td>
-                                <td><?= h($row['gender'] ?? '—') ?></td>
-                                <td><?= h($row['pwd_status'] ?? '—') ?></td>
+                                <td><?= h($row['name'] ?? '-') ?></td>
+                                <td><?= h($row['role'] ?? '-') ?></td>
+                                <td><?= h($row['age'] ?? '-') ?></td>
+                                <td><?= h($row['gender'] ?? '-') ?></td>
+                                <td><?= h($row['pwd_status'] ?? '-') ?></td>
                             </tr>
                         <?php endforeach; ?>
                         </tbody>
@@ -1155,12 +1155,12 @@ try {
                         <tbody>
                         <?php foreach ($external_funding_details as $row): ?>
                             <tr>
-                                <td><?= h($row['funder'] ?? '—') ?></td>
-                                <td><?= h($row['type'] ?? '—') ?></td>
-                                <td><?= h($row['amount'] ?? '—') ?></td>
-                                <td><?= h($row['currency'] ?? '—') ?></td>
-                                <td><?= h($row['year'] ?? '—') ?></td>
-                                <td><?= h($row['status'] ?? '—') ?></td>
+                                <td><?= h($row['funder'] ?? '-') ?></td>
+                                <td><?= h($row['type'] ?? '-') ?></td>
+                                <td><?= h($row['amount'] ?? '-') ?></td>
+                                <td><?= h($row['currency'] ?? '-') ?></td>
+                                <td><?= h($row['year'] ?? '-') ?></td>
+                                <td><?= h($row['status'] ?? '-') ?></td>
                             </tr>
                         <?php endforeach; ?>
                         </tbody>
@@ -1584,7 +1584,7 @@ try {
     <div class="modal-card va-modal-md">
         <div class="modal-head">
             <h3><i class="fas fa-star" aria-hidden="true"></i> Add Review</h3>
-            <button type="button" class="modal-close" onclick="closeModal('reviewModal')" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close" onclick="closeModal('reviewModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <form method="POST" action="review-application-process">
@@ -1657,7 +1657,7 @@ try {
     <div class="modal-card va-modal-sm">
         <div class="modal-head">
             <h3><i class="fas fa-times-circle va-icon-danger" aria-hidden="true"></i> Mark as not recommended</h3>
-            <button type="button" class="modal-close" onclick="closeModal('rejectModal')" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close" onclick="closeModal('rejectModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <form method="POST" action="review-application-process">

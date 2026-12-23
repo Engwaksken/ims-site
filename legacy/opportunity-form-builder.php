@@ -240,10 +240,10 @@ $applyUrl = 'apply-form?opportunity_id=' . $opportunityId;
         <h1><i class="fas fa-list-check" aria-hidden="true"></i> Application Form</h1>
         <p>
             <?= h($opportunity['opportunity_title']) ?>
-            <?php if ($link !== ''): ?>&middot; <?= h($link) ?><?php endif; ?>
-            &middot; <span class="badge <?= $status === 'Published' ? 'badge-available' : 'badge-pending' ?>"><?= h($status) ?></span>
+            <?php if ($link !== ''): ?>| <?= h($link) ?><?php endif; ?>
+            | <span class="badge <?= $status === 'Published' ? 'badge-available' : 'badge-pending' ?>"><?= h($status) ?></span>
             <?php if ($form): ?>
-                &middot; <span class="badge <?= $form['is_enabled'] ? 'badge-available' : 'badge-returned' ?>"><?= $form['is_enabled'] ? 'Form on' : 'Form off' ?></span>
+                | <span class="badge <?= $form['is_enabled'] ? 'badge-available' : 'badge-returned' ?>"><?= $form['is_enabled'] ? 'Form on' : 'Form off' ?></span>
             <?php endif; ?>
         </p>
     </div>

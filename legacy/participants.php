@@ -245,7 +245,7 @@ $pts_cells = static fn(array $r): array => [$r['total'], $r['female'], $r['male'
 if (($_GET['export'] ?? '') === 'summary') {
     while (ob_get_level() > 0) ob_end_clean();
     $pts_file = 'participants-summary-' . ($pts_period !== '' ? $pts_period : ($pts_per === 'month' ? 'all-months' : 'all-days'));
-    log_action($_SESSION['user_id'], 'Export Data', 'beneficiaries', null, 'Participant summary ' . strtoupper((string)($_GET['format'] ?? 'pdf')) . ' · ' . $pts_scope);
+    log_action($_SESSION['user_id'], 'Export Data', 'beneficiaries', null, 'Participant summary ' . strtoupper((string)($_GET['format'] ?? 'pdf')) . ' | ' . $pts_scope);
     if (($_GET['format'] ?? '') === 'csv') {
         header('Content-Type: text/csv; charset=utf-8');
         header('Content-Disposition: attachment; filename=' . $pts_file . '.csv');
@@ -294,7 +294,7 @@ if (($_GET['export'] ?? '') === 'summary') {
         .footer{margin-top:10px;font-size:8.5px;color:#777;text-align:right}
     </style></head><body>
         <h1>Participants' . ($project_info ? ': ' . $esc($project_info['project_name']) : ($program_info ? ': ' . $esc($program_info['program_name']) : '')) . '</h1>
-        <div class="muted">Participant summary &middot; ' . $esc($pts_scope) . ($pts_filters ? ' &middot; ' . $esc(implode(', ', $pts_filters)) : '') . '</div>
+        <div class="muted">Participant summary | ' . $esc($pts_scope) . ($pts_filters ? ' | ' . $esc(implode(', ', $pts_filters)) : '') . '</div>
         <h2>Overview</h2>
         <table class="stats"><tr>' . $stat('Participants', $t['total']) . $stat('Female', $t['female'] . ' (' . $t['female_pct'] . '%)') . $stat('With a disability', $t['pwd'] . ' (' . $t['pwd_pct'] . '%)')
             . $stat('Youth 18-35', $t['youth'] . ' (' . $t['youth_pct'] . '%)') . $stat('Average age', $t['avg_age'] ?? '-') . $stat('Attended an event', $t['attended_pct'] . '%') . '</tr></table>
@@ -302,7 +302,7 @@ if (($_GET['export'] ?? '') === 'summary') {
         ' . evs_pdf_charts($pts_charts, 3) . '
         <h2>Summary per ' . ($pts_per === 'month' ? 'month' : 'day') . ' of registration</h2>
         <table class="days"><thead><tr><th>' . ($pts_per === 'month' ? 'Month' : 'Day') . '</th>' . implode('', array_map(static fn($h) => '<th>' . $esc($h) . '</th>', $pts_head)) . '</tr></thead><tbody>' . $rowsHtml . '</tbody></table>
-        <div class="footer">' . $esc(ims_brand_name()) . ' &middot; Generated ' . $esc(date('j M Y, H:i')) . '</div>
+        <div class="footer">' . $esc(ims_brand_name()) . ' | Generated ' . $esc(date('j M Y, H:i')) . '</div>
     </body></html>';
     $pdf = new \Dompdf\Dompdf();
     $pdf->loadHtml($html, 'UTF-8');
@@ -525,12 +525,12 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
             <?= evs_stat_card('fa-users', 'blue', 'Participants', number_format($t['total'])) ?>
             <?= evs_stat_card('fa-venus-mars', 'purple', 'Female / male', $t['female'] . ' / ' . $t['male'], $t['female_pct'] . '% female') ?>
             <?= evs_stat_card('fa-wheelchair', 'teal', 'With a disability', $t['pwd'], $t['pwd_pct'] . '%') ?>
-            <?= evs_stat_card('fa-user-graduate', 'amber', 'Youth 18-35' . ($t['avg_age'] !== null ? ' · avg age ' . $t['avg_age'] : ''), $t['youth'], $t['youth_pct'] . '%') ?>
+            <?= evs_stat_card('fa-user-graduate', 'amber', 'Youth 18-35' . ($t['avg_age'] !== null ? ' | avg age ' . $t['avg_age'] : ''), $t['youth'], $t['youth_pct'] . '%') ?>
             <?= evs_stat_card('fa-file-lines', 'slate', 'Applied through an opportunity', $t['applied']) ?>
             <?= evs_stat_card('fa-user-check', 'green', 'Attended an event (' . $t['attended'] . ')', $t['attended_pct'] . '%') ?>
         </div>
 
-        <h3 class="evs-h">Charts &middot; <?= htmlspecialchars($pts_scope) ?></h3>
+        <h3 class="evs-h">Charts | <?= htmlspecialchars($pts_scope) ?></h3>
         <?php if ($pts_people): ?>
             <?= evs_charts_html($pts_charts) ?>
             <p class="form-hint">Hover a slice for its figure. Youth means aged 18-35; age comes from the date of birth.</p>
@@ -701,7 +701,7 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
     <div class="modal-content pt-modal-md">
         <div class="modal-header">
             <h3><i class="fas fa-upload"></i> Upload Participants CSV</h3>
-            <span class="close" onclick="closeModal('uploadCsvModal')">&times;</span>
+            <span class="close" onclick="closeModal('uploadCsvModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <?php if ($project_info): ?>
@@ -808,7 +808,7 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
     <div class="modal-content pt-modal-lg">
         <div class="modal-header">
             <h3><i class="fas fa-user-plus"></i> Add New Participant</h3>
-            <span class="close" onclick="closeModal('addBeneficiaryModal')">&times;</span>
+            <span class="close" onclick="closeModal('addBeneficiaryModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="POST" action="includes/participants-process.php" id="addBeneficiaryForm">
@@ -1003,7 +1003,7 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
     <div class="modal-content pt-modal-lg">
         <div class="modal-header">
             <h3><i class="fas fa-edit"></i> Edit Participant</h3>
-            <span class="close" onclick="closeModal('editBeneficiaryModal')">&times;</span>
+            <span class="close" onclick="closeModal('editBeneficiaryModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <?php if ($edit_beneficiary): ?>
@@ -1191,7 +1191,7 @@ $femalePct = $stats['total'] > 0 ? round(($stats['female'] / $stats['total']) * 
     <div class="modal-content pt-modal-sm">
         <div class="modal-header">
             <h3 class="pt-danger-title"><i class="fas fa-exclamation-triangle" aria-hidden="true"></i> Confirm Deletion</h3>
-            <span class="close" onclick="closeModal('deleteModal')">&times;</span>
+            <span class="close" onclick="closeModal('deleteModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <p class="pt-lead">

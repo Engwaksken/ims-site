@@ -639,7 +639,7 @@ if (!function_exists('doc_lib_ready')) {
         return false;
     }
 
-    /** "Documents › Reports › 2026" style path for a folder id. */
+    /** "Documents / Reports / 2026" style path for a folder id. */
     function doc_lib_folder_path(mysqli $conn, int $folderId): string
     {
         static $folders = null;
@@ -669,7 +669,7 @@ if (!function_exists('doc_lib_ready')) {
 
         array_unshift($parts, 'Documents');
 
-        return implode(' › ', $parts);
+        return implode(' / ', $parts);
     }
 
     /* ------------------------------------------------------------------

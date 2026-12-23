@@ -90,7 +90,7 @@ if (($_GET['export'] ?? '') === 'summary') {
         .footer{margin-top:6px;font-size:8.5px;color:#777;text-align:right}
     </style></head><body>
         <h1>' . $esc($prs_words) . ' summary</h1>
-        <div class="muted">' . $esc($t['items']) . ' ' . $esc(strtolower($t['items'] === 1 ? $prs_word : $prs_words)) . ($prs_filters ? ' &middot; ' . $esc(implode(', ', $prs_filters)) : '') . '</div>
+        <div class="muted">' . $esc($t['items']) . ' ' . $esc(strtolower($t['items'] === 1 ? $prs_word : $prs_words)) . ($prs_filters ? ' | ' . $esc(implode(', ', $prs_filters)) : '') . '</div>
         <h2>Overview</h2>
         <table class="stats"><tr>' . $stat($prs_words, $t['items'] . ' (' . $t['ongoing'] . ' ongoing)') . $stat('Budget', $t['budget']) . $stat('Participants', $t['participants'] . ' (' . $t['female_pct'] . '% female)')
             . $stat('With a disability', $t['pwd'] . ' (' . $t['pwd_pct'] . '%)') . $stat('Events', $t['events']) . $stat('Event attendance', $t['registered'] ? $t['attended_pct'] . '%' : '-') . $stat('Applications', $t['applications']) . '</tr></table>
@@ -98,7 +98,7 @@ if (($_GET['export'] ?? '') === 'summary') {
         ' . evs_pdf_charts($prs_charts, 4) . '
         <h2>Summary per ' . $esc(strtolower($prs_word)) . '</h2>
         <table class="days"><thead><tr>' . implode('', array_map(static fn($x) => '<th>' . $esc($x) . '</th>', $prs_head)) . '</tr></thead><tbody>' . $rowsHtml . '</tbody></table>
-        <div class="footer">' . $esc(ims_brand_name()) . ' &middot; Generated ' . $esc(date('j M Y, H:i')) . '</div>
+        <div class="footer">' . $esc(ims_brand_name()) . ' | Generated ' . $esc(date('j M Y, H:i')) . '</div>
     </body></html>';
     $pdf = new \Dompdf\Dompdf();
     $pdf->loadHtml($html, 'UTF-8');

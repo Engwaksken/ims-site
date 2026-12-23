@@ -237,7 +237,7 @@ class RiskRatingReportService
         $ws->setTitle('Summary');
 
         $ws->mergeCells('A1:G1');
-        $ws->setCellValue('A1', 'DUE DILIGENCE REPORT � MASTERCARD FOUNDATION EDTECH FELLOWSHIP');
+        $ws->setCellValue('A1', 'DUE DILIGENCE REPORT: MASTERCARD FOUNDATION EDTECH FELLOWSHIP');
         $ws->getStyle('A1')->applyFromArray($styleHeader);
         $ws->getRowDimension(1)->setRowHeight(30);
 
@@ -291,7 +291,7 @@ class RiskRatingReportService
         $ws2->setTitle('Risk Sections');
 
         $ws2->mergeCells('A1:G1');
-        $ws2->setCellValue('A1', 'RISK RATING � PILLAR ASSESSMENTS');
+        $ws2->setCellValue('A1', 'RISK RATING: PILLAR ASSESSMENTS');
         $ws2->getStyle('A1')->applyFromArray($styleHeader);
 
         $row2 = 2;

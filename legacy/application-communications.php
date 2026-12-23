@@ -362,8 +362,8 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
         <div>
             <h2 style="margin:0"><?= h($opp['opportunity_title']) ?></h2>
             <p class="acp-muted" style="margin:4px 0 0">
-                Opportunity status: <?= h($opp['status']) ?> &middot;
-                Deadline: <?= h($opp['deadline'] ?: 'none (rolling)') ?> &middot;
+                Opportunity status: <?= h($opp['status']) ?> |
+                Deadline: <?= h($opp['deadline'] ?: 'none (rolling)') ?> |
                 Communication may open: <?= $close ? h($close->setTimezone(acg_tz($tz))->format('d M Y, H:i T')) : 'not determined' ?>
             </p>
         </div>
@@ -453,11 +453,11 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
 ?>
     <div class="card" id="batch"><div class="card-body">
         <div class="acp-actions" style="justify-content:space-between">
-            <h3 style="margin:0">Communication #<?= (int)$batch_id ?>: <?= h($isGeneral ? 'General message (no outcome)' : $batch['outcome_status']) ?> &middot; revision <?= (int)$batch['revision'] ?></h3>
+            <h3 style="margin:0">Communication #<?= (int)$batch_id ?>: <?= h($isGeneral ? 'General message (no outcome)' : $batch['outcome_status']) ?> | revision <?= (int)$batch['revision'] ?></h3>
             <span class="badge <?= h($STATUS_LABELS[$batch['status']][1] ?? 'badge-secondary') ?>"><?= h($STATUS_LABELS[$batch['status']][0] ?? $batch['status']) ?></span>
         </div>
-        <p class="acp-muted">Prepared by <?= h($userName((int)$batch['prepared_by'])) ?> &middot; <?= count($active) ?> recipient(s) &middot; revision code <span class="acp-mono"><?= h(substr($hash, 0, 12)) ?></span>
-            <?php if ($batch['released_at']): ?> &middot; released by <?= h($userName((int)$batch['released_by'])) ?> on <?= h($fmt($batch['released_at'], $tz)) ?><?php endif; ?></p>
+        <p class="acp-muted">Prepared by <?= h($userName((int)$batch['prepared_by'])) ?> | <?= count($active) ?> recipient(s) | revision code <span class="acp-mono"><?= h(substr($hash, 0, 12)) ?></span>
+            <?php if ($batch['released_at']): ?> | released by <?= h($userName((int)$batch['released_by'])) ?> on <?= h($fmt($batch['released_at'], $tz)) ?><?php endif; ?></p>
         <?php if ($batch['status'] === 'returned' && $batch['return_reason']): ?>
             <div class="alert alert-warning"><strong>Returned:</strong> <?= nl2br(h($batch['return_reason'])) ?></div>
         <?php endif; ?>
@@ -467,7 +467,7 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
         <div class="acp-preview"><?= $pvHtml /* rendered from escaped template */ ?></div>
 
         <h4 style="margin-top:16px">Approvals</h4>
-        <p><?php if (!$isGeneral): ?>Selection: <?= count($count['selection']) ?> of <?= $needSel ?> &middot; <?php endif; ?>Communications: <?= count($count['comms']) ?> of <?= $needCom ?></p>
+        <p><?php if (!$isGeneral): ?>Selection: <?= count($count['selection']) ?> of <?= $needSel ?> | <?php endif; ?>Communications: <?= count($count['comms']) ?> of <?= $needCom ?></p>
         <?php if ($isGeneral): ?><p class="acp-muted">A general message reveals no outcome: it needs no deadline or screening confirmation, but still needs
             independent approval and an explicit release. It does not change what applicants see.</p><?php endif; ?>
         <?php if ($approvals): ?>
@@ -475,8 +475,8 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
             <?php foreach ($approvals as $a): ?>
                 <li class="<?= $a['content_hash'] === $hash ? '' : 'acp-muted' ?>">
                     <?= h($userName((int)$a['approver_id'])) ?>: <?= h($a['decision']) ?> (<?= h($a['kind']) ?>) <?= h($fmt($a['created_at'], $tz)) ?>
-                    <?= $a['content_hash'] === $hash ? '' : ' &middot; earlier revision, no longer counts' ?>
-                    <?= $a['reason'] ? ' &middot; ' . h($a['reason']) : '' ?>
+                    <?= $a['content_hash'] === $hash ? '' : ' | earlier revision, no longer counts' ?>
+                    <?= $a['reason'] ? ' | ' . h($a['reason']) : '' ?>
                 </li>
             <?php endforeach; ?>
             </ul>
@@ -713,9 +713,9 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
                 <div><button class="btn btn-primary btn-sm">Save policy</button></div>
             </form>
         <?php elseif ($policy): ?>
-            <p>Selection approvers: <?= (int)$policy['required_selection_approvals'] ?> &middot; Communications approvers: <?= (int)$policy['required_comms_approvals'] ?>
-               &middot; Timezone: <?= h($tz) ?> &middot; Cutoff: <?= h($fmt($policy['closing_at'], $tz)) ?> &middot; <?= $policy['comms_enabled'] ? 'Enabled' : 'Disabled' ?>
-               &middot; Independent release: <?= (int)($policy['release_independent'] ?? 1) === 1 ? 'yes' : 'no' ?></p>
+            <p>Selection approvers: <?= (int)$policy['required_selection_approvals'] ?> | Communications approvers: <?= (int)$policy['required_comms_approvals'] ?>
+               | Timezone: <?= h($tz) ?> | Cutoff: <?= h($fmt($policy['closing_at'], $tz)) ?> | <?= $policy['comms_enabled'] ? 'Enabled' : 'Disabled' ?>
+               | Independent release: <?= (int)($policy['release_independent'] ?? 1) === 1 ? 'yes' : 'no' ?></p>
         <?php endif; ?>
     </div></div>
 

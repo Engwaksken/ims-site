@@ -400,7 +400,7 @@ if (isset($_GET['edit_receipt'])) {
                                     <?php if (!empty($member['package_name'])): ?>
                                         <?php $seats_over = (int)$member['seats_used'] > (int)$member['max_seats']; ?>
                                         <small class="cell-muted"><?php echo hub_e($member['package_name']); ?>
-                                            &middot; <span class="<?php echo $seats_over ? 'ho-expiry-note' : ''; ?>"><?php echo (int)$member['seats_used']; ?>/<?php echo (int)$member['max_seats']; ?> seats</span></small>
+                                            | <span class="<?php echo $seats_over ? 'ho-expiry-note' : ''; ?>"><?php echo (int)$member['seats_used']; ?>/<?php echo (int)$member['max_seats']; ?> seats</span></small>
                                     <?php endif; ?>
                                 </td>
                                 <td><?php echo format_currency($member['subscription_amount']); ?></td>
@@ -1489,7 +1489,7 @@ new Chart(revenueTrendCtx, {
     <div class="modal-content" style="max-width: 800px;">
         <div class="modal-header">
             <h3><?php echo $edit_member ? 'Edit Member' : 'Add New Member'; ?></h3>
-            <span class="close" onclick="closeModal('addMemberModal')">&times;</span>
+            <span class="close" onclick="closeModal('addMemberModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="POST" action="includes/hub-operations-process.php">
@@ -1631,7 +1631,7 @@ new Chart(revenueTrendCtx, {
     <div class="modal-content">
         <div class="modal-header">
             <h3>Reject Receipt</h3>
-            <span class="close" onclick="closeModal('rejectReceiptModal')">&times;</span>
+            <span class="close" onclick="closeModal('rejectReceiptModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="POST" action="includes/hub-operations-process.php" id="rejectReceiptForm">
@@ -1656,7 +1656,7 @@ new Chart(revenueTrendCtx, {
     <div class="modal-content" style="max-width: 700px;">
         <div class="modal-header">
             <h3><?php echo $edit_subscription ? 'Edit Payment' : 'Add Subscription Payment'; ?></h3>
-            <span class="close" onclick="closeModal('addSubscriptionModal')">&times;</span>
+            <span class="close" onclick="closeModal('addSubscriptionModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="POST" action="includes/hub-operations-process.php">
@@ -1779,7 +1779,7 @@ new Chart(revenueTrendCtx, {
     <div class="modal-content" style="max-width: 700px;">
         <div class="modal-header">
             <h3><?php echo $edit_receipt ? 'Edit Receipt' : 'Add Payment Receipt'; ?></h3>
-            <span class="close" onclick="closeModal('addReceiptModal')">&times;</span>
+            <span class="close" onclick="closeModal('addReceiptModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="POST" action="includes/hub-operations-process.php" enctype="multipart/form-data">

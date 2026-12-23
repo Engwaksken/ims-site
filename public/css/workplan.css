@@ -80,7 +80,7 @@
     display: inline-block;
 }
 
-/* Status color key — matches the workplan spreadsheet KEY row */
+/* Status color key - matches the workplan spreadsheet KEY row */
 .status-Planned    { background: var(--ink-100); color: var(--ink-500); }
 .status-Started    { background: #93c5fd; color: #1e3a8a; }
 .status-Ongoing    { background: #fcd34d; color: #78350f; }

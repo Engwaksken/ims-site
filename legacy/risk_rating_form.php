@@ -272,7 +272,7 @@ unset($_SESSION['success'], $_SESSION['error']);
                                 value="0"
                                 aria-label="Rating score"
                             >
-                            <div class="score-display null-val" id="scoreDisplay">—</div>
+                            <div class="score-display null-val" id="scoreDisplay">-</div>
                         </div>
 
                         <span class="cell-muted">
@@ -445,7 +445,7 @@ const scoreHint   = document.getElementById('scoreHint');
 
 function syncSlider(val) {
     if (val === 0) {
-        display.textContent = '—';
+        display.textContent = '-';
         display.classList.add('null-val');
         scoreHidden.value = '';
         scoreHint.textContent = 'NULL';
@@ -509,7 +509,7 @@ function showToast(success, title, msg) {
 
     toast.className = success ? 'show success' : 'show error';
     icon.className = success ? 'toast-icon s' : 'toast-icon e';
-    icon.textContent = success ? '' : '×';
+    icon.innerHTML = success ? '' : '<i class="fas fa-times" aria-hidden="true"></i>';
     titleEl.textContent = title;
     msgEl.textContent = msg;
 

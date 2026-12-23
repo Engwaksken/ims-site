@@ -18,7 +18,7 @@ foreach ($all_roles as $r) {
     <div class="modal-content" style="max-width: 640px;">
         <div class="modal-header">
             <h3 id="editPermissionsTitle"><i class="fas fa-user-edit" aria-hidden="true"></i> Edit User Permissions</h3>
-            <button type="button" class="close" onclick="closeModal('editPermissionsModal')" aria-label="Close">&times;</button>
+            <button type="button" class="close" onclick="closeModal('editPermissionsModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <?php if ($edit_user): ?>
@@ -96,7 +96,7 @@ foreach ($all_roles as $r) {
     <div class="modal-content" style="max-width: 560px;">
         <div class="modal-header">
             <h3 id="userDetailsTitle"><i class="fas fa-user" aria-hidden="true"></i> User Details</h3>
-            <button type="button" class="close" onclick="closeModal('userDetailsModal')" aria-label="Close">&times;</button>
+            <button type="button" class="close" onclick="closeModal('userDetailsModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <dl class="details-list">
@@ -122,7 +122,7 @@ foreach ($all_roles as $r) {
     <div class="modal-content" style="max-width: 480px;">
         <div class="modal-header">
             <h3 id="resetPasswordTitle"><i class="fas fa-key" aria-hidden="true"></i> Reset Password</h3>
-            <button type="button" class="close" onclick="closeModal('resetPasswordModal')" aria-label="Close">&times;</button>
+            <button type="button" class="close" onclick="closeModal('resetPasswordModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST" action="user-permissions-process">
@@ -157,7 +157,7 @@ foreach ($all_roles as $r) {
     <div class="modal-content" style="max-width: 920px;">
         <div class="modal-header">
             <h3 id="rolesModalTitle"><i class="fas fa-id-badge" aria-hidden="true"></i> Roles</h3>
-            <button type="button" class="close" onclick="closeModal('rolesModal')" aria-label="Close">&times;</button>
+            <button type="button" class="close" onclick="closeModal('rolesModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
 

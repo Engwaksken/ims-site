@@ -414,7 +414,7 @@ $stats['days_member'] = ceil((time() - $registration_date) / (60 * 60 * 24));
     <div class="modal-content">
         <div class="modal-header">
             <h3>Renew Subscription</h3>
-            <span class="close" onclick="closeModal('renewModal')">&times;</span>
+            <span class="close" onclick="closeModal('renewModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="POST" action="includes/process-subscription.php">
@@ -469,7 +469,7 @@ $stats['days_member'] = ceil((time() - $registration_date) / (60 * 60 * 24));
     <div class="modal-content">
         <div class="modal-header">
             <h3>Change Plan</h3>
-            <span class="close" onclick="closeModal('upgradeModal')">&times;</span>
+            <span class="close" onclick="closeModal('upgradeModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="POST" action="includes/process-subscription.php">
@@ -522,7 +522,7 @@ $stats['days_member'] = ceil((time() - $registration_date) / (60 * 60 * 24));
     <div class="modal-content">
         <div class="modal-header">
             <h3>Auto-Renew Settings</h3>
-            <span class="close" onclick="closeModal('autoRenewModal')">&times;</span>
+            <span class="close" onclick="closeModal('autoRenewModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="POST" action="includes/process-subscription.php">

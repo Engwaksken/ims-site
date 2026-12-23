@@ -397,23 +397,23 @@ function pgUrl(int $p): string {
                 $tn = '';
                 foreach ($review_types as $rt) if ((int)$rt['review_type_id']===$f_type) { $tn=$rt['name']; break; }
                 $u = http_build_query(array_filter(['reviewer_id'=>$f_rev,'application_id'=>$f_app,'q'=>$q,'per_page'=>$pp],fn($v)=>$v!==''&&$v!==0));
-                echo '<span class="badge badge-secondary">Type: '.e($tn).' <a href="manage_application_scores'.($u?'?'.$u:'').'">×</a></span>';
+                echo '<span class="badge badge-secondary">Type: '.e($tn).' <a aria-label="Remove filter" href="manage_application_scores'.($u?'?'.$u:'').'"><i class="fas fa-times" aria-hidden="true"></i></a></span>';
             }
             if ($f_rev) {
                 $rn = '';
                 foreach ($reviewers as $rv) if ((int)$rv['user_id']===$f_rev) { $rn=$rv['full_name']; break; }
                 $u = http_build_query(array_filter(['review_type_id'=>$f_type,'application_id'=>$f_app,'q'=>$q,'per_page'=>$pp],fn($v)=>$v!==''&&$v!==0));
-                echo '<span class="badge badge-secondary">Reviewer: '.e($rn).' <a href="manage_application_scores'.($u?'?'.$u:'').'">×</a></span>';
+                echo '<span class="badge badge-secondary">Reviewer: '.e($rn).' <a aria-label="Remove filter" href="manage_application_scores'.($u?'?'.$u:'').'"><i class="fas fa-times" aria-hidden="true"></i></a></span>';
             }
             if ($f_app) {
                 $an = '';
                 foreach ($apps_list as $ap) if ((int)$ap['application_id']===$f_app) { $an=$ap['startup_name']; break; }
                 $u = http_build_query(array_filter(['review_type_id'=>$f_type,'reviewer_id'=>$f_rev,'q'=>$q,'per_page'=>$pp],fn($v)=>$v!==''&&$v!==0));
-                echo '<span class="badge badge-secondary">App: '.e($an).' <a href="manage_application_scores'.($u?'?'.$u:'').'">×</a></span>';
+                echo '<span class="badge badge-secondary">App: '.e($an).' <a aria-label="Remove filter" href="manage_application_scores'.($u?'?'.$u:'').'"><i class="fas fa-times" aria-hidden="true"></i></a></span>';
             }
             if ($q) {
                 $u = http_build_query(array_filter(['review_type_id'=>$f_type,'reviewer_id'=>$f_rev,'application_id'=>$f_app,'per_page'=>$pp],fn($v)=>$v!==''&&$v!==0));
-                echo '<span class="badge badge-secondary">Search: "'.e($q).'" <a href="manage_application_scores'.($u?'?'.$u:'').'">×</a></span>';
+                echo '<span class="badge badge-secondary">Search: "'.e($q).'" <a aria-label="Remove filter" href="manage_application_scores'.($u?'?'.$u:'').'"><i class="fas fa-times" aria-hidden="true"></i></a></span>';
             }
             ?>
         </div>
@@ -424,7 +424,7 @@ function pgUrl(int $p): string {
             <span><strong><?= number_format($total_rows) ?></strong> review<?= $total_rows!==1?'s':'' ?></span>
             <span>
                 <?= number_format(($page-1)*$pp+1) ?>-<?= number_format(min($page*$pp,$total_rows)) ?>
-                &middot; Page <strong><?= $page ?></strong> of <strong><?= $total_pages ?></strong>
+                | Page <strong><?= $page ?></strong> of <strong><?= $total_pages ?></strong>
             </span>
         </div>
 
@@ -565,8 +565,8 @@ function pgUrl(int $p): string {
                 <h3><i class="fas fa-pen-to-square"></i> Edit Review</h3>
                 <div class="cell-muted mas-edit-sub">
                     <strong><?= e($editReview['startup_name']) ?></strong>
-                    &middot; Reviewer: <?= e($editReview['reviewer_name']) ?>
-                    &middot; Type: <span class="badge badge-info"><?= e($editReview['rt_name']) ?></span>
+                    | Reviewer: <?= e($editReview['reviewer_name']) ?>
+                    | Type: <span class="badge badge-info"><?= e($editReview['rt_name']) ?></span>
                 </div>
             </div>
             <a href="manage_application_scores?<?= e(http_build_query(array_filter(['review_type_id'=>$f_type,'reviewer_id'=>$f_rev,'application_id'=>$f_app,'q'=>$q,'per_page'=>$pp,'page'=>$page],fn($v)=>$v!==''&&$v!==0&&$v!=='0'))) ?>"

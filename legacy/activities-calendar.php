@@ -1420,7 +1420,7 @@ function ac_list_page_url(
         <i class="fas fa-circle-info"></i>
 
         Activities are now read directly from
-        <strong>Workplans &rarr; Milestones &rarr; Activities</strong>.
+        <strong>Workplans <i class="fas fa-chevron-right" aria-hidden="true"></i> Milestones <i class="fas fa-chevron-right" aria-hidden="true"></i> Activities</strong>.
         Update an activity from this calendar or edit the complete workplan
         from the Workplan page.
     </div>
@@ -2388,7 +2388,7 @@ function ac_list_page_url(
                 class="ac-modal-close"
                 id="acModalClose"
             >
-                &times;
+                <i class="fas fa-times" aria-hidden="true"></i>
             </button>
 
         </div>

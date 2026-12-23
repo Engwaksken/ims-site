@@ -109,7 +109,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
         exit;
     }
 
-    /* Estimated budget = sum of qty × unit price */
+    /* Estimated budget = sum of qty x unit price */
     $total_budget = array_sum(array_map(fn($i) => $i['qty'] * $i['price'], $items));
 
     /* Insert procurement request */
@@ -207,7 +207,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
     </div>
   </div>
   <p style="font-size:11px;color:#9ca3af;text-align:center;margin-top:12px;">
-    Sent by ' . email_h($brand['name']) . ' Procurement Module &nbsp;·&nbsp; ' . date('d M Y H:i') . '
+    Sent by ' . email_h($brand['name']) . ' Procurement Module &nbsp;|&nbsp; ' . date('d M Y H:i') . '
   </p>
 </div>';
 
@@ -484,7 +484,7 @@ $onAssets = $tab === 'assets';
                                         <div style="margin-top:5px;display:flex;flex-wrap:wrap;gap:4px;">
                                             <?php foreach (array_slice($items, 0, 4) as $it): ?>
                                                 <span style="font-size:10px;background:var(--ink-50);border:1px solid var(--ink-100);border-radius:4px;padding:2px 7px;color:var(--ink-400);">
-                                                    <?= e($it['item_name']) ?> ×<?= (int)$it['quantity'] ?>
+                                                    <?= e($it['item_name']) ?> x<?= (int)$it['quantity'] ?>
                                                 </span>
                                             <?php endforeach; ?>
                                             <?php if (count($items) > 4): ?>
@@ -700,7 +700,7 @@ $onAssets = $tab === 'assets';
     <div class="modal-card" style="max-width:680px;">
         <div class="modal-head">
             <h3 id="importProcurementTitle"><i class="fas fa-file-import" style="color:var(--brand-500);margin-right:8px;" aria-hidden="true"></i>Import Requests from CSV</h3>
-            <button type="button" class="modal-close" onclick="closeModal('importProcurementModal')" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close" onclick="closeModal('importProcurementModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <ol class="import-steps">
@@ -766,7 +766,7 @@ $onAssets = $tab === 'assets';
     <div class="modal-card" style="max-width:860px;">
         <div class="modal-head">
             <h3><i class="fas fa-plus-circle" style="color:var(--brand-500);margin-right:8px;"></i>New purchase request</h3>
-            <button type="button" class="modal-close" onclick="closeModal('requestModal')">&times;</button>
+            <button aria-label="Close" type="button" class="modal-close" onclick="closeModal('requestModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST" id="requestForm">
@@ -938,7 +938,7 @@ $onAssets = $tab === 'assets';
     <div class="modal-card modal-sm">
         <div class="modal-head">
             <h3><i class="fas fa-times-circle" style="color:var(--red-fg);margin-right:8px;"></i>Reject Request</h3>
-            <button type="button" class="modal-close" onclick="closeModal('rejectModal')">&times;</button>
+            <button aria-label="Close" type="button" class="modal-close" onclick="closeModal('rejectModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST">

@@ -168,9 +168,9 @@ include 'includes/header.php';
         <div class="stat-card" data-stat-href="hr-operations?view=employees&amp;compliance=pending_policies"><div class="stat-icon bg-red"><i class="fas fa-file-signature" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Policies to acknowledge</span><span class="stat-value"><?= $stats['pending_policies'] ?></span></div></div>
         <div class="stat-card" data-stat-href="hr-operations?view=employees&amp;compliance=no_profile"><div class="stat-icon bg-slate"><i class="fas fa-id-card" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">No profile yet</span><span class="stat-value"><?= $stats['no_profile'] ?></span></div></div>
         <div class="stat-card" data-stat-href="hr-operations?view=employees&amp;compliance=pending_approval"><div class="stat-icon bg-blue"><i class="fas fa-hourglass-half" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Profiles to approve</span><span class="stat-value"><?= $stats['pending_approval'] ?></span></div></div>
-        <div class="stat-card" data-stat-href="hr-operations?view=employees&amp;compliance=contract_ending"><div class="stat-icon bg-red"><i class="fas fa-file-contract" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Contracts ending in <?= HR_CONTRACT_NOTICE_DAYS ?> days<?= $stats['contracts_expired'] ? ' · ended, not updated' : '' ?></span><span class="stat-value"><?= $stats['contracts_ending'] ?><?= $stats['contracts_expired'] ? ' · ' . $stats['contracts_expired'] : '' ?></span></div></div>
-        <div class="stat-card" data-stat-href="recruitment"><div class="stat-icon bg-teal"><i class="fas fa-briefcase" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Open jobs · applications this month</span><span class="stat-value"><?= $stats['open_jobs'] ?> · <?= $stats['applications_month'] ?></span></div></div>
-        <div class="stat-card" data-stat-href="hr-operations?view=overview&amp;tab=interviews"><div class="stat-icon bg-purple"><i class="fas fa-calendar-check" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Interviews ahead · scorecards due</span><span class="stat-value"><?= $stats['upcoming_interviews'] ?> · <?= $stats['scorecards_due'] ?></span></div></div>
+        <div class="stat-card" data-stat-href="hr-operations?view=employees&amp;compliance=contract_ending"><div class="stat-icon bg-red"><i class="fas fa-file-contract" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Contracts ending in <?= HR_CONTRACT_NOTICE_DAYS ?> days<?= $stats['contracts_expired'] ? ' | ended, not updated' : '' ?></span><span class="stat-value"><?= $stats['contracts_ending'] ?><?= $stats['contracts_expired'] ? ' | ' . $stats['contracts_expired'] : '' ?></span></div></div>
+        <div class="stat-card" data-stat-href="recruitment"><div class="stat-icon bg-teal"><i class="fas fa-briefcase" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Open jobs | applications this month</span><span class="stat-value"><?= $stats['open_jobs'] ?> | <?= $stats['applications_month'] ?></span></div></div>
+        <div class="stat-card" data-stat-href="hr-operations?view=overview&amp;tab=interviews"><div class="stat-icon bg-purple"><i class="fas fa-calendar-check" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Interviews ahead | scorecards due</span><span class="stat-value"><?= $stats['upcoming_interviews'] ?> | <?= $stats['scorecards_due'] ?></span></div></div>
     </div>
 
     <div class="card">
@@ -361,7 +361,7 @@ include 'includes/header.php';
                                 <td data-label="Select"><input type="checkbox" name="ids[]" value="<?= (int)$r['user_id'] ?>" class="hr-sel" aria-label="Select <?= $e($r['name']) ?>"></td>
                                 <td data-label="Staff">
                                     <strong><?= $e($r['name']) ?></strong>
-                                    <div class="hr-muted"><?= $e($r['job_title'] ?: $r['role']) ?> · <?= $e($r['company_email'] ?: $r['email']) ?></div>
+                                    <div class="hr-muted"><?= $e($r['job_title'] ?: $r['role']) ?> | <?= $e($r['company_email'] ?: $r['email']) ?></div>
                                     <?php if ($r['supervisor_name']): ?><div class="hr-muted">Reports to <?= $e($r['supervisor_name']) ?></div><?php endif; ?>
                                 </td>
                                 <td data-label="Department"><?= $e($r['department_name'] ?: '-') ?><div class="hr-muted"><?= $e($r['contract_type'] ?: '') ?></div>
@@ -476,7 +476,7 @@ include 'includes/header.php';
                 </fieldset>
                 <fieldset class="form-group">
                     <legend>New staff</legend>
-                    <label class="hr-check" style="display:flex"><input type="checkbox" name="autoshare_new_staff" value="1"<?= (int)$settings['autoshare_new_staff'] ? ' checked' : '' ?>> Share “new staff” policies automatically with new accounts</label>
+                    <label class="hr-check" style="display:flex"><input type="checkbox" name="autoshare_new_staff" value="1"<?= (int)$settings['autoshare_new_staff'] ? ' checked' : '' ?>> Share &quot;new staff&quot; policies automatically with new accounts</label>
                     <div class="hr-inline" style="margin-top:6px"><label for="hrNewDays">Accounts created in the last</label><input id="hrNewDays" type="number" name="new_staff_days" min="1" max="365" value="<?= (int)$settings['new_staff_days'] ?>" class="form-control" style="width:90px"><span>days</span></div>
                 </fieldset>
                 <button class="btn btn-primary"><i class="fas fa-save" aria-hidden="true"></i> Save settings</button>
@@ -533,7 +533,7 @@ include 'includes/header.php';
             <div class="hr-toolbar">
                 <div>
                     <h3 style="margin:0"><?= $e($policy['title']) ?> <span class="badge badge-secondary">v<?= (int)$policy['version'] ?></span><?= (int)$policy['is_active'] ? '' : ' <span class="badge badge-danger">Archived</span>' ?></h3>
-                    <div class="hr-muted"><?= $e($policy['category']) ?><?= (int)$policy['requires_ack'] ? ' · acknowledgement required' : '' ?><?= (int)$policy['share_with_new_staff'] ? ' · part of the new-staff pack' : '' ?></div>
+                    <div class="hr-muted"><?= $e($policy['category']) ?><?= (int)$policy['requires_ack'] ? ' | acknowledgement required' : '' ?><?= (int)$policy['share_with_new_staff'] ? ' | part of the new-staff pack' : '' ?></div>
                 </div>
                 <div class="hr-toolbar-group">
                     <a class="btn btn-secondary" href="<?= $e(ims_upload_url((string)$policy['file_path'])) ?>" target="_blank" rel="noopener"><i class="fas fa-file" aria-hidden="true"></i> Open document</a>
@@ -588,7 +588,7 @@ include 'includes/header.php';
             <div class="hr-toolbar">
                 <p class="hr-muted" style="margin:0">Upload organisation policies, share them with staff and track who has read and acknowledged them. Policies marked <strong>new staff</strong> are shared automatically with new accounts<?= (int)$settings['autoshare_new_staff'] ? ' (created in the last ' . (int)$settings['new_staff_days'] . ' days)' : ' (currently switched off in Reminders &gt; Settings)' ?>.</p>
                 <div class="hr-toolbar-group">
-                    <form method="POST" action="hr-operations" data-confirm="Share every “new staff” policy with recently created staff accounts that do not have it yet?" data-confirm-title="Send new-staff pack" data-confirm-ok="Send pack"><?= csrf_field() ?><input type="hidden" name="action" value="autoshare_now"><input type="hidden" name="return_view" value="policies"><button class="btn btn-secondary"><i class="fas fa-user-plus" aria-hidden="true"></i> Send new-staff pack now</button></form>
+                    <form method="POST" action="hr-operations" data-confirm="Share every &quot;new staff&quot; policy with recently created staff accounts that do not have it yet?" data-confirm-title="Send new-staff pack" data-confirm-ok="Send pack"><?= csrf_field() ?><input type="hidden" name="action" value="autoshare_now"><input type="hidden" name="return_view" value="policies"><button class="btn btn-secondary"><i class="fas fa-user-plus" aria-hidden="true"></i> Send new-staff pack now</button></form>
                     <button type="button" class="btn btn-primary" onclick="hrOpenPolicy()"><i class="fas fa-file-circle-plus" aria-hidden="true"></i> Add policy</button>
                 </div>
             </div>
@@ -647,7 +647,7 @@ include 'includes/header.php';
 <!-- Edit employment details -->
 <div id="hrEmpModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="hrEmpTitle" aria-hidden="true">
     <div class="modal-content">
-        <div class="modal-header"><h3 id="hrEmpTitle"><i class="fas fa-id-badge" aria-hidden="true"></i> <span>Employment details</span></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('hrEmpModal')">&times;</button></div>
+        <div class="modal-header"><h3 id="hrEmpTitle"><i class="fas fa-id-badge" aria-hidden="true"></i> <span>Employment details</span></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('hrEmpModal')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
         <form method="POST" action="hr-operations" id="hrEmpEdit">
             <div class="modal-body">
                 <?= csrf_field() ?>
@@ -672,7 +672,7 @@ include 'includes/header.php';
 <!-- Approve / reject profile (handled by employee-actions-process.php) -->
 <div id="hrApproveModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="hrApTitle" aria-hidden="true">
     <div class="modal-content">
-        <div class="modal-header"><h3 id="hrApTitle"><i class="fas fa-user-check" aria-hidden="true"></i> <span>Review profile</span></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('hrApproveModal')">&times;</button></div>
+        <div class="modal-header"><h3 id="hrApTitle"><i class="fas fa-user-check" aria-hidden="true"></i> <span>Review profile</span></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('hrApproveModal')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
         <form method="POST" action="employee-actions-process">
             <div class="modal-body">
                 <?= csrf_field() ?>
@@ -692,7 +692,7 @@ include 'includes/header.php';
 <!-- Add / edit policy -->
 <div id="hrPolicyModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="hrPolTitle" aria-hidden="true">
     <div class="modal-content">
-        <div class="modal-header"><h3 id="hrPolTitle"><i class="fas fa-file-shield" aria-hidden="true"></i> <span>Add policy</span></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('hrPolicyModal')">&times;</button></div>
+        <div class="modal-header"><h3 id="hrPolTitle"><i class="fas fa-file-shield" aria-hidden="true"></i> <span>Add policy</span></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('hrPolicyModal')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
         <form method="POST" action="hr-operations" enctype="multipart/form-data" id="hrPolForm">
             <div class="modal-body">
                 <?= csrf_field() ?>
@@ -720,7 +720,7 @@ include 'includes/header.php';
 <!-- Share policies -->
 <div id="hrShareModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="hrShTitle" aria-hidden="true">
     <div class="modal-content">
-        <div class="modal-header"><h3 id="hrShTitle"><i class="fas fa-share-nodes" aria-hidden="true"></i> Share policies with staff</h3><button type="button" class="close" aria-label="Close" onclick="closeModal('hrShareModal')">&times;</button></div>
+        <div class="modal-header"><h3 id="hrShTitle"><i class="fas fa-share-nodes" aria-hidden="true"></i> Share policies with staff</h3><button type="button" class="close" aria-label="Close" onclick="closeModal('hrShareModal')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
         <form method="POST" action="hr-operations" id="hrShareForm">
             <div class="modal-body">
                 <?= csrf_field() ?>
@@ -741,7 +741,7 @@ include 'includes/header.php';
                     <label class="hr-check" style="display:flex"><input type="radio" name="audience" value="department"> A department
                         <select name="department_id" class="form-control" style="width:auto;margin-left:6px"><?php foreach ($departments as $d): ?><option value="<?= (int)$d['department_id'] ?>"><?= $e($d['department_name']) ?></option><?php endforeach; ?></select></label>
                     <label class="hr-check" style="display:flex"><input type="radio" name="audience" value="selected"> Selected people</label>
-                    <input type="search" class="form-control hr-picker-search" placeholder="Filter staff…" aria-label="Filter staff" data-filter="hrShPeople">
+                    <input type="search" class="form-control hr-picker-search" placeholder="Filter staff..." aria-label="Filter staff" data-filter="hrShPeople">
                     <div class="hr-picker" id="hrShPeople">
                         <?php foreach ($staff as $s): ?>
                             <label data-name="<?= $e(mb_strtolower($s['full_name'] . ' ' . $s['role'])) ?>"><input type="checkbox" name="ids[]" value="<?= (int)$s['user_id'] ?>"> <span><?= $e($s['full_name']) ?> <small><?= $e($s['role']) ?></small></span></label>

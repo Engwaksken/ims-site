@@ -107,7 +107,7 @@ $report_url = $scheme . '://' . $host . $base_path
             . '/view-report?' . http_build_query($query_params);
 
 /* ----------------------------------------------------------------------
-   PDF  � include view-report.php directly (no cURL, no loopback)
+   PDF  - include view-report.php directly (no cURL, no loopback)
    ---------------------------------------------------------------------- */
 if ($format === 'pdf') {
 
@@ -323,9 +323,9 @@ tr, .panel, .card  { page-break-inside: avoid !important; }
     <h1>' . htmlspecialchars($report_label) . '</h1>
     <p>'
         . htmlspecialchars($scope_label)
-        . ' &nbsp;�&nbsp; Period: ' . htmlspecialchars($start_date) . ' � ' . htmlspecialchars($end_date)
-        . ' &nbsp;�&nbsp; Generated: ' . date('d M Y H:i')
-        . ' &nbsp;�&nbsp; By: ' . htmlspecialchars($_SESSION['username'] ?? 'System')
+        . ' &nbsp;|&nbsp; Period: ' . htmlspecialchars($start_date) . ' to ' . htmlspecialchars($end_date)
+        . ' &nbsp;|&nbsp; Generated: ' . date('d M Y H:i')
+        . ' &nbsp;|&nbsp; By: ' . htmlspecialchars($_SESSION['username'] ?? 'System')
     . '</p>
 </div>
 <hr class="pdf-meta-divider">';

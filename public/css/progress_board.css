@@ -14,7 +14,7 @@
 .bg-blue   { background: var(--blue-bg);  color: var(--blue-fg);  }
 .bg-red    { background: var(--red-bg);   color: var(--red-fg);   }
 
-/* -- Stats grid — 5 columns on this page ----------------------- */
+/* -- Stats grid - 5 columns on this page ----------------------- */
 .pb-stats {
   grid-template-columns: repeat(5, 1fr);
 }
@@ -436,7 +436,7 @@ select.pb-toolbar .form-control {
 .diff-neg { color: var(--red-fg);   font-family: var(--font-mono); font-size: 11px; }
 .diff-neu { color: var(--ink-300);  font-family: var(--font-mono); font-size: 11px; }
 
-/* -- Tab panel — panel inside a tab ---------------------------- */
+/* -- Tab panel - panel inside a tab ---------------------------- */
 .tab-panel .panel {
   border-radius: var(--radius-xl);
 }

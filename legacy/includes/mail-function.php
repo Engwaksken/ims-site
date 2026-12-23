@@ -504,7 +504,7 @@ function email_wrapper(string $content, string $subtitle = ''): string {
     if ($brand['email'] !== '') $contact[] = "<a href='mailto:" . email_h($brand['email']) . "'>" . email_h($brand['email']) . '</a>';
     if ($brand['phone'] !== '') $contact[] = email_h($brand['phone']);
     if ($brand['website'] !== '') $contact[] = "<a href='" . email_h($brand['website']) . "'>" . email_h($brand['website_label']) . '</a>';
-    $contactHtml = $contact === [] ? '' : implode(' &middot; ', $contact) . '<br>';
+    $contactHtml = $contact === [] ? '' : implode(' | ', $contact) . '<br>';
     return "
     <!DOCTYPE html>
     <html lang='en'>

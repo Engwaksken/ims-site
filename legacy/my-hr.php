@@ -101,7 +101,7 @@ include 'includes/header.php';
                     <div class="hr-policy-icon"><i class="fas fa-file-lines" aria-hidden="true"></i></div>
                     <div class="hr-policy-body">
                         <h4><?= $e($p['title']) ?> <span class="badge badge-secondary">v<?= (int)$p['version'] ?></span></h4>
-                        <div class="hr-muted"><?= $e($p['category']) ?> · shared <?= $e(date('j M Y', strtotime((string)$p['shared_at']))) ?><?= $p['viewed_at'] ? ' · opened' : '' ?></div>
+                        <div class="hr-muted"><?= $e($p['category']) ?> | shared <?= $e(date('j M Y', strtotime((string)$p['shared_at']))) ?><?= $p['viewed_at'] ? ' | opened' : '' ?></div>
                         <?php if ($p['description']): ?><p class="hr-pre" style="margin:8px 0"><?= $e($p['description']) ?></p><?php endif; ?>
                         <div class="hr-inline" style="margin-top:8px">
                             <a class="btn btn-sm btn-secondary" href="my-hr?open=<?= (int)$p['policy_id'] ?>" target="_blank" rel="noopener"><i class="fas fa-book-open" aria-hidden="true"></i> Read policy</a>
@@ -159,7 +159,7 @@ include 'includes/header.php';
                             <tr>
                                 <td data-label="Candidate"><strong><?= $e($i['applicant_name']) ?></strong></td>
                                 <td data-label="Position"><?= $e($i['job_title']) ?></td>
-                                <td data-label="When"><?= $e(date('D j M Y, H:i', strtotime((string)$i['scheduled_at']))) ?><div class="hr-muted"><?= $e($i['mode']) ?><?= $i['location'] ? ' · ' . $e($i['location']) : '' ?></div></td>
+                                <td data-label="When"><?= $e(date('D j M Y, H:i', strtotime((string)$i['scheduled_at']))) ?><div class="hr-muted"><?= $e($i['mode']) ?><?= $i['location'] ? ' | ' . $e($i['location']) : '' ?></div></td>
                                 <td data-label="Your scorecard"><?= $i['submitted_at'] ? '<span class="badge badge-success">Submitted</span>' : '<span class="badge badge-warning">To do</span>' ?></td>
                                 <td data-label=""><a class="btn btn-sm btn-primary" href="interview-scorecard?id=<?= (int)$i['interview_id'] ?>"><?= $i['submitted_at'] ? 'View' : 'Score' ?></a></td>
                             </tr>

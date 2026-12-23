@@ -266,7 +266,7 @@
         var n = questions.filter(function (q) { return DISPLAY.indexOf(q.type) === -1; }).length;
         var s = questions.filter(function (q) { return q.type === 'section'; }).length;
         var count = document.getElementById('fbCount');
-        if (count) count.textContent = n + ' question' + (n === 1 ? '' : 's') + ' · ' + s + ' section' + (s === 1 ? '' : 's');
+        if (count) count.textContent = n + ' question' + (n === 1 ? '' : 's') + ' | ' + s + ' section' + (s === 1 ? '' : 's');
     }
 
     function rerenderCard(index) {

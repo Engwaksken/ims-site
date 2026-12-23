@@ -240,7 +240,7 @@ if (($_GET['export'] ?? '') === 'pdf') {
         . 'table{width:100%;border-collapse:collapse}th,td{padding:6px 7px;border:1px solid #d1d5db;text-align:left;vertical-align:top}th{background:#fff4ed;font-size:8px;text-transform:uppercase}td.num{text-align:right;white-space:nowrap}'
         . '.fr-code-row td{background:#f3f4f6}.fr-ms{font-weight:bold}.fr-act{padding-left:14px;display:block}.fr-muted{color:#6b7280}.fr-neg{color:#b42318}'
         . '</style></head><body><h1>Finance Budget Report</h1><div class="meta">Fiscal year: ' . $year . ' &nbsp;|&nbsp; Entity: ' . ($type === '' ? 'All' : fr_h($type))
-        . ' &nbsp;|&nbsp; Generated: ' . date('Y-m-d H:i') . '<br>Burn rate = (Actual + Concept amount) / Original budget × 100. ' . fr_h($rateNote) . '</div>'
+        . ' &nbsp;|&nbsp; Generated: ' . date('Y-m-d H:i') . '<br>Burn rate = (Actual + Concept amount) / Original budget x 100. ' . fr_h($rateNote) . '</div>'
         . $summaryHtml
         . '<table><thead><tr><th>Code</th><th>Milestone / activity (code description)</th><th>Original budget</th><th>Actual</th><th>Concept amount</th><th>Remaining</th><th>Burn rate</th></tr></thead><tbody>'
         . fr_body($groups) . '</tbody></table></body></html>';

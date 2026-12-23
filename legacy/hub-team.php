@@ -323,7 +323,7 @@ if ($view === 'settings'):
                         <?php if ($settings['last_checkin_at']): ?>
                             <span class="badge badge-<?= $online ? 'success' : 'danger' ?>"><?= $online ? 'Online' : 'Not checking in' ?></span>
                             <?= ht_e(date('d M Y H:i:s', strtotime((string)$settings['last_checkin_at']))) ?>
-                            <?= !empty($checkin) ? '<small class="cell-muted">agent ' . ht_e($checkin['version'] ?? '?') . ' &middot; ' . (int)($checkin['sessions'] ?? 0) . ' sessions</small>' : '' ?>
+                            <?= !empty($checkin) ? '<small class="cell-muted">agent ' . ht_e($checkin['version'] ?? '?') . ' | ' . (int)($checkin['sessions'] ?? 0) . ' sessions</small>' : '' ?>
                             <?php if (array_key_exists('mac_filtering', $checkin) && !$checkin['mac_filtering']): ?>
                                 <small class="ht-overdue">MAC filtering is off on this zone: pass/block entries have no effect.</small>
                             <?php endif; ?>
@@ -395,7 +395,7 @@ if ($view === 'settings'):
                     <?php foreach ($dueMembers as $due): $daysLeft = (int)$due['days_left']; ?>
                         <tr>
                             <?php if ($canRemind): ?><td><input type="checkbox" class="remind-check" value="<?= (int)$due['member_id'] ?>" aria-label="Select <?= ht_e($due['full_name']) ?>"></td><?php endif; ?>
-                            <td><strong><?= ht_e($due['company_name'] ?: $due['full_name']) ?></strong><small class="cell-muted"><?= ht_e($due['membership_number']) ?> &middot; <?= ht_e($due['email'] ?: 'no email') ?></small></td>
+                            <td><strong><?= ht_e($due['company_name'] ?: $due['full_name']) ?></strong><small class="cell-muted"><?= ht_e($due['membership_number']) ?> | <?= ht_e($due['email'] ?: 'no email') ?></small></td>
                             <td><?= ht_e($due['subscription_plan']) ?><?= $due['package_name'] ? '<small class="cell-muted">' . ht_e($due['package_name']) . '</small>' : '' ?></td>
                             <td>
                                 <?= ht_e(date('d M Y', strtotime((string)$due['subscription_end_date']))) ?>
@@ -423,7 +423,7 @@ if ($view === 'settings'):
                         <tr>
                             <td><?= ht_e(date('d M Y H:i', strtotime((string)$log['sent_at']))) ?></td>
                             <td><?= ht_e($log['company_name'] ?: $log['full_name']) ?><small class="cell-muted"><?= ht_e($log['membership_number']) ?></small></td>
-                            <td><?= $log['kind'] === 'manual' ? 'Manual' . ($log['sender'] ? ' &middot; ' . ht_e($log['sender']) : '') : 'Automatic' ?></td>
+                            <td><?= $log['kind'] === 'manual' ? 'Manual' . ($log['sender'] ? ' | ' . ht_e($log['sender']) : '') : 'Automatic' ?></td>
                             <td><?= ht_e($log['subject']) ?></td>
                             <td><?= (int)$log['emailed'] ?> email(s)<?= $log['error'] ? '<small class="ht-overdue" title="' . ht_e($log['error']) . '">' . ht_e(mb_strimwidth((string)$log['error'], 0, 60, '...')) . '</small>' : '' ?></td>
                         </tr>
@@ -442,7 +442,7 @@ if ($view === 'settings'):
     <div class="modal-content" style="max-width:600px">
         <div class="modal-header">
             <h3 id="packageModalTitle">Add package</h3>
-            <button type="button" class="close" aria-label="Close" onclick="closeModal('packageModal')">&times;</button>
+            <button type="button" class="close" aria-label="Close" onclick="closeModal('packageModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <form method="post" action="includes/hub-team-process.php" id="pkgForm">
             <div class="modal-body">
@@ -494,7 +494,7 @@ if ($view === 'settings'):
     <div class="modal-content">
         <div class="modal-header">
             <h3>pfSense connection</h3>
-            <span class="close" onclick="closeModal('pfsenseModal')">&times;</span>
+            <span class="close" onclick="closeModal('pfsenseModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="post" action="includes/hub-team-process.php">
@@ -547,7 +547,7 @@ if ($view === 'settings'):
     <div class="modal-content">
         <div class="modal-header">
             <h3>Automatic reminders</h3>
-            <span class="close" onclick="closeModal('reminderSettingsModal')">&times;</span>
+            <span class="close" onclick="closeModal('reminderSettingsModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="post" action="includes/hub-team-process.php">
@@ -719,7 +719,7 @@ elseif ($memberId > 0):
     <div class="card-header"><h3><i class="fas fa-building" aria-hidden="true"></i> <?= ht_e($member['company_name'] ?: $member['full_name']) ?></h3></div>
     <div class="card-body">
         <div class="detail-grid">
-            <div><div class="detail-label">Membership</div><div class="detail-value"><code><?= ht_e($member['membership_number']) ?></code> &middot; <?= ht_e($member['membership_status']) ?><?= $member['subscription_end_date'] ? ' until ' . ht_e(date('d M Y', strtotime((string)$member['subscription_end_date']))) : '' ?></div></div>
+            <div><div class="detail-label">Membership</div><div class="detail-value"><code><?= ht_e($member['membership_number']) ?></code> | <?= ht_e($member['membership_status']) ?><?= $member['subscription_end_date'] ? ' until ' . ht_e(date('d M Y', strtotime((string)$member['subscription_end_date']))) : '' ?></div></div>
             <div><div class="detail-label">Workspace package</div><div class="detail-value"><?= $member['package_name'] ? ht_e($member['package_name']) : '<span class="ht-over">Not set</span> - choose one in Hub Operations &gt; Edit member' ?></div></div>
             <div>
                 <div class="detail-label">Seats</div>
@@ -732,7 +732,7 @@ elseif ($memberId > 0):
             <?php $devMax = $member['max_devices'] !== null ? (int)$member['max_devices'] : null; $devUsed = (int)$member['devices_used']; ?>
             <div>
                 <div class="detail-label">Devices</div>
-                <div class="detail-value"><span class="<?= $devMax !== null && $devUsed > $devMax ? 'ht-over' : '' ?>"><?= $devUsed ?> / <?= $devMax ?? '&infin;' ?></span>
+                <div class="detail-value"><span class="<?= $devMax !== null && $devUsed > $devMax ? 'ht-over' : '' ?>"><?= $devUsed ?> / <?= $devMax ?? 'no limit' ?></span>
                     <?= $member['devices_per_person'] !== null ? '<small class="cell-muted">' . (int)$member['devices_per_person'] . ' per person</small>' : '' ?></div>
                 <?php if ($devMax !== null && $devUsed > $devMax): ?><div class="ht-help ht-over">Over the package device limit: remove devices or upgrade the package.</div><?php endif; ?>
             </div>
@@ -776,7 +776,7 @@ elseif ($memberId > 0):
                     <tr>
                         <td>
                             <strong><?= ht_e($person['full_name']) ?></strong>
-                            <small class="cell-muted"><?= ht_e($person['job_title'] ?? '') ?><?= !empty($person['email']) ? ' &middot; ' . ht_e($person['email']) : '' ?><?= !empty($person['phone']) ? ' &middot; ' . ht_e($person['phone']) : '' ?></small>
+                            <small class="cell-muted"><?= ht_e($person['job_title'] ?? '') ?><?= !empty($person['email']) ? ' | ' . ht_e($person['email']) : '' ?><?= !empty($person['phone']) ? ' | ' . ht_e($person['phone']) : '' ?></small>
                         </td>
                         <td><span class="badge badge-<?= $person['status'] === 'Active' ? 'success' : 'warning' ?>"><?= ht_e($person['status']) ?></span></td>
                         <td>
@@ -856,7 +856,7 @@ elseif ($memberId > 0):
     <div class="modal-content">
         <div class="modal-header">
             <h3>Add team member</h3>
-            <span class="close" onclick="closeModal('addTeamModal')">&times;</span>
+            <span class="close" onclick="closeModal('addTeamModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="post" action="includes/hub-team-process.php">
@@ -872,10 +872,10 @@ elseif ($memberId > 0):
                 <?php if ($tmGuests): ?>
                 <div class="form-group tm-pick">
                     <label for="tm_guest_search">From an existing guest <span class="cell-muted">(optional)</span></label>
-                    <input id="tm_guest_search" class="form-control" list="tm_guest_list" placeholder="Type a guest's name, phone or email…" autocomplete="off">
+                    <input id="tm_guest_search" class="form-control" list="tm_guest_list" placeholder="Type a guest's name, phone or email..." autocomplete="off">
                     <datalist id="tm_guest_list">
                         <?php foreach ($tmGuests as $g): ?>
-                            <option value="<?= ht_e($g['full_name'] . ($g['phone'] ? ' · ' . $g['phone'] : '') . ($g['email'] ? ' · ' . $g['email'] : '') . ' · #' . $g['person_id']) ?>"></option>
+                            <option value="<?= ht_e($g['full_name'] . ($g['phone'] ? ' | ' . $g['phone'] : '') . ($g['email'] ? ' | ' . $g['email'] : '') . ' | #' . $g['person_id']) ?>"></option>
                         <?php endforeach; ?>
                     </datalist>
                     <input type="hidden" name="from_person_id" id="tm_from_person" value="0">
@@ -939,7 +939,7 @@ elseif ($memberId > 0):
     <div class="modal-content">
         <div class="modal-header">
             <h3>Edit team member</h3>
-            <span class="close" onclick="closeModal('editTeamModal')">&times;</span>
+            <span class="close" onclick="closeModal('editTeamModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="post" action="includes/hub-team-process.php">
@@ -976,7 +976,7 @@ elseif ($memberId > 0):
     <div class="modal-content">
         <div class="modal-header">
             <h3>Add devices</h3>
-            <span class="close" onclick="closeModal('addDeviceModal')">&times;</span>
+            <span class="close" onclick="closeModal('addDeviceModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="post" action="includes/hub-team-process.php">
@@ -1130,7 +1130,7 @@ else:
                         $percent = $max ? min(100, (int)round($used / $max * 100)) : 0;
                     ?>
                         <tr>
-                            <td><strong><?= ht_e($company['company_name'] ?: $company['full_name']) ?></strong><small class="cell-muted"><?= ht_e($company['membership_number']) ?><?= $company['company_name'] ? ' &middot; ' . ht_e($company['full_name']) : '' ?></small></td>
+                            <td><strong><?= ht_e($company['company_name'] ?: $company['full_name']) ?></strong><small class="cell-muted"><?= ht_e($company['membership_number']) ?><?= $company['company_name'] ? ' | ' . ht_e($company['full_name']) : '' ?></small></td>
                             <td><?= $company['package_name'] ? ht_e($company['package_name']) : '<span class="cell-muted">Not set</span>' ?></td>
                             <td>
                                 <div class="ht-seat-meter">
@@ -1213,7 +1213,7 @@ else:
 <!-- Edit a registered device from Online now: label, internet access, speed -->
 <div id="hiEditModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="hiEditTitle" aria-hidden="true">
     <div class="modal-content" style="max-width:520px">
-        <div class="modal-header"><h3 id="hiEditTitle">Edit device</h3><button type="button" class="close" aria-label="Close" onclick="closeModal('hiEditModal')">&times;</button></div>
+        <div class="modal-header"><h3 id="hiEditTitle">Edit device</h3><button type="button" class="close" aria-label="Close" onclick="closeModal('hiEditModal')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
         <form method="post" action="includes/hub-internet-process.php">
             <div class="modal-body">
                 <?= csrf_field() ?>
@@ -1230,7 +1230,7 @@ else:
                     </select></div>
                 <div class="form-group"><label for="hiEditType">Device type</label>
                     <select id="hiEditType" name="device_type" class="form-control">
-                        <option value="">Personal device (phone, laptop…)</option>
+                        <option value="">Personal device (phone, laptop...)</option>
                         <?php foreach (HUBINET_DEVICE_TYPES as $tk => $tl): ?><option value="<?= $tk ?>"><?= ht_e($tl) ?></option><?php endforeach; ?>
                     </select>
                     <p class="form-hint">Equipment is listed under Online now &gt; Equipment instead of with people's devices.</p></div>
@@ -1251,7 +1251,7 @@ else:
 <!-- Speed limit for one device or several (hubinet_speed_cell / hiSpeedBulk) -->
 <div id="hiSpeedModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="hiSpeedTitle" aria-hidden="true">
     <div class="modal-content" style="max-width:460px">
-        <div class="modal-header"><h3 id="hiSpeedTitle">Speed limit</h3><button type="button" class="close" aria-label="Close" onclick="closeModal('hiSpeedModal')">&times;</button></div>
+        <div class="modal-header"><h3 id="hiSpeedTitle">Speed limit</h3><button type="button" class="close" aria-label="Close" onclick="closeModal('hiSpeedModal')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
         <form method="post" action="includes/hub-internet-process.php" id="hiSpeedForm">
             <div class="modal-body">
                 <?= csrf_field() ?>
@@ -1322,7 +1322,7 @@ else:
     window.hiEditDevice = function (btn) {
         var d = btn.dataset;
         document.getElementById('hiEditId').value = d.id;
-        document.getElementById('hiEditMac').textContent = d.mac + (d.owner ? ' · ' + d.owner : '');
+        document.getElementById('hiEditMac').textContent = d.mac + (d.owner ? ' | ' + d.owner : '');
         document.getElementById('hiEditLabel').value = d.label || '';
         document.getElementById('hiEditMode').value = d.mode || 'auto';
         document.getElementById('hiEditType').value = d.type || '';
@@ -1347,7 +1347,7 @@ else:
     <div class="modal-content">
         <div class="modal-header">
             <h3 id="reminderModalTitle">Send reminder</h3>
-            <span class="close" onclick="closeModal('reminderModal')">&times;</span>
+            <span class="close" onclick="closeModal('reminderModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="post" action="includes/hub-team-process.php" id="reminderForm">

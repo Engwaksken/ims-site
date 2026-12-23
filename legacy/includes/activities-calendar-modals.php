@@ -11,7 +11,7 @@ declare(strict_types=1);
 
             <div class="modal-header">
                 <h3><i class="fas fa-calendar-plus"></i> Add Activity</h3>
-                <button type="button" class="modal-close" onclick="closeModal('addActivityModal')">&times;</button>
+                <button aria-label="Close" type="button" class="modal-close" onclick="closeModal('addActivityModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
             </div>
 
             <div class="modal-body">
@@ -127,7 +127,7 @@ declare(strict_types=1);
 
             <div class="modal-header">
                 <h3><i class="fas fa-pen-to-square"></i> Edit Activity</h3>
-                <button type="button" class="modal-close" onclick="closeModal('editActivityModal')">&times;</button>
+                <button aria-label="Close" type="button" class="modal-close" onclick="closeModal('editActivityModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
             </div>
 
             <div class="modal-body">
@@ -245,7 +245,7 @@ declare(strict_types=1);
 
             <div class="modal-header">
                 <h3><i class="fas fa-exclamation-triangle" style="color:#ef4444;"></i> Delete Activity</h3>
-                <button type="button" class="modal-close" onclick="closeModal('deleteActivityModal')">&times;</button>
+                <button aria-label="Close" type="button" class="modal-close" onclick="closeModal('deleteActivityModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
             </div>
 
             <div class="modal-body">

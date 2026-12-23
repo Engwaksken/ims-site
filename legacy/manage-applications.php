@@ -250,7 +250,7 @@ $aps_url = static fn(array $extra): string => 'manage-applications?' . http_buil
 if ($export === 'summary') {
     while (ob_get_level() > 0) ob_end_clean();
     $aps_file = 'applications_' . $opportunity_id . '_summary_' . ($aps_day !== '' ? $aps_day : 'all-days');
-    log_action($_SESSION['user_id'], 'Export Data', 'applications', $opportunity_id, 'Application summary ' . strtoupper((string)($_GET['format'] ?? 'pdf')) . ' · ' . $aps_scope);
+    log_action($_SESSION['user_id'], 'Export Data', 'applications', $opportunity_id, 'Application summary ' . strtoupper((string)($_GET['format'] ?? 'pdf')) . ' | ' . $aps_scope);
     if (($_GET['format'] ?? '') === 'csv') {
         header('Content-Type: text/csv; charset=utf-8');
         header('Content-Disposition: attachment; filename=' . $aps_file . '.csv');
@@ -303,7 +303,7 @@ if ($export === 'summary') {
         .footer{margin-top:10px;font-size:8.5px;color:#777;text-align:right}
     </style></head><body>
         <h1>Applications: ' . h($opportunity['opportunity_title'] ?? '') . '</h1>
-        <div class="muted">Application summary &middot; ' . h($aps_scope) . ($aps_filters ? ' &middot; ' . h(implode(', ', $aps_filters)) : '') . '</div>
+        <div class="muted">Application summary | ' . h($aps_scope) . ($aps_filters ? ' | ' . h(implode(', ', $aps_filters)) : '') . '</div>
         <h2>Overview</h2>
         <table class="stats"><tr>' . $stat('Received', $aps_totals['received']) . $stat('Female', $aps_totals['female'] . ' (' . $aps_totals['female_pct'] . '%)')
             . $stat('Attended an event', $aps_totals['attended_pct'] . '%') . $stat('Shortlisted', $aps_totals['shortlisted'])
@@ -312,7 +312,7 @@ if ($export === 'summary') {
         <table class="days"><thead><tr><th>Day</th><th>Received</th><th>Female</th><th>Male</th><th>PWD</th><th>Refugees</th><th>Attended an event</th><th>Shortlisted</th><th>Accepted</th><th>Rejected</th></tr></thead><tbody>' . $dayRowsHtml . '</tbody></table>
         <h2>Charts</h2>
         ' . evs_pdf_charts($aps_charts, 3) . '
-        <div class="footer">' . h(ims_brand_name()) . ' &middot; Generated ' . h(date('j M Y, H:i')) . '</div>
+        <div class="footer">' . h(ims_brand_name()) . ' | Generated ' . h(date('j M Y, H:i')) . '</div>
     </body></html>';
     $pdf = new \Dompdf\Dompdf();
     $pdf->loadHtml($html, 'UTF-8');
@@ -472,8 +472,8 @@ if ($export === 'pdf') {
         ' . evs_pdf_chart_css() . ' .charts-wrap { margin-bottom: 12px; }
     </style></head><body>'
         . '<h1>Applications: ' . h($opportunity['opportunity_title'] ?? '') . '</h1>'
-        . '<p class="meta">' . h(ims_brand_name()) . ' &middot; Generated ' . h(date('d M Y H:i'))
-        . ($filters ? ' &middot; ' . h(implode(', ', $filters)) : '') . '</p>'
+        . '<p class="meta">' . h(ims_brand_name()) . ' | Generated ' . h(date('d M Y H:i'))
+        . ($filters ? ' | ' . h(implode(', ', $filters)) : '') . '</p>'
         . '<table class="sum"><tr>' . $summaryHtml . '</tr></table>'
         . (aps_sent($applications) ? '<div class="charts-wrap">' . evs_pdf_charts(aps_charts(aps_sent($applications)), 4) . '</div>' : '')
         . '<table class="list"><thead><tr>' . $headHtml . '</tr></thead>'
@@ -1250,7 +1250,7 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
     </div>
     <p class="form-hint">Days are when applications were sent; drafts are not counted. Gender, disability and refugee status come from the applicants' answers; "Not stated" means the form did not ask or they left it blank.</p>
 
-    <h3 class="evs-h">Charts &middot; <?= h($aps_scope) ?></h3>
+    <h3 class="evs-h">Charts | <?= h($aps_scope) ?></h3>
     <?php if ($aps_sent): ?>
         <?= evs_charts_html($aps_charts) ?>
         <p class="form-hint">Hover a slice for its figure. The same charts are in the Summary PDF and the applications PDF.</p>
@@ -1270,7 +1270,7 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                 <h3>
                     Decision communication <?= $acg_lock ? 'locked' : 'can be released' ?>
                     <?php if ($se_pending): ?>
-                        &middot; <?= count($se_pending) ?> outcome<?= count($se_pending) === 1 ? '' : 's' ?> not yet communicated
+                        | <?= count($se_pending) ?> outcome<?= count($se_pending) === 1 ? '' : 's' ?> not yet communicated
                     <?php endif; ?>
                 </h3>
                 <p>Status changes here are internal recommendations. Applicants are not notified and keep seeing "Under Review"
@@ -1363,9 +1363,9 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
         <?php if ($rem_is_admin): ?>
             <span class="ma-rs-scope">
                 <?php if ($rem_scope_all): ?>
-                    All opportunities &middot; <a href="manage-applications?opportunity_id=<?= $opportunity_id ?>&amp;tab=stats">This opportunity only</a>
+                    All opportunities | <a href="manage-applications?opportunity_id=<?= $opportunity_id ?>&amp;tab=stats">This opportunity only</a>
                 <?php else: ?>
-                    This opportunity &middot; <a href="manage-applications?opportunity_id=<?= $opportunity_id ?>&amp;rem_scope=all&amp;tab=stats">All opportunities</a>
+                    This opportunity | <a href="manage-applications?opportunity_id=<?= $opportunity_id ?>&amp;rem_scope=all&amp;tab=stats">All opportunities</a>
                 <?php endif; ?>
             </span>
         <?php endif; ?>
@@ -1392,7 +1392,7 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
         </div>
         <p class="ma-rs-meta">
             <?php if ($rt['attempts'] > 0): ?>
-                First reminder <?= h($rem_dt($rt['first_at'])) ?> &middot; last reminder <?= h($rem_dt($rt['last_at'])) ?>.
+                First reminder <?= h($rem_dt($rt['first_at'])) ?> | last reminder <?= h($rem_dt($rt['last_at'])) ?>.
             <?php else: ?>
                 No reminders have been sent yet.
             <?php endif; ?>
@@ -1431,7 +1431,7 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                         <tr>
                             <td>
                                 <strong><?= h($ar['startup_name'] ?: ('#' . (int)$ar['application_id'])) ?></strong>
-                                <div class="form-hint"><?= h($ar['contact']) ?><?= !empty($ar['email']) ? ' &middot; ' . h($ar['email']) : '' ?></div>
+                                <div class="form-hint"><?= h($ar['contact']) ?><?= !empty($ar['email']) ? ' | ' . h($ar['email']) : '' ?></div>
                                 <?php if (!empty($ar['last_error'])): ?><div class="ma-rs-err"><i class="fas fa-exclamation-triangle" aria-hidden="true"></i> <?= h($ar['last_error']) ?></div><?php endif; ?>
                             </td>
                             <td><?= h($ar['status'] ?? '-') ?></td>
@@ -1490,7 +1490,7 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
     <div class="modal-content">
         <div class="modal-header">
             <h3 id="remindDraftsTitle"><i class="fas fa-bell" aria-hidden="true"></i> Send draft reminder</h3>
-            <button type="button" class="modal-close" onclick="closeModal('remindDraftsModal')" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close" onclick="closeModal('remindDraftsModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <form method="POST" action="review-application-process" id="remindDraftsForm">
@@ -1533,7 +1533,7 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
     <div class="modal-content">
         <div class="modal-header">
             <h3 id="assignRevTitle"><i class="fas fa-user-plus" aria-hidden="true"></i> Assign reviewers</h3>
-            <button type="button" class="modal-close" onclick="closeModal('assignRevModal')" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close" onclick="closeModal('assignRevModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <form method="POST" action="includes/process_manage_reviewers.php" id="assignRevForm">
             <?= csrf_field() ?>
@@ -1733,8 +1733,8 @@ function openRemindModal(mode, id) {
         (skipped ? `, <strong>${skipped}</strong> skipped.` : '.');
 
     document.getElementById('remindRows').innerHTML = list.map(d => {
-        const flag = !d.hasEmail ? '<span class="ma-rem-flag skip">No email &middot; skipped</span>'
-                   : d.recent   ? '<span class="ma-rem-flag skip">Reminded &lt;1h ago &middot; skipped</span>'
+        const flag = !d.hasEmail ? '<span class="ma-rem-flag skip">No email | skipped</span>'
+                   : d.recent   ? '<span class="ma-rem-flag skip">Reminded &lt;1h ago | skipped</span>'
                    : '<span class="ma-rem-flag ok">Will send</span>';
         const skip = !d.hasEmail || d.recent;
         return `<tr class="${skip ? 'is-skipped' : ''}">

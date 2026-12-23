@@ -283,7 +283,7 @@ body.modal-open { overflow: hidden !important; }
                 <i class="fas fa-robot ai-head-icon" aria-hidden="true"></i>
                 <span id="modalHeadingText">Add AI API</span>
             </h3>
-            <button type="button" class="modal-close js-close-api-modal" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close js-close-api-modal" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <form method="post" autocomplete="off" id="apiForm">

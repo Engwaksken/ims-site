@@ -496,7 +496,7 @@ if (!function_exists('task_import_monday_spreadsheet')) {
         }
 
         foreach ($assignedNotifications as [$ownerId, $title, $taskDueAt, $taskId]) {
-            if (function_exists('notify_user')) notify_user($ownerId, 'A task was assigned to you', $title . ' · Due ' . $taskDueAt, 'info', $taskId, 'employee_task');
+            if (function_exists('notify_user')) notify_user($ownerId, 'A task was assigned to you', $title . ' | Due ' . $taskDueAt, 'info', $taskId, 'employee_task');
         }
         if (function_exists('task_generate_recurring_occurrences')) task_generate_recurring_occurrences($conn);
         return $summary;

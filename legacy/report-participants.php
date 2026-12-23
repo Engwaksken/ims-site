@@ -256,7 +256,7 @@ while ($row = $result->fetch_assoc()) {
         <h1><i class="fas fa-users" aria-hidden="true"></i> Participants Analytics Report</h1>
         <p>
             Period: <?php echo date('d M Y', strtotime($date_from)); ?> - <?php echo date('d M Y', strtotime($date_to)); ?>
-            &middot; Generated: <?php echo date('d M Y H:i'); ?> by <?php echo htmlspecialchars($_SESSION['full_name']); ?>
+            | Generated: <?php echo date('d M Y H:i'); ?> by <?php echo htmlspecialchars($_SESSION['full_name']); ?>
         </p>
     </div>
     <div class="hero-actions no-print">

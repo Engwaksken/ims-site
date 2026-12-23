@@ -2125,7 +2125,7 @@ function hr_contract_reminders(mysqli $conn): array
     $cell = 'padding:6px 10px;border-bottom:1px solid #eee;text-align:left;vertical-align:top';
     $rows = '';
     foreach ($due as $e) {
-        $rows .= '<tr><td style="' . $cell . '"><strong>' . hr_h($e['name']) . '</strong><br><span style="color:#666">' . hr_h($e['job_title'] ?: $e['role']) . ($e['department_name'] ? ' · ' . hr_h($e['department_name']) : '') . '</span></td>'
+        $rows .= '<tr><td style="' . $cell . '"><strong>' . hr_h($e['name']) . '</strong><br><span style="color:#666">' . hr_h($e['job_title'] ?: $e['role']) . ($e['department_name'] ? ' | ' . hr_h($e['department_name']) : '') . '</span></td>'
             . '<td style="' . $cell . '">' . hr_h($e['contract_type'] ?: '-') . '</td>'
             . '<td style="' . $cell . '">' . hr_h(date('j M Y', strtotime((string)$e['contract_end_date']))) . '</td>'
             . '<td style="' . $cell . '">' . (int)$e['contract_days_left'] . ' days</td>'

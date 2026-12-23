@@ -134,18 +134,18 @@ $tracker = static function (array $row, bool $compact = true) use ($e, $fmtDate)
     $words = ['done' => 'done', 'now' => 'in progress', 'bad' => 'stopped', 'todo' => 'not yet'];
     $html = '<div class="rqn-track' . ($compact ? ' is-compact' : '') . '"><ol class="rqn-track-steps">';
     foreach ($t['steps'] as $i => $st) {
-        $title = $st['label'] . ($st['who'] !== '' ? ': ' . $st['who'] : '') . ($st['when'] ? ' · ' . $fmtDate($st['when']) : '');
+        $title = $st['label'] . ($st['who'] !== '' ? ': ' . $st['who'] : '') . ($st['when'] ? ' | ' . $fmtDate($st['when']) : '');
         $html .= '<li class="is-' . $st['state'] . '" title="' . $e($title) . '"><span class="rqn-dot">'
             . (isset($icons[$st['state']]) ? '<i class="fas ' . $icons[$st['state']] . '" aria-hidden="true"></i>' : (string)($i + 1))
             . '</span><span class="rqn-track-label">' . $e($st['label']) . '<span class="sr-only"> (' . $words[$st['state']] . ')</span>'
-            . (!$compact && $st['who'] !== '' ? '<small>' . $e($st['who']) . ($st['when'] ? ' · ' . $e($fmtDate($st['when'])) : '') . '</small>' : '')
+            . (!$compact && $st['who'] !== '' ? '<small>' . $e($st['who']) . ($st['when'] ? ' | ' . $e($fmtDate($st['when'])) : '') . '</small>' : '')
             . '</span></li>';
     }
     $pending = in_array($row['status'], ['Pending Review', 'Pending Approval'], true);
     $age = rqn_age($t['since']);
     $html .= '</ol><div class="rqn-track-note">' . $e($t['note'])
-        . ($pending && $t['holder'] !== '' ? ' · with <strong>' . $e($t['holder']) . '</strong>' : '')
-        . ($age !== '' ? ' · ' . $e($pending ? 'for ' . $age : ($age === 'just now' ? $age : $age . ' ago')) : '')
+        . ($pending && $t['holder'] !== '' ? ' | with <strong>' . $e($t['holder']) . '</strong>' : '')
+        . ($age !== '' ? ' | ' . $e($pending ? 'for ' . $age : ($age === 'just now' ? $age : $age . ' ago')) : '')
         . '</div></div>';
     return $html;
 };
@@ -311,9 +311,9 @@ include 'includes/header.php';
         <div class="card-body">
             <div class="rqn-head">
                 <div>
-                    <div class="cell-muted"><?= $e(rqn_ref($r)) ?> · <?= $statusBadge($status) ?></div>
+                    <div class="cell-muted"><?= $e(rqn_ref($r)) ?> | <?= $statusBadge($status) ?></div>
                     <h2><?= $e(rqn_money((float)$r['total_amount'], $cur)) ?></h2>
-                    <div class="cell-muted"><?= $e($r['requester_name']) ?><?= $r['project_code'] !== '' ? ' · ' . $e($r['project_code']) : '' ?> · <?= $e($fmtDate($r['req_date'])) ?> · <?= $e($r['payment_mode']) ?></div>
+                    <div class="cell-muted"><?= $e($r['requester_name']) ?><?= $r['project_code'] !== '' ? ' | ' . $e($r['project_code']) : '' ?> | <?= $e($fmtDate($r['req_date'])) ?> | <?= $e($r['payment_mode']) ?></div>
                 </div>
                 <div class="rqn-actions">
                     <?php if ($step !== ''): ?>
@@ -356,14 +356,14 @@ include 'includes/header.php';
         <div class="rqn-panel" role="tabpanel" id="rqnPanel-details" aria-labelledby="rqnTab-details">
             <dl class="detail-grid">
                 <div class="detail-item"><dt class="detail-label">Reference</dt><dd class="detail-value"><?= $e(rqn_ref($r)) ?></dd></div>
-                <div class="detail-item"><dt class="detail-label">Project/Program code</dt><dd class="detail-value"><?= $e($r['project_code'] ?: '—') ?></dd></div>
+                <div class="detail-item"><dt class="detail-label">Project/Program code</dt><dd class="detail-value"><?= $e($r['project_code'] ?: '-') ?></dd></div>
                 <div class="detail-item"><dt class="detail-label">Date</dt><dd class="detail-value"><?= $e($fmtDate($r['req_date'])) ?></dd></div>
-                <div class="detail-item"><dt class="detail-label">Cash or cheque</dt><dd class="detail-value"><?= $e($r['payment_mode']) ?><?= $r['cheque_no'] !== '' ? ' · No. ' . $e($r['cheque_no']) : '' ?></dd></div>
+                <div class="detail-item"><dt class="detail-label">Cash or cheque</dt><dd class="detail-value"><?= $e($r['payment_mode']) ?><?= $r['cheque_no'] !== '' ? ' | No. ' . $e($r['cheque_no']) : '' ?></dd></div>
                 <div class="detail-item"><dt class="detail-label">Total</dt><dd class="detail-value"><strong><?= $e(rqn_money((float)$r['total_amount'], $cur)) ?></strong></dd></div>
                 <div class="detail-item"><dt class="detail-label">Requested by</dt><dd class="detail-value"><?= $e($r['requester_name']) ?><?= $r['requester_department'] !== '' ? ' <span class="cell-muted">(' . $e($r['requester_department']) . ')</span>' : '' ?></dd></div>
                 <div class="detail-item"><dt class="detail-label">Reviewer</dt><dd class="detail-value"><?= $e($r['reviewer_name'] ?: 'Not chosen yet') ?></dd></div>
                 <div class="detail-item"><dt class="detail-label">Approver</dt><dd class="detail-value"><?= $e($r['approver_name'] ?: 'Not chosen yet') ?></dd></div>
-                <div class="detail-item is-wide"><dt class="detail-label">Description of transaction (incl. payee)</dt><dd class="detail-value rqn-desc-text"><?= $e($r['description'] ?: '—') ?></dd></div>
+                <div class="detail-item is-wide"><dt class="detail-label">Description of transaction (incl. payee)</dt><dd class="detail-value rqn-desc-text"><?= $e($r['description'] ?: '-') ?></dd></div>
             </dl>
         </div>
 
@@ -404,7 +404,7 @@ include 'includes/header.php';
                     <li class="rqn-step is-<?= $st['state'] ?>">
                         <span class="detail-label"><?= $i + 1 ?>. <?= $e($st['label']) ?> by</span>
                         <strong><?= $e($st['who'] ?: 'Not chosen yet') ?></strong>
-                        <span class="cell-muted"><?= $e($stateText[$st['state']]) ?><?= $st['when'] ? ' · ' . $e($fmtTime($st['when'])) : '' ?><?= $st['state'] === 'now' && $track['since'] ? ' · for ' . $e(rqn_age($track['since'])) : '' ?></span>
+                        <span class="cell-muted"><?= $e($stateText[$st['state']]) ?><?= $st['when'] ? ' | ' . $e($fmtTime($st['when'])) : '' ?><?= $st['state'] === 'now' && $track['since'] ? ' | for ' . $e(rqn_age($track['since'])) : '' ?></span>
                         <?php if ($st['state'] === 'done' && !empty($r[$blobKey])): ?><img src="<?= $e(pva_data_uri($r[$blobKey], $r[$mimeKey])) ?>" alt="Signature of <?= $e($st['who']) ?>"><?php endif; ?>
                         <?php if ($st['state'] === 'done' && $commentKey && trim((string)$r[$commentKey]) !== ''): ?><div class="cell-muted rqn-desc-text">“<?= $e($r[$commentKey]) ?>”</div><?php endif; ?>
                     </li>
@@ -417,8 +417,8 @@ include 'includes/header.php';
                 <?php foreach (array_reverse($events) as $ev):
                     [$label, $icon] = $actionLabels[$ev['action']] ?? [ucfirst((string)$ev['action']), 'fa-circle']; ?>
                     <li><i class="fas <?= $icon ?>" aria-hidden="true"></i><div>
-                        <strong><?= $e($ev['full_name'] ?? 'Someone') ?></strong> · <?= $e($label) ?>
-                        <span class="cell-muted"> · <?= $e($fmtTime($ev['created_at'])) ?></span>
+                        <strong><?= $e($ev['full_name'] ?? 'Someone') ?></strong> | <?= $e($label) ?>
+                        <span class="cell-muted"> | <?= $e($fmtTime($ev['created_at'])) ?></span>
                         <?php if (trim((string)$ev['comments']) !== ''): ?><div class="cell-muted rqn-desc-text"><?= $e($ev['comments']) ?></div><?php endif; ?>
                     </div></li>
                 <?php endforeach; ?>
@@ -441,7 +441,7 @@ include 'includes/header.php';
         <div class="modal-content">
             <div class="modal-header">
                 <h3 id="rqnDecideTitle"><i class="fas fa-signature" aria-hidden="true"></i> <?= $step === 'review' ? 'Review' : 'Approve' ?> <?= $e(rqn_ref($r)) ?></h3>
-                <button type="button" class="close" aria-label="Close">&times;</button>
+                <button type="button" class="close" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
             </div>
             <form method="POST" action="requisitions" enctype="multipart/form-data" id="rqnDecide">
                 <div class="modal-body">
@@ -450,7 +450,7 @@ include 'includes/header.php';
                     <input type="hidden" name="requisition_id" value="<?= $id ?>">
                     <dl class="detail-grid">
                         <div class="detail-item"><dt class="detail-label">Requested by</dt><dd class="detail-value"><?= $e($r['requester_name']) ?></dd></div>
-                        <div class="detail-item"><dt class="detail-label">Total</dt><dd class="detail-value"><strong><?= $e(rqn_money((float)$r['total_amount'], $cur)) ?></strong> · <?= count($items) ?> item<?= count($items) === 1 ? '' : 's' ?></dd></div>
+                        <div class="detail-item"><dt class="detail-label">Total</dt><dd class="detail-value"><strong><?= $e(rqn_money((float)$r['total_amount'], $cur)) ?></strong> | <?= count($items) ?> item<?= count($items) === 1 ? '' : 's' ?></dd></div>
                         <div class="detail-item is-wide"><dt class="detail-label">Description</dt><dd class="detail-value rqn-desc-text"><?= $e(rqn_excerpt((string)$r['description'], 400)) ?></dd></div>
                     </dl>
                     <p class="cell-muted"><?= $step === 'review'
@@ -598,7 +598,7 @@ include 'includes/header.php';
                             <tr>
                                 <td data-label="Petty cash request">
                                     <a href="requisitions?id=<?= $rid ?>"><strong><?= $e(rqn_ref($row)) ?></strong></a>
-                                    <div class="cell-muted"><?= $e($row['project_code'] !== '' ? $row['project_code'] . ' · ' : '') ?><?= $e($fmtDate($row['req_date'])) ?></div>
+                                    <div class="cell-muted"><?= $e($row['project_code'] !== '' ? $row['project_code'] . ' | ' : '') ?><?= $e($fmtDate($row['req_date'])) ?></div>
                                     <div class="cell-muted"><?= $e(rqn_excerpt((string)$row['description'], 80)) ?></div>
                                 </td>
                                 <?php if ($view !== 'mine'): ?><td data-label="Requested by"><?= $e($row['requester_name']) ?></td><?php endif; ?>
@@ -659,7 +659,7 @@ if (!$r || $canEdit):
         return is_numeric($v) && (float)$v != 0.0 ? (string)(0 + (float)$v) : '';
     };
     $personOptions = static function (array $people, int $selected) use ($e): string {
-        $html = '<option value="">' . ($people ? 'Choose a person…' : 'Nobody eligible: ask an Administrator') . '</option>';
+        $html = '<option value="">' . ($people ? 'Choose a person...' : 'Nobody eligible: ask an Administrator') . '</option>';
         foreach ($people as $p) {
             $meta = trim(($p['job_title'] !== '' ? $p['job_title'] : $p['role']) . ($p['department'] !== '' ? ', ' . $p['department'] : ''));
             $html .= '<option value="' . (int)$p['user_id'] . '"' . ($selected === (int)$p['user_id'] ? ' selected' : '') . '>'
@@ -672,7 +672,7 @@ if (!$r || $canEdit):
     <div class="modal-content">
         <div class="modal-header">
             <h3 id="rqnFormTitle"><i class="fas fa-file-invoice" aria-hidden="true"></i> <?= $r ? 'Edit ' . $e(rqn_ref($r)) : 'New petty cash request' ?></h3>
-            <button type="button" class="close" aria-label="Close">&times;</button>
+            <button type="button" class="close" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <form method="POST" action="requisitions" enctype="multipart/form-data" id="rqnForm">
             <div class="rqn-mtabs" role="tablist" aria-label="Petty cash request form steps">
@@ -696,7 +696,7 @@ if (!$r || $canEdit):
                         <div class="form-group">
                             <label for="rqnProject">Project/Program code</label>
                             <select id="rqnProject" name="project_code" class="form-control"<?= $codeOptions ? '' : ' aria-describedby="rqnProjectHint"' ?>>
-                                <option value=""><?= $codeOptions ? 'Choose a code…' : 'No codes set up yet' ?></option>
+                                <option value=""><?= $codeOptions ? 'Choose a code...' : 'No codes set up yet' ?></option>
                                 <?php foreach ($codeOptions as $c): ?><option value="<?= $e($c['code']) ?>"<?= $codeSel === (string)$c['code'] ? ' selected' : '' ?>><?= $e($c['code'] . ($c['name'] !== '' ? ' - ' . $c['name'] : '')) ?></option><?php endforeach; ?>
                             </select>
                             <?php if (!$codeOptions): ?><p class="form-hint" id="rqnProjectHint"><?= $canCodes ? '<a href="requisitions?view=codes" style="text-decoration:underline">Set up the codes</a>' : 'Ask Finance or an Administrator to set up the codes.' ?></p><?php endif; ?>
@@ -787,7 +787,7 @@ if (!$r || $canEdit):
     <div class="modal-content" style="max-width:480px">
         <div class="modal-header">
             <h3 id="rqnCodeTitle">Add code</h3>
-            <button type="button" class="close" aria-label="Close">&times;</button>
+            <button type="button" class="close" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <form method="POST" action="requisitions">
             <div class="modal-body">

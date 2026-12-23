@@ -515,7 +515,7 @@ function pageRange(int $cur, int $total): array {
     <div class="modal-card">
         <div class="modal-head">
             <h3><i class="fas fa-user-plus"></i> Add New User</h3>
-            <button class="modal-close" onclick="closeModal('addUserModal')">&times;</button>
+            <button aria-label="Close" class="modal-close" onclick="closeModal('addUserModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST" action="includes/users-process.php">
@@ -584,7 +584,7 @@ function pageRange(int $cur, int $total): array {
     <div class="modal-card">
         <div class="modal-head">
             <h3><i class="fas fa-user-edit"></i> Edit User</h3>
-            <button class="modal-close" onclick="closeModal('editUserModal')">&times;</button>
+            <button aria-label="Close" class="modal-close" onclick="closeModal('editUserModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <?php if ($edit_user): ?>
@@ -660,7 +660,7 @@ function pageRange(int $cur, int $total): array {
     <div class="modal-card modal-sm">
         <div class="modal-head">
             <h3 style="color:var(--red-fg)"><i class="fas fa-exclamation-triangle"></i> Delete User</h3>
-            <button class="modal-close" onclick="closeModal('deleteModal')">&times;</button>
+            <button aria-label="Close" class="modal-close" onclick="closeModal('deleteModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <p style="font-size:14px;color:var(--ink-500)">

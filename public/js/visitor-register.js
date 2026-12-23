@@ -408,7 +408,7 @@ async function searchMembers(q) {
                      data-phone="${attrEncode(member.phone || '')}"
                      data-username="${attrEncode(member.username || '')}">
                     <strong>${safeName}</strong>
-                    <small>${safeEmail || 'No email'}${safePhone ? ' · ' + safePhone : ''}${safeUsername ? ' · @' + safeUsername : ''}</small>
+                    <small>${safeEmail || 'No email'}${safePhone ? ' | ' + safePhone : ''}${safeUsername ? ' | @' + safeUsername : ''}</small>
                 </div>
             `;
         }).join('');
@@ -449,8 +449,8 @@ function selectMember(member) {
         box.innerHTML = `
             <strong><i class="fas fa-circle-check"></i> Member selected:</strong>
             ${escapeHtml(member.name || '')}
-            ${member.email ? ' · ' + escapeHtml(member.email) : ''}
-            ${member.phone ? ' · ' + escapeHtml(member.phone) : ''}
+            ${member.email ? ' | ' + escapeHtml(member.email) : ''}
+            ${member.phone ? ' | ' + escapeHtml(member.phone) : ''}
         `;
         box.classList.add('show');
     }
@@ -488,10 +488,10 @@ function buildReview() {
     const host = get('f_host')?.value.trim() || '';
 
     if (get('rv-name')) get('rv-name').textContent = name || '-';
-    if (get('rv-member-status')) get('rv-member-status').textContent = `${memberText} · ${firstVisitText}`;
-    if (get('rv-contact')) get('rv-contact').textContent = [phone, email].filter(Boolean).join(' · ') || '-';
+    if (get('rv-member-status')) get('rv-member-status').textContent = `${memberText} | ${firstVisitText}`;
+    if (get('rv-contact')) get('rv-contact').textContent = [phone, email].filter(Boolean).join(' | ') || '-';
     if (get('rv-branch')) get('rv-branch').textContent = branch || '-';
-    if (get('rv-profile')) get('rv-profile').textContent = [gender || '-', nationality || '-', isPwd].join(' · ');
+    if (get('rv-profile')) get('rv-profile').textContent = [gender || '-', nationality || '-', isPwd].join(' | ');
     if (get('rv-purpose')) get('rv-purpose').textContent = purpose || '-';
 
     if (org) {
@@ -514,7 +514,7 @@ function buildReview() {
             const [h, m] = timeVal.split(':');
             const hour = parseInt(h, 10);
             const ampm = hour >= 12 ? 'PM' : 'AM';
-            dt += ' · ' + ((hour % 12) || 12) + ':' + m + ' ' + ampm;
+            dt += ' | ' + ((hour % 12) || 12) + ':' + m + ' ' + ampm;
         }
 
         if (get('rv-dt')) get('rv-dt').textContent = dt;

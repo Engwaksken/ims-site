@@ -697,7 +697,7 @@ try {
         $chk->close();
 
         if ($hasReview) {
-            $_SESSION['error'] = 'Cannot remove — a review has already been submitted for this assignment.';
+            $_SESSION['error'] = 'Cannot remove: a review has already been submitted for this assignment.';
             redirectTo('status');
         }
 
@@ -1212,7 +1212,7 @@ try {
         $chk->close();
 
         if ((int)$use_count > 0) {
-            $_SESSION['error'] = 'Cannot delete — this review type is referenced by ' . (int)$use_count . ' review(s). Deactivate it instead.';
+            $_SESSION['error'] = 'Cannot delete: this review type is referenced by ' . (int)$use_count . ' review(s). Deactivate it instead.';
             redirectTo('review_types');
         }
 

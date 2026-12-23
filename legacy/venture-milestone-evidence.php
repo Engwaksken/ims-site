@@ -131,7 +131,7 @@ if ($applicationId > 0) {
                         <option value="">Select milestone...</option>
                         <?php foreach ($milestones as $m): ?>
                             <option value="<?php echo (int)$m['milestone_id']; ?>" data-application-id="<?php echo (int)$m['application_id']; ?>">
-                                <?php echo h($m['startup_name']); ?> — <?php echo h($m['milestone_title']); ?> — <?php echo h($m['status']); ?>
+                                <?php echo h($m['startup_name']); ?> - <?php echo h($m['milestone_title']); ?> - <?php echo h($m['status']); ?>
                             </option>
                         <?php endforeach; ?>
                     </select>

@@ -609,7 +609,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
                         <div class="vo-info-label">Team Size</div>
                         <div class="vo-info-value">
                             <?= max(1, (int)($opportunity['min_team_size'] ?? 1)) ?>
-                            <?= !empty($opportunity['max_team_size']) ? ' &ndash; ' . (int)$opportunity['max_team_size'] : '+' ?>
+                            <?= !empty($opportunity['max_team_size']) ? ' - ' . (int)$opportunity['max_team_size'] : '+' ?>
                             members
                         </div>
                     </div>
@@ -907,7 +907,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
                         <div class="vo-tl-title">Application Window</div>
                         <div class="vo-tl-sub">
                             <?= h(format_date_value($opportunity['start_date'])) ?>
-                            &rarr;
+                            to
                             <?= h(format_date_value($opportunity['deadline'])) ?>
                         </div>
                     </div>
@@ -941,7 +941,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
                 class="modal-close"
                 onclick="closeModal('extendDeadlineModal')"
                 aria-label="Close">
-                &times;
+                <i class="fas fa-times" aria-hidden="true"></i>
             </button>
         </div>
 

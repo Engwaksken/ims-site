@@ -171,7 +171,7 @@ function type_badge(string $type): string {
         <div class="stat-card">
             <div class="stat-icon bg-green"><i class="fas fa-check-circle"></i></div>
             <div class="stat-info">
-                <div class="stat-label">Achieved (≥ 100%)</div>
+                <div class="stat-label">Achieved (100% and above)</div>
                 <div class="stat-value"><?= $stats['achieved'] ?></div>
             </div>
         </div>
@@ -238,7 +238,7 @@ function type_badge(string $type): string {
             <div class="search-input-wrap">
                 <i class="fas fa-search"></i>
                 <input type="text" name="search" class="form-control"
-                       placeholder="Indicator name…" value="<?= h($search) ?>">
+                       placeholder="Indicator name..." value="<?= h($search) ?>">
             </div>
         </div>
 
@@ -293,7 +293,7 @@ function type_badge(string $type): string {
             <label class="form-label">Achievement</label>
             <select name="achievement" class="form-control">
                 <option value="">All Levels</option>
-                <option value="high"   <?= $filter_achievement==='high'  ?'selected':'' ?>>Achieved (≥ 100%)</option>
+                <option value="high"   <?= $filter_achievement==='high'  ?'selected':'' ?>>Achieved (100% and above)</option>
                 <option value="medium" <?= $filter_achievement==='medium'?'selected':'' ?>>On Track (50-99%)</option>
                 <option value="low"    <?= $filter_achievement==='low'   ?'selected':'' ?>>Below Target (&lt; 50%)</option>
             </select>
@@ -450,7 +450,7 @@ function type_badge(string $type): string {
     <div class="modal-card">
         <div class="modal-head">
             <h3><i class="fas fa-plus-circle ind-modal-icon" aria-hidden="true"></i> Add New Indicator</h3>
-            <button class="modal-close" onclick="closeModal('addIndicatorModal')" aria-label="Close">&times;</button>
+            <button class="modal-close" onclick="closeModal('addIndicatorModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST" action="includes/indicator-process.php">
@@ -498,7 +498,7 @@ function type_badge(string $type): string {
                         Indicator Name <span class="required-mark">*</span>
                     </label>
                     <textarea id="indicator_name" name="indicator_name" class="form-control"
-                              rows="2" required placeholder="Describe the indicator…"></textarea>
+                              rows="2" required placeholder="Describe the indicator..."></textarea>
                 </div>
 
                 <div class="form-grid">
@@ -576,7 +576,7 @@ function type_badge(string $type): string {
     <div class="modal-card">
         <div class="modal-head">
             <h3><i class="fas fa-edit ind-modal-icon" aria-hidden="true"></i> Edit Indicator</h3>
-            <button class="modal-close" onclick="closeModal('editIndicatorModal')" aria-label="Close">&times;</button>
+            <button class="modal-close" onclick="closeModal('editIndicatorModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <?php if ($edit_indicator): ?>
@@ -711,7 +711,7 @@ function type_badge(string $type): string {
     <div class="modal-card modal-sm">
         <div class="modal-head">
             <h3><i class="fas fa-plus-circle ind-modal-icon" aria-hidden="true"></i> Update Progress</h3>
-            <button class="modal-close" onclick="closeModal('progressModal')" aria-label="Close">&times;</button>
+            <button class="modal-close" onclick="closeModal('progressModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <?php if ($progress_indicator): ?>
@@ -769,7 +769,7 @@ function type_badge(string $type): string {
                         <div class="form-group full">
                             <label class="form-label" for="progress_notes">Progress Notes</label>
                             <textarea id="progress_notes" name="progress_notes" class="form-control"
-                                      rows="3" placeholder="Any observations about this update…"></textarea>
+                                      rows="3" placeholder="Any observations about this update..."></textarea>
                         </div>
                     </div>
 
@@ -793,7 +793,7 @@ function type_badge(string $type): string {
     <div class="modal-card modal-sm">
         <div class="modal-head">
             <h3><i class="fas fa-trash ind-modal-icon danger" aria-hidden="true"></i> Delete Indicator</h3>
-            <button class="modal-close" onclick="closeModal('deleteModal')" aria-label="Close">&times;</button>
+            <button class="modal-close" onclick="closeModal('deleteModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST" action="includes/indicator-process.php">

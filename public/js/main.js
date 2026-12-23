@@ -530,7 +530,7 @@ function initTablePagination(table) {
         pager.replaceChildren();
         const info = document.createElement('span');
         info.className = 'table-pagination-info';
-        info.textContent = matching.length ? `Showing ${start + 1}–${end} of ${matching.length}` : 'No matching rows';
+        info.textContent = matching.length ? `Showing ${start + 1}-${end} of ${matching.length}` : 'No matching rows';
         const controls = document.createElement('div');
         controls.className = 'table-pagination-controls';
         const size = document.createElement('select');

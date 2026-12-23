@@ -123,7 +123,7 @@ function recClass(string $rec): string {
 }
 
 function fmtScore(float $v): string {
-    if ($v <= 0) return '&#8211;';  // en-dash
+    if ($v <= 0) return '-';  // en-dash
     return ($v == (int)$v) ? (string)(int)$v : number_format($v, 1);
 }
 
@@ -146,7 +146,7 @@ function recCss(string $rec): string {
 }
 
 /* =========================================================================
-   PDF GENERATION � DOMPDF
+   PDF GENERATION - DOMPDF
    Triggered by ?pdf=1
 ========================================================================= */
 if (isset($_GET['pdf']) && $_GET['pdf'] === '1') {
@@ -199,15 +199,15 @@ if (isset($_GET['pdf']) && $_GET['pdf'] === '1') {
         $rowsHtml .= '<td style="text-align:center; color:#888;">'         . ($i + 1) . '</td>';
         $rowsHtml .= '<td style="font-weight:bold;">'                      . htmlspecialchars($rr['startup_name'] ?? '-', ENT_QUOTES) . '</td>';
         $rowsHtml .= '<td>'                                                . htmlspecialchars($rr['preparer'],              ENT_QUOTES) . '</td>';
-        $rowsHtml .= '<td style="text-align:center; ' . sCss($gov)  . '">' . ($gov  > 0 ? (($gov  == (int)$gov)  ? (int)$gov  : number_format($gov,  1)) : '&ndash;') . '</td>';
-        $rowsHtml .= '<td style="text-align:center; ' . sCss($oper) . '">' . ($oper > 0 ? (($oper == (int)$oper) ? (int)$oper : number_format($oper, 1)) : '&ndash;') . '</td>';
-        $rowsHtml .= '<td style="text-align:center; ' . sCss($del)  . '">' . ($del  > 0 ? (($del  == (int)$del)  ? (int)$del  : number_format($del,  1)) : '&ndash;') . '</td>';
-        $rowsHtml .= '<td style="text-align:center; ' . sCss($fid)  . '">' . ($fid  > 0 ? (($fid  == (int)$fid)  ? (int)$fid  : number_format($fid,  1)) : '&ndash;') . '</td>';
-        $rowsHtml .= '<td style="text-align:center; ' . sCss($safe) . '">' . ($safe > 0 ? (($safe == (int)$safe) ? (int)$safe : number_format($safe, 1)) : '&ndash;') . '</td>';
-        $rowsHtml .= '<td style="text-align:center; ' . sCss($rep)  . '">' . ($rep  > 0 ? (($rep  == (int)$rep)  ? (int)$rep  : number_format($rep,  1)) : '&ndash;') . '</td>';
-        $rowsHtml .= '<td style="text-align:center; ' . sCss($avg)  . '">' . ($avg  > 0 ? number_format($avg, 2)                                          : '&ndash;') . '</td>';
-        $rowsHtml .= '<td style="' . recCss($rec) . '">'                   . htmlspecialchars($rec  ?: '&ndash;', ENT_QUOTES) . '</td>';
-        $rowsHtml .= '<td style="font-size:6.5pt; color:#555;">'           . htmlspecialchars($comment ?: '&ndash;', ENT_QUOTES) . '</td>';
+        $rowsHtml .= '<td style="text-align:center; ' . sCss($gov)  . '">' . ($gov  > 0 ? (($gov  == (int)$gov)  ? (int)$gov  : number_format($gov,  1)) : '-') . '</td>';
+        $rowsHtml .= '<td style="text-align:center; ' . sCss($oper) . '">' . ($oper > 0 ? (($oper == (int)$oper) ? (int)$oper : number_format($oper, 1)) : '-') . '</td>';
+        $rowsHtml .= '<td style="text-align:center; ' . sCss($del)  . '">' . ($del  > 0 ? (($del  == (int)$del)  ? (int)$del  : number_format($del,  1)) : '-') . '</td>';
+        $rowsHtml .= '<td style="text-align:center; ' . sCss($fid)  . '">' . ($fid  > 0 ? (($fid  == (int)$fid)  ? (int)$fid  : number_format($fid,  1)) : '-') . '</td>';
+        $rowsHtml .= '<td style="text-align:center; ' . sCss($safe) . '">' . ($safe > 0 ? (($safe == (int)$safe) ? (int)$safe : number_format($safe, 1)) : '-') . '</td>';
+        $rowsHtml .= '<td style="text-align:center; ' . sCss($rep)  . '">' . ($rep  > 0 ? (($rep  == (int)$rep)  ? (int)$rep  : number_format($rep,  1)) : '-') . '</td>';
+        $rowsHtml .= '<td style="text-align:center; ' . sCss($avg)  . '">' . ($avg  > 0 ? number_format($avg, 2)                                          : '-') . '</td>';
+        $rowsHtml .= '<td style="' . recCss($rec) . '">'                   . htmlspecialchars($rec  ?: '-', ENT_QUOTES) . '</td>';
+        $rowsHtml .= '<td style="font-size:6.5pt; color:#555;">'           . htmlspecialchars($comment ?: '-', ENT_QUOTES) . '</td>';
         $rowsHtml .= '</tr>' . "\n";
     }
 
@@ -290,7 +290,7 @@ body { font-family: DejaVu Sans, Arial, sans-serif; font-size: 8pt; color: #1118
     <h1> RISK RATING REPORT - DUE DILIGENCE</h1>
     <div class="sub">
         Average score across 6 risk categories &nbsp;(scale: 1 = Low &nbsp;|&nbsp; 5 = High)
-        &nbsp;&bull;&nbsp;
+        &nbsp;|&nbsp;
         Only startups with status: Generated
     </div>
 </div>
@@ -304,10 +304,10 @@ body { font-family: DejaVu Sans, Arial, sans-serif; font-size: 8pt; color: #1118
     <table>
         <tr>
             <td class="lbl">Legend:</td>
-            <td class="leg-low">&#9632;&nbsp; Avg 1.0&ndash;1.5 &mdash; Low Risk / Yes for Cohort One</td>
-            <td class="leg-mid">&#9632;&nbsp; Avg 1.6&ndash;2.5 &mdash; Moderate Risk / Maybe</td>
-            <td class="leg-high">&#9632;&nbsp; Avg 2.6&ndash;5.0 &mdash; High Risk / Not Yet Ready</td>
-            <td class="leg-none">&#9632;&nbsp; No score recorded</td>
+            <td class="leg-low">Avg 1.0-1.5: Low Risk / Yes for Cohort One</td>
+            <td class="leg-mid">Avg 1.6-2.5: Moderate Risk / Maybe</td>
+            <td class="leg-high">Avg 2.6-5.0: High Risk / Not Yet Ready</td>
+            <td class="leg-none">No score recorded</td>
         </tr>
     </table>
 </div>
@@ -491,7 +491,7 @@ foreach ($ratings as $rr) {
                 <h3><i class="fas fa-shield-alt" aria-hidden="true"></i> Risk Rating Report - Due Diligence</h3>
                 <span class="cell-muted">
                     Avg = (Governance + Operational + Delivery + Fiducial + Safeguarding + Reputational) &divide; 6
-                    &nbsp;&bull;&nbsp; Scale: 1 = Low &rarr; 5 = High
+                    &nbsp;|&nbsp; Scale: 1 = Low, 5 = High
                 </span>
             </div>
             <span class="badge badge-info"><?= $totalCount ?> startup<?= $totalCount !== 1 ? 's' : '' ?></span>

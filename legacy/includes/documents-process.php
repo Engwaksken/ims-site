@@ -680,8 +680,8 @@ function doc_folder_exists(mysqli $conn, int $folderId): bool
 /*
  * Builds an ordered, indented list of folders the user is allowed to move
  * things into (edit permission required on the destination). When moving
- * a folder itself, pass its own id as $excludeFolderId so it — and its
- * entire subtree — never shows up as a possible destination (you cannot
+ * a folder itself, pass its own id as $excludeFolderId so it - and its
+ * entire subtree - never shows up as a possible destination (you cannot
  * move a folder into itself or into one of its own children).
  */
 function doc_get_movable_folder_options(
@@ -1514,7 +1514,7 @@ function uploadDocument(
 
     /*
      * Auto-detect the type from the file extension whenever it's left
-     * blank or marked "Inherited" — not just inside a folder. This lets
+     * blank or marked "Inherited" - not just inside a folder. This lets
      * drag-and-drop uploads (which don't go through the manual type
      * dropdown) work whether they land in a folder or at the root.
      */

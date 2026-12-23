@@ -209,7 +209,7 @@ td{padding:6px;border-bottom:1px solid #f3f4f6;vertical-align:top}
 </style></head><body>
 <div class="cover">
     <h1><?= mf_e($member_name) ?> - Member Folder</h1>
-    <div class="sub">Membership <?= mf_e($member['membership_number']) ?> &middot; Receipts year <?= $year ?> &middot; Generated <?= date('d M Y H:i') ?></div>
+    <div class="sub">Membership <?= mf_e($member['membership_number']) ?> | Receipts year <?= $year ?> | Generated <?= date('d M Y H:i') ?></div>
 </div>
 
 <h2>Member Profile</h2>
@@ -234,7 +234,7 @@ td{padding:6px;border-bottom:1px solid #f3f4f6;vertical-align:top}
 <h2>Monthly Receipts <?= $year ?> (<?= $months_covered ?>/12 months)</h2>
 <table class="months"><tr>
 <?php for ($mo = 1; $mo <= 12; $mo++): ?>
-    <td class="<?= $coverage[$mo]['count'] ? 'ok' : 'miss' ?>"><?= $month_names[$mo] ?><br><?= $coverage[$mo]['count'] ? '&#10003;' : '-' ?></td>
+    <td class="<?= $coverage[$mo]['count'] ? 'ok' : 'miss' ?>"><?= $month_names[$mo] ?><br><?= $coverage[$mo]['count'] ? 'Yes' : '-' ?></td>
 <?php endfor; ?>
 </tr></table>
 <?php if ($receipts_year): ?>
@@ -275,7 +275,7 @@ td{padding:6px;border-bottom:1px solid #f3f4f6;vertical-align:top}
         endforeach;
     endif;
 ?>
-<div class="foot"><?= htmlspecialchars(ims_brand_name()) ?> &middot; Confidential member record &middot; <?= date('Y') ?></div>
+<div class="foot"><?= htmlspecialchars(ims_brand_name()) ?> | Confidential member record | <?= date('Y') ?></div>
 </body></html>
 <?php
     $html = (string)ob_get_clean();
@@ -322,8 +322,8 @@ foreach ($by_category['Monthly Receipt'] as $d) {
             <h1><i class="fas fa-folder-open" aria-hidden="true"></i> <?= mf_e($member_name) ?></h1>
             <p>
                 Membership <strong><?= mf_e($member['membership_number']) ?></strong>
-                &middot; <?= mf_e($member['subscription_plan']) ?> plan
-                &middot; <?= mf_e($member['membership_status']) ?>
+                | <?= mf_e($member['subscription_plan']) ?> plan
+                | <?= mf_e($member['membership_status']) ?>
             </p>
         </div>
         <div class="hero-actions mf-no-print">

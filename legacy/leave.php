@@ -256,7 +256,7 @@ include 'includes/header.php';
                         <div class="lv-bal-card">
                             <div class="lbl"><?= $e($t['name']) ?></div>
                             <div class="n"><?= leave_fmt_days($b['remaining']) ?> <small class="hr-muted">days left</small></div>
-                            <div class="hr-muted"><?= leave_fmt_days($b['entitlement'] + $b['adjustment']) ?> allowed · <?= leave_fmt_days($b['taken']) ?> taken<?= $b['pending'] ? ' · ' . leave_fmt_days($b['pending']) . ' waiting for approval' : '' ?></div>
+                            <div class="hr-muted"><?= leave_fmt_days($b['entitlement'] + $b['adjustment']) ?> allowed | <?= leave_fmt_days($b['taken']) ?> taken<?= $b['pending'] ? ' | ' . leave_fmt_days($b['pending']) . ' waiting for approval' : '' ?></div>
                         </div>
                     <?php endforeach; ?>
                 </div>
@@ -353,7 +353,7 @@ include 'includes/header.php';
                                 $self = (int)$r['user_id'] === $uid; ?>
                                 <tr>
                                     <td data-label="Select"><?php if (!$self): ?><input type="checkbox" class="hr-sel" name="request_ids[]" value="<?= (int)$r['request_id'] ?>" aria-label="Select request from <?= $e($r['user_name']) ?>"><?php endif; ?></td>
-                                    <td data-label="Staff"><strong><?= $e($r['user_name']) ?></strong><?php if ($self): ?><div class="hr-muted">Your own request: someone else must decide it</div><?php endif; ?><div class="hr-muted">Requested <?= $e(date('j M Y', strtotime((string)$r['created_at']))) ?> &middot; <a href="leave?doc=<?= (int)$r['request_id'] ?>" target="_blank" rel="noopener">Leave form</a></div></td>
+                                    <td data-label="Staff"><strong><?= $e($r['user_name']) ?></strong><?php if ($self): ?><div class="hr-muted">Your own request: someone else must decide it</div><?php endif; ?><div class="hr-muted">Requested <?= $e(date('j M Y', strtotime((string)$r['created_at']))) ?> | <a href="leave?doc=<?= (int)$r['request_id'] ?>" target="_blank" rel="noopener">Leave form</a></div></td>
                                     <td data-label="Type"><?= $e($r['type_name']) ?></td>
                                     <td data-label="Dates"><?= $e(leave_fmt_date($r['start_date'])) ?><?= $r['end_date'] !== $r['start_date'] ? ' to ' . $e(leave_fmt_date($r['end_date'])) : '' ?><?php if ($r['reason']): ?><div class="hr-muted"><?= $e($r['reason']) ?></div><?php endif; ?></td>
                                     <td data-label="Days" class="lv-num"><?= leave_fmt_days($r['days']) ?></td>
@@ -555,7 +555,7 @@ include 'includes/header.php';
                         </tbody>
                     </table>
                 </div>
-                <p class="form-hint">Left = yearly entitlement + adjustments − approved leave starting in <?= $year ?>. Pending requests are not deducted until approved.</p>
+                <p class="form-hint">Left = yearly entitlement + adjustments, minus approved leave starting in <?= $year ?>. Pending requests are not deducted until approved.</p>
             <?php endif; ?>
         </section>
         </div>
@@ -602,7 +602,7 @@ include 'includes/header.php';
                     <div class="form-group is-wide"><label for="lvAdjUsers" class="required">Staff</label><select id="lvAdjUsers" name="user_ids[]" class="form-control" multiple size="6" required><?php foreach ($staffOptions as $s): ?><option value="<?= (int)$s['user_id'] ?>"><?= $e($s['full_name']) ?></option><?php endforeach; ?></select><span class="form-hint">Hold Ctrl (Cmd on a Mac) to choose several people.</span></div>
                     <div class="form-group"><label for="lvAdjType" class="required">Leave type</label><select id="lvAdjType" name="type_id" class="form-control" required><?php foreach ($tracked as $t): ?><option value="<?= (int)$t['type_id'] ?>"><?= $e($t['name']) ?></option><?php endforeach; ?></select></div>
                     <div class="form-group"><label for="lvAdjYear">Year</label><input id="lvAdjYear" type="number" name="leave_year" class="form-control" value="<?= $year ?>" min="2000" max="2100"></div>
-                    <div class="form-group"><label for="lvAdjDays" class="required">Days (+/−)</label><input id="lvAdjDays" type="number" step="0.5" name="days" class="form-control" required></div>
+                    <div class="form-group"><label for="lvAdjDays" class="required">Days (+/-)</label><input id="lvAdjDays" type="number" step="0.5" name="days" class="form-control" required></div>
                     <div class="form-group"><label for="lvAdjNote" class="required">Note</label><input id="lvAdjNote" name="note" class="form-control" maxlength="255" required placeholder="e.g. Carried over from <?= $year - 1 ?>"></div>
                     <div class="is-wide"><button class="btn btn-primary">Save adjustment</button></div>
                 </form>
@@ -616,7 +616,7 @@ include 'includes/header.php';
                                     <td data-label="Staff"><?= $e($a['user_name']) ?></td>
                                     <td data-label="Type"><?= $e($a['type_name']) ?></td>
                                     <td data-label="Days" class="lv-num"><?= (float)$a['days'] > 0 ? '+' : '' ?><?= leave_fmt_days($a['days']) ?></td>
-                                    <td data-label="Note"><?= $e($a['note']) ?><div class="hr-muted"><?= $e($a['created_by_name'] ?? '') ?> · <?= $e(date('j M Y', strtotime((string)$a['created_at']))) ?></div></td>
+                                    <td data-label="Note"><?= $e($a['note']) ?><div class="hr-muted"><?= $e($a['created_by_name'] ?? '') ?> | <?= $e(date('j M Y', strtotime((string)$a['created_at']))) ?></div></td>
                                     <td data-label="Actions"><form method="POST" action="leave" data-confirm="Remove this adjustment?" data-confirm-danger><?= csrf_field() ?><input type="hidden" name="action" value="delete_adjustment"><input type="hidden" name="adjustment_id" value="<?= (int)$a['adjustment_id'] ?>"><input type="hidden" name="return_view" value="setup"><input type="hidden" name="return_year" value="<?= $year ?>"><button class="btn btn-sm btn-secondary" aria-label="Remove adjustment">Remove</button></form></td>
                                 </tr>
                             <?php endforeach; ?>
@@ -644,7 +644,7 @@ include 'includes/header.php';
                     <ul class="hr-list" style="list-style:none;padding:0">
                     <?php foreach ($holidays as $h): ?>
                         <li class="hr-inline" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">
-                            <span><strong><?= $e(date('D j M', strtotime((string)$h['holiday_date']))) ?></strong> · <?= $e($h['name']) ?></span>
+                            <span><strong><?= $e(date('D j M', strtotime((string)$h['holiday_date']))) ?></strong> | <?= $e($h['name']) ?></span>
                             <form method="POST" action="leave" data-confirm="Remove this holiday?" data-confirm-danger><?= csrf_field() ?><input type="hidden" name="action" value="delete_holiday"><input type="hidden" name="holiday_date" value="<?= $e($h['holiday_date']) ?>"><input type="hidden" name="return_view" value="setup"><input type="hidden" name="return_year" value="<?= $year ?>"><button class="btn btn-sm btn-secondary" aria-label="Remove <?= $e($h['name']) ?>">Remove</button></form>
                         </li>
                     <?php endforeach; ?>
@@ -659,7 +659,7 @@ include 'includes/header.php';
 <!-- Request leave -->
 <div id="lvRequestModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="lvRequestTitle" aria-hidden="true">
     <div class="modal-content">
-        <div class="modal-header"><h3 id="lvRequestTitle"><i class="fas fa-umbrella-beach" aria-hidden="true"></i> Request leave</h3><button type="button" class="close" aria-label="Close" onclick="closeModal('lvRequestModal')">&times;</button></div>
+        <div class="modal-header"><h3 id="lvRequestTitle"><i class="fas fa-umbrella-beach" aria-hidden="true"></i> Request leave</h3><button type="button" class="close" aria-label="Close" onclick="closeModal('lvRequestModal')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
         <form method="POST" action="leave">
             <div class="modal-body">
                 <?= csrf_field() ?><input type="hidden" name="action" value="request"><input type="hidden" name="return_view" value="mine">
@@ -690,7 +690,7 @@ include 'includes/header.php';
                     <div class="form-group is-wide">
                         <span class="form-label" id="lvCoverLabel">Who covers your work while you are away? <small class="hr-muted">(choose one or more)</small></span>
                         <div class="lv-cover" role="group" aria-labelledby="lvCoverLabel">
-                            <input type="search" class="form-control lv-cover-search" id="lvCoverSearch" placeholder="Search staff…" aria-label="Search staff to cover">
+                            <input type="search" class="form-control lv-cover-search" id="lvCoverSearch" placeholder="Search staff..." aria-label="Search staff to cover">
                             <div class="lv-cover-picked" id="lvCoverPicked" aria-live="polite"><span class="hr-muted">Nobody chosen yet</span></div>
                             <div class="lv-cover-list" id="lvCoverList">
                                 <?php foreach ($staffOptions as $s): if ((int)$s['user_id'] === $uid) continue; ?>
@@ -714,12 +714,12 @@ include 'includes/header.php';
 <!-- Record leave on behalf of staff (approved at once) -->
 <div id="lvRecordModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="lvRecordTitle" aria-hidden="true">
     <div class="modal-content">
-        <div class="modal-header"><h3 id="lvRecordTitle"><i class="fas fa-pen-to-square" aria-hidden="true"></i> Record leave for staff</h3><button type="button" class="close" aria-label="Close" onclick="closeModal('lvRecordModal')">&times;</button></div>
+        <div class="modal-header"><h3 id="lvRecordTitle"><i class="fas fa-pen-to-square" aria-hidden="true"></i> Record leave for staff</h3><button type="button" class="close" aria-label="Close" onclick="closeModal('lvRecordModal')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
         <form method="POST" action="leave">
             <div class="modal-body">
                 <?= csrf_field() ?><input type="hidden" name="action" value="record"><input type="hidden" name="return_view" value="<?= $e($view) ?>">
                 <div class="hr-form-grid">
-                    <div class="form-group is-wide"><label for="lvRUser" class="required">Staff member</label><select id="lvRUser" name="user_id" class="form-control" required><option value="">Choose…</option><?php foreach ($leaveStaffOptions as $s): ?><option value="<?= (int)$s['user_id'] ?>" data-gender="<?= $e(leave_gender($conn, (int)$s['user_id'])) ?>"><?= $e($s['full_name']) ?></option><?php endforeach; ?></select><small class="form-hint">Consultants, interns and reviewers are not listed: they do not take leave.</small></div>
+                    <div class="form-group is-wide"><label for="lvRUser" class="required">Staff member</label><select id="lvRUser" name="user_id" class="form-control" required><option value="">Choose...</option><?php foreach ($leaveStaffOptions as $s): ?><option value="<?= (int)$s['user_id'] ?>" data-gender="<?= $e(leave_gender($conn, (int)$s['user_id'])) ?>"><?= $e($s['full_name']) ?></option><?php endforeach; ?></select><small class="form-hint">Consultants, interns and reviewers are not listed: they do not take leave.</small></div>
                     <div class="form-group is-wide"><label for="lvRType" class="required">Leave type</label><select id="lvRType" name="type_id" class="form-control" required><?php foreach ($types as $t): ?><option value="<?= (int)$t['type_id'] ?>" data-gender-only="<?= $e($t['gender_only'] ?? '') ?>"><?= $e($t['name']) ?><?= !empty($t['gender_only']) ? ' (' . $e(strtolower((string)$t['gender_only'])) . ' only)' : '' ?></option><?php endforeach; ?></select></div>
                     <div class="form-group"><label for="lvRStart" class="required">First day</label><input id="lvRStart" type="date" name="start_date" class="form-control" required></div>
                     <div class="form-group"><label for="lvREnd" class="required">Last day</label><input id="lvREnd" type="date" name="end_date" class="form-control" required></div>

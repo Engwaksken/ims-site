@@ -483,7 +483,7 @@ function fmt_date(?string $d): string {
                         <div class="ap-title">
                             <?php echo htmlspecialchars($bc['job_title'] ?? 'BC Assessment'); ?>
                             <span class="ap-sub">
-                                &nbsp;&middot;&nbsp; <?php echo htmlspecialchars($bc['department'] ?? ''); ?>
+                                &nbsp;|&nbsp; <?php echo htmlspecialchars($bc['department'] ?? ''); ?>
                             </span>
                         </div>
                         <div class="ap-meta">

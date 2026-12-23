@@ -1558,7 +1558,7 @@ function ev_render_staff_picker(string $prefix, array $staffOptions): void
                         <span class="ev-staff-avatar" aria-hidden="true"><?= ev_h(strtoupper(substr((string)$person['full_name'], 0, 1))) ?></span>
                         <span class="ev-staff-text">
                             <strong><?= ev_h($person['full_name']) ?></strong>
-                            <small><?= ev_h($person['email']) ?><?= !empty($person['role']) ? ' &middot; ' . ev_h($person['role']) : '' ?></small>
+                            <small><?= ev_h($person['email']) ?><?= !empty($person['role']) ? ' | ' . ev_h($person['role']) : '' ?></small>
                         </span>
                     </label>
                 <?php endforeach; ?>
@@ -2896,7 +2896,7 @@ body.ev-modal-open { overflow: hidden; }
     <div class="modal-dialog modal-dialog-lg">
         <div class="modal-dialog-header">
             <h3 class="modal-dialog-title"><i class="fas fa-calendar-plus"></i> Add Event</h3>
-            <button type="button" class="modal-dialog-close" aria-label="Close" onclick="closeCrudModal('addEventModal')">&times;</button>
+            <button type="button" class="modal-dialog-close" aria-label="Close" onclick="closeCrudModal('addEventModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <form method="POST" action="includes/events-process.php">
             <div class="modal-dialog-body">
@@ -2996,7 +2996,7 @@ body.ev-modal-open { overflow: hidden; }
     <div class="modal-dialog modal-dialog-lg">
         <div class="modal-dialog-header">
             <h3 class="modal-dialog-title"><i class="fas fa-pen"></i> Edit Event</h3>
-            <button type="button" class="modal-dialog-close" aria-label="Close" onclick="closeCrudModal('editEventModal')">&times;</button>
+            <button type="button" class="modal-dialog-close" aria-label="Close" onclick="closeCrudModal('editEventModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <form method="POST" action="includes/events-process.php">
             <input type="hidden" name="event_id" id="editEventId">
@@ -3097,7 +3097,7 @@ body.ev-modal-open { overflow: hidden; }
     <div class="modal-dialog">
         <div class="modal-dialog-header">
             <h3 class="modal-dialog-title"><i class="fas fa-trash"></i> Delete Event</h3>
-            <button type="button" class="modal-dialog-close" aria-label="Close" onclick="closeCrudModal('deleteEventModal')">&times;</button>
+            <button type="button" class="modal-dialog-close" aria-label="Close" onclick="closeCrudModal('deleteEventModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <form method="POST" action="includes/events-process.php">
             <input type="hidden" name="event_id" id="deleteEventId">
@@ -3116,7 +3116,7 @@ body.ev-modal-open { overflow: hidden; }
     <div class="modal-dialog">
         <div class="modal-dialog-header">
             <h3 class="modal-dialog-title"><i class="fas fa-share-nodes"></i> <span id="shareEventTitle">Share Event</span></h3>
-            <button type="button" class="modal-dialog-close" aria-label="Close" onclick="closeCrudModal('shareEventModal')">&times;</button>
+            <button type="button" class="modal-dialog-close" aria-label="Close" onclick="closeCrudModal('shareEventModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-dialog-body">
             <div class="ev-share-section" id="shareMeetingSection" hidden>
@@ -3175,7 +3175,7 @@ body.ev-modal-open { overflow: hidden; }
                 "
             >
 
-                &times;
+                <i class="fas fa-times" aria-hidden="true"></i>
 
             </button>
 
@@ -3368,7 +3368,7 @@ function updateStaffPicker(prefix) {
         chip.textContent = box.dataset.name || '';
         const remove = document.createElement('button');
         remove.type = 'button';
-        remove.innerHTML = '&times;';
+        remove.innerHTML = '<i class="fas fa-times" aria-hidden="true"></i>';
         remove.setAttribute('aria-label', 'Remove ' + (box.dataset.name || 'staff member'));
         remove.addEventListener('click', () => {
             box.checked = false;

@@ -53,7 +53,7 @@ function _email_wrap(string $header_color, string $header_html, string $body_htm
     ' . $body_html . '
   </div>
   <p style="font-size:11px;color:#9ca3af;text-align:center;margin-top:14px;">
-    ' . email_h($brand['name']) . ' Procurement Module &nbsp;·&nbsp; ' . date('d M Y H:i') . '
+    ' . email_h($brand['name']) . ' Procurement Module &nbsp;|&nbsp; ' . date('d M Y H:i') . '
   </p>
 </div>';
 }
@@ -101,7 +101,7 @@ function _items_table(array $items): string
           <td style="padding:6px 10px;">' . h_val($item['unit'] ?? 'unit') . '</td>
           <td style="padding:6px 10px;text-align:right;">' . number_format((float)$item['estimated_unit_price'], 2) . '</td>
           <td style="padding:6px 10px;text-align:right;font-weight:700;">' . number_format($line, 2) . '</td>
-          <td style="padding:6px 10px;color:#6b7280;">' . h_val($item['specifications'] ?? '—') . '</td>
+          <td style="padding:6px 10px;color:#6b7280;">' . h_val($item['specifications'] ?? '-') . '</td>
         </tr>';
     }
 
@@ -154,19 +154,19 @@ function buildRequestEmail(
     $linked = 'N/A';
     if (!empty($req['project_id'])) {
         $r = $conn->query("SELECT project_code, project_name FROM projects WHERE project_id=" . (int)$req['project_id'] . " LIMIT 1")?->fetch_assoc();
-        if ($r) $linked = 'Project: ' . h_val($r['project_code'] . ' — ' . $r['project_name']);
+        if ($r) $linked = 'Project: ' . h_val($r['project_code'] . ' - ' . $r['project_name']);
     } elseif (!empty($req['program_id'])) {
         $r = $conn->query("SELECT program_code, program_name FROM programs WHERE id=" . (int)$req['program_id'] . " LIMIT 1")?->fetch_assoc();
-        if ($r) $linked = 'Program: ' . h_val($r['program_code'] . ' — ' . $r['program_name']);
+        if ($r) $linked = 'Program: ' . h_val($r['program_code'] . ' - ' . $r['program_name']);
     }
 
     $meta = _meta_table([
         ['Reference',   '<strong>' . h_val($ref) . '</strong>',                                null],
         ['Title',       '<strong>' . h_val($req['title']) . '</strong>',                       null],
-        ['Requested By',h_val($req['creator_name'] ?? '—'),                                   null],
-        ['Department',  h_val($req['department'] ?? '—'),                                      null],
-        ['Category',    h_val($req['category_name'] ?? '—'),                                   null],
-        ['Urgency',     '<strong style="color:' . $urg_color . ';">' . h_val($req['urgency'] ?? '—') . '</strong>', null],
+        ['Requested By',h_val($req['creator_name'] ?? '-'),                                   null],
+        ['Department',  h_val($req['department'] ?? '-'),                                      null],
+        ['Category',    h_val($req['category_name'] ?? '-'),                                   null],
+        ['Urgency',     '<strong style="color:' . $urg_color . ';">' . h_val($req['urgency'] ?? '-') . '</strong>', null],
         ['Needed By',   h_val(!empty($req['needed_by']) ? date('d M Y', strtotime($req['needed_by'])) : 'Not specified'), null],
         ['Linked To',   $linked,                                                               null],
         ['Est. Budget', '<strong>UGX ' . number_format((float)$req['estimated_budget'], 2) . '</strong>', null],
@@ -339,7 +339,7 @@ function submitProcurementRequest(mysqli $conn, int $userId): never
         if ($req) {
             prn_submitted($conn, 'purchase_request', $procurement_id, (string)$req['title'], $userId, (string)($req['urgency'] ?? ''));
             $subject   = '[Procurement] ' . 'PROC-' . str_pad((string)$procurement_id, 5, '0', STR_PAD_LEFT)
-                       . ' — ' . $req['title'] . ' (' . ($req['urgency'] ?? 'Medium') . ' Urgency)';
+                       . ' - ' . $req['title'] . ' (' . ($req['urgency'] ?? 'Medium') . ' Urgency)';
             $body      = buildRequestEmail($conn, $req, 'Submitted');
             $officers  = getNotificationRecipients($conn);
 
@@ -401,7 +401,7 @@ function approveProcurementRequest(mysqli $conn, int $userId, bool $isManager): 
         }
         if ($req && !empty($req['creator_email'])) {
             $ref     = 'PROC-' . str_pad((string)$procurement_id, 5, '0', STR_PAD_LEFT);
-            $subject = "[Procurement] {$ref} Approved — " . $req['title'];
+            $subject = "[Procurement] {$ref} Approved - " . $req['title'];
             $body    = buildRequestEmail($conn, $req, 'Approved',
                 '<div style="margin-top:14px;padding:12px 16px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;font-size:13px;">
                     ?? Your procurement request has been <strong>approved</strong>. The Procurement team will now proceed with sourcing.
@@ -455,7 +455,7 @@ function rejectProcurementRequest(mysqli $conn, int $userId, bool $isManager): n
         }
         if ($req && !empty($req['creator_email'])) {
             $ref     = 'PROC-' . str_pad((string)$procurement_id, 5, '0', STR_PAD_LEFT);
-            $subject = "[Procurement] {$ref} Rejected — " . $req['title'];
+            $subject = "[Procurement] {$ref} Rejected - " . $req['title'];
             $reason_block = '<div style="margin-top:14px;padding:14px 16px;background:#fef2f2;border:1px solid #fecaca;border-left:4px solid #b91c1c;border-radius:6px;font-size:13px;color:#7f1d1d;">
                 <strong>Reason for rejection:</strong><br><br>'
                 . nl2br(h_val($reason)) .

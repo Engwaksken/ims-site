@@ -163,7 +163,7 @@ $text_types  = ['text', 'textarea', 'date'];
                             <!-- Text / date questions show answer list -->
                             <div class="text-answers-list" id="text-list-<?= $qid ?>">
                                 <div class="text-answer-item placeholder">
-                                    <i class="fas fa-spinner fa-spin" style="margin-right:6px;"></i> Loading responses…
+                                    <i class="fas fa-spinner fa-spin" style="margin-right:6px;"></i> Loading responses...
                                 </div>
                             </div>
                         <?php else: ?>

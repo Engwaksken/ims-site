@@ -322,7 +322,7 @@ $jsVersion = @filemtime(dirname(__DIR__) . '/public/js/documents.js') ?: 1;
         <span class="sp-site-logo" aria-hidden="true"><i class="fas fa-folder-tree"></i></span>
         <div>
             <h1>Documents</h1>
-            <p>Store, share and work on files together. <?= number_format((int)$stats['files']) ?> files &middot; <?= h(doc_format_bytes((int)$stats['bytes'])) ?> used</p>
+            <p>Store, share and work on files together. <?= number_format((int)$stats['files']) ?> files | <?= h(doc_format_bytes((int)$stats['bytes'])) ?> used</p>
         </div>
     </div>
 </div>
@@ -372,7 +372,7 @@ $jsVersion = @filemtime(dirname(__DIR__) . '/public/js/documents.js') ?: 1;
                 <i class="fas fa-hard-drive" aria-hidden="true"></i>
                 <div>
                     <strong><?= h(doc_format_bytes((int)$stats['bytes'])) ?></strong> used
-                    <small><?= number_format((int)$stats['folders']) ?> folders &middot; <?= number_format((int)$stats['files']) ?> files</small>
+                    <small><?= number_format((int)$stats['folders']) ?> folders | <?= number_format((int)$stats['files']) ?> files</small>
                 </div>
             </div>
         </div>
@@ -527,11 +527,11 @@ $jsVersion = @filemtime(dirname(__DIR__) . '/public/js/documents.js') ?: 1;
                             <?php elseif ($view === 'favorites'): ?>
                                 Files and folders you starred.
                             <?php elseif ($searchEverywhere): ?>
-                                Results for &ldquo;<?= h($search) ?>&rdquo; across the library.
+                                Results for &quot;<?= h($search) ?>&quot; across the library.
                             <?php else: ?>
                                 <?= count($folders) ?> folder<?= count($folders) === 1 ? '' : 's' ?>,
                                 <?= count($documents) ?> file<?= count($documents) === 1 ? '' : 's' ?>
-                                <?= $hasFilters ? '&middot; filtered' : '' ?>
+                                <?= $hasFilters ? '| filtered' : '' ?>
                             <?php endif; ?>
                         </p>
                     </div>
@@ -753,14 +753,14 @@ $jsVersion = @filemtime(dirname(__DIR__) . '/public/js/documents.js') ?: 1;
                                                 </button>
                                             </div>
                                             <div class="sp-tile-meta">
-                                                <?= $item['type'] === 'folder' ? h($item['sizeLabel']) : h($item['ext'] . ' · ' . $item['sizeLabel']) ?>
+                                                <?= $item['type'] === 'folder' ? h($item['sizeLabel']) : h($item['ext'] . ' | ' . $item['sizeLabel']) ?>
                                             </div>
                                         </td>
                                         <td class="sp-col-modified">
                                             <?php if ($ts): ?>
                                                 <time class="sp-when" datetime="<?= h(date('c', $ts)) ?>" title="<?= h(date('j F Y, H:i', $ts)) ?>"><?= h(date('j M Y', $ts)) ?></time>
                                             <?php else: ?>
-                                                <span class="sp-muted">&mdash;</span>
+                                                <span class="sp-muted">-</span>
                                             <?php endif; ?>
                                         </td>
                                         <td class="sp-col-by">
@@ -770,7 +770,7 @@ $jsVersion = @filemtime(dirname(__DIR__) . '/public/js/documents.js') ?: 1;
                                                     <span><?= h($item['by']) ?></span>
                                                 </span>
                                             <?php else: ?>
-                                                <span class="sp-muted">&mdash;</span>
+                                                <span class="sp-muted">-</span>
                                             <?php endif; ?>
                                         </td>
                                         <td class="sp-col-size"><?= h($item['sizeLabel']) ?></td>
@@ -782,7 +782,7 @@ $jsVersion = @filemtime(dirname(__DIR__) . '/public/js/documents.js') ?: 1;
                                                     <span class="sp-location" title="<?= h($extra) ?>"><?= h($extra) ?></span>
                                                 <?php endif; ?>
                                             <?php else: ?>
-                                                <span class="sp-muted">&mdash;</span>
+                                                <span class="sp-muted">-</span>
                                             <?php endif; ?>
                                         </td>
                                     </tr>
@@ -818,7 +818,7 @@ $jsVersion = @filemtime(dirname(__DIR__) . '/public/js/documents.js') ?: 1;
                             <div><dt>Folders</dt><dd><?= count($folders) ?></dd></div>
                             <div><dt>Files</dt><dd><?= count($documents) ?></dd></div>
                             <?php if ($currentFolder): ?>
-                                <div><dt>Owner</dt><dd><?= h($currentFolder['owner_name'] ?? '') ?: '&mdash;' ?></dd></div>
+                                <div><dt>Owner</dt><dd><?= h($currentFolder['owner_name'] ?? '') ?: '-' ?></dd></div>
                                 <?php if (!empty($currentFolder['description'])): ?>
                                     <div><dt>Description</dt><dd><?= h($currentFolder['description']) ?></dd></div>
                                 <?php endif; ?>

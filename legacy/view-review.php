@@ -353,10 +353,10 @@ require_once 'includes/header.php';
         <h1><i class="fas fa-clipboard-check" aria-hidden="true"></i> Review Details</h1>
         <p>
             <strong><?= htmlspecialchars($review['startup_name']) ?></strong>
-            &mdash; <?= htmlspecialchars($review['opportunity_title']) ?>
-            &middot; <?= htmlspecialchars($review['review_type'] ?? '-') ?>
-            &middot; Reviewed <?= !empty($review['created_at']) ? date('d M Y', strtotime($review['created_at'])) : '-' ?>
-            &middot; <?= htmlspecialchars($rec) ?>
+            - <?= htmlspecialchars($review['opportunity_title']) ?>
+            | <?= htmlspecialchars($review['review_type'] ?? '-') ?>
+            | Reviewed <?= !empty($review['created_at']) ? date('d M Y', strtotime($review['created_at'])) : '-' ?>
+            | <?= htmlspecialchars($rec) ?>
         </p>
     </div>
     <div class="hero-actions">
@@ -390,7 +390,7 @@ require_once 'includes/header.php';
             <div class="vr-rec-value"><?= htmlspecialchars($rec) ?></div>
             <div class="vr-rec-type">
                 <?= htmlspecialchars($review['review_type'] ?? '-') ?>
-                &nbsp;&middot;&nbsp;
+                &nbsp;|&nbsp;
                 Reviewed on <?= !empty($review['created_at'])
                     ? date('d M Y \a\t h:i A', strtotime($review['created_at'])) : '-' ?>
             </div>
@@ -423,7 +423,7 @@ require_once 'includes/header.php';
                         <span><?= htmlspecialchars($cat) ?></span>
                         <span class="badge badge-info">
                             <?= (int)round($ct['scored']) ?> / <?= (int)$ct['max'] ?>
-                            &nbsp;&middot;&nbsp; <?= (int)$cpct ?>%
+                            &nbsp;|&nbsp; <?= (int)$cpct ?>%
                         </span>
                     </div>
                     <div class="cat-bar-track"
@@ -448,7 +448,7 @@ require_once 'includes/header.php';
         <div class="card-header">
             <h3><i class="fas fa-list-ul"></i> <?= htmlspecialchars($cat) ?></h3>
             <span class="badge badge-info">
-                <?= (int)round($ct['scored']) ?> / <?= (int)$ct['max'] ?> &mdash; <?= (int)$cpct ?>%
+                <?= (int)round($ct['scored']) ?> / <?= (int)$ct['max'] ?> - <?= (int)$cpct ?>%
             </span>
         </div>
         <div class="card-body vr-crit-body">
@@ -523,7 +523,7 @@ require_once 'includes/header.php';
                         <span class="sd-text"><?= (int)$overall_pts ?></span>
                         <span class="sd-sub">
                             <?= $total_max > 0
-                                ? "of {$total_max} &middot; {$dial_pct}%"
+                                ? "of {$total_max} | {$dial_pct}%"
                                 : "overall" ?>
                         </span>
                     </div>

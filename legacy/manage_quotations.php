@@ -469,7 +469,7 @@ $stmt->close();
     <div class="modal-card modal-sm">
         <div class="modal-head">
             <h3>Add Supplier Quotation</h3>
-            <button type="button" class="modal-close" onclick="closeModal('addQuotationModal')">&times;</button>
+            <button aria-label="Close" type="button" class="modal-close" onclick="closeModal('addQuotationModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <div class="modal-body">

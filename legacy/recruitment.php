@@ -177,7 +177,7 @@ include 'includes/header.php';
         <div>
             <h1><i class="fas fa-user-check" aria-hidden="true"></i> <?= $job ? $e($job['job_title']) : 'Recruitment' ?></h1>
             <p><?= $job
-                ? $e(trim(($job['department'] ?: '') . ($job['location'] ? ' · ' . $job['location'] : '') . ' · ' . $job['status'], ' ·'))
+                ? $e(trim(($job['department'] ?: '') . ($job['location'] ? ' | ' . $job['location'] : '') . ' | ' . $job['status'], ' |'))
                 : 'Screen applicants with AI against each job\'s criteria, shortlist the best, invite them to interview and let the panel score them.' ?></p>
         </div>
         <div class="hero-actions">
@@ -220,7 +220,7 @@ include 'includes/header.php';
                             <tr>
                                 <td data-label="Job">
                                     <a class="hr-name" href="recruitment?job_id=<?= (int)$j['job_id'] ?>"><?= $e($j['job_title']) ?></a>
-                                    <div class="hr-muted"><?= $e(trim(($j['department'] ?? '') . ' · ' . ($j['job_type'] ?? ''), ' ·')) ?><?php if (!(int)$j['criteria']): ?> · <span class="text-warning">no screening criteria</span><?php endif; ?></div>
+                                    <div class="hr-muted"><?= $e(trim(($j['department'] ?? '') . ' | ' . ($j['job_type'] ?? ''), ' |')) ?><?php if (!(int)$j['criteria']): ?> | <span class="text-warning">no screening criteria</span><?php endif; ?></div>
                                 </td>
                                 <td data-label="Status"><span class="badge <?= match ($j['status']) { 'Published' => 'badge-success', 'Draft' => 'badge-warning', 'Closed' => 'badge-danger', default => 'badge-secondary' } ?>"><?= $e($j['status']) ?></span></td>
                                 <td data-label="Deadline"><?= $j['deadline'] ? $e(date('j M Y', strtotime((string)$j['deadline']))) : '<span class="hr-muted">-</span>' ?></td>
@@ -264,7 +264,7 @@ include 'includes/header.php';
                             <div>
                                 <span class="badge <?= in_array($c['ai_fit'], ['Strong fit', 'Good fit'], true) ? 'badge-success' : ($c['ai_fit'] === 'Possible fit' ? 'badge-warning' : 'badge-danger') ?>"><?= $e($c['ai_fit']) ?></span>
                                 <?php if ((int)$c['must_have_missing']): ?><span class="badge badge-danger"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> Missing a must-have</span><?php endif; ?>
-                                <div class="hr-muted">Screened <?= $e(date('j M Y, H:i', strtotime((string)$c['ai_screened_at']))) ?><?= $c['ai_model'] ? ' · ' . $e($c['ai_model']) : '' ?></div>
+                                <div class="hr-muted">Screened <?= $e(date('j M Y, H:i', strtotime((string)$c['ai_screened_at']))) ?><?= $c['ai_model'] ? ' | ' . $e($c['ai_model']) : '' ?></div>
                             </div>
                         </div>
                         <p class="hr-pre"><?= $e($c['ai_summary']) ?></p>
@@ -361,8 +361,8 @@ include 'includes/header.php';
                         <p class="hr-muted">No interviews yet.</p>
                     <?php else: foreach ($candInterviews as $iv): ?>
                         <div style="margin-bottom:12px">
-                            <strong><?= $e(date('D j M Y, H:i', strtotime((string)$iv['scheduled_at']))) ?></strong> · <?= $e($iv['mode']) ?> · <span class="badge badge-secondary"><?= $e($iv['status']) ?></span>
-                            <div class="hr-muted">Panel: <?= $e($iv['panel_names'] ?: '-') ?> · <?= (int)$iv['submitted'] ?>/<?= (int)$iv['panel_size'] ?> scored</div>
+                            <strong><?= $e(date('D j M Y, H:i', strtotime((string)$iv['scheduled_at']))) ?></strong> | <?= $e($iv['mode']) ?> | <span class="badge badge-secondary"><?= $e($iv['status']) ?></span>
+                            <div class="hr-muted">Panel: <?= $e($iv['panel_names'] ?: '-') ?> | <?= (int)$iv['submitted'] ?>/<?= (int)$iv['panel_size'] ?> scored</div>
                             <?php if ($iv['result']['pct'] !== null): ?><?= $scoreBar($iv['result']['pct']) ?><?php endif; ?>
                             <a class="btn btn-sm btn-soft" href="interview-scorecard?id=<?= (int)$iv['interview_id'] ?>">Results &amp; scorecards</a>
                         </div>
@@ -416,7 +416,7 @@ include 'includes/header.php';
                 <div class="hr-toolbar-group">
                     <button type="button" class="btn btn-primary" onclick="hrScreenQueue(false, this)"<?= $unscreened ? '' : ' disabled' ?>><i class="fas fa-robot" aria-hidden="true"></i> AI screen new applicants (<?= $unscreened ?>)</button>
                     <button type="button" class="btn btn-secondary" onclick="hrScreenQueue(true, this)"><i class="fas fa-rotate" aria-hidden="true"></i> Re-screen all</button>
-                    <button type="button" class="btn btn-secondary" onclick="openModal('hrTopModal')"><i class="fas fa-ranking-star" aria-hidden="true"></i> Shortlist top…</button>
+                    <button type="button" class="btn btn-secondary" onclick="openModal('hrTopModal')"><i class="fas fa-ranking-star" aria-hidden="true"></i> Shortlist top...</button>
                 </div>
                 <span id="hrScreenStatus" class="hr-muted" role="status" aria-live="polite"></span>
             </div>
@@ -447,16 +447,16 @@ include 'includes/header.php';
                             <?php foreach ($candidates as $rank => $r): ?>
                                 <tr>
                                     <td data-label="Select"><input type="checkbox" name="ids[]" value="<?= (int)$r['application_id'] ?>" class="hr-pick" aria-label="Select <?= $e($r['applicant_name']) ?>"></td>
-                                    <td data-label="Rank"><span class="hr-rank"><?= $r['ai_score'] !== null && $r['stage'] !== 'Rejected' ? $rank + 1 : '–' ?></span></td>
+                                    <td data-label="Rank"><span class="hr-rank"><?= $r['ai_score'] !== null && $r['stage'] !== 'Rejected' ? $rank + 1 : '-' ?></span></td>
                                     <td data-label="Applicant">
                                         <a class="hr-name" href="recruitment?job_id=<?= $jobId ?>&app=<?= (int)$r['application_id'] ?>"><?= $e($r['applicant_name']) ?></a>
-                                        <div class="hr-muted"><?= $e($r['applicant_email']) ?> · applied <?= $r['submitted_at'] ? $e(date('j M', strtotime((string)$r['submitted_at']))) : '-' ?></div>
-                                        <?php if ($r['ai_summary']): ?><div class="hr-muted" style="max-width:520px"><?= $e(mb_strimwidth((string)$r['ai_summary'], 0, 180, '…')) ?></div><?php endif; ?>
+                                        <div class="hr-muted"><?= $e($r['applicant_email']) ?> | applied <?= $r['submitted_at'] ? $e(date('j M', strtotime((string)$r['submitted_at']))) : '-' ?></div>
+                                        <?php if ($r['ai_summary']): ?><div class="hr-muted" style="max-width:520px"><?= $e(mb_strimwidth((string)$r['ai_summary'], 0, 180, '...')) ?></div><?php endif; ?>
                                     </td>
-                                    <td data-label="AI score" id="hrScore<?= (int)$r['application_id'] ?>"><?= $scoreBar($r['ai_score'], $r['ai_error'] ? 'Failed – retry' : '') ?></td>
+                                    <td data-label="AI score" id="hrScore<?= (int)$r['application_id'] ?>"><?= $scoreBar($r['ai_score'], $r['ai_error'] ? 'Failed, retry' : '') ?></td>
                                     <td data-label="Fit">
                                         <?php if ($r['ai_fit']): ?><span class="badge <?= in_array($r['ai_fit'], ['Strong fit', 'Good fit'], true) ? 'badge-success' : ($r['ai_fit'] === 'Possible fit' ? 'badge-warning' : 'badge-danger') ?>"><?= $e($r['ai_fit']) ?></span><?php endif; ?>
-                                        <?php if ((int)$r['must_have_missing']): ?><span class="badge badge-danger" title="Does not meet a must-have criterion">Must-have ✗</span><?php endif; ?>
+                                        <?php if ((int)$r['must_have_missing']): ?><span class="badge badge-danger" title="Does not meet a must-have criterion">Must-have <i class="fas fa-times" aria-hidden="true"></i></span><?php endif; ?>
                                     </td>
                                     <td data-label="Interview">
                                         <?php if ($r['interview_pct'] !== null): ?><?= $scoreBar($r['interview_pct']) ?>
@@ -487,7 +487,7 @@ include 'includes/header.php';
             </form>
 
         <?php elseif ($view === 'criteria'): ?>
-            <p class="hr-muted">The AI scores every applicant 0–10 on each criterion and combines the scores by weight into a ranking score. Applicants who clearly fail a <strong>must-have</strong> are flagged and never auto-shortlisted. Be specific: “3+ years managing donor-funded M&amp;E systems” works better than “experience”.</p>
+            <p class="hr-muted">The AI scores every applicant 0-10 on each criterion and combines the scores by weight into a ranking score. Applicants who clearly fail a <strong>must-have</strong> are flagged and never auto-shortlisted. Be specific: “3+ years managing donor-funded M&amp;E systems” works better than “experience”.</p>
             <form method="POST" action="recruitment">
                 <?= csrf_field() ?>
                 <input type="hidden" name="job_id" value="<?= $jobId ?>">
@@ -501,7 +501,7 @@ include 'includes/header.php';
                                 <div class="form-group"><label class="sr-only">Criterion</label><input name="criterion[]" class="form-control" maxlength="255" placeholder="e.g. Bachelor's degree in Statistics, Economics or related" value="<?= $e($cr['criterion']) ?>"></div>
                                 <div class="form-group"><label class="sr-only">Weight</label>
                                     <select name="weight[]" class="form-control" title="Weight">
-                                        <?php foreach ([1 => '1 · Nice to have', 2 => '2 · Useful', 3 => '3 · Important', 4 => '4 · Very important', 5 => '5 · Critical'] as $w => $lbl): ?><option value="<?= $w ?>"<?= (int)$cr['weight'] === $w ? ' selected' : '' ?>><?= $lbl ?></option><?php endforeach; ?>
+                                        <?php foreach ([1 => '1 | Nice to have', 2 => '2 | Useful', 3 => '3 | Important', 4 => '4 | Very important', 5 => '5 | Critical'] as $w => $lbl): ?><option value="<?= $w ?>"<?= (int)$cr['weight'] === $w ? ' selected' : '' ?>><?= $lbl ?></option><?php endforeach; ?>
                                     </select>
                                 </div>
                                 <div class="form-group"><input type="hidden" name="must_have[]" value="<?= (int)$cr['is_must_have'] ?>" data-must><label class="hr-check"><input type="checkbox" data-must-box<?= (int)$cr['is_must_have'] ? ' checked' : '' ?>> Must-have</label></div>
@@ -578,7 +578,7 @@ include 'includes/header.php';
                         <?php foreach ($interviews as $iv): ?>
                             <tr>
                                 <td data-label="Candidate"><a class="hr-name" href="recruitment?job_id=<?= $jobId ?>&app=<?= (int)$iv['application_id'] ?>"><?= $e($iv['applicant_name']) ?></a></td>
-                                <td data-label="When"><?= $e(date('D j M Y, H:i', strtotime((string)$iv['scheduled_at']))) ?><div class="hr-muted"><?= $e($iv['mode']) ?><?= $iv['location'] ? ' · ' . $e($iv['location']) : '' ?></div></td>
+                                <td data-label="When"><?= $e(date('D j M Y, H:i', strtotime((string)$iv['scheduled_at']))) ?><div class="hr-muted"><?= $e($iv['mode']) ?><?= $iv['location'] ? ' | ' . $e($iv['location']) : '' ?></div></td>
                                 <td data-label="Panel"><?= $e($iv['panel_names'] ?: '-') ?></td>
                                 <td data-label="Scored"><?= (int)$iv['submitted'] ?>/<?= (int)$iv['panel_size'] ?></td>
                                 <td data-label="Result"><?= $scoreBar($iv['result']['pct'], 'Awaiting scores') ?></td>
@@ -630,7 +630,7 @@ include 'includes/header.php';
     <div class="modal-content">
         <div class="modal-header">
             <h3 id="hrTopTitle"><i class="fas fa-ranking-star" aria-hidden="true"></i> Shortlist the top applicants</h3>
-            <button type="button" class="close" aria-label="Close" onclick="closeModal('hrTopModal')">&times;</button>
+            <button type="button" class="close" aria-label="Close" onclick="closeModal('hrTopModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <form method="POST" action="recruitment">
             <div class="modal-body">
@@ -658,7 +658,7 @@ include 'includes/header.php';
     <div class="modal-content">
         <div class="modal-header">
             <h3 id="hrIvTitle"><i class="fas fa-calendar-plus" aria-hidden="true"></i> <span>Schedule interview</span></h3>
-            <button type="button" class="close" aria-label="Close" onclick="closeModal('hrInterviewModal')">&times;</button>
+            <button type="button" class="close" aria-label="Close" onclick="closeModal('hrInterviewModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <form method="POST" action="recruitment" id="hrIvForm">
             <div class="modal-body">
@@ -671,9 +671,9 @@ include 'includes/header.php';
                     <div class="form-group is-wide">
                         <label for="hrIvApp" class="required">Candidate</label>
                         <select id="hrIvApp" name="application_id" class="form-control" required>
-                            <option value="">Choose…</option>
+                            <option value="">Choose...</option>
                             <?php foreach ($schedulable as $s): ?>
-                                <option value="<?= (int)$s['application_id'] ?>"><?= $e($s['applicant_name']) ?> · <?= $e($s['stage']) ?><?= $s['ai_score'] !== null ? ' · ' . $e(round((float)$s['ai_score'])) . '%' : '' ?></option>
+                                <option value="<?= (int)$s['application_id'] ?>"><?= $e($s['applicant_name']) ?> | <?= $e($s['stage']) ?><?= $s['ai_score'] !== null ? ' | ' . $e(round((float)$s['ai_score'])) . '%' : '' ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>
@@ -687,7 +687,7 @@ include 'includes/header.php';
                     <div class="form-group"><label for="hrIvLink">Meeting link</label><input id="hrIvLink" type="url" name="meeting_link" class="form-control" maxlength="500" placeholder="https://meet.google.com/..."></div>
                     <div class="form-group is-wide">
                         <label>Interview panel (staff)</label>
-                        <input type="search" class="form-control hr-picker-search" placeholder="Filter staff…" aria-label="Filter staff" data-filter="hrIvPanel">
+                        <input type="search" class="form-control hr-picker-search" placeholder="Filter staff..." aria-label="Filter staff" data-filter="hrIvPanel">
                         <div class="hr-picker" id="hrIvPanel">
                             <?php foreach ($staff as $s): ?>
                                 <label data-name="<?= $e(mb_strtolower($s['full_name'] . ' ' . $s['role'])) ?>"><input type="checkbox" name="panel[]" value="<?= (int)$s['user_id'] ?>"<?= (int)$s['user_id'] === $uid ? ' checked' : '' ?>> <span><?= $e($s['full_name']) ?> <small><?= $e($s['role']) ?></small></span></label>
@@ -728,16 +728,16 @@ include 'includes/header.php';
         if (btn) btn.disabled = true;
         let ok = 0, failed = 0, lastError = '';
         for (let i = 0; i < ids.length; i++) {
-            if (status) status.textContent = 'AI screening ' + (i + 1) + ' of ' + ids.length + '…';
+            if (status) status.textContent = 'AI screening ' + (i + 1) + ' of ' + ids.length + '...';
             const cell = document.getElementById('hrScore' + ids[i]);
-            if (cell) cell.innerHTML = '<span class="hr-muted"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Screening…</span>';
+            if (cell) cell.innerHTML = '<span class="hr-muted"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Screening...</span>';
             try {
                 const r = await post({ action: 'ai_screen', application_id: ids[i] });
                 if (r.ok) { ok++; if (cell) cell.innerHTML = '<b>' + r.score + '%</b> <span class="hr-muted">' + r.fit + '</span>'; }
                 else { failed++; lastError = r.message; if (cell) cell.innerHTML = '<span class="text-danger">Failed</span>'; if (/no active AI API/i.test(r.message)) break; }
             } catch (e) { failed++; lastError = 'Network error'; }
         }
-        if (status) status.textContent = ok + ' screened' + (failed ? ', ' + failed + ' failed: ' + lastError : '') + '. Refreshing ranking…';
+        if (status) status.textContent = ok + ' screened' + (failed ? ', ' + failed + ' failed: ' + lastError : '') + '. Refreshing ranking...';
         if (!status && failed) hrAlert(lastError, { title: 'AI screening failed' });
         setTimeout(() => location.reload(), failed ? 2500 : 800);
     };

@@ -974,9 +974,9 @@ if (empty($_SESSION['csrf_token'])) {
         <?php if (!$only_samples && !$no_rows && !$header_bad): ?>
         <p class="ci-hint">
             If you believe your file is correct, check that:<br>
-            &bull; You are not uploading the template with only sample rows filled in<br>
-            &bull; Your email addresses are not the same as the built-in sample emails<br>
-            &bull; Your file is saved as <strong>.csv</strong> (not .xlsx or .xls)
+            <i class="fas fa-circle-check" aria-hidden="true"></i> You are not uploading the template with only sample rows filled in<br>
+            <i class="fas fa-circle-check" aria-hidden="true"></i> Your email addresses are not the same as the built-in sample emails<br>
+            <i class="fas fa-circle-check" aria-hidden="true"></i> Your file is saved as <strong>.csv</strong> (not .xlsx or .xls)
         </p>
         <?php endif; ?>
         </div>
@@ -1106,7 +1106,8 @@ if (empty($_SESSION['csrf_token'])) {
 function showFileName(input) {
     const el = document.getElementById('file-chosen');
     if (input.files && input.files[0]) {
-        el.textContent = '\u2714 ' + input.files[0].name;
+        el.textContent = ' ' + input.files[0].name;
+        el.insertAdjacentHTML('afterbegin', '<i class="fas fa-check" aria-hidden="true"></i>');
     }
 }
 

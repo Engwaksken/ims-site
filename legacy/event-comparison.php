@@ -114,7 +114,7 @@ $export = $param('export');
 if ($ready && in_array($export, ['csv', 'pdf'], true)) {
     $fileName = 'applicants-vs-attendance-' . (trim((string)preg_replace('/[^A-Za-z0-9]+/', '-', $scopeText), '-') ?: 'events') . '-' . date('Y-m-d');
     if (function_exists('log_action')) {
-        log_action((int)($_SESSION['user_id'] ?? 0), 'Export Applicants vs Attendance', 'hub_events', $eventId, strtoupper($export) . ' · ' . $scopeText . ' · ' . $details['List']);
+        log_action((int)($_SESSION['user_id'] ?? 0), 'Export Applicants vs Attendance', 'hub_events', $eventId, strtoupper($export) . ' | ' . $scopeText . ' | ' . $details['List']);
     }
 
     if ($export === 'csv') {
@@ -375,7 +375,7 @@ include 'includes/header.php';
                 <tbody><?php foreach ($shown as $i => $r): $x = evc_export_row($r, $eventTitles, $opportunityTitles); ?>
                     <tr>
                         <td data-label="#"><?= ($pageNo - 1) * $perPage + $i + 1 ?></td>
-                        <td data-label="Name"><strong><?= $esc($r['name']) ?></strong><div class="cell-muted"><?= $esc(implode(' · ', array_filter([$r['gender'], $r['organisation'], $r['type']]))) ?></div></td>
+                        <td data-label="Name"><strong><?= $esc($r['name']) ?></strong><div class="cell-muted"><?= $esc(implode(' | ', array_filter([$r['gender'], $r['organisation'], $r['type']]))) ?></div></td>
                         <td data-label="Contact"><?= $esc($r['phone'] ?: '-') ?><?php if ($r['email'] !== ''): ?><div class="cell-muted"><?= $esc($r['email']) ?></div><?php endif; ?></td>
                         <td data-label="Result"><span class="badge <?= $groups[$r['group']][2] ?>"><?= $esc($groups[$r['group']][0]) ?></span></td>
                         <td data-label="Application"><?php if ($r['applications']): ?><?= $esc($x['Application status']) ?><div class="cell-muted"><?= $esc($x['Applied to']) ?></div><?php else: ?>-<?php endif; ?></td>

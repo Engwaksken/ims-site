@@ -187,7 +187,7 @@ include 'includes/header.php';
                                 <div class="jb-sub cell-muted">
                                     <?php if ($j['department']): ?>
                                         <span><i class="fas fa-building" aria-hidden="true"></i><?= htmlspecialchars($j['department']) ?></span>
-                                        <span aria-hidden="true">&middot;</span>
+                                        <span aria-hidden="true">|</span>
                                     <?php endif; ?>
                                     <span><i class="fas fa-map-marker-alt" aria-hidden="true"></i><?= htmlspecialchars($j['location'] ?? '-') ?></span>
                                 </div>

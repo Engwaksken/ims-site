@@ -301,7 +301,7 @@ ob_start(); ?>
                     </form>
                     <ul class="timeline">
                         <?php foreach ($actions as $a): ?>
-                            <li><span class="timeline-when"><?= $fmt($a['action_date']) ?> &middot; <?= $esc(!empty($a['from_reporter']) ? ($case['is_anonymous'] ? 'Anonymous reporter' : 'Reporter') : ($a['full_name'] ?: ($case['is_anonymous'] && !$a['user_id'] ? 'Anonymous reporter' : 'System'))) ?><?php if (!empty($a['shared_with_reporter']) && empty($a['from_reporter'])): ?> &middot; <span class="badge badge-info">Shared with reporter</span><?php endif; ?></span><p><?= $esc($a['note']) ?></p></li>
+                            <li><span class="timeline-when"><?= $fmt($a['action_date']) ?> | <?= $esc(!empty($a['from_reporter']) ? ($case['is_anonymous'] ? 'Anonymous reporter' : 'Reporter') : ($a['full_name'] ?: ($case['is_anonymous'] && !$a['user_id'] ? 'Anonymous reporter' : 'System'))) ?><?php if (!empty($a['shared_with_reporter']) && empty($a['from_reporter'])): ?> | <span class="badge badge-info">Shared with reporter</span><?php endif; ?></span><p><?= $esc($a['note']) ?></p></li>
                         <?php endforeach; ?>
                         <?php if (!$actions): ?><li class="text-muted">Nothing recorded yet.</li><?php endif; ?>
                     </ul>
@@ -314,7 +314,7 @@ ob_start(); ?>
     <?php if ($canManage): ?>
     <div id="sgUpdateModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="sgUpdateTitle" aria-hidden="true">
         <div class="modal-content">
-            <div class="modal-header"><h3 id="sgUpdateTitle"><i class="fas fa-pen" aria-hidden="true"></i> Update <?= $esc($ref) ?></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('sgUpdateModal')">&times;</button></div>
+            <div class="modal-header"><h3 id="sgUpdateTitle"><i class="fas fa-pen" aria-hidden="true"></i> Update <?= $esc($ref) ?></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('sgUpdateModal')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
                 <form method="POST" action="safeguarding">
                     <div class="modal-body page-stack">
                     <?= csrf_field() ?><input type="hidden" name="action" value="update"><input type="hidden" name="case_id" value="<?= (int)$case['case_id'] ?>">
@@ -415,7 +415,7 @@ ob_start(); ?>
 <?php if ($view !== 'report'): ?>
 <div id="sgReportModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="sgReportTitle" aria-hidden="true">
     <div class="modal-content">
-        <div class="modal-header"><h3 id="sgReportTitle"><i class="fas fa-shield-heart" aria-hidden="true"></i> Report a concern</h3><button type="button" class="close" aria-label="Close" onclick="closeModal('sgReportModal')">&times;</button></div>
+        <div class="modal-header"><h3 id="sgReportTitle"><i class="fas fa-shield-heart" aria-hidden="true"></i> Report a concern</h3><button type="button" class="close" aria-label="Close" onclick="closeModal('sgReportModal')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
         <form method="POST" action="safeguarding?view=report">
             <?= csrf_field() ?><input type="hidden" name="action" value="report">
             <div class="modal-body">
@@ -431,7 +431,7 @@ ob_start(); ?>
 <?php if ($view === 'trainings' && $canTrainings): ?>
 <div id="sgTrainingModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="sgTrainingTitle" aria-hidden="true">
     <div class="modal-content">
-        <div class="modal-header"><h3 id="sgTrainingTitle"><i class="fas fa-graduation-cap" aria-hidden="true"></i> <span>Add training or policy sign-off</span></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('sgTrainingModal')">&times;</button></div>
+        <div class="modal-header"><h3 id="sgTrainingTitle"><i class="fas fa-graduation-cap" aria-hidden="true"></i> <span>Add training or policy sign-off</span></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('sgTrainingModal')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
         <form method="POST" action="safeguarding?view=trainings" id="sgTrainingForm">
             <?= csrf_field() ?><input type="hidden" name="action" value="training_save"><input type="hidden" name="record_id" value="0">
             <div class="modal-body">
@@ -466,7 +466,7 @@ ob_start(); ?>
 
 <div id="sgDeleteModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="sgDeleteTitle" aria-hidden="true">
     <div class="modal-content" style="max-width:460px">
-        <div class="modal-header"><h3 id="sgDeleteTitle"><i class="fas fa-trash" aria-hidden="true"></i> Delete record</h3><button type="button" class="close" aria-label="Close" onclick="closeModal('sgDeleteModal')">&times;</button></div>
+        <div class="modal-header"><h3 id="sgDeleteTitle"><i class="fas fa-trash" aria-hidden="true"></i> Delete record</h3><button type="button" class="close" aria-label="Close" onclick="closeModal('sgDeleteModal')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
         <form method="POST" action="safeguarding?view=trainings">
             <?= csrf_field() ?><input type="hidden" name="action" value="training_delete"><input type="hidden" name="record_id" value="0">
             <div class="modal-body"><p style="margin:0">Delete <strong data-delete-label></strong>? This cannot be undone.</p></div>

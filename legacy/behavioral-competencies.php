@@ -93,7 +93,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header("Location: behavioral-competencies"); exit();
     }
 
-    // AJAX reorder — pure JSON response, no header.php needed
+    // AJAX reorder - pure JSON response, no header.php needed
     if ($act === 'reorder') {
         header('Content-Type: application/json');
         $type = $_POST['type'] ?? '';
@@ -321,7 +321,7 @@ include 'includes/header.php';
             </div></div>
             <div class="field-row"><div class="field">
                 <label>Description (optional)</label>
-                <textarea name="group_description" rows="2" placeholder="Brief description…"></textarea>
+                <textarea name="group_description" rows="2" placeholder="Brief description..."></textarea>
             </div></div>
             <div class="field-row"><div class="field" style="max-width:120px">
                 <label>Sort Order</label>

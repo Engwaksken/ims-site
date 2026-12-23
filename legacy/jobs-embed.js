@@ -84,7 +84,7 @@
             '@keyframes hcj-fade-out{',
             '  from{opacity:1}to{opacity:0}',
             '}',
-            /* iframe fade-in — matches jobs-listing.css @keyframes rowIn */
+            /* iframe fade-in - matches jobs-listing.css @keyframes rowIn */
             '@keyframes hcj-fade-in{',
             '  from{opacity:0;transform:translateY(10px)}',
             '  to{opacity:1;transform:translateY(0)}',
@@ -95,7 +95,7 @@
 
     /* -- Build the loading overlay ------------------------------- */
     function makeLoader() {
-        /* Outer overlay — fills the container */
+        /* Outer overlay - fills the container */
         var overlay      = document.createElement('div');
         overlay.id       = 'hcj-loader-' + CONTAINER_ID;
         overlay.setAttribute('aria-label', 'Loading job listings');
@@ -127,13 +127,13 @@
         ].join(';');
         overlay.appendChild(bar);
 
-        /* SVG spinner — uses the same stroke colour as --brand-500 */
+        /* SVG spinner - uses the same stroke colour as --brand-500 */
         var spinWrap       = document.createElement('div');
         spinWrap.style.cssText = [
             'width:48px', 'height:48px',
             'border-radius:50%',
 
-            /* brand-50 background circle — matches .widget-empty-icon */
+            /* brand-50 background circle - matches .widget-empty-icon */
             'background:color-mix(in srgb,' + ACCENT_COLOR + ' ' + (THEME === 'dark' ? '12%' : '8%') + ',transparent)',
             'display:flex', 'align-items:center', 'justify-content:center',
         ].join(';');
@@ -152,7 +152,7 @@
         spinWrap.innerHTML = svg;
         overlay.appendChild(spinWrap);
 
-        /* Label — mirrors .widget-count font treatment */
+        /* Label - mirrors .widget-count font treatment */
         var label       = document.createElement('span');
         label.textContent = 'Loading positions...';
         label.style.cssText = [
@@ -236,7 +236,7 @@
                 var msgOrigin = new URL(evt.origin || '');
                 if (iframeSrc.hostname !== msgOrigin.hostname) return;
             } catch (e) {
-                /* cross-origin or invalid URL — still resize safely */
+                /* cross-origin or invalid URL - still resize safely */
             }
 
             var h = Math.max(parseInt(evt.data.height, 10) || 0, MIN_HEIGHT);

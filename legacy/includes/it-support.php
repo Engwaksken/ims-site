@@ -341,7 +341,7 @@ if (!function_exists('its_create')) {
         $ticket = its_find($conn, $id);
         if ($ticket) {
             $officers = its_officers($conn);
-            $summary = $ticket['requester_name'] . ' · ' . $priority . ' · ' . $category . ': ' . $subject;
+            $summary = $ticket['requester_name'] . ' | ' . $priority . ' | ' . $category . ': ' . $subject;
             its_notify(array_column($officers, 'user_id'), 'New IT support request ' . its_ref($id), $summary, $priority === 'Critical' || $priority === 'High' ? 'warning' : 'info', $id);
             its_email(
                 $officers,
@@ -478,7 +478,7 @@ if (!function_exists('its_update')) {
         $ref = its_ref($ticketId);
         if ($assigneeChanged && $assignee && $assignee !== $userId) {
             $person = $handlers[$assignee];
-            its_notify([$assignee], 'IT request assigned to you: ' . $ref, $ticket['priority'] . ' · ' . $ticket['subject'], 'info', $ticketId);
+            its_notify([$assignee], 'IT request assigned to you: ' . $ref, $ticket['priority'] . ' | ' . $ticket['subject'], 'info', $ticketId);
             its_email([$person], '[' . $ref . '] Assigned to you: ' . $ticket['subject'], '<p>An IT support request has been assigned to you.</p>' . its_details_html($ticket) . its_link_html($ticketId, 'Open the request'));
         }
         if ($statusChanged) {

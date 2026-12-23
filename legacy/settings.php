@@ -820,7 +820,7 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
                         name="google_client_secret"
                         class="form-control"
                         value=""
-                        placeholder="<?= !empty($google_settings['google_client_secret']) ? 'Saved — leave blank to keep current secret' : 'Enter Google Client Secret' ?>"
+                        placeholder="<?= !empty($google_settings['google_client_secret']) ? 'Saved. Leave blank to keep current secret' : 'Enter Google Client Secret' ?>"
                         autocomplete="new-password"
                     >
 
@@ -936,10 +936,10 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
                     class="form-control"
                 >
                     <option value="ims_to_google" <?= $syncMode === 'ims_to_google' ? 'selected' : '' ?>>
-                        IMS → Google Calendar
+                        IMS to Google Calendar
                     </option>
                     <option value="google_to_ims" <?= $syncMode === 'google_to_ims' ? 'selected' : '' ?>>
-                        Google Calendar → IMS
+                        Google Calendar to IMS
                     </option>
                     <option value="two_way" <?= $syncMode === 'two_way' ? 'selected' : '' ?>>
                         Two-way Sync
@@ -1040,7 +1040,7 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
                 <strong>
                     <?= $google_connected_at !== ''
                         ? htmlspecialchars($google_connected_at)
-                        : '—' ?>
+                        : '-' ?>
                 </strong>
             </div>
 
@@ -1106,14 +1106,14 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
         <div class="settings-info-row">
             <span>Confirmed By User ID</span>
             <strong>
-                <?= htmlspecialchars($google_settings['google_calendar_confirmed_by'] ?? '—') ?>
+                <?= htmlspecialchars($google_settings['google_calendar_confirmed_by'] ?? '-') ?>
             </strong>
         </div>
 
         <div class="settings-info-row">
             <span>Confirmed At</span>
             <strong>
-                <?= htmlspecialchars($google_settings['google_calendar_confirmed_at'] ?? '—') ?>
+                <?= htmlspecialchars($google_settings['google_calendar_confirmed_at'] ?? '-') ?>
             </strong>
         </div>
 
@@ -1595,7 +1595,7 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
                             name="backup_google_service_account_json"
                             class="form-control backup-secret-area"
                             rows="7"
-                            placeholder="<?= !empty($backup_settings['backup_google_service_account_json']) ? 'Service account JSON saved — leave blank to keep it' : 'Paste Google service account JSON here' ?>"
+                            placeholder="<?= !empty($backup_settings['backup_google_service_account_json']) ? 'Service account JSON saved. Leave blank to keep it' : 'Paste Google service account JSON here' ?>"
                         ></textarea>
 
                         <small class="settings-hint">
@@ -1871,7 +1871,7 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
                 "Get the app" link on My Profile &gt; Fingerprint, and phones are told the app exists. Leave blank until the
                 app is published; the link is then built from the package name.
                 Current link: <a href="<?php echo htmlspecialchars($mobile_app['play_url']); ?>" target="_blank" rel="noopener"><?php echo htmlspecialchars($mobile_app['play_url']); ?></a>
-                &middot; What the app reads: <a href="app-config" target="_blank" rel="noopener">/app-config</a>
+                | What the app reads: <a href="app-config" target="_blank" rel="noopener">/app-config</a>
             </small>
         </div>
 

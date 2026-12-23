@@ -23,7 +23,7 @@ $hrEmbedSelected = (int)($hrEmbedSelected ?? 0);
     <div class="modal-content">
         <div class="modal-header">
             <h3 id="hrEmbedTitle"><i class="fas fa-code" aria-hidden="true"></i> Embed jobs on another website</h3>
-            <button type="button" class="close" aria-label="Close" onclick="closeModal('hrEmbedModal')">&times;</button>
+            <button type="button" class="close" aria-label="Close" onclick="closeModal('hrEmbedModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <div class="hr-form-grid">

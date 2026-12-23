@@ -614,7 +614,7 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
                     </div>
                     <div class="up-field-value">
                         <a href="delete-account" class="btn btn-sm btn-danger">Delete my account</a>
-                        <small>Closes your account and erases your account details. <a href="privacy-policy">Privacy policy</a> &middot; <a href="terms-of-service">Terms of Service</a></small>
+                        <small>Closes your account and erases your account details. <a href="privacy-policy">Privacy policy</a> | <a href="terms-of-service">Terms of Service</a></small>
                     </div>
                 </div>
 
@@ -854,7 +854,7 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
             <h3 id="editModalTitle">
                 <i class="fas fa-user-edit" aria-hidden="true"></i> Edit Profile
             </h3>
-            <button type="button" class="profile-modal-close js-profile-modal-close" aria-label="Close">&times;</button>
+            <button type="button" class="profile-modal-close js-profile-modal-close" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <form method="POST" action="/includes/user-profile-process.php" id="editProfileForm">
@@ -921,7 +921,7 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
             <h3 id="pwdModalTitle">
                 <i class="fas fa-key" aria-hidden="true"></i> Change Password
             </h3>
-            <button type="button" class="profile-modal-close js-profile-modal-close" aria-label="Close">&times;</button>
+            <button type="button" class="profile-modal-close js-profile-modal-close" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <form method="POST" action="/includes/user-profile-process.php" id="changePasswordForm">

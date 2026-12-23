@@ -299,7 +299,7 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
                             <tr<?= $canBulkDeleteAttendance ? ' data-row-id="' . (int)$record['registration_id'] . '"' : '' ?>>
                                 <td><input type="checkbox" name="registration_ids[]" value="<?= (int)$record['registration_id'] ?>" class="attendance-checkbox"></td>
                                 <td><?= $count++ ?></td>
-                                <td><strong><?= e($record['attendee_name']) ?></strong><?php if (!empty($record['is_beneficiary'])): ?><br><span class="badge badge-info ea-tag-sm">Participant</span><?php endif; ?><?php if (!empty($record['is_pwd'])): ?><br><span class="badge badge-warning ea-tag-sm" title="Person with a disability"><i class="fas fa-wheelchair" aria-hidden="true"></i> PWD<?= !empty($record['pwd_type']) ? ': ' . e($record['pwd_type']) : '' ?></span><?php endif; ?><?php if (array_key_exists('photo_consent', $record)): ?><br><span class="badge <?= !empty($record['photo_consent']) ? 'badge-success' : 'badge-secondary' ?> ea-tag-sm"><i class="fas fa-camera" aria-hidden="true"></i> <?= !empty($record['photo_consent']) ? 'Photo consent' : 'No photo consent' ?></span><?php endif; ?><?php if (!empty($record['signature_path'])): ?><br><a href="<?= e(ims_upload_url($record['signature_path'])) ?>" target="_blank" rel="noopener" class="badge badge-primary ea-tag-sm" title="<?= e(ev_signature_method_label($record['signature_method'] ?? '') . (!empty($record['signed_at']) ? ' · ' . date('d M Y H:i', strtotime((string)$record['signed_at'])) : '')) ?>"><i class="fas fa-signature" aria-hidden="true"></i> Signed</a><br><img src="<?= e(ims_upload_url($record['signature_path'])) ?>" alt="Signature of <?= e($record['attendee_name']) ?>" class="ea-signature" loading="lazy"><?php endif; ?></td>
+                                <td><strong><?= e($record['attendee_name']) ?></strong><?php if (!empty($record['is_beneficiary'])): ?><br><span class="badge badge-info ea-tag-sm">Participant</span><?php endif; ?><?php if (!empty($record['is_pwd'])): ?><br><span class="badge badge-warning ea-tag-sm" title="Person with a disability"><i class="fas fa-wheelchair" aria-hidden="true"></i> PWD<?= !empty($record['pwd_type']) ? ': ' . e($record['pwd_type']) : '' ?></span><?php endif; ?><?php if (array_key_exists('photo_consent', $record)): ?><br><span class="badge <?= !empty($record['photo_consent']) ? 'badge-success' : 'badge-secondary' ?> ea-tag-sm"><i class="fas fa-camera" aria-hidden="true"></i> <?= !empty($record['photo_consent']) ? 'Photo consent' : 'No photo consent' ?></span><?php endif; ?><?php if (!empty($record['signature_path'])): ?><br><a href="<?= e(ims_upload_url($record['signature_path'])) ?>" target="_blank" rel="noopener" class="badge badge-primary ea-tag-sm" title="<?= e(ev_signature_method_label($record['signature_method'] ?? '') . (!empty($record['signed_at']) ? ' | ' . date('d M Y H:i', strtotime((string)$record['signed_at'])) : '')) ?>"><i class="fas fa-signature" aria-hidden="true"></i> Signed</a><br><img src="<?= e(ims_upload_url($record['signature_path'])) ?>" alt="Signature of <?= e($record['attendee_name']) ?>" class="ea-signature" loading="lazy"><?php endif; ?></td>
                                 <td><?= e(date('d M Y', strtotime($record['attendance_date'] ?: $selected_day))) ?></td>
                                 <td>
                                     <?php if (!empty($record['phone'])): ?><i class="fas fa-phone"></i> <?= e($record['phone']) ?><br><?php endif; ?>
@@ -335,7 +335,7 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
 
 <div id="addAttendeeModal" class="modal">
     <div class="modal-content">
-        <div class="modal-header"><h3>Add Attendee</h3><span class="close" onclick="closeModal('addAttendeeModal')">&times;</span></div>
+        <div class="modal-header"><h3>Add Attendee</h3><span class="close" onclick="closeModal('addAttendeeModal')"><i class="fas fa-times" aria-hidden="true"></i></span></div>
         <div class="modal-body">
             <form method="POST" action="<?= e($process_url) ?>">
                 <input type="hidden" name="event_id" value="<?= (int)$event_id ?>">
@@ -355,7 +355,7 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
 <?php if (!empty($project_beneficiaries)): ?>
 <div id="bulkRegisterModal" class="modal">
     <div class="modal-content ea-modal-lg">
-        <div class="modal-header"><h3>Bulk Register Project Participants</h3><span class="close" onclick="closeModal('bulkRegisterModal')">&times;</span></div>
+        <div class="modal-header"><h3>Bulk Register Project Participants</h3><span class="close" onclick="closeModal('bulkRegisterModal')"><i class="fas fa-times" aria-hidden="true"></i></span></div>
         <div class="modal-body">
             <form method="POST" action="<?= e($process_url) ?>">
                 <input type="hidden" name="event_id" value="<?= (int)$event_id ?>">
@@ -381,7 +381,7 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
 
 <div id="uploadListModal" class="modal">
     <div class="modal-content ea-modal-md">
-        <div class="modal-header"><h3><i class="fas fa-file-excel" aria-hidden="true"></i> Upload Attendance List</h3><span class="close" onclick="closeModal('uploadListModal')">&times;</span></div>
+        <div class="modal-header"><h3><i class="fas fa-file-excel" aria-hidden="true"></i> Upload Attendance List</h3><span class="close" onclick="closeModal('uploadListModal')"><i class="fas fa-times" aria-hidden="true"></i></span></div>
         <div class="modal-body">
             <form method="POST" action="<?= e($process_url) ?>" enctype="multipart/form-data">
                 <?= csrf_field() ?>
@@ -410,7 +410,7 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
 
 <div id="updateStatusModal" class="modal">
     <div class="modal-content ea-modal-lg">
-        <div class="modal-header"><h3>Edit Attendee</h3><span class="close" onclick="closeModal('updateStatusModal')">&times;</span></div>
+        <div class="modal-header"><h3>Edit Attendee</h3><span class="close" onclick="closeModal('updateStatusModal')"><i class="fas fa-times" aria-hidden="true"></i></span></div>
         <div class="modal-body">
             <?php if ($update_attendee):
                 $ua = $update_attendee;
@@ -422,7 +422,7 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
                     <input type="hidden" name="event_id" value="<?= (int)$event_id ?>">
                     <input type="hidden" name="registration_id" value="<?= (int)$ua['registration_id'] ?>">
                     <input type="hidden" name="attendance_date" value="<?= e($selected_day) ?>">
-                    <div class="ea-attendee-box"><h4><?= e($ua['attendee_name']) ?></h4><p><i class="fas fa-calendar-day"></i> <?= e(date('d M Y', strtotime($selected_day))) ?><?= !empty($ua['registered_at']) ? ' &middot; registered ' . e(date('d M Y H:i', strtotime((string)$ua['registered_at']))) : '' ?></p></div>
+                    <div class="ea-attendee-box"><h4><?= e($ua['attendee_name']) ?></h4><p><i class="fas fa-calendar-day"></i> <?= e(date('d M Y', strtotime($selected_day))) ?><?= !empty($ua['registered_at']) ? ' | registered ' . e(date('d M Y H:i', strtotime((string)$ua['registered_at']))) : '' ?></p></div>
 
                     <div class="ea-edit-section">Attendee details</div>
                     <p class="ea-edit-note">Correct mistakes the attendee made when registering. These corrections stay on this sheet, the report and the PDFs, and are not overwritten from the user or participant record.<?php if (!empty($ua['beneficiary_id'])): ?> To change the participant's own record, edit them in Participants.<?php endif; ?></p>

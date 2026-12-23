@@ -135,7 +135,7 @@ include 'includes/header.php';
 <style>
 .pf-type { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-300); }
 .pf-flags { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
-.pf-flags li::before { content: "●"; margin-right: 6px; }
+.pf-flags li::before { content: "\f111"; font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: 8px; margin-right: 6px; }
 .pf-flags .high::before { color: var(--red-fg); }
 .pf-flags .medium::before { color: var(--amber-fg); }
 .pf-detail > td { background: var(--surface-subtle, #f8f9fb); }
@@ -239,20 +239,20 @@ include 'includes/header.php';
                         $nFlags = count($it['flags']) + $it['followups_open']; ?>
                         <tr id="<?= $e($rowId) ?>">
                             <td data-label="Project / program">
-                                <span class="pf-type"><?= $e($it['type']) ?><?= $it['code'] ? ' · ' . $e($it['code']) : '' ?></span><br>
+                                <span class="pf-type"><?= $e($it['type']) ?><?= $it['code'] ? ' | ' . $e($it['code']) : '' ?></span><br>
                                 <a class="hr-name" href="<?= $e($detailsUrl) ?>"><?= $e($it['name']) ?></a>
-                                <div class="hr-muted"><?= $e($it['donor_name'] ?: 'No donor') ?> · <?= $e($it['status'] ?: '-') ?></div>
+                                <div class="hr-muted"><?= $e($it['donor_name'] ?: 'No donor') ?> | <?= $e($it['status'] ?: '-') ?></div>
                             </td>
                             <td data-label="Lead"><?= $it['lead_name'] ? $e($it['lead_name']) : '<span class="text-warning">Not assigned</span>' ?></td>
                             <td data-label="Timeline">
-                                <div class="hr-muted"><?= $it['start_date'] ? $e(date('M Y', strtotime((string)$it['start_date']))) : '?' ?> – <?= $it['end_date'] ? $e(date('M Y', strtotime((string)$it['end_date']))) : '?' ?></div>
+                                <div class="hr-muted"><?= $it['start_date'] ? $e(date('M Y', strtotime((string)$it['start_date']))) : '?' ?> - <?= $it['end_date'] ? $e(date('M Y', strtotime((string)$it['end_date']))) : '?' ?></div>
                                 <?= $bar($it['elapsed_pct'], 'is-mid') ?>
                                 <?php if ($it['days_to_end'] !== null && $it['days_to_end'] >= 0 && $it['health'] !== 'Closed'): ?><div class="hr-muted"><?= (int)$it['days_to_end'] ?> days left</div><?php endif; ?>
                             </td>
                             <td data-label="Workplan progress">
                                 <?php if ($w): ?>
                                     <?= $bar((float)$w['progress']) ?>
-                                    <div class="hr-muted"><?= (int)$w['workplan_year'] ?>: <?= (int)$w['activities_done'] ?>/<?= (int)$w['activities'] ?> activities done<?php if ((int)$w['activities_overdue']): ?> · <span class="pf-overdue"><?= (int)$w['activities_overdue'] ?> overdue</span><?php endif; ?></div>
+                                    <div class="hr-muted"><?= (int)$w['workplan_year'] ?>: <?= (int)$w['activities_done'] ?>/<?= (int)$w['activities'] ?> activities done<?php if ((int)$w['activities_overdue']): ?> | <span class="pf-overdue"><?= (int)$w['activities_overdue'] ?> overdue</span><?php endif; ?></div>
                                 <?php else: ?><span class="hr-muted">No workplan</span><?php endif; ?>
                             </td>
                             <td data-label="Indicators"><?= $it['indicator_count'] ? $bar($it['indicator_pct']) . '<div class="hr-muted">' . (int)$it['indicator_count'] . ' indicator' . ($it['indicator_count'] === 1 ? '' : 's') . '</div>' : '<span class="hr-muted">None</span>' ?></td>
@@ -292,8 +292,8 @@ include 'includes/header.php';
                                             <table class="pf-mini"><tbody>
                                             <?php foreach ($acts as $a): ?>
                                                 <tr>
-                                                    <td><strong><?= $e($a['title']) ?></strong><div class="hr-muted"><?= $e($a['milestone_name']) ?><?= $a['responsible_person'] ? ' · ' . $e($a['responsible_person']) : '' ?></div></td>
-                                                    <td class="<?= (int)$a['is_overdue'] ? 'pf-overdue' : '' ?>" style="white-space:nowrap"><?= $a['end_date'] ? $e(date('j M', strtotime((string)$a['end_date']))) : '-' ?><div class="hr-muted"><?= $e($a['status'] ?: 'Pending') ?> · <?= (int)$a['progress_percentage'] ?>%</div></td>
+                                                    <td><strong><?= $e($a['title']) ?></strong><div class="hr-muted"><?= $e($a['milestone_name']) ?><?= $a['responsible_person'] ? ' | ' . $e($a['responsible_person']) : '' ?></div></td>
+                                                    <td class="<?= (int)$a['is_overdue'] ? 'pf-overdue' : '' ?>" style="white-space:nowrap"><?= $a['end_date'] ? $e(date('j M', strtotime((string)$a['end_date']))) : '-' ?><div class="hr-muted"><?= $e($a['status'] ?: 'Pending') ?> | <?= (int)$a['progress_percentage'] ?>%</div></td>
                                                 </tr>
                                             <?php endforeach; ?>
                                             </tbody></table>
@@ -306,7 +306,7 @@ include 'includes/header.php';
                                             <table class="pf-mini"><tbody>
                                             <?php foreach ($openFus as $f): ?>
                                                 <tr>
-                                                    <td><strong><?= $e($f['title']) ?></strong><div class="hr-muted"><?= $e($f['owner_name'] ?: 'No owner') ?><?php if ($f['due_date']): ?> · <span class="<?= $f['due_date'] < $today ? 'pf-overdue' : '' ?>">due <?= $e(date('j M', strtotime((string)$f['due_date']))) ?></span><?php endif; ?></div></td>
+                                                    <td><strong><?= $e($f['title']) ?></strong><div class="hr-muted"><?= $e($f['owner_name'] ?: 'No owner') ?><?php if ($f['due_date']): ?> | <span class="<?= $f['due_date'] < $today ? 'pf-overdue' : '' ?>">due <?= $e(date('j M', strtotime((string)$f['due_date']))) ?></span><?php endif; ?></div></td>
                                                     <td><form method="POST" action="portfolio"><?= csrf_field() ?><input type="hidden" name="action" value="close_followup"><input type="hidden" name="followup_id" value="<?= (int)$f['followup_id'] ?>"><input type="hidden" name="return_qs" value="<?= $e($returnQs) ?>"><input type="hidden" name="open" value="<?= $e($k) ?>"><button class="btn btn-sm btn-soft" title="Mark done" aria-label="Mark “<?= $e($f['title']) ?>” done"><i class="fas fa-check" aria-hidden="true"></i></button></form></td>
                                                 </tr>
                                             <?php endforeach; ?>
@@ -322,7 +322,7 @@ include 'includes/header.php';
                                             <input id="<?= $e($rowId) ?>-fu" name="title" class="form-control" maxlength="255" required placeholder="What needs follow-up?">
                                             <div class="hr-inline" style="margin-top:6px">
                                                 <label class="sr-only" for="<?= $e($rowId) ?>-fuo">Owner</label>
-                                                <select id="<?= $e($rowId) ?>-fuo" name="owner_user_id" class="form-control" style="max-width:180px"><option value="<?= $it['lead_user_id'] ?: 0 ?>"><?= $it['lead_user_id'] ? 'Lead: ' . $e($it['lead_name']) : 'Owner…' ?></option><?php foreach ($staff as $s): if ((int)$s['user_id'] === $it['lead_user_id']) continue; ?><option value="<?= (int)$s['user_id'] ?>"><?= $e($s['full_name']) ?></option><?php endforeach; ?></select>
+                                                <select id="<?= $e($rowId) ?>-fuo" name="owner_user_id" class="form-control" style="max-width:180px"><option value="<?= $it['lead_user_id'] ?: 0 ?>"><?= $it['lead_user_id'] ? 'Lead: ' . $e($it['lead_name']) : 'Owner...' ?></option><?php foreach ($staff as $s): if ((int)$s['user_id'] === $it['lead_user_id']) continue; ?><option value="<?= (int)$s['user_id'] ?>"><?= $e($s['full_name']) ?></option><?php endforeach; ?></select>
                                                 <label class="sr-only" for="<?= $e($rowId) ?>-fud">Due date</label>
                                                 <input id="<?= $e($rowId) ?>-fud" type="date" name="due_date" class="form-control" style="max-width:160px" min="<?= $today ?>">
                                                 <button class="btn btn-sm btn-primary">Add</button>

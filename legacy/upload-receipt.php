@@ -19,7 +19,7 @@ if (empty($_GET['payment_id'])) {
 $payment_id = intval($_GET['payment_id']);
 
 /* ---------------------------------------------------------------
-   Load payment — must belong to this user's member record
+   Load payment - must belong to this user's member record
 --------------------------------------------------------------- */
 $payment = $conn->query("
     SELECT  sp.*,
@@ -127,7 +127,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 (int)$admin['user_id'],
                 'Receipt uploaded',
                 htmlspecialchars($payment['full_name']) . " uploaded a receipt for invoice " .
-                htmlspecialchars($payment['invoice_number']) . " — awaiting verification.",
+                htmlspecialchars($payment['invoice_number']) . ", awaiting verification.",
                 'info'
             );
         }
@@ -262,7 +262,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <div class="ur-item-lbl">Period</div>
                 <div class="ur-item-val">
                     <?= date('d M Y', strtotime($payment['payment_period_start'])) ?>
-                    &mdash;
+                    to
                     <?= date('d M Y', strtotime($payment['payment_period_end'])) ?>
                 </div>
             </div>
@@ -294,7 +294,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <i class="fas fa-info-circle" aria-hidden="true"></i>
             <div>
                 After uploading your receipt, our team will verify your payment within
-                <strong>1&ndash;2 business days</strong>. You'll receive a notification once confirmed.
+                <strong>1-2 business days</strong>. You'll receive a notification once confirmed.
             </div>
         </div>
     </div>
@@ -360,13 +360,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                            onchange="previewFile(this)" required>
                     <div class="dz-icon"><i class="fas fa-cloud-upload-alt"></i></div>
                     <div class="dz-text">Click or drag &amp; drop your receipt here</div>
-                    <div class="dz-sub">PDF, JPG or PNG &mdash; max 5 MB</div>
+                    <div class="dz-sub">PDF, JPG or PNG, max 5 MB</div>
                 </div>
                 <div class="ur-preview" id="file-preview">
                     <i class="fas fa-file-circle-check ur-preview-icon"></i>
                     <div>
-                        <div class="ur-preview-name" id="fp-name">&mdash;</div>
-                        <div class="cell-muted" id="fp-size">&mdash;</div>
+                        <div class="ur-preview-name" id="fp-name">-</div>
+                        <div class="cell-muted" id="fp-size">-</div>
                     </div>
                     <button type="button" class="btn btn-sm btn-danger" onclick="clearFile()" title="Remove file">
                         <i class="fas fa-times"></i>

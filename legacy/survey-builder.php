@@ -75,14 +75,14 @@ $type_labels = [
     <?php if ($success): ?>
         <div class="alert alert-success" role="alert">
             <span><i class="fas fa-check-circle" style="margin-right:8px;"></i><?= h($success) ?></span>
-            <button class="alert-close" onclick="this.closest('.alert').remove()" aria-label="Dismiss">&times;</button>
+            <button class="alert-close" onclick="this.closest('.alert').remove()" aria-label="Dismiss"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
     <?php endif; ?>
 
     <?php if ($error): ?>
         <div class="alert alert-danger" role="alert">
             <span><i class="fas fa-exclamation-circle" style="margin-right:8px;"></i><?= h($error) ?></span>
-            <button class="alert-close" onclick="this.closest('.alert').remove()" aria-label="Dismiss">&times;</button>
+            <button class="alert-close" onclick="this.closest('.alert').remove()" aria-label="Dismiss"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
     <?php endif; ?>
 

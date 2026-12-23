@@ -67,7 +67,7 @@ if (!function_exists('task_dispatch_due_reminders')) {
             if (function_exists('notify_user') && notify_user(
                 (int)$task['assigned_to'],
                 'Task reminder',
-                (string)$task['title'] . ' · Due ' . (string)($task['task_due_at'] ?? $task['task_date']),
+                (string)$task['title'] . ' | Due ' . (string)($task['task_due_at'] ?? $task['task_date']),
                 'warning',
                 $taskId,
                 'employee_task'

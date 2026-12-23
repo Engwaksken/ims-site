@@ -2,7 +2,7 @@
  * Pagination for every data table (loaded from includes/footer.php).
  *
  * Any <table> in the page content with more rows than one page gets a pager
- * under it: "Showing 1–20 of 135", previous / next, page numbers and a
+ * under it: "Showing 1-20 of 135", previous / next, page numbers and a
  * rows-per-page choice (remembered per browser). Rows hidden by the page's
  * own filters, search boxes or clickable stat cards are left out of the
  * count, and the pager follows those filters as they change.
@@ -141,7 +141,7 @@
         this.el.hidden = !needed;
         if (!needed) { this.el.innerHTML = ''; return; }
 
-        var html = '<span class="tbl-pager-info" aria-live="polite">Showing <strong>' + (visible.length ? from + 1 : 0) + '&ndash;' + to + '</strong> of <strong>' + visible.length + '</strong></span>';
+        var html = '<span class="tbl-pager-info" aria-live="polite">Showing <strong>' + (visible.length ? from + 1 : 0) + '-' + to + '</strong> of <strong>' + visible.length + '</strong></span>';
         html += '<span class="tbl-pager-pages">';
         html += '<button type="button" class="tbl-pager-btn" data-page="' + (this.page - 1) + '"' + (this.page <= 1 ? ' disabled' : '') + ' aria-label="Previous page">&lsaquo;</button>';
         var nums = [];
@@ -150,7 +150,7 @@
             else if (nums[nums.length - 1] !== 'gap') nums.push('gap');
         }
         nums.forEach(function (n) {
-            if (n === 'gap') { html += '<span class="tbl-pager-gap" aria-hidden="true">&hellip;</span>'; return; }
+            if (n === 'gap') { html += '<span class="tbl-pager-gap" aria-hidden="true">...</span>'; return; }
             html += '<button type="button" class="tbl-pager-btn' + (n === this.page ? ' is-current' : '') + '" data-page="' + n + '"'
                 + (n === this.page ? ' aria-current="page"' : '') + ' aria-label="Page ' + n + '">' + n + '</button>';
         }, this);

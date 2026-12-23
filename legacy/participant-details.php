@@ -724,7 +724,7 @@ $uganda_districts = ['Abim', 'Adjumani', 'Agago', 'Alebtong', 'Amolatar', 'Amuda
     <div class="modal-content ptd-modal-lg">
         <div class="modal-header">
             <h3><i class="fas fa-edit"></i> Edit Participant Profile</h3>
-            <span class="close" onclick="closeModal('editBeneficiaryModal')">&times;</span>
+            <span class="close" onclick="closeModal('editBeneficiaryModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="POST" action="includes/participants-process.php">
@@ -886,7 +886,7 @@ $uganda_districts = ['Abim', 'Adjumani', 'Agago', 'Alebtong', 'Amolatar', 'Amuda
     <div class="modal-content ptd-modal-md">
         <div class="modal-header">
             <h3><i class="fas fa-link"></i> Manage Project & Program Linkages</h3>
-            <span class="close" onclick="closeModal('manageLinkagesModal')">&times;</span>
+            <span class="close" onclick="closeModal('manageLinkagesModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <!-- Current Linkages Summary -->

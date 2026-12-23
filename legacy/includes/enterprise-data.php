@@ -838,7 +838,7 @@ if (!function_exists('ed_applicant_matches')) {
 
         return [
             'name'   => $values['company_name'],
-            'source' => trim(implode(' · ', array_filter([(string)($row['opportunity_title'] ?? ''), $profile['place']]))),
+            'source' => trim(implode(' | ', array_filter([(string)($row['opportunity_title'] ?? ''), $profile['place']]))),
             'values' => array_filter($values, static fn(string $v): bool => $v !== ''),
         ];
     }

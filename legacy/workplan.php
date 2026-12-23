@@ -1029,7 +1029,7 @@ foreach ($calendarEvents as $event) {
     <div class="wp-modal-card wp-import-card">
         <div class="wp-modal-head">
             <h3 id="wpImportTitle"><i class="fas fa-file-import" style="color:var(--brand-600);margin-right:7px;" aria-hidden="true"></i> Import Workplan from CSV</h3>
-            <button type="button" class="wp-modal-close" id="wpImportClose" aria-label="Close">&times;</button>
+            <button type="button" class="wp-modal-close" id="wpImportClose" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <form id="wpImportForm" enctype="multipart/form-data">
             <input type="hidden" name="action" value="import_csv">
@@ -1204,7 +1204,7 @@ foreach ($calendarEvents as $event) {
     <div class="wp-modal-card">
         <div class="wp-modal-head">
             <h3><i class="fas fa-calendar-check" style="color:var(--brand-600);margin-right:7px;"></i> Update Calendar Item</h3>
-            <button type="button" class="wp-modal-close" id="wpCalendarModalClose">&times;</button>
+            <button aria-label="Close" type="button" class="wp-modal-close" id="wpCalendarModalClose"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <form id="wpCalendarStatusForm">
             <input type="hidden" name="workplan_id" value="<?php echo $existingWorkplanId; ?>">
@@ -1406,7 +1406,7 @@ foreach ($calendarEvents as $event) {
                             font-size:11px;
                         "
                     >
-                        …
+                        ...
                     </span>
                 `;
             }

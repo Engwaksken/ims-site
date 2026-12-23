@@ -318,17 +318,17 @@ require_once __DIR__ . '/includes/header.php';
         <?php if ($ntPages > 1): ?>
         <nav class="pagination" aria-label="Notification pages">
             <?php if ($ntPage > 1): ?>
-                <a href="<?= h(nt_self_url($ntFilter, $ntPage - 1)) ?>" rel="prev">&laquo; Prev</a>
+                <a href="<?= h(nt_self_url($ntFilter, $ntPage - 1)) ?>" rel="prev"><i class="fas fa-chevron-left" aria-hidden="true"></i> Prev</a>
             <?php else: ?>
-                <span class="is-disabled">&laquo; Prev</span>
+                <span class="is-disabled"><i class="fas fa-chevron-left" aria-hidden="true"></i> Prev</span>
             <?php endif; ?>
 
             <span class="is-current" aria-current="page">Page <?= h((string)$ntPage) ?> of <?= h((string)$ntPages) ?></span>
 
             <?php if ($ntPage < $ntPages): ?>
-                <a href="<?= h(nt_self_url($ntFilter, $ntPage + 1)) ?>" rel="next">Next &raquo;</a>
+                <a href="<?= h(nt_self_url($ntFilter, $ntPage + 1)) ?>" rel="next">Next <i class="fas fa-chevron-right" aria-hidden="true"></i></a>
             <?php else: ?>
-                <span class="is-disabled">Next &raquo;</span>
+                <span class="is-disabled">Next <i class="fas fa-chevron-right" aria-hidden="true"></i></span>
             <?php endif; ?>
         </nav>
         <?php endif; ?>

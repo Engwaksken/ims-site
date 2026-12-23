@@ -453,7 +453,7 @@ function requestAsset(mysqli $conn, int $currentUserId): never
     }
 
     /*
-     * Two INSERT paths — keeps bind_param types clean when asset_id is NULL.
+     * Two INSERT paths - keeps bind_param types clean when asset_id is NULL.
      *
      * With asset_id  ?  i i s i s s s s  (8) = 'iisissss'
      * Without        ?  i s i s s s s    (7) = 'isisssss'

@@ -299,7 +299,7 @@ try {
             $stmt->bind_param('ii', $userId, $id);
             $stmt->execute();
             $stmt->close();
-            aiFlash('success', 'This API has review history — it was deactivated instead of deleted.');
+            aiFlash('success', 'This API has review history. It was deactivated instead of deleted.');
         } else {
             $stmt = $conn->prepare("DELETE FROM ai_api WHERE ai_api_id = ?");
             $stmt->bind_param('i', $id);

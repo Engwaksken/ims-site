@@ -118,7 +118,7 @@ include 'includes/header.php';
     <div class="stats-grid reports-stats">
         <div class="stat-card" data-stat-href="hr-directory"><div class="stat-icon bg-primary"><i class="fas fa-users" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label"><?= $viewAll ? 'Active staff' : 'In your team' ?></span><span class="stat-value"><?= $counts['staff'] ?></span></div></div>
         <div class="stat-card" data-stat-href="hr-directory?show=on_leave"><div class="stat-icon bg-blue"><i class="fas fa-umbrella-beach" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">On leave today</span><span class="stat-value"><?= $counts['on_leave'] ?></span></div></div>
-        <div class="stat-card" data-stat-href="hr-directory?show=contract_ending"><div class="stat-icon bg-red"><i class="fas fa-file-contract" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Contracts ending ≤ <?= HR_CONTRACT_NOTICE_DAYS ?> days</span><span class="stat-value"><?= $counts['contract_ending'] ?></span></div></div>
+        <div class="stat-card" data-stat-href="hr-directory?show=contract_ending"><div class="stat-icon bg-red"><i class="fas fa-file-contract" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Contracts ending within <?= HR_CONTRACT_NOTICE_DAYS ?> days</span><span class="stat-value"><?= $counts['contract_ending'] ?></span></div></div>
         <div class="stat-card" data-stat-href="hr-directory?show=incomplete"><div class="stat-icon bg-amber"><i class="fas fa-folder-minus" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">HR file incomplete</span><span class="stat-value"><?= $counts['incomplete'] ?></span></div></div>
     </div>
 
@@ -166,7 +166,7 @@ include 'includes/header.php';
                             <td data-label="HR file">
                                 <?php if ($s['has_profile']): ?>
                                     <a class="btn btn-sm btn-soft" href="employee-profile-view?id=<?= (int)$s['employee_id'] ?>"><i class="fas fa-folder-open" aria-hidden="true"></i> Open</a>
-                                    <div class="hr-muted<?= $s['missing_docs'] ? ' text-warning' : '' ?>" title="<?= $s['missing_docs'] ? 'Missing: ' . $e(implode(', ', $s['missing_docs'])) : 'All required documents uploaded' ?>"><?= (int)$s['docs_done'] ?>/<?= (int)$s['docs_total'] ?> documents<?= (int)$s['policies_shared'] ? ' · ' . (int)$s['policies_acked'] . '/' . (int)$s['policies_shared'] . ' policies' : '' ?></div>
+                                    <div class="hr-muted<?= $s['missing_docs'] ? ' text-warning' : '' ?>" title="<?= $s['missing_docs'] ? 'Missing: ' . $e(implode(', ', $s['missing_docs'])) : 'All required documents uploaded' ?>"><?= (int)$s['docs_done'] ?>/<?= (int)$s['docs_total'] ?> documents<?= (int)$s['policies_shared'] ? ' | ' . (int)$s['policies_acked'] . '/' . (int)$s['policies_shared'] . ' policies' : '' ?></div>
                                 <?php else: ?><span class="hr-muted">No profile yet</span><?php endif; ?>
                             </td>
                         </tr>

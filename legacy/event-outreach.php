@@ -210,7 +210,7 @@ include 'includes/header.php';
     <div class="page-hero">
         <div>
             <h1><i class="fas fa-envelope-open-text" aria-hidden="true"></i> <?= $h($event['event_title']) ?></h1>
-            <p>Invite people and thank attendees · <?= $h(evo_when_text($event)) ?><?= !empty($event['venue']) ? ' · ' . $h($event['venue']) : '' ?></p>
+            <p>Invite people and thank attendees | <?= $h(evo_when_text($event)) ?><?= !empty($event['venue']) ? ' | ' . $h($event['venue']) : '' ?></p>
         </div>
         <div class="hero-actions">
             <a href="events" class="btn"><i class="fas fa-arrow-left" aria-hidden="true"></i> Events</a>
@@ -279,7 +279,7 @@ include 'includes/header.php';
                             <?php foreach ($pastEvents as $pe): ?>
                                 <label>
                                     <input type="checkbox" name="past_event_ids[]" value="<?= (int)$pe['event_id'] ?>"<?= in_array((string)$pe['event_id'], array_map('strval', $inviteOpts['past_event_ids']), true) ? ' checked' : '' ?>>
-                                    <span><?= $h($pe['event_title']) ?> <span class="cell-muted">· <?= $h($fmt($pe['event_date'], 'j M Y')) ?> · <?= (int)$pe['attended'] ?>/<?= (int)$pe['registrations'] ?> attended</span></span>
+                                    <span><?= $h($pe['event_title']) ?> <span class="cell-muted">| <?= $h($fmt($pe['event_date'], 'j M Y')) ?> | <?= (int)$pe['attended'] ?>/<?= (int)$pe['registrations'] ?> attended</span></span>
                                 </label>
                             <?php endforeach; ?>
                             <?php if (!$pastEvents): ?><p class="cell-muted">No other events have registrations yet.</p><?php endif; ?>

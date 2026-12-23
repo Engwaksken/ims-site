@@ -371,7 +371,7 @@ foreach ($kpis as $k) {
     <div class="modal-content">
         <div class="modal-header">
             <h3 id="kpiTitle<?php echo $kid; ?>"><?php echo h($kpi['kpi_title']); ?></h3>
-            <button type="button" class="close modal-close" aria-label="Close">&times;</button>
+            <button type="button" class="close modal-close" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <?php if ($kpi['status'] === 'Rejected' && $kpi['rejection_reason']): ?>
@@ -422,7 +422,7 @@ foreach ($kpis as $k) {
             <?php else: ?>
                 <ul class="mk-notes">
                 <?php foreach ($kpi_comments[$kid] as $cm): ?>
-                    <li><strong><?php echo h($cm['full_name'] ?? 'Someone'); ?></strong> <span class="cell-muted"><?php echo h($cm['quarter']); ?> &middot; <?php echo h($cm['comment_type']); ?> &middot; <?php echo $when($cm['created_at']); ?></span>
+                    <li><strong><?php echo h($cm['full_name'] ?? 'Someone'); ?></strong> <span class="cell-muted"><?php echo h($cm['quarter']); ?> | <?php echo h($cm['comment_type']); ?> | <?php echo $when($cm['created_at']); ?></span>
                         <p><?php echo nl2br(h($cm['comment_text'])); ?></p></li>
                 <?php endforeach; ?>
                 </ul>
@@ -460,7 +460,7 @@ foreach ($kpis as $k) {
                 <h4>Review history</h4>
                 <ul class="mk-notes">
                 <?php foreach ($kpi_history[$kid] as $hs): ?>
-                    <li><strong><?php echo h($hs['review_type']); ?></strong> <span class="cell-muted">by <?php echo h($hs['full_name'] ?? 'someone'); ?> &middot; <?php echo $when($hs['reviewed_at']); ?></span>
+                    <li><strong><?php echo h($hs['review_type']); ?></strong> <span class="cell-muted">by <?php echo h($hs['full_name'] ?? 'someone'); ?> | <?php echo $when($hs['reviewed_at']); ?></span>
                         <?php if (trim((string) $hs['review_comments']) !== ''): ?><p><?php echo nl2br(h($hs['review_comments'])); ?></p><?php endif; ?></li>
                 <?php endforeach; ?>
                 </ul>
@@ -489,7 +489,7 @@ foreach ($kpis as $k) {
     <div class="modal-content">
         <div class="modal-header">
             <h3 id="progressTitle">Update progress</h3>
-            <button type="button" class="close modal-close" aria-label="Close">&times;</button>
+            <button type="button" class="close modal-close" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <form method="POST" action="kpi-process" id="progressForm">
             <div class="modal-body">

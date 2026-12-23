@@ -311,7 +311,7 @@ include 'includes/header.php';
 <?php if ($canManage): $val = static fn(string $k): string => $esc($form[$k] ?? ''); ?>
 <div id="ctContentModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="ctContentModalTitle" aria-hidden="true" data-open="<?= $showForm ? '1' : '' ?>">
     <div class="modal-content">
-        <div class="modal-header"><h3 id="ctContentModalTitle"><i class="fas fa-pen" aria-hidden="true"></i> <span data-add="Add content" data-edit="Edit content"><?= $editing ? 'Edit content' : 'Add content' ?></span></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('ctContentModal')">&times;</button></div>
+        <div class="modal-header"><h3 id="ctContentModalTitle"><i class="fas fa-pen" aria-hidden="true"></i> <span data-add="Add content" data-edit="Edit content"><?= $editing ? 'Edit content' : 'Add content' ?></span></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('ctContentModal')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
         <form method="POST" action="communications-tracker" data-ct-form>
             <div class="modal-body">
             <?= csrf_field() ?><input type="hidden" name="action" value="content_save"><input type="hidden" name="id" value="<?= (int)($editing['item_id'] ?? 0) ?>">
@@ -408,7 +408,7 @@ include 'includes/header.php';
 <?php if ($canManage): $val = static fn(string $k): string => $esc($form[$k] ?? ''); ?>
 <div id="ctMediaModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="ctMediaModalTitle" aria-hidden="true" data-open="<?= $showForm ? '1' : '' ?>">
     <div class="modal-content">
-        <div class="modal-header"><h3 id="ctMediaModalTitle"><i class="fas fa-pen" aria-hidden="true"></i> <span data-add="Add coverage" data-edit="Edit coverage"><?= $editing ? 'Edit coverage' : 'Add coverage' ?></span></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('ctMediaModal')">&times;</button></div>
+        <div class="modal-header"><h3 id="ctMediaModalTitle"><i class="fas fa-pen" aria-hidden="true"></i> <span data-add="Add coverage" data-edit="Edit coverage"><?= $editing ? 'Edit coverage' : 'Add coverage' ?></span></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('ctMediaModal')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
         <form method="POST" action="communications-tracker?view=media" data-ct-form>
             <div class="modal-body">
             <?= csrf_field() ?><input type="hidden" name="action" value="media_save"><input type="hidden" name="id" value="<?= (int)($editing['media_id'] ?? 0) ?>">
@@ -453,7 +453,7 @@ include 'includes/header.php';
         if ($c === null) {
             return '';
         }
-        return '<span class="trend ' . ($c == 0.0 ? 'trend-flat' : ($c > 0 ? 'trend-up' : 'trend-down')) . '">' . ($c >= 0 ? '&#9650; ' : '&#9660; ') . abs($c) . '% vs last ' . $ptype . '</span>';
+        return '<span class="trend ' . ($c == 0.0 ? 'trend-flat' : ($c > 0 ? 'trend-up' : 'trend-down')) . '">' . ($c >= 0 ? '<i class="fas fa-caret-up" aria-hidden="true"></i> ' : '<i class="fas fa-caret-down" aria-hidden="true"></i> ') . abs($c) . '% vs last ' . $ptype . '</span>';
     };
 ?>
     <div class="stats-grid reports-stats">
@@ -519,7 +519,7 @@ include 'includes/header.php';
         }
         $up = $change >= 0;
         $cls = $change == 0.0 ? 'trend-flat' : (($up xor $badIsUp) ? 'trend-up' : 'trend-down');
-        return ' <span class="trend ' . $cls . '">' . ($up ? '&#9650; ' : '&#9660; ') . abs($change) . '%</span>';
+        return ' <span class="trend ' . $cls . '">' . ($up ? '<i class="fas fa-caret-up" aria-hidden="true"></i> ' : '<i class="fas fa-caret-down" aria-hidden="true"></i> ') . abs($change) . '%</span>';
     };
     $n = static fn($v): string => $v === null || $v === '' ? '-' : number_format((float)$v, fmod((float)$v, 1.0) == 0.0 ? 0 : 1);
     $web = $r['channels']['Website'] ?? null; $webBefore = $r['before']['Website'] ?? null;
@@ -541,7 +541,7 @@ include 'includes/header.php';
     <div class="page-stack">
         <div>
         <h2 class="section-title">Communications report: <?= $esc($r['label']) ?></h2>
-        <p class="cell-muted" style="margin:2px 0 0"><?= date('j M Y', strtotime($r['start'])) ?> to <?= date('j M Y', strtotime($r['end'])) ?> &middot; changes compared with <?= $esc($r['previous_label']) ?></p>
+        <p class="cell-muted" style="margin:2px 0 0"><?= date('j M Y', strtotime($r['start'])) ?> to <?= date('j M Y', strtotime($r['end'])) ?> | changes compared with <?= $esc($r['previous_label']) ?></p>
         </div>
 
         <div class="stats-grid reports-stats">
@@ -664,7 +664,7 @@ include 'includes/header.php';
 <?php if ($canDelete && ($view === 'content' || $view === 'media')): ?>
 <div id="ctDeleteModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="ctDeleteTitle" aria-hidden="true">
     <div class="modal-content" style="max-width:460px">
-        <div class="modal-header"><h3 id="ctDeleteTitle"><i class="fas fa-trash" aria-hidden="true"></i> Delete</h3><button type="button" class="close" aria-label="Close" onclick="closeModal('ctDeleteModal')">&times;</button></div>
+        <div class="modal-header"><h3 id="ctDeleteTitle"><i class="fas fa-trash" aria-hidden="true"></i> Delete</h3><button type="button" class="close" aria-label="Close" onclick="closeModal('ctDeleteModal')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
         <form method="POST" action="communications-tracker<?= $view === 'media' ? '?view=media' : '' ?>">
             <?= csrf_field() ?><input type="hidden" name="action" value=""><input type="hidden" name="id" value="0">
             <div class="modal-body"><p style="margin:0">Delete <strong data-delete-label></strong>? This cannot be undone.</p></div>

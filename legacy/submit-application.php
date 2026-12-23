@@ -508,7 +508,7 @@ body {
     <?php if ($nspPrefill !== null): ?>
         <?php $nspYearFounded = $nspPrefill['fields']['year_founded'] ?? null; ?>
         <div class="apply-notice apply-notice--nsp" role="status">
-            <i class="fas fa-circle-check"></i> <strong>Prefilled from your Hive NSP profile &mdash; check and edit before submitting.</strong>
+            <i class="fas fa-circle-check"></i> <strong>Prefilled from your Hive NSP profile. Check and edit before submitting.</strong>
             <?php if (is_scalar($nspYearFounded) && preg_match('/^\d{4}$/', (string)$nspYearFounded)): ?>
                 <div class="help">Your profile says the venture was founded in <?= e((string)$nspYearFounded) ?>. Please choose the founding month in section I.</div>
             <?php endif; ?>
@@ -689,7 +689,7 @@ body {
             ];
             foreach ($stages as $opt):
             ?>
-                <option value="<?= e($opt) ?>" <?= selectedValue('business_stage',$opt,$draft) ?>><?= e($opt) ?></option>
+                <option value="<?= e($opt) ?>" <?= selectedValue('business_stage',$opt,$draft) ?>><?= e(str_replace(' – ', ': ', $opt)) ?></option>
             <?php endforeach; ?>
         </select>
     </div>

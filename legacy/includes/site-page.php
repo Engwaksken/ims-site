@@ -38,5 +38,5 @@ auth_layout_start($pageTitle, $pageTitle);
                 <?php endif; ?>
                 <div class="policy"><?= apv_render($policy['body']) ?></div>
             <?php endif; ?>
-            <div class="auth-links"><a href="<?= empty($_SESSION['user_id']) ? 'login' : 'user-profile' ?>"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back</a> <?php foreach (APV_PAGES as $k => [$t, $u]): if ($k !== $pageKey): ?> &middot; <a href="<?= $u ?>"><?= $t ?></a><?php endif; endforeach; ?> &middot; <a href="delete-account">Delete account</a></div>
+            <div class="auth-links"><a href="<?= empty($_SESSION['user_id']) ? 'login' : 'user-profile' ?>"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back</a> <?php foreach (APV_PAGES as $k => [$t, $u]): if ($k !== $pageKey): ?> | <a href="<?= $u ?>"><?= $t ?></a><?php endif; endforeach; ?> | <a href="delete-account">Delete account</a></div>
 <?php auth_layout_end(); ?>

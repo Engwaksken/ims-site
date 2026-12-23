@@ -590,7 +590,7 @@ foreach ($departments as $dept) {
     <div class="modal-card km-modal-sm">
         <div class="modal-head km-approve-head">
             <h3><i class="fas fa-check-circle" aria-hidden="true"></i> Quick Approve KPI</h3>
-            <button type="button" class="modal-close" onclick="closeModal('quickApproveModal')" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close" onclick="closeModal('quickApproveModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST" action="kpi-process">
@@ -622,7 +622,7 @@ foreach ($departments as $dept) {
     <div class="modal-card km-modal-md">
         <div class="modal-head km-reject-head">
             <h3><i class="fas fa-times-circle" aria-hidden="true"></i> Reject KPI</h3>
-            <button type="button" class="modal-close" onclick="closeModal('quickRejectModal')" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close" onclick="closeModal('quickRejectModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST" action="kpi-process">

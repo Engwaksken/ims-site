@@ -172,7 +172,7 @@ include 'includes/header.php';
         <div class="mr-head" style="width:100%">
             <div>
                 <h1><i class="fas fa-file-lines" aria-hidden="true"></i> Management report: <?= $e($periodLabel) ?></h1>
-                <p><?= $e(hr_org_name()) ?> · People &amp; HR and Projects &amp; Programs · produced <?= $e(date('j M Y, H:i')) ?></p>
+                <p><?= $e(hr_org_name()) ?> | People &amp; HR and Projects &amp; Programs | produced <?= $e(date('j M Y, H:i')) ?></p>
             </div>
             <form method="GET" action="management-report" class="hr-inline mr-noprint">
                 <label class="sr-only" for="mrMonth">Month</label>
@@ -191,7 +191,7 @@ include 'includes/header.php';
                 <div class="mr-kpi"><div class="n"><?= count($onLeave) ?></div><div class="l">On leave <?= $asOf === $today ? 'today' : 'on ' . $e(date('j M', strtotime($asOf))) ?></div></div>
                 <div class="mr-kpi"><div class="n"><?= $fmt(array_sum(array_column($leaveInPeriod, 'days'))) ?></div><div class="l">Leave days approved (starting this month)</div></div>
                 <div class="mr-kpi<?= $contracts ? ' is-amber' : '' ?>"><div class="n"><?= count($contracts) ?></div><div class="l">Contracts ending within <?= HR_CONTRACT_NOTICE_DAYS ?> days</div></div>
-                <div class="mr-kpi"><div class="n"><?= count(array_filter($activeItems, fn($it) => $it['type'] === 'Project')) ?> · <?= count(array_filter($activeItems, fn($it) => $it['type'] === 'Program')) ?></div><div class="l">Active projects · programs</div></div>
+                <div class="mr-kpi"><div class="n"><?= count(array_filter($activeItems, fn($it) => $it['type'] === 'Project')) ?> | <?= count(array_filter($activeItems, fn($it) => $it['type'] === 'Program')) ?></div><div class="l">Active projects | programs</div></div>
                 <div class="mr-kpi is-red"><div class="n"><?= $health['At risk'] ?></div><div class="l">At risk</div></div>
                 <div class="mr-kpi is-amber"><div class="n"><?= $health['Needs attention'] ?></div><div class="l">Need attention</div></div>
                 <div class="mr-kpi is-green"><div class="n"><?= $health['On track'] ?></div><div class="l">On track</div></div>
@@ -211,7 +211,7 @@ include 'includes/header.php';
                         <?php foreach ($byDept as $d => $n): ?><tr><td><?= $e($d) ?></td><td class="r"><?= $n ?></td></tr><?php endforeach; ?>
                         <tr><th>Total</th><th class="r"><?= $headcount ?></th></tr>
                     </tbody></table>
-                    <p class="hr-muted" style="margin-top:6px">By contract: <?= $e(implode(', ', array_map(fn($k, $v) => $k . ' ' . $v, array_keys($byContract), $byContract))) ?><?= $newStaff ? ' · Joined this month: ' . $e(implode(', ', array_column($newStaff, 'name'))) : '' ?></p>
+                    <p class="hr-muted" style="margin-top:6px">By contract: <?= $e(implode(', ', array_map(fn($k, $v) => $k . ' ' . $v, array_keys($byContract), $byContract))) ?><?= $newStaff ? ' | Joined this month: ' . $e(implode(', ', array_column($newStaff, 'name'))) : '' ?></p>
                 </div>
                 <div>
                     <h4>Leave approved this month</h4>
@@ -302,7 +302,7 @@ include 'includes/header.php';
                     <tbody>
                     <?php foreach ($attentionItems as $it): ?>
                         <tr>
-                            <td><strong><?= $e($it['name']) ?></strong><div class="hr-muted"><?= $e($it['type']) ?><?= $it['code'] ? ' · ' . $e($it['code']) : '' ?><?= $it['donor_name'] ? ' · ' . $e($it['donor_name']) : '' ?></div></td>
+                            <td><strong><?= $e($it['name']) ?></strong><div class="hr-muted"><?= $e($it['type']) ?><?= $it['code'] ? ' | ' . $e($it['code']) : '' ?><?= $it['donor_name'] ? ' | ' . $e($it['donor_name']) : '' ?></div></td>
                             <td><?= $it['lead_name'] ? $e($it['lead_name']) : '<span class="mr-red">None</span>' ?></td>
                             <td class="r"><?= !empty($it['workplan']) && (int)$it['workplan']['activities'] ? $fmt($it['workplan']['progress']) . '%' : '-' ?></td>
                             <td><span class="badge <?= PF_HEALTH[$it['health']] ?>"><?= $e($it['health']) ?></span></td>
@@ -316,7 +316,7 @@ include 'includes/header.php';
         </div>
     </div>
 
-    <p class="hr-muted">Sources: Leave and HR Operations (staff profiles, leave, contracts, policies, recruitment) and the Projects &amp; Programs dashboard (workplans, indicators, follow-ups). Figures are only as current as the records in the IMS. <span class="mr-noprint"><a href="portfolio">Projects &amp; Programs dashboard</a> · <a href="leave?view=dashboard">Leave dashboard</a></span></p>
+    <p class="hr-muted">Sources: Leave and HR Operations (staff profiles, leave, contracts, policies, recruitment) and the Projects &amp; Programs dashboard (workplans, indicators, follow-ups). Figures are only as current as the records in the IMS. <span class="mr-noprint"><a href="portfolio">Projects &amp; Programs dashboard</a> | <a href="leave?view=dashboard">Leave dashboard</a></span></p>
 </div>
 
 <?php include 'includes/footer.php'; ?>

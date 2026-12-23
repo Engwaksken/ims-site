@@ -653,7 +653,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                     <div class="confirm-state is-done">
                         <i class="fas fa-circle-check"></i>
                         <h2><?= $confirmDone ? 'Attendance confirmed' : 'Attendance already confirmed' ?></h2>
-                        <p>Thank you for attending<?= $recordedAt !== '' && strtotime($recordedAt) ? ' &middot; recorded at ' . e(date('h:i A', strtotime($recordedAt))) : '' ?>.</p>
+                        <p>Thank you for attending<?= $recordedAt !== '' && strtotime($recordedAt) ? ' | recorded at ' . e(date('h:i A', strtotime($recordedAt))) : '' ?>.</p>
                     </div>
                 <?php elseif ($confirmOpen): ?>
                     <div class="confirm-state">
@@ -992,7 +992,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
 
                 <div class="sig-pad" id="sigPad">
                     <canvas id="sigCanvas" aria-labelledby="sigLabel" aria-describedby="sigHint"></canvas>
-                    <div class="sig-baseline" aria-hidden="true"><span>&times;</span></div>
+                    <div class="sig-baseline" aria-hidden="true"><span><i class="fas fa-times" aria-hidden="true"></i></span></div>
                     <div class="sig-placeholder" id="sigPlaceholder" aria-hidden="true">
                         <i class="fas fa-signature"></i>
                         Use your finger, a stylus pen or the mouse

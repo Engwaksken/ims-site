@@ -589,7 +589,7 @@ select.form-control {
 .alert.alert-stack > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 
 /* Label/value facts for record views:
-   <dl class="detail-grid"><div class="detail-item"><dt class="detail-label">Email</dt><dd class="detail-value">…</dd></div></dl> */
+   <dl class="detail-grid"><div class="detail-item"><dt class="detail-label">Email</dt><dd class="detail-value">...</dd></div></dl> */
 .detail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 12px; margin: 0; }
 .detail-item { padding: 12px 14px; background: var(--ink-50); border-radius: var(--radius-sm); min-width: 0; }
 .detail-item.is-wide { grid-column: 1 / -1; }

@@ -16,7 +16,7 @@ if ($user_id <= 0) {
 }
 
 /* =========================================================
-   GET → LOAD EDIT FORM (MODAL)
+   GET: LOAD EDIT FORM (MODAL)
    ========================================================= */
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 
@@ -81,7 +81,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 }
 
 /* =========================================================
-   POST → UPDATE USER (AJAX)
+   POST: UPDATE USER (AJAX)
    ========================================================= */
 header('Content-Type: application/json');
 

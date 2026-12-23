@@ -835,7 +835,7 @@ if ($criteria_cohort !== '')  $crit_base['criteria_cohort'] = $criteria_cohort;
                             <input type="checkbox" class="mr-check asg-rev-check" name="reviewer_ids[]" value="<?= (int)$r['user_id'] ?>" disabled>
                             <span class="pool-item-text">
                                 <span class="pool-item-name"><?= h($r['full_name']) ?></span>
-                                <span class="pool-item-meta"><?= h($r['role']) ?> &middot; <?= $rLoad ?> pending review<?= $rLoad !== 1 ? 's' : '' ?></span>
+                                <span class="pool-item-meta"><?= h($r['role']) ?> | <?= $rLoad ?> pending review<?= $rLoad !== 1 ? 's' : '' ?></span>
                             </span>
                         </label>
                         <?php endforeach; ?>
@@ -872,7 +872,7 @@ if ($criteria_cohort !== '')  $crit_base['criteria_cohort'] = $criteria_cohort;
             <h3><i class="fas fa-id-badge"></i> Reviewer Workload</h3>
             <span class="note">
                 <?= count($reviewers) ?> reviewer<?= count($reviewers) !== 1 ? 's' : '' ?>
-                &middot; <?= $wl_pending_total ?> pending review<?= $wl_pending_total !== 1 ? 's' : '' ?>
+                | <?= $wl_pending_total ?> pending review<?= $wl_pending_total !== 1 ? 's' : '' ?>
                 <i class="fas fa-chevron-down wl-chevron" aria-hidden="true"></i>
             </span>
         </summary>
@@ -920,7 +920,7 @@ if ($criteria_cohort !== '')  $crit_base['criteria_cohort'] = $criteria_cohort;
                             <li>
                                 <span class="rc-app-name"><?= h($x['startup_name']) ?></span>
                                 <span class="rc-app-meta">
-                                    <?= h($x['review_type_name'] ?: 'No type') ?> &middot; <?= h(date('d M Y', strtotime((string)$x['assigned_at']))) ?>
+                                    <?= h($x['review_type_name'] ?: 'No type') ?> | <?= h(date('d M Y', strtotime((string)$x['assigned_at']))) ?>
                                 </span>
                                 <?php if (!empty($x['review_id'])): ?>
                                     <span class="badge badge-success">Done</span>
@@ -1007,7 +1007,7 @@ if ($criteria_cohort !== '')  $crit_base['criteria_cohort'] = $criteria_cohort;
                         <td><strong><?= h($rev['full_name']) ?></strong></td>
                         <td><?= h($rev['email']) ?></td>
                         <td><span class="badge badge-secondary"><?= h($rev['role']) ?></span></td>
-                        <td><?= $rTot ?> assigned &middot; <?= $rDone ?> done</td>
+                        <td><?= $rTot ?> assigned | <?= $rDone ?> done</td>
                         <td>
                             <?php if ($rev['in_pool']): ?>
                                 <?= !empty($rev['added_at']) ? h(date('d M Y', strtotime((string)$rev['added_at']))) : '' ?>
@@ -1058,7 +1058,7 @@ if ($criteria_cohort !== '')  $crit_base['criteria_cohort'] = $criteria_cohort;
                         <input type="checkbox" class="mr-check pool-check" name="user_ids[]" value="<?= (int)$u['user_id'] ?>">
                         <span class="pool-item-text">
                             <span class="pool-item-name"><?= h($u['full_name']) ?></span>
-                            <span class="pool-item-meta"><?= h($u['role']) ?> &middot; <?= h($u['email']) ?></span>
+                            <span class="pool-item-meta"><?= h($u['role']) ?> | <?= h($u['email']) ?></span>
                         </span>
                     </label>
                     <?php endforeach; ?>
@@ -1506,7 +1506,7 @@ if ($criteria_cohort !== '')  $crit_base['criteria_cohort'] = $criteria_cohort;
                         <td><?= !empty($c['opportunity_id']) ? '<span class="badge badge-info">' . h($rcs_options['opps'][(int)$c['opportunity_id']] ?? '#' . (int)$c['opportunity_id']) . '</span>' : '<span class="note">All</span>' ?></td>
                         <td><?= !empty($c['cohort_id']) ? '<span class="badge badge-purple">' . h($rcs_options['cohorts'][(int)$c['cohort_id']] ?? '#' . (int)$c['cohort_id']) . '</span>' : '<span class="note">All</span>' ?></td>
                         <td class="text-center"><span class="badge badge-info"><?= number_format((float)$c['max_score'],2) ?></span></td>
-                        <td class="text-center"><span class="badge badge-secondary">×<?= number_format((float)$c['weight'],1) ?></span></td>
+                        <td class="text-center"><span class="badge badge-secondary">x<?= number_format((float)$c['weight'],1) ?></span></td>
                         <td class="text-center">
                             <?= (int)$c['is_active']===1
                                 ? '<span class="badge badge-success">Active</span>'
@@ -1613,7 +1613,7 @@ if ($criteria_cohort !== '')  $crit_base['criteria_cohort'] = $criteria_cohort;
                 <div class="form-group full">
                     <label class="form-label">Scoring Guide <span class="mr-opt">(optional)</span></label>
                     <textarea name="description" class="form-control" rows="3"
-                              placeholder="e.g. 1–3: Minimal; 4–6: Moderate; 7–10: Exceptional..."><?= h($edit_criteria['description'] ?? '') ?></textarea>
+                              placeholder="e.g. 1-3: Minimal; 4-6: Moderate; 7-10: Exceptional..."><?= h($edit_criteria['description'] ?? '') ?></textarea>
                 </div>
                 <div class="form-group">
                     <label class="form-label">Weight</label>
@@ -1892,7 +1892,7 @@ function updateAppCount(shown, total) {
         total = asg.apps.filter(i => !i.querySelector('.asg-app-check').disabled).length;
     }
     const sel = document.querySelectorAll('.asg-app-check:checked').length;
-    el.textContent = total ? `${shown} of ${total} shown · ${sel} selected` : '';
+    el.textContent = total ? `${shown} of ${total} shown | ${sel} selected` : '';
 }
 
 function filterRevs() {
@@ -1928,7 +1928,7 @@ function refreshAssign() {
     if (ready) {
         const rtLabel = document.querySelector('label[for="' + rt.id + '"] .rt-tile-name')?.textContent || rt.value;
         const coLabel = asg.cohort.options[asg.cohort.selectedIndex].text.split(' - ')[0].trim();
-        asg.summary.textContent = `${rtLabel} · ${coLabel} · ${nApps} applicant${nApps !== 1 ? 's' : ''} × ${nRevs} reviewer${nRevs !== 1 ? 's' : ''} = ${nApps * nRevs} assignment${nApps * nRevs !== 1 ? 's' : ''}`;
+        asg.summary.textContent = `${rtLabel} | ${coLabel} | ${nApps} applicant${nApps !== 1 ? 's' : ''} x ${nRevs} reviewer${nRevs !== 1 ? 's' : ''} = ${nApps * nRevs} assignment${nApps * nRevs !== 1 ? 's' : ''}`;
         asg.summary.style.display = 'inline';
     } else {
         asg.summary.style.display = 'none';

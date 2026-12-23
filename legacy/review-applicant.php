@@ -685,7 +685,7 @@ require_once 'includes/header.php';
             <h1><i class="fas fa-star-half-alt" aria-hidden="true"></i> Review Application</h1>
             <p>
                 <strong><?= h($app['startup_name'] ?? 'Unnamed Venture') ?></strong>
-                &mdash;
+                -
                 <?= h($app['opportunity_title'] ?? '') ?>
                 <span class="badge <?= h(status_color((string)($app['status'] ?? ''))) ?>"><?= h($app['status'] ?? 'Draft') ?></span>
             </p>
@@ -870,10 +870,10 @@ require_once 'includes/header.php';
                                         <tbody>
                                         <?php foreach ($incubation_programmes as $row): ?>
                                             <tr>
-                                                <td><?= h($row['programme'] ?? '—') ?></td>
-                                                <td><?= h($row['organisation'] ?? '—') ?></td>
-                                                <td><?= h($row['year'] ?? '—') ?></td>
-                                                <td><?= h($row['outcomes'] ?? '—') ?></td>
+                                                <td><?= h($row['programme'] ?? '-') ?></td>
+                                                <td><?= h($row['organisation'] ?? '-') ?></td>
+                                                <td><?= h($row['year'] ?? '-') ?></td>
+                                                <td><?= h($row['outcomes'] ?? '-') ?></td>
                                             </tr>
                                         <?php endforeach; ?>
                                         </tbody>
@@ -931,12 +931,12 @@ require_once 'includes/header.php';
                                     <tbody>
                                     <?php foreach ($founders as $row): ?>
                                         <tr>
-                                            <td><?= h($row['name'] ?? '—') ?></td>
-                                            <td><?= h($row['role'] ?? '—') ?></td>
-                                            <td><?= h($row['gender'] ?? '—') ?></td>
-                                            <td><?= h($row['shareholding'] ?? '—') ?></td>
-                                            <td><?= h($row['full_time'] ?? '—') ?></td>
-                                            <td><?= h($row['pwd_status'] ?? '—') ?></td>
+                                            <td><?= h($row['name'] ?? '-') ?></td>
+                                            <td><?= h($row['role'] ?? '-') ?></td>
+                                            <td><?= h($row['gender'] ?? '-') ?></td>
+                                            <td><?= h($row['shareholding'] ?? '-') ?></td>
+                                            <td><?= h($row['full_time'] ?? '-') ?></td>
+                                            <td><?= h($row['pwd_status'] ?? '-') ?></td>
                                         </tr>
                                     <?php endforeach; ?>
                                     </tbody>
@@ -959,10 +959,10 @@ require_once 'includes/header.php';
                                     <tbody>
                                     <?php foreach ($other_team_members as $row): ?>
                                         <tr>
-                                            <td><?= h($row['name'] ?? '—') ?></td>
-                                            <td><?= h($row['role'] ?? '—') ?></td>
-                                            <td><?= h($row['gender'] ?? '—') ?></td>
-                                            <td><?= h($row['pwd_status'] ?? '—') ?></td>
+                                            <td><?= h($row['name'] ?? '-') ?></td>
+                                            <td><?= h($row['role'] ?? '-') ?></td>
+                                            <td><?= h($row['gender'] ?? '-') ?></td>
+                                            <td><?= h($row['pwd_status'] ?? '-') ?></td>
                                         </tr>
                                     <?php endforeach; ?>
                                     </tbody>
@@ -1131,12 +1131,12 @@ require_once 'includes/header.php';
                                     <tbody>
                                     <?php foreach ($external_funding_details as $row): ?>
                                         <tr>
-                                            <td><?= h($row['funder'] ?? '—') ?></td>
-                                            <td><?= h($row['type'] ?? '—') ?></td>
-                                            <td><?= h($row['amount'] ?? '—') ?></td>
-                                            <td><?= h($row['currency'] ?? '—') ?></td>
-                                            <td><?= h($row['year'] ?? '—') ?></td>
-                                            <td><?= h($row['status'] ?? '—') ?></td>
+                                            <td><?= h($row['funder'] ?? '-') ?></td>
+                                            <td><?= h($row['type'] ?? '-') ?></td>
+                                            <td><?= h($row['amount'] ?? '-') ?></td>
+                                            <td><?= h($row['currency'] ?? '-') ?></td>
+                                            <td><?= h($row['year'] ?? '-') ?></td>
+                                            <td><?= h($row['status'] ?? '-') ?></td>
                                         </tr>
                                     <?php endforeach; ?>
                                     </tbody>

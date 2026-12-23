@@ -590,7 +590,7 @@ if (isset($_GET['edit'])) {
                                                 (string) $cohort['tagline'],
                                                 0,
                                                 90,
-                                                '…'
+                                                '...'
                                             )) ?>
                                         </div>
                                     <?php endif; ?>
@@ -737,7 +737,7 @@ if (isset($_GET['edit'])) {
                 id="cohortModalClose"
                 aria-label="Close cohort modal"
             >
-                &times;
+                <i class="fas fa-times" aria-hidden="true"></i>
             </button>
         </header>
 
@@ -1222,8 +1222,8 @@ if (isset($_GET['edit'])) {
 
             submitText.textContent =
                 fields.id.value
-                    ? 'Updating…'
-                    : 'Saving…';
+                    ? 'Updating...'
+                    : 'Saving...';
         }
     );
 

@@ -367,7 +367,7 @@ foreach ($reviewTypes as $rt) {
             <h1><i class="fas fa-user-check" aria-hidden="true"></i>
                 <?= e($reviewer['full_name'] ?: ('User #' . $reviewerId)) ?>
             </h1>
-            <p>Reviewer Score Detail &mdash; <?= e($activeTabName) ?> &middot; Reviewer #<?= $reviewerId ?> &middot; <?= e($reviewer['email'] ?? '-') ?></p>
+            <p>Reviewer Score Detail - <?= e($activeTabName) ?> | Reviewer #<?= $reviewerId ?> | <?= e($reviewer['email'] ?? '-') ?></p>
         </div>
         <div class="hero-actions">
             <a href="progress-board" class="btn">
@@ -567,7 +567,7 @@ foreach ($reviewTypes as $rt) {
         <div class="mrs-chips">
             <span class="badge badge-secondary">
                 <i class="fas fa-search"></i> "<?= e($search) ?>"
-                <a href="<?= e(tabUrl($reviewerId,$activeTab)) ?>">×</a>
+                <a aria-label="Remove filter" href="<?= e(tabUrl($reviewerId,$activeTab)) ?>"><i class="fas fa-times" aria-hidden="true"></i></a>
             </span>
         </div>
         <?php endif; ?>
@@ -575,7 +575,7 @@ foreach ($reviewTypes as $rt) {
         <!-- Meta bar -->
         <div class="mrs-meta">
             <span><strong><?= $totalRows ?></strong> startup<?= $totalRows !== 1 ? 's' : '' ?><?= $search !== '' ? ' matching "'.e($search).'"' : '' ?> in <em><?= e($activeTabName) ?></em></span>
-            <span>Showing <?= $fromRow ?>-<?= $toRow ?> &middot; Page <strong><?= $page ?></strong> of <strong><?= $totalPages ?></strong></span>
+            <span>Showing <?= $fromRow ?>-<?= $toRow ?> | Page <strong><?= $page ?></strong> of <strong><?= $totalPages ?></strong></span>
         </div>
 
         <!-- Score table -->

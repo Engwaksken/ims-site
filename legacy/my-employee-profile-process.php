@@ -28,7 +28,7 @@ employee_ensure_contract_types($conn);
 $is_hr_manager = ims_allowed('hr.manage', ['Administrator', 'HR'], 'Manage HR operations: employee directory, reminders, policies');
 
 /* ---------------------------------------------------------------
-   Fetch existing record (if any) � no edit restriction on status
+   Fetch existing record (if any) - no edit restriction on status
 --------------------------------------------------------------- */
 $check  = $conn->query("SELECT * FROM employee_directory WHERE user_id = " . (int)$user_id);
 $existing = $check ? $check->fetch_assoc() : null;
@@ -133,8 +133,8 @@ if (!is_dir($upload_dir)) {
 
 /* ---------------------------------------------------------------
    Handle file uploads
-   � New file  ? validate, move, store new path
-   � No upload ? preserve the previously stored path
+   - New file  ? validate, move, store new path
+   - No upload ? preserve the previously stored path
 --------------------------------------------------------------- */
 $file_fields = [
     'academic_documents' => 'academic_documents_path',
@@ -279,15 +279,15 @@ if ($is_submit) {
 
 /* ---------------------------------------------------------------
    Determine new status
-   � Approved profiles that are re-submitted go back to Submitted
-   � Save Draft always forces Draft
+   - Approved profiles that are re-submitted go back to Submitted
+   - Save Draft always forces Draft
 --------------------------------------------------------------- */
 if ($is_submit) {
     $status = 'Submitted';
 } else {
     /* Keep current status for drafts that were previously approved,
        so a plain "Save Draft" on an approved profile doesn't
-       accidentally reset it � use 'Draft' only when it was already
+       accidentally reset it - use 'Draft' only when it was already
        Draft / Rejected / new. */
     $prev_status = $existing['status'] ?? '';
     $status = in_array($prev_status, ['Approved', 'Submitted']) ? $prev_status : 'Draft';
@@ -295,11 +295,11 @@ if ($is_submit) {
 
 /* ---------------------------------------------------------------
    Re-approval of changed Approved profiles (business rule)
-   � Any change to an Approved profile - "Submit" or "Save Draft" -
+   - Any change to an Approved profile - "Submit" or "Save Draft" -
      sends it back to HR: status becomes Submitted, which is the
      status the HR approve/reject actions in employees-list.php act on.
-   � Saves with no field differences keep the profile Approved.
-   � Each changed field is recorded in employee_directory_history.
+   - Saves with no field differences keep the profile Approved.
+   - Each changed field is recorded in employee_directory_history.
 --------------------------------------------------------------- */
 $profile_changes = [];
 

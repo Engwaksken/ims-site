@@ -210,7 +210,7 @@ $current_year = date('Y');
                 <div class="cell-muted">
                     <?php if (empty($profile['supervisor_name'])): ?>
                         <span class="pa-warn"><i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
-                        No supervisor assigned &mdash; contact HR.</span>
+                        No supervisor assigned. Contact HR.</span>
                     <?php else: ?>
                         Assigned from your employee profile.
                     <?php endif; ?>
@@ -271,7 +271,7 @@ $current_year = date('Y');
     <div class="modal-card pa-modal-card">
         <div class="modal-head">
             <h3><i class="fas fa-print" aria-hidden="true"></i> Appraisal Preview</h3>
-            <button type="button" class="modal-close" onclick="closeModal()" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close" onclick="closeModal()" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body pa-print" id="modalBody"></div>
         <div class="modal-actions pa-modal-foot">
@@ -621,7 +621,7 @@ function generatePreview() {
             function ratingCells(chosen, bg) {
                 return [1,2,3,4,5].map(n => `
                     <td class="ap-rating-cell" style="background:${bg}">
-                        ${parseInt(chosen) === n ? '\u2713' : ''}
+                        ${parseInt(chosen) === n ? '<i class="fas fa-check" aria-hidden="true"></i>' : ''}
                     </td>`).join('');
             }
 

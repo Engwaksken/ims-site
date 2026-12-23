@@ -121,7 +121,7 @@ $editDependencies = normalizeListField($edit_milestone['dependencies'] ?? '');
     <div class="modal-content" style="max-width: 980px;">
         <div class="modal-header">
             <h3><i class="fas fa-plus"></i> Add New Milestone</h3>
-            <span class="close" onclick="closeModal('addMilestoneModal')">&times;</span>
+            <span class="close" onclick="closeModal('addMilestoneModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
 
         <div class="modal-body">
@@ -309,7 +309,7 @@ $editDependencies = normalizeListField($edit_milestone['dependencies'] ?? '');
     <div class="modal-content" style="max-width: 980px;">
         <div class="modal-header">
             <h3><i class="fas fa-edit"></i> Edit Milestone</h3>
-            <span class="close" onclick="closeModal('editMilestoneModal')">&times;</span>
+            <span class="close" onclick="closeModal('editMilestoneModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
 
         <div class="modal-body">
@@ -521,7 +521,7 @@ $editDependencies = normalizeListField($edit_milestone['dependencies'] ?? '');
     <div class="modal-content" style="max-width:500px;">
         <div class="modal-header">
             <h3 style="color:#E74C3C;"><i class="fas fa-exclamation-triangle"></i> Confirm Deletion</h3>
-            <span class="close" onclick="closeModal('deleteModal')">&times;</span>
+            <span class="close" onclick="closeModal('deleteModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
 
         <div class="modal-body">

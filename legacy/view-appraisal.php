@@ -513,7 +513,7 @@ function fmt_date(?string $d): string {
             <!-- Overall manager comment -->
             <div class="form-group va-overall">
                 <label class="form-label">Overall Manager Comment</label>
-                <textarea name="mgr_overall_comment" class="form-control" rows="4" placeholder="Summarise your overall assessment&hellip;"><?= htmlspecialchars($appraisal['mgr_overall_comment'] ?? '') ?></textarea>
+                <textarea name="mgr_overall_comment" class="form-control" rows="4" placeholder="Summarise your overall assessment..."><?= htmlspecialchars($appraisal['mgr_overall_comment'] ?? '') ?></textarea>
             </div>
 
             <div class="actions va-review-actions">

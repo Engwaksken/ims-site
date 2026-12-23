@@ -204,10 +204,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
 
         $comment = 'Details edited: ' . implode('; ', array_map(
-            static fn(array $c): string => mb_strimwidth($c['label'], 0, 60, '…') . ' (was: ' . mb_strimwidth($c['from'] !== '' ? $c['from'] : 'blank', 0, 60, '…') . ')',
+            static fn(array $c): string => mb_strimwidth($c['label'], 0, 60, '...') . ' (was: ' . mb_strimwidth($c['from'] !== '' ? $c['from'] : 'blank', 0, 60, '...') . ')',
             $changes
         ));
-        $comment = mb_strimwidth($comment, 0, 250, '…');
+        $comment = mb_strimwidth($comment, 0, 250, '...');
 
         $inTransaction = false;
         try {
@@ -273,7 +273,7 @@ $public = dirname(__DIR__) . '/public';
 <div class="page-hero">
     <div>
         <h1><i class="fas fa-pen" aria-hidden="true"></i> Edit application details</h1>
-        <p><?= af_e($reference) ?> &middot; <?= af_e(($app['contact_person'] ?? '') ?: ($app['startup_name'] ?? '')) ?> &middot; <?= af_e($app['opportunity_title'] ?? '') ?></p>
+        <p><?= af_e($reference) ?> | <?= af_e(($app['contact_person'] ?? '') ?: ($app['startup_name'] ?? '')) ?> | <?= af_e($app['opportunity_title'] ?? '') ?></p>
     </div>
     <div class="hero-actions">
         <a href="<?= af_e($viewUrl) ?>" class="btn"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back to application</a>

@@ -609,7 +609,7 @@ if (!function_exists('appt_format_range')) {
             return $start;
         }
 
-        return date('D j M Y, H:i', $s) . ' – ' . (date('Y-m-d', $s) === date('Y-m-d', $e) ? date('H:i', $e) : date('D j M Y, H:i', $e));
+        return date('D j M Y, H:i', $s) . ' - ' . (date('Y-m-d', $s) === date('Y-m-d', $e) ? date('H:i', $e) : date('D j M Y, H:i', $e));
     }
 }
 
@@ -720,7 +720,7 @@ if (!function_exists('appt_notify_released')) {
             if (!$other) {
                 continue;
             }
-            $what = $other['title'] . ' · ' . appt_format_range((string)$other['start_at'], (string)$other['end_at']);
+            $what = $other['title'] . ' | ' . appt_format_range((string)$other['start_at'], (string)$other['end_at']);
             $names = appt_name_list(array_values(array_filter($other['participants'], static fn($p) => in_array((int)$p['user_id'], $userIds, true))));
             $audience = array_map(static fn($p) => (int)$p['user_id'], appt_people($other, ['Pending', 'Accepted']));
 
@@ -843,7 +843,7 @@ if (!function_exists('appt_create')) {
             $invitees = appt_people($appt, null, $requesterId);
             $when = appt_format_range($start, $end);
             $group = count($invitees) > 1 ? ' (with ' . count($invitees) . ' invitees)' : '';
-            appt_notify(array_column($invitees, 'user_id'), 'Appointment request', $appt['requester_name'] . ' asked to meet' . $group . ': ' . $title . ' · ' . $when, 'info', $id);
+            appt_notify(array_column($invitees, 'user_id'), 'Appointment request', $appt['requester_name'] . ' asked to meet' . $group . ': ' . $title . ' | ' . $when, 'info', $id);
             appt_email(
                 appt_recipients($invitees),
                 'Appointment request: ' . $title,
@@ -941,7 +941,7 @@ if (!function_exists('appt_accept')) {
 
         // Tell whoever set this time, and the organiser.
         $tell = array_diff([appt_proposer_id($appt), (int)$appt['requester_id']], [$userId]);
-        appt_notify($tell, 'Appointment accepted', $me['full_name'] . ' accepted: ' . $appt['title'] . ' · ' . $when, 'success', $appointmentId);
+        appt_notify($tell, 'Appointment accepted', $me['full_name'] . ' accepted: ' . $appt['title'] . ' | ' . $when, 'success', $appointmentId);
 
         if ($appt['status'] === 'Accepted') {
             // Calendar invites to those who have just become busy.
@@ -949,7 +949,7 @@ if (!function_exists('appt_accept')) {
             appt_email_invite($appt, 'REQUEST', $people);
             if (!$wasAccepted) {
                 $others = array_column(appt_people($appt, ['Accepted'], $userId), 'user_id');
-                appt_notify($others, 'Appointment confirmed', $appt['title'] . ' · ' . $when . ' is confirmed.', 'success', $appointmentId);
+                appt_notify($others, 'Appointment confirmed', $appt['title'] . ' | ' . $when . ' is confirmed.', 'success', $appointmentId);
             }
         }
         appt_notify_released($conn, $released);
@@ -1009,7 +1009,7 @@ if (!function_exists('appt_decline')) {
         }
 
         $appt = appt_find($conn, $appointmentId) ?? $appt;
-        $what = $appt['title'] . ' · ' . appt_format_range((string)$appt['start_at'], (string)$appt['end_at']);
+        $what = $appt['title'] . ' | ' . appt_format_range((string)$appt['start_at'], (string)$appt['end_at']);
         $reason = $note !== '' ? "\nReason: " . $note : '';
         $tell = array_diff([appt_proposer_id($appt), (int)$appt['requester_id']], [$userId]);
         appt_notify($tell, 'Appointment declined', $me['full_name'] . ' declined: ' . $what . $reason, 'warning', $appointmentId);
@@ -1180,7 +1180,7 @@ if (!function_exists('appt_cancel')) {
         $reason = $note !== '' ? "\nReason: " . $note : '';
         $status = (string)$appt['status'];
         $wasAccepted = $status === 'Accepted';
-        $what = $appt['title'] . ' · ' . appt_format_range((string)$appt['start_at'], (string)$appt['end_at']);
+        $what = $appt['title'] . ' | ' . appt_format_range((string)$appt['start_at'], (string)$appt['end_at']);
         $now = date('Y-m-d H:i:s');
 
         // Invitees still in apart from me: if none, withdrawing ends the appointment.
@@ -1306,7 +1306,7 @@ if (!function_exists('appt_dispatch_reminders')) {
 
             $with = appt_name_list(appt_people($appt, ['Accepted'], $userId));
             $when = appt_format_range((string)$appt['start_at'], (string)$appt['end_at']);
-            appt_notify([$userId], 'Appointment reminder', $appt['title'] . ($with !== '' ? ' with ' . $with : '') . ' · ' . $when, 'warning', $id);
+            appt_notify([$userId], 'Appointment reminder', $appt['title'] . ($with !== '' ? ' with ' . $with : '') . ' | ' . $when, 'warning', $id);
             appt_email(
                 appt_recipients([$me]),
                 'Reminder: ' . $appt['title'] . ' (' . date('D j M, H:i', strtotime((string)$appt['start_at'])) . ')',

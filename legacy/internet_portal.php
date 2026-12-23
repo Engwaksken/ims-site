@@ -105,7 +105,7 @@ html:root {
         if (!empty($heroEvent['start_time'])) {
             $timeLabel = date('g:i A', strtotime($heroEvent['start_time']));
             if (!empty($heroEvent['end_time'])) {
-                $timeLabel .= ' – ' . date('g:i A', strtotime($heroEvent['end_time']));
+                $timeLabel .= ' - ' . date('g:i A', strtotime($heroEvent['end_time']));
             }
         }
         $daysUntil  = !empty($heroEvent['event_date'])
@@ -116,7 +116,7 @@ html:root {
 
         /* Build a one-line meta summary for hero-sub when no description */
         $metaParts = array_filter([$dateLabel, $timeLabel, $heroEvent['venue'] ?? '']);
-        $heroSubFallback = implode('  ·  ', $metaParts);
+        $heroSubFallback = implode('  |  ', $metaParts);
     }
     ?>
 
@@ -133,7 +133,7 @@ html:root {
                         <i class="fas <?= h($eventIcon) ?>"></i>
                         <?= h($eventType) ?>
                         <?php if ($eventCount > 1): ?>
-                            &nbsp;·&nbsp; <?= $eventCount ?> Upcoming
+                            &nbsp;|&nbsp; <?= $eventCount ?> Upcoming
                         <?php endif; ?>
                     <?php else: ?>
                         <i class="fas fa-wifi"></i>
@@ -141,14 +141,14 @@ html:root {
                     <?php endif; ?>
                 </div>
 
-                <!-- Heading — mirrors opportunities h1 + .opp-hero-accent -->
+                <!-- Heading - mirrors opportunities h1 + .opp-hero-accent -->
                 <?php if ($heroEvent): ?>
                 <h1 id="heroTitle">
                     <?= h($heroEvent['event_title'] ?? $brandEvent) ?><br>
                     <span class="hero-accent" id="heroMeta">
                         <?php if ($dateLabel): ?>
                             <?= h($dateLabel) ?>
-                            <?= $timeLabel ? '&nbsp;·&nbsp;' . h($timeLabel) : '' ?>
+                            <?= $timeLabel ? '&nbsp;|&nbsp;' . h($timeLabel) : '' ?>
                         <?php else: ?>
                             <?= h($brandEvent) ?>
                         <?php endif; ?>
@@ -266,7 +266,7 @@ html:root {
         $tl = '';
         if (!empty($ev['start_time'])) {
             $tl = date('g:i A', strtotime($ev['start_time']));
-            if (!empty($ev['end_time'])) $tl .= ' – ' . date('g:i A', strtotime($ev['end_time']));
+            if (!empty($ev['end_time'])) $tl .= ' - ' . date('g:i A', strtotime($ev['end_time']));
         }
         $du = !empty($ev['event_date'])
             ? (int)(new DateTime())->diff(new DateTime($ev['event_date']))->days
@@ -481,7 +481,7 @@ html:root {
                             <?php foreach ($plans as $plan): ?>
                             <option value="<?= (int)$plan['id'] ?>"
                                 <?= isset($_POST['plan_id']) && (int)$_POST['plan_id'] === (int)$plan['id'] ? 'selected' : '' ?>>
-                                <?= h($plan['plan_name']) ?> – UGX <?= number_format((float)$plan['final_price']) ?>
+                                <?= h($plan['plan_name']) ?> - UGX <?= number_format((float)$plan['final_price']) ?>
                             </option>
                             <?php endforeach; ?>
                         </select>
@@ -575,7 +575,7 @@ html:root {
 
     <!-- ── Footer ───────────────────────────────────────────────────────── -->
     <div class="portal-footer">
-        <span>&copy; <?= date('Y') ?> <?= h($brandName) ?> – WiFi Portal</span>
+        <span>&copy; <?= date('Y') ?> <?= h($brandName) ?> | WiFi Portal</span>
 
         <?php if ($clientMac): ?>
         <span class="footer-mac">
@@ -769,7 +769,7 @@ document.getElementById('portalForm')?.addEventListener('submit', function (e) {
                 // Update accent meta line
                 if (metaEl) {
                     let meta = ev.dateLabel || '';
-                    if (ev.timeLabel) meta += (meta ? '  \u00b7  ' : '') + ev.timeLabel;
+                    if (ev.timeLabel) meta += (meta ? '  |  ' : '') + ev.timeLabel;
                     metaEl.textContent = meta || <?= json_encode($brandEvent, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
                 }
                 // Update description

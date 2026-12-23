@@ -30,7 +30,7 @@
         box.setAttribute('aria-label', 'Install this app');
         box.innerHTML = '<strong>Install this app</strong><span>Tap the <b>Share</b> button '
             + '<i class="fas fa-arrow-up-from-bracket" aria-hidden="true"></i> in Safari, then choose '
-            + '<b>Add to Home Screen</b>.</span><button type="button" class="pwa-ios-hint-close" aria-label="Close">&times;</button>';
+            + '<b>Add to Home Screen</b>.</span><button type="button" class="pwa-ios-hint-close" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>';
         document.body.appendChild(box);
         box.querySelector('button').addEventListener('click', function () { box.remove(); btn.focus(); });
         box.querySelector('button').focus();

@@ -248,7 +248,7 @@ while ($d = $donorRes->fetch_assoc()) {
                             <td>
                                 <?= $p['start_date'] && $p['end_date']
                                     ? date('M Y',strtotime($p['start_date'])).' - '.date('M Y',strtotime($p['end_date']))
-                                    : '—'; ?>
+                                    : '-'; ?>
                             </td>
                             <td>
                                 <?php $badge=['Ongoing'=>'success','Completed'=>'info','Pending'=>'warning','Cancelled'=>'danger'][$p['status']]; ?>

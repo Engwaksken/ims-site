@@ -119,7 +119,7 @@ $faviconType = strtolower(pathinfo($faviconFile, PATHINFO_EXTENSION)) === 'ico' 
                 <a href="forgot-password">Forgot your password?</a>
             </div>
             <div class="login-forgot">
-                <a href="privacy-policy">Privacy policy</a> &middot; <a href="terms-of-service">Terms</a> &middot; <a href="delete-account">Delete account</a>
+                <a href="privacy-policy">Privacy policy</a> | <a href="terms-of-service">Terms</a> | <a href="delete-account">Delete account</a>
             </div>
 
             <div class="login-install">

@@ -95,12 +95,12 @@ auth_layout_start('Delete Account', 'Delete your account');
                         </div>
                         <button type="submit" class="btn btn-danger btn-block"><i class="fas fa-user-slash" aria-hidden="true"></i> Delete my account</button>
                     </form>
-                    <div class="auth-links"><a href="user-profile">Keep my account</a> &middot; <a href="privacy-policy">Privacy policy</a></div>
+                    <div class="auth-links"><a href="user-profile">Keep my account</a> | <a href="privacy-policy">Privacy policy</a></div>
                 <?php else: ?>
                     <p><strong>How to delete it</strong></p>
                     <p class="auth-intro" style="text-align:left">Sign in, open <strong>My Profile &gt; Account Status</strong> and choose <strong>Delete my account</strong>, or sign in and come back to this page.</p>
                     <a href="login" class="btn btn-primary btn-block"><i class="fas fa-sign-in-alt" aria-hidden="true"></i> Sign in</a>
-                    <div class="auth-links"><a href="forgot-password">Forgot your password?</a> &middot; <a href="privacy-policy">Privacy policy</a></div>
+                    <div class="auth-links"><a href="forgot-password">Forgot your password?</a> | <a href="privacy-policy">Privacy policy</a></div>
                 <?php endif; ?>
             <?php endif; ?>
 <?php auth_layout_end(); ?>

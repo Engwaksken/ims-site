@@ -387,7 +387,7 @@ function pf_set_lead(mysqli $conn, string $type, int $id, int $leadId, int $uid)
         'siii',
         [$type, $id, $leadId ?: null, $uid]
     );
-    $label = trim(($ent['code'] ? $ent['code'] . ' · ' : '') . $ent['name']);
+    $label = trim(($ent['code'] ? $ent['code'] . ' | ' : '') . $ent['name']);
     if ($leadId && $leadId !== $old) {
         $u = hr_users_by_ids($conn, [$leadId])[0] ?? null;
         if ($u) {
@@ -422,7 +422,7 @@ function pf_add_followup(mysqli $conn, array $post, int $uid, bool $viewAll): ar
     if (!$fid) {
         return hr_result(false, 'The follow-up could not be saved.');
     }
-    $label = trim(($ent['code'] ? $ent['code'] . ' · ' : '') . $ent['name']);
+    $label = trim(($ent['code'] ? $ent['code'] . ' | ' : '') . $ent['name']);
     if ($owner && $owner !== $uid) {
         $u = hr_users_by_ids($conn, [$owner])[0] ?? null;
         if ($u) {

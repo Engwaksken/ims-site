@@ -205,7 +205,7 @@ if (isset($_POST['bulk_delete'])) {
         hv_redirect('No visitors selected.', false);
     }
 
-    // Sanitise IDs – keep only positive integers
+    // Sanitise IDs - keep only positive integers
     $ids = array_filter(array_map('intval', $_POST['selected_visitors']), fn($id) => $id > 0);
     if (empty($ids)) {
         hv_redirect('No valid visitor IDs provided.', false);
@@ -541,7 +541,7 @@ $org";
              . '<p>Thank you for visiting <strong>' . $esc($org) . '</strong>. It was a pleasure to welcome you, and we hope to see you again soon.</p>'
              . '<p>If you would like to know more about membership, co-working space, events or programmes, simply reply to this email.</p>'
              . '<p>Kind regards,<br>' . $esc($org) . '</p>'
-             . ($contact ? '<p style="color:#6b7280;font-size:13px">' . implode(' &middot; ', $contact) . '</p>' : '');
+             . ($contact ? '<p style="color:#6b7280;font-size:13px">' . implode(' | ', $contact) . '</p>' : '');
     if (function_exists('email_wrapper')) {
         $html = email_wrapper($html);
     }
@@ -563,6 +563,6 @@ $org";
 }
 
 // -----------------------------------------------------------------------------
-// Fallback — no recognised action
+// Fallback - no recognised action
 // -----------------------------------------------------------------------------
 hv_redirect('Invalid or unrecognised action.', false);

@@ -411,7 +411,7 @@ $fixed_tab = $on_partners || isset($_GET['edit_donor']) || isset($_GET['view_don
     <div class="modal-content">
         <div class="modal-header">
             <h3>Add New Donor</h3>
-            <span class="close" onclick="closeModal('addDonorModal')">&times;</span>
+            <span class="close" onclick="closeModal('addDonorModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="POST" action="includes/donors-partners-process.php" enctype="multipart/form-data">
@@ -470,7 +470,7 @@ $fixed_tab = $on_partners || isset($_GET['edit_donor']) || isset($_GET['view_don
     <div class="modal-content">
         <div class="modal-header">
             <h3>Edit Donor</h3>
-            <span class="close" onclick="closeModal('editDonorModal')">&times;</span>
+            <span class="close" onclick="closeModal('editDonorModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <?php if ($edit_donor): ?>
@@ -539,7 +539,7 @@ $fixed_tab = $on_partners || isset($_GET['edit_donor']) || isset($_GET['view_don
     <div class="modal-content" style="max-width: 900px;">
         <div class="modal-header">
             <h3>Donor Details</h3>
-            <span class="close" onclick="closeModal('viewDonorModal')">&times;</span>
+            <span class="close" onclick="closeModal('viewDonorModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <?php if ($view_donor): ?>
@@ -727,7 +727,7 @@ $fixed_tab = $on_partners || isset($_GET['edit_donor']) || isset($_GET['view_don
     <div class="modal-content">
         <div class="modal-header">
             <h3>Add New Partner</h3>
-            <span class="close" onclick="closeModal('addPartnerModal')">&times;</span>
+            <span class="close" onclick="closeModal('addPartnerModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
 
         <div class="modal-body">
@@ -814,7 +814,7 @@ $fixed_tab = $on_partners || isset($_GET['edit_donor']) || isset($_GET['view_don
     <div class="modal-content">
         <div class="modal-header">
             <h3>Edit Partner</h3>
-            <span class="close" onclick="closeModal('editPartnerModal')">&times;</span>
+            <span class="close" onclick="closeModal('editPartnerModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
 
         <div class="modal-body">
@@ -924,7 +924,7 @@ $fixed_tab = $on_partners || isset($_GET['edit_donor']) || isset($_GET['view_don
     <div class="modal-content" style="max-width: 900px;">
         <div class="modal-header">
             <h3>Partner Details</h3>
-            <span class="close" onclick="closeModal('viewPartnerModal')">&times;</span>
+            <span class="close" onclick="closeModal('viewPartnerModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <?php if ($view_partner): ?>
@@ -1132,7 +1132,7 @@ $fixed_tab = $on_partners || isset($_GET['edit_donor']) || isset($_GET['view_don
     <div class="modal-content" style="max-width: 500px;">
         <div class="modal-header">
             <h3 class="dp-danger-title"><i class="fas fa-exclamation-triangle"></i> Confirm Deletion</h3>
-            <span class="close" onclick="closeModal('deleteDonorModal')">&times;</span>
+            <span class="close" onclick="closeModal('deleteDonorModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <p class="dp-confirm-text">
@@ -1161,7 +1161,7 @@ $fixed_tab = $on_partners || isset($_GET['edit_donor']) || isset($_GET['view_don
     <div class="modal-content" style="max-width: 500px;">
         <div class="modal-header">
             <h3 class="dp-danger-title"><i class="fas fa-exclamation-triangle"></i> Confirm Deletion</h3>
-            <span class="close" onclick="closeModal('deletePartnerModal')">&times;</span>
+            <span class="close" onclick="closeModal('deletePartnerModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <p class="dp-confirm-text">

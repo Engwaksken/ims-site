@@ -595,7 +595,7 @@ $stats = [
                 <i class="fas fa-rocket"></i>
                 <span id="modalTitle">Add Startup Milestone</span>
             </h3>
-            <span class="close" onclick="closeModal('startupMilestoneModal')">&times;</span>
+            <span class="close" onclick="closeModal('startupMilestoneModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
 
         <div class="modal-body">
@@ -727,7 +727,7 @@ $stats = [
     <div class="modal-content" style="max-width:720px;">
         <div class="modal-header">
             <h3><i class="fas fa-clipboard-check"></i> Generate Field Visit Form</h3>
-            <span class="close" onclick="closeModal('fieldVisitModal')">&times;</span>
+            <span class="close" onclick="closeModal('fieldVisitModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
 
         <div class="modal-body">

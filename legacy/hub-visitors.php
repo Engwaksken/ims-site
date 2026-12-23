@@ -439,7 +439,7 @@ $purposes = ['Meeting','Event','Co-working','Training','Consultation','Tour','In
         </div>
         <?php if ($visitor_total > $per_page): ?>
         <div class="hv-pagination">
-            <span>Showing <?php echo $offset + 1; ?>–<?php echo min($offset + $per_page, $visitor_total); ?> of <?php echo $visitor_total; ?> visitors</span>
+            <span>Showing <?php echo $offset + 1; ?>-<?php echo min($offset + $per_page, $visitor_total); ?> of <?php echo $visitor_total; ?> visitors</span>
             <nav aria-label="Visitor pages">
                 <?php
                 $page_query = $_GET;
@@ -484,7 +484,7 @@ $purposes = ['Meeting','Event','Co-working','Training','Consultation','Tour','In
     <div class="modal-content">
         <div class="modal-header">
             <h3><i class="fas fa-qrcode"></i> Visitor Registration QR Code</h3>
-            <span class="close" onclick="closeModal('qrModal')">&times;</span>
+            <span class="close" onclick="closeModal('qrModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body hv-qr-body">
             <p class="hv-qr-intro">
@@ -516,7 +516,7 @@ $purposes = ['Meeting','Event','Co-working','Training','Consultation','Tour','In
     <div class="modal-content">
         <div class="modal-header">
             <h3><?php echo $edit_visitor ? 'Edit Visitor' : 'Log New Visitor'; ?></h3>
-            <span class="close" onclick="closeModal('addVisitorModal')">&times;</span>
+            <span class="close" onclick="closeModal('addVisitorModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="POST" action="includes/hub-visitors-process.php">

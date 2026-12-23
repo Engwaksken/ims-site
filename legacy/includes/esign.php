@@ -1188,7 +1188,7 @@ if (!function_exists('esg_send')) {
             $conn->query("UPDATE esign_recipients SET status = 'Waiting', signature = NULL, signature_mime = NULL, signed_at = NULL, comments = NULL, ip_address = NULL, user_agent = NULL, notified_at = NULL, reminded_at = NULL, token_hash = NULL, token_expires = NULL WHERE envelope_id = " . $envelopeId);
             $conn->query("UPDATE esign_recipients SET status = 'Pending' WHERE recipient_id = " . (int)$first['recipient_id']);
             $conn->query("UPDATE esign_envelopes SET status = 'In Progress', sent_at = NOW(), completed_at = NULL, updated_at = NOW() WHERE envelope_id = " . $envelopeId);
-            $names = implode(' → ', array_map(static fn($r) => (string)$r['full_name'] . ((int)$r['user_id'] === 0 ? ' <' . $r['email'] . '>' : '') . ' (' . $r['role'] . ')', $recipients));
+            $names = implode(', then ', array_map(static fn($r) => (string)$r['full_name'] . ((int)$r['user_id'] === 0 ? ' <' . $r['email'] . '>' : '') . ' (' . $r['role'] . ')', $recipients));
             esg_log($conn, $envelopeId, $userId, 'Sent', 'Signing order: ' . $names);
             $conn->commit();
         } catch (Throwable $e) {
@@ -1578,7 +1578,7 @@ if (!function_exists('esg_certificate_pdf')) {
             .sig{width:120px;height:44px} .sig img{max-width:115px;max-height:42px}
             .kv td{border:0;padding:2px 4px} .kv td:first-child{color:#64748b;width:120px}
         </style></head><body>'
-            . '<h1>Signing certificate</h1><div class="m">' . esg_h(esg_ref($id)) . ' &middot; generated ' . esg_h(date('j M Y, H:i')) . '</div>'
+            . '<h1>Signing certificate</h1><div class="m">' . esg_h(esg_ref($id)) . ' | generated ' . esg_h(date('j M Y, H:i')) . '</div>'
             . '<h2>Document</h2><table class="kv">'
             . '<tr><td>Title</td><td><strong>' . esg_h($envelope['title']) . '</strong></td></tr>'
             . '<tr><td>File</td><td>' . esg_h($envelope['original_name']) . '</td></tr>'

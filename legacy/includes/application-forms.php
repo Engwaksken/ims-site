@@ -1211,7 +1211,7 @@ if (!function_exists('apf_types')) {
         if ($type === 'group' && is_array($value)) {
             $rows = '';
             foreach ($value as $k => $v) {
-                $rows .= '<tr><th>' . $esc((string)$k) . '</th><td>' . ($v === '' ? '&ndash;' : $esc((string)$v)) . '</td></tr>';
+                $rows .= '<tr><th>' . $esc((string)$k) . '</th><td>' . ($v === '' ? '-' : $esc((string)$v)) . '</td></tr>';
             }
             return '<table class="apf-answer-table">' . $rows . '</table>';
         }
@@ -1551,7 +1551,7 @@ if (!function_exists('apf_types')) {
             . '<p>Our system uses your name and date of birth to identify you across all stages of the programme. If the information you provide does not match from one form to the next, the system will not be able to link your records correctly. This could affect your eligibility, delay your application, or result in your progress not being recognised.</p>'
             . '<p>Consistent data entry is also required for the validity of the programme records and to ensure that all participants are accurately tracked and accounted for.</p>'
             . '<h4>What you must do:</h4>'
-            . '<ul><li>Use your full legal name exactly as you first registered it – do not use nicknames, abbreviations, or alternative spellings.</li>'
+            . '<ul><li>Use your full legal name exactly as you first registered it. Do not use nicknames, abbreviations, or alternative spellings.</li>'
             . '<li>Enter your date of birth in the same format on every form.</li>'
             . '<li>If you have already registered at a previous outreach session, please make sure you remember and use the same name and date of birth you provided at that time.</li>'
             . '<li>This applies to all stages: outreach registration, application form, team application and follow-up / post-event survey.</li></ul>'
@@ -1566,7 +1566,7 @@ if (!function_exists('apf_types')) {
             '<p>By submitting this application, I confirm that the information provided is true and accurate. I grant the Organisation (ITC and Bayimba) permission to review and verify my details solely for the purpose of assessing my eligibility and selecting participants for the Uganda Creatives program.</p>'
             . '<p>I understand that if I am selected, I will be asked to provide a more detailed consent regarding the long-term use of my data for program tracking and impact evaluation.</p>'
             . '<h4>Ye! Community</h4>'
-            . '<p>I hereby confirm that I wish to become a member of the Ye! Community free of charge. The Ye! Community is ITC’s platform connecting young entrepreneurs across its different youth-focused activities and providing access to relevant opportunities, events, resources and support. Training recordings and additional materials may also be made available through the platform. I agree that a profile may be created using the information provided in this form.</p>',
+            . '<p>I hereby confirm that I wish to become a member of the Ye! Community free of charge. The Ye! Community is ITC&#39;s platform connecting young entrepreneurs across its different youth-focused activities and providing access to relevant opportunities, events, resources and support. Training recordings and additional materials may also be made available through the platform. I agree that a profile may be created using the information provided in this form.</p>',
         ]);
         $q[] = apf_q('consent', 'Application Consent Agreement', ['required' => true, 'body' => '<p>I agree to the above terms</p>']);
 
@@ -1640,7 +1640,7 @@ if (!function_exists('apf_types')) {
         $q[] = apf_q('paragraph', 'Feedback, remarks, comments?', ['placeholder' => 'Any comments (optional)', 'help' => 'Use this space for any comments (optional)']);
 
         return [
-            'title' => 'CREATE Craft Sector – Participant Registration Form',
+            'title' => 'CREATE Craft Sector: Participant Registration Form',
             'intro' => '<p><strong>CREATE: Enhancing Skills and Enabling Financial Inclusion for Young Women in the Creative Economy</strong></p>'
                 . '<p>Register your interest to access Craft Sector opportunities under CREATE.</p>',
             'confirmation' => 'Thank you for registering. Please keep your reference number and use the same name and date of birth on every future form.',
@@ -1672,7 +1672,7 @@ if (!function_exists('apf_types')) {
     {
         return [
             'basic'           => ['label' => 'Basic application', 'build' => 'apf_template_basic'],
-            'ysa_cohort_one'  => ['label' => 'YSA Cohort One – CREATE Craft Sector registration', 'build' => 'apf_template_ysa_cohort_one'],
+            'ysa_cohort_one'  => ['label' => 'YSA Cohort One: CREATE Craft Sector registration', 'build' => 'apf_template_ysa_cohort_one'],
         ];
     }
 

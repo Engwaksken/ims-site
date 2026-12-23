@@ -488,7 +488,7 @@ function updateChips(q, feat, urg) {
 function addChip(wrap, label, onRemove) {
   const chip = document.createElement('span');
   chip.className = 'filter-chip';
-  chip.innerHTML = `${escHtml(label)} <button title="Remove filter">×</button>`;
+  chip.innerHTML = `${escHtml(label)} <button title="Remove filter" aria-label="Remove filter"><i class="fas fa-times" aria-hidden="true"></i></button>`;
   chip.querySelector('button').addEventListener('click', onRemove);
   wrap.appendChild(chip);
 }

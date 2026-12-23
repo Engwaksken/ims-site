@@ -266,7 +266,7 @@ function jobs_format_salary(array $job): ?array
     $min = !empty($job['salary_min']) ? (float)$job['salary_min'] : null;
     $max = !empty($job['salary_max']) ? (float)$job['salary_max'] : null;
 
-    if ($min && $max) $line = $fmt($min) . ' – ' . $fmt($max);
+    if ($min && $max) $line = $fmt($min) . ' - ' . $fmt($max);
     elseif ($min)     $line = 'From ' . $fmt($min);
     else              $line = 'Up to ' . $fmt($max);
 

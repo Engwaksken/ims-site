@@ -349,7 +349,7 @@ if (!function_exists('pva_signature_cells')) {
 
             if ($name !== '') {
                 $html .= '<span style="font-size:7pt;">' . $esc($name)
-                    . ($date ? ' &middot; ' . $esc(date('d M Y', (int)strtotime($date))) : '')
+                    . ($date ? ' | ' . $esc(date('d M Y', (int)strtotime($date))) : '')
                     . '</span>';
             }
 

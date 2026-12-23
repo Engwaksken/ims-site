@@ -28,13 +28,13 @@ function aer_pdf_h(mixed $v): string
 function aer_pdf_text(string $text): string
 {
     $text = trim($text);
-    return $text === '' ? '<p class="muted">—</p>' : '<p>' . nl2br(aer_pdf_h($text)) . '</p>';
+    return $text === '' ? '<p class="muted">-</p>' : '<p>' . nl2br(aer_pdf_h($text)) . '</p>';
 }
 
 function aer_pdf_sig(?string $data, ?string $mime): string
 {
     if ($data === null || $data === '' || !in_array($mime, ['image/png', 'image/jpeg'], true)) {
-        return '<span class="muted">—</span>';
+        return '<span class="muted">-</span>';
     }
     return '<img class="sig" alt="Signature" src="data:' . $mime . ';base64,' . base64_encode($data) . '">';
 }
@@ -123,7 +123,7 @@ function aer_concept_note_build(mysqli $conn, int $requestId): array
     $amount = (float)$r['requested_amount'];
     $rate = ims_usd_ugx_rate($conn);
     $usd = $cur === 'UGX' ? ims_convert_amount($amount, 'UGX', 'USD', $rate) : null;
-    $date = static fn($v, string $f = 'j F Y') => $v ? date($f, strtotime((string)$v)) : '—';
+    $date = static fn($v, string $f = 'j F Y') => $v ? date($f, strtotime((string)$v)) : '-';
     $dates = $date($r['start_date']) . (!empty($r['end_date']) && $r['end_date'] !== $r['start_date'] ? ' to ' . $date($r['end_date']) : '');
     $org = function_exists('ims_brand') ? (string)(ims_brand()['name'] ?? '') : '';
 
@@ -150,15 +150,15 @@ function aer_concept_note_build(mysqli $conn, int $requestId): array
         ? ['Supervisor' => ['Reviewed by', 'Reviewer'], 'Verifier' => ['Verified by', 'Verifier'], 'Director' => ['Approved by', 'Approver'], 'Finance' => ['Authorised by', 'Authoriser']]
         : ['Supervisor' => ['Reviewed by', 'Reviewer']] + (isset($approvals['Procurement']) ? ['Procurement' => ['Approved by', 'Procurement']] : [])
             + ['Finance' => ['Authorised by', 'Authoriser'], 'Director' => ['Approved by', 'Approver']];
-    $sigRows = '<tr><td><strong>Prepared by</strong><br><span class="muted">Requester</span></td><td>' . aer_pdf_h($r['requester'] ?? '—')
+    $sigRows = '<tr><td><strong>Prepared by</strong><br><span class="muted">Requester</span></td><td>' . aer_pdf_h($r['requester'] ?? '-')
         . '</td><td>' . aer_pdf_h($date($r['created_at'], 'j M Y')) . '</td><td class="sigcell">'
         . aer_pdf_sig($r['requester_signature'] ?? null, $r['requester_signature_mime'] ?? null) . '</td></tr>';
     foreach ($stages as $key => [$heading, $label]) {
         $v = $approvals[$key] ?? null;
         $sigRows .= '<tr><td><strong>' . aer_pdf_h($heading) . '</strong><br><span class="muted">' . aer_pdf_h($label) . '</span></td><td>'
-            . ($v ? aer_pdf_h($v['reviewer'] ?? '—') . (!empty($v['comments']) ? '<div class="comment">' . nl2br(aer_pdf_h($v['comments'])) . '</div>' : '') : '<span class="muted">—</span>')
-            . '</td><td>' . ($v ? aer_pdf_h($date($v['reviewed_at'], 'j M Y')) : '—') . '</td><td class="sigcell">'
-            . ($v ? aer_pdf_sig($v['signature_data'] ?? null, $v['signature_mime'] ?? null) : '<span class="muted">—</span>') . '</td></tr>';
+            . ($v ? aer_pdf_h($v['reviewer'] ?? '-') . (!empty($v['comments']) ? '<div class="comment">' . nl2br(aer_pdf_h($v['comments'])) . '</div>' : '') : '<span class="muted">-</span>')
+            . '</td><td>' . ($v ? aer_pdf_h($date($v['reviewed_at'], 'j M Y')) : '-') . '</td><td class="sigcell">'
+            . ($v ? aer_pdf_sig($v['signature_data'] ?? null, $v['signature_mime'] ?? null) : '<span class="muted">-</span>') . '</td></tr>';
     }
 
     $html = '<!doctype html><html><head><meta charset="utf-8"><style>
@@ -188,14 +188,14 @@ function aer_concept_note_build(mysqli $conn, int $requestId): array
         .foot { margin-top: 18px; font-size: 8px; color: #6b7280; border-top: 1px solid #e5e7eb; padding-top: 6px; }
     </style></head><body>'
         . '<div class="top"><span class="approved">APPROVED ' . aer_pdf_h($date($approvedAt, 'j M Y')) . '</span>'
-        . '<div class="doc-type">' . ($org !== '' ? aer_pdf_h($org) . ' &middot; ' : '') . aer_pdf_h($r['event_type']) . ' concept note</div>'
+        . '<div class="doc-type">' . ($org !== '' ? aer_pdf_h($org) . ' | ' : '') . aer_pdf_h($r['event_type']) . ' concept note</div>'
         . '<h1>' . aer_pdf_h($r['title']) . '</h1>'
-        . '<div class="meta">Reference ' . aer_pdf_h($r['reference_code']) . ' &nbsp;|&nbsp; Submitted ' . aer_pdf_h($date($r['created_at'])) . ' by ' . aer_pdf_h($r['requester'] ?? '—') . '</div></div>'
+        . '<div class="meta">Reference ' . aer_pdf_h($r['reference_code']) . ' &nbsp;|&nbsp; Submitted ' . aer_pdf_h($date($r['created_at'])) . ' by ' . aer_pdf_h($r['requester'] ?? '-') . '</div></div>'
 
         . '<table class="info">'
-        . '<tr><td class="k">' . aer_pdf_h($r['entity_type']) . '</td><td>' . aer_pdf_h(trim(($r['entity_code'] ? $r['entity_code'] . ' — ' : '') . ($r['entity_name'] ?? ''))) . '</td>'
-        . '<td class="k">Workplan milestone</td><td>' . aer_pdf_h(($r['milestone_name'] ?? '') ?: '—') . '</td></tr>'
-        . '<tr><td class="k">Activity</td><td>' . aer_pdf_h($r['activity_name'] ?: '—') . '</td>'
+        . '<tr><td class="k">' . aer_pdf_h($r['entity_type']) . '</td><td>' . aer_pdf_h(trim(($r['entity_code'] ? $r['entity_code'] . ' - ' : '') . ($r['entity_name'] ?? ''))) . '</td>'
+        . '<td class="k">Workplan milestone</td><td>' . aer_pdf_h(($r['milestone_name'] ?? '') ?: '-') . '</td></tr>'
+        . '<tr><td class="k">Activity</td><td>' . aer_pdf_h($r['activity_name'] ?: '-') . '</td>'
         . '<td class="k">Total budget</td><td><strong>' . aer_pdf_h($cur) . ' ' . number_format($amount, 2) . '</strong>'
         . ($usd !== null ? '<br><span class="muted">&asymp; USD ' . number_format($usd, 2) . ' at ' . number_format($rate, 2) . ' UGX/USD</span>' : '') . '</td></tr>'
         . '</table>'
@@ -204,7 +204,7 @@ function aer_concept_note_build(mysqli $conn, int $requestId): array
         . '<h2>2. Goal and objectives</h2><h3>Goal</h3>' . aer_pdf_text($parts['goal']) . '<h3>Objectives</h3>' . aer_pdf_text($parts['objectives'])
         . '<h2>3. Implementation details</h2><table class="info">'
         . '<tr><td class="k">Type</td><td>' . aer_pdf_h($r['event_type']) . '</td><td class="k">Dates</td><td>' . aer_pdf_h($dates) . '</td></tr>'
-        . '<tr><td class="k">Location</td><td>' . aer_pdf_h(($r['location'] ?? '') ?: '—') . '</td><td class="k">Participants</td><td>' . number_format((int)$r['participants']) . '</td></tr>'
+        . '<tr><td class="k">Location</td><td>' . aer_pdf_h(($r['location'] ?? '') ?: '-') . '</td><td class="k">Participants</td><td>' . number_format((int)$r['participants']) . '</td></tr>'
         . '</table>'
         . '<h2>4. Expected outcomes</h2>' . aer_pdf_text($parts['outcomes'])
         . '<h2>5. Budget</h2><table class="grid"><thead><tr><th class="c">#</th><th>Item / budget line</th><th class="num">Qty</th><th class="num">Unit cost (' . aer_pdf_h($cur) . ')</th><th class="num">Total (' . aer_pdf_h($cur) . ')</th></tr></thead><tbody>'

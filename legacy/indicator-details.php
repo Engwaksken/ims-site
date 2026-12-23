@@ -315,7 +315,7 @@ if ($achievement >= 100) {
     <div class="modal-content">
         <div class="modal-header">
             <h3>Update Progress</h3>
-            <span class="close" onclick="closeModal('updateProgressModal')">&times;</span>
+            <span class="close" onclick="closeModal('updateProgressModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="POST" action="includes/indicator-details-process.php?id=<?php echo $indicator_id; ?>">
@@ -386,7 +386,7 @@ if ($achievement >= 100) {
     <div class="modal-content idt-modal-wide">
         <div class="modal-header">
             <h3>Edit Indicator</h3>
-            <span class="close" onclick="closeModal('editIndicatorModal')">&times;</span>
+            <span class="close" onclick="closeModal('editIndicatorModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="POST" action="includes/indicator-details-process.php?id=<?php echo $indicator_id; ?>">
@@ -467,7 +467,7 @@ if ($achievement >= 100) {
     <div class="modal-content">
         <div class="modal-header">
             <h3>Add Progress Update</h3>
-            <span class="close" onclick="closeModal('addProgressModal')">&times;</span>
+            <span class="close" onclick="closeModal('addProgressModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="POST" action="includes/indicator-details-process.php?id=<?php echo $indicator_id; ?>">

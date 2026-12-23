@@ -4,7 +4,7 @@
     <div class="modal-content" style="max-width: 500px;">
         <div class="modal-header">
             <h3 style="color: #27AE60;"><i class="fas fa-check-circle"></i> Approve Employee Profile</h3>
-            <span class="close" onclick="closeModal('approveEmployeeModal')">&times;</span>
+            <span class="close" onclick="closeModal('approveEmployeeModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="POST" action="employee-actions-process">
@@ -43,7 +43,7 @@
     <div class="modal-content" style="max-width: 600px;">
         <div class="modal-header">
             <h3 style="color: #E74C3C;"><i class="fas fa-times-circle"></i> Reject Employee Profile</h3>
-            <span class="close" onclick="closeModal('rejectEmployeeModal')">&times;</span>
+            <span class="close" onclick="closeModal('rejectEmployeeModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
         <div class="modal-body">
             <form method="POST" action="employee-actions-process">

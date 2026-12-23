@@ -680,7 +680,7 @@ function buildSigArea(string $prefix, bool $canSign, array $allowedRoles, string
                                 <div class="cell-muted">
                                     <?= h($rr['founder_names'] ?: ($rr['contact_person'] ?? '')) ?>
                                     <?php if (!empty($rr['email'])): ?>
-                                        &middot; <?= h($rr['email']) ?>
+                                        | <?= h($rr['email']) ?>
                                     <?php endif; ?>
                                 </div>
                             </td>
@@ -743,7 +743,7 @@ function buildSigArea(string $prefix, bool $canSign, array $allowedRoles, string
                                     <?= h(date('H:i', strtotime($rr['updated_at'] ?? 'now'))) ?>
                                     <?php $pn = trim((string)($rr['prepared_by_full_name'] ?? '')); ?>
                                     <?php if ($pn !== ''): ?>
-                                        &middot; <?= h($pn) ?>
+                                        | <?= h($pn) ?>
                                     <?php endif; ?>
                                 </div>
                             </td>
@@ -868,7 +868,7 @@ function buildSigArea(string $prefix, bool $canSign, array $allowedRoles, string
                 <h3 id="wfModalTitle"><i class="fas fa-signature" aria-hidden="true"></i> Signature Workflow</h3>
                 <div class="wf-sub" id="wfStartupName">-</div>
             </div>
-            <button type="button" class="modal-close" onclick="closeWf()" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close" onclick="closeWf()" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <div class="wf-step-tabs">

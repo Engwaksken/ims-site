@@ -82,7 +82,7 @@ elseif ($curType<=0 || !in_array($curType,$validIds,true)) $curType = $validIds[
 $selLabel = $selId !== null ? ($rtMap[$selId] ?? 'Selected') : 'All Review Types';
 $curLabel = $rtMap[$curType] ?? 'N/A';
 
-/* Score / type filter SQL fragments — returns [sql, types_string, params_array] */
+/* Score / type filter SQL fragments - returns [sql, types_string, params_array] */
 function scoreFilter(?int $id, string $alias = 'rs'): array {
     if ($id !== null && $id > 0) {
         return [" AND {$alias}.review_type_id = ? ", 'i', [$id]];
@@ -393,7 +393,7 @@ if ($export === 'pdf') {
     </style></head><body>';
 
     if ($logoUri) echo '<img src="'.$logoUri.'" style="width:48px;float:left;margin-right:10px">';
-    echo '<h1>Progress Report — '.h($selLabel).'</h1>';
+    echo '<h1>Progress Report: '.h($selLabel).'</h1>';
     echo '<div class="meta">Generated '.date('d M Y, H:i').' | Top '.$topN.' | Filter: '.h($selLabel).'</div>';
 
     if ($pdfTab === 'rankings') {
@@ -566,7 +566,7 @@ select.pb-ctl { padding: 0 36px 0 10px; }
 <div class="page-hero">
     <div>
         <h1><i class="fas fa-chart-line" aria-hidden="true"></i> Progress Report</h1>
-        <p>Startup Evaluation Dashboard &mdash; <?= h($selLabel) ?></p>
+        <p>Startup Evaluation Dashboard: <?= h($selLabel) ?></p>
     </div>
     <div class="hero-actions">
         <!-- Global filter form -->
@@ -666,7 +666,7 @@ select.pb-ctl { padding: 0 36px 0 10px; }
     <div class="panel">
         <div class="panel-head">
             <h3><i class="fas fa-tasks"></i> Review Completion Breakdown</h3>
-            <span class="note"><?= number_format($compRate,1) ?>% complete &mdash; <?= $totalAsgn ?> total assignments</span>
+            <span class="note"><?= number_format($compRate,1) ?>% complete, <?= $totalAsgn ?> total assignments</span>
         </div>
         <div class="comp-grid">
             <?php foreach ([['Completed',$compAsgn,'green'],['In Progress',$inpAsgn,'yellow'],['Pending',$pendAsgn,'blue']] as [$lbl,$val,$cls]):
@@ -793,7 +793,7 @@ select.pb-ctl { padding: 0 36px 0 10px; }
     </div>
 
     <div class="pb-meta">
-        <span><strong><?= $revTotal ?></strong> reviewer<?= $revTotal!==1?'s':'' ?> &mdash; global avg <?= number_format($globalAvg,1) ?>%</span>
+        <span><strong><?= $revTotal ?></strong> reviewer<?= $revTotal!==1?'s':'' ?>, global avg <?= number_format($globalAvg,1) ?>%</span>
         <span>Page <strong><?= $revPage ?></strong> of <strong><?= $revPages ?></strong></span>
     </div>
 
@@ -920,9 +920,9 @@ select.pb-ctl { padding: 0 36px 0 10px; }
                 <tr>
                     <td class="pb-strong"><?= h($row['startup_name']) ?></td>
                     <td><?= h($row['reviewer_name']) ?></td>
-                    <td><span class="pill green"><?= h($row['rt_name']??'—') ?></span></td>
-                    <td class="note"><?= $row['overall_score']!==null&&$row['overall_score']!==''?number_format((float)$row['overall_score'],2):'—' ?></td>
-                    <td><?= h((string)($row['recommendation']??'—')) ?></td>
+                    <td><span class="pill green"><?= h($row['rt_name']??'-') ?></span></td>
+                    <td class="note"><?= $row['overall_score']!==null&&$row['overall_score']!==''?number_format((float)$row['overall_score'],2):'-' ?></td>
+                    <td><?= h((string)($row['recommendation']??'-')) ?></td>
                     <td class="comment-cell" title="<?= h((string)($row['comments']??'')) ?>">
                         <?= h(limit_words((string)($row['comments']??''))) ?>
                     </td>

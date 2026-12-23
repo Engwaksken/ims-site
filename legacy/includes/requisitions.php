@@ -994,7 +994,7 @@ function rqn_requester_action(mysqli $conn, int $uid, int $id, string $action): 
 function rqn_excerpt(string $text, int $len = 300): string
 {
     $text = trim(preg_replace('/\s+/', ' ', $text) ?? '');
-    return mb_strlen($text) > $len ? mb_substr($text, 0, $len - 1) . '…' : $text;
+    return mb_strlen($text) > $len ? mb_substr($text, 0, $len - 3) . '...' : $text;
 }
 
 /*
@@ -1155,7 +1155,7 @@ function rqn_pdf_html(mysqli $conn, array $r, array $items): string
         . '<table class="sigs">' . $sigRows . '</table>'
         . (trim((string)($r['review_comments'] ?? '')) !== '' && $reviewed ? '<div class="comments"><b>Reviewer comments:</b> ' . $e($r['review_comments']) . '</div>' : '')
         . (trim((string)($r['approval_comments'] ?? '')) !== '' && $approved ? '<div class="comments"><b>Approver comments:</b> ' . $e($r['approval_comments']) . '</div>' : '')
-        . '<div class="foot">' . $e(rqn_ref($r)) . ' &middot; generated ' . $e(date('d M Y, H:i')) . ' from the IMS</div>'
+        . '<div class="foot">' . $e(rqn_ref($r)) . ' | generated ' . $e(date('d M Y, H:i')) . ' from the IMS</div>'
         . '</body></html>';
 }
 

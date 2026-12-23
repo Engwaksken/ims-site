@@ -450,7 +450,7 @@ unset($_SESSION['success'], $_SESSION['error']);
     <div class="modal-card modal-sm">
         <div class="modal-head">
             <h3>Add Category</h3>
-            <button type="button" class="modal-close" onclick="closeModal('addCategoryModal')">&times;</button>
+            <button aria-label="Close" type="button" class="modal-close" onclick="closeModal('addCategoryModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <div class="modal-body">
@@ -482,7 +482,7 @@ unset($_SESSION['success'], $_SESSION['error']);
     <div class="modal-card modal-sm">
         <div class="modal-head">
             <h3>Edit Category</h3>
-            <button type="button" class="modal-close" onclick="closeModal('editCategoryModal')">&times;</button>
+            <button aria-label="Close" type="button" class="modal-close" onclick="closeModal('editCategoryModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <div class="modal-body">

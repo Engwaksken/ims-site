@@ -399,7 +399,7 @@ $quick_exports = [
     <div class="panel">
         <div class="panel-head">
             <h3><i class="fas fa-download" style="color:var(--brand-500);margin-right:8px;"></i>Quick Exports</h3>
-            <span class="note">Excel format &middot; opens in new tab</span>
+            <span class="note">Excel format | opens in new tab</span>
         </div>
         <div class="panel-body">
             <div class="exports-grid">

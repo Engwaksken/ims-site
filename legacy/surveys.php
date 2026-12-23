@@ -78,7 +78,7 @@ if (!function_exists('survey_h')) {
                 onclick="this.closest('.alert').remove()"
                 aria-label="Dismiss message"
             >
-                &times;
+                <i class="fas fa-times" aria-hidden="true"></i>
             </button>
         </div>
 
@@ -103,7 +103,7 @@ if (!function_exists('survey_h')) {
                 onclick="this.closest('.alert').remove()"
                 aria-label="Dismiss message"
             >
-                &times;
+                <i class="fas fa-times" aria-hidden="true"></i>
             </button>
         </div>
 
@@ -344,7 +344,7 @@ if (!function_exists('survey_h')) {
                                             )"
                                             aria-label="Close modal"
                                         >
-                                            &times;
+                                            <i class="fas fa-times" aria-hidden="true"></i>
                                         </button>
                                     </div>
 
@@ -540,7 +540,7 @@ if (!function_exists('survey_h')) {
                                             )"
                                             aria-label="Close modal"
                                         >
-                                            &times;
+                                            <i class="fas fa-times" aria-hidden="true"></i>
                                         </button>
                                     </div>
 

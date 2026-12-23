@@ -1041,7 +1041,7 @@ $basePageUrl = 'startup-milestones-dashboard' . ($baseQueryString ? '?' . $baseQ
     <div class="modal-content" style="max-width:980px;">
         <div class="modal-header">
             <h3><i class="fas fa-file-alt"></i> Field Report Details</h3>
-            <span class="close" onclick="closeModal('fieldReportModal')">&times;</span>
+            <span class="close" onclick="closeModal('fieldReportModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
 
         <div class="modal-body">
@@ -1147,7 +1147,7 @@ $basePageUrl = 'startup-milestones-dashboard' . ($baseQueryString ? '?' . $baseQ
     <div class="modal-content" style="max-width:860px;">
         <div class="modal-header">
             <h3><i class="fas fa-folder-open"></i> Venture Evidence Review</h3>
-            <span class="close" onclick="closeModal('evidenceModal')">&times;</span>
+            <span class="close" onclick="closeModal('evidenceModal')"><i class="fas fa-times" aria-hidden="true"></i></span>
         </div>
 
         <div class="modal-body">

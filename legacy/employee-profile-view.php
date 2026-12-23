@@ -198,8 +198,8 @@ if ($employee['date_of_birth']) {
     <div>
         <h1><i class="fas fa-id-badge" aria-hidden="true"></i> <?php echo htmlspecialchars($employee['full_name']); ?></h1>
         <p>
-            <?php echo htmlspecialchars($employee['job_title']); ?> &middot;
-            <?php echo htmlspecialchars($employee['department_name']); ?> &middot;
+            <?php echo htmlspecialchars($employee['job_title']); ?> |
+            <?php echo htmlspecialchars($employee['department_name']); ?> |
             <?php echo htmlspecialchars($employee['contract_type']); ?>
             <span class="badge badge-<?php
                 echo $employee['status'] == 'Approved' ? 'success' :

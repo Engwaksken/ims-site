@@ -254,7 +254,7 @@ if (
         <span class="badge badge-warning">
             <i class="fas fa-id-card" aria-hidden="true"></i>
             <?= hub_book_e($member['membership_number'] ?? 'Member') ?>
-            ·
+            |
             <?= hub_book_e($member['membership_status'] ?? '') ?>
         </span>
     </div>
@@ -564,7 +564,7 @@ if (
                                 'd M Y',
                                 strtotime((string)$booking['booking_date'])
                             )
-                            : '—' ?>
+                            : '-' ?>
                     </td>
 
                     <td data-label="Time">
@@ -573,20 +573,20 @@ if (
                                 'h:i A',
                                 strtotime((string)$booking['start_time'])
                             )
-                            : '—' ?>
+                            : '-' ?>
                         -
                         <?= !empty($booking['end_time'])
                             ? date(
                                 'h:i A',
                                 strtotime((string)$booking['end_time'])
                             )
-                            : '—' ?>
+                            : '-' ?>
                     </td>
 
                     <td data-label="Purpose">
                         <?= hub_book_e(
                             $booking['purpose']
-                            ?? '—'
+                            ?? '-'
                         ) ?>
                     </td>
 
@@ -612,7 +612,7 @@ if (
                         ): ?>
                             Awaiting review
                         <?php else: ?>
-                            —
+                            -
                         <?php endif; ?>
                     </td>
                 </tr>
@@ -729,7 +729,7 @@ async function loadAvailability() {
             0
         ) {
             target.innerHTML =
-                '<span class="hb-slot hb-free">No IMS bookings on this date — choose your preferred time.</span>';
+                '<span class="hb-slot hb-free">No IMS bookings on this date. Choose your preferred time.</span>';
 
             return;
         }
@@ -748,7 +748,7 @@ async function loadAvailability() {
                         slot.end_time
                         || ''
                     ).substring(0, 5)
-                    + ' · '
+                    + ' | '
                     + (
                         slot.booking_status
                         || ''

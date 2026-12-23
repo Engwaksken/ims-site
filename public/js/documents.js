@@ -244,7 +244,7 @@
             return;
         }
         var total = files.reduce(function (sum, f) { return sum + Number(f.size || 0); }, 0);
-        summary.innerHTML = '<strong>' + plural(files.length, 'file') + ' selected</strong> &middot; ' + formatBytes(total);
+        summary.innerHTML = '<strong>' + plural(files.length, 'file') + ' selected</strong> | ' + formatBytes(total);
     };
 
     window.docUpdateFolderUpload = function (input) {
@@ -256,7 +256,7 @@
             return;
         }
         var first = files[0].webkitRelativePath || files[0].name || '';
-        summary.textContent = (first.indexOf('/') !== -1 ? first.split('/')[0] : 'Selected folder') + ' · ' + plural(files.length, 'file');
+        summary.textContent = (first.indexOf('/') !== -1 ? first.split('/')[0] : 'Selected folder') + ' | ' + plural(files.length, 'file');
     };
 
     /* =====================================================================
@@ -587,7 +587,7 @@
                     var depth = Number(opt.depth || 0);
                     var isRoot = Number(opt.folder_id) === 0;
                     o.value = opt.folder_id;
-                    o.textContent = (isRoot ? '' : '   '.repeat(depth + 1)) + (isRoot ? 'Documents' : '📁 ' + opt.folder_name)
+                    o.textContent = (isRoot ? '' : '   '.repeat(depth + 1)) + (isRoot ? 'Documents' : opt.folder_name)
                         + (Number(opt.folder_id) === here ? '  (current location)' : '');
                     select.appendChild(o);
                 });
@@ -626,7 +626,7 @@
                 return '<tr>'
                     + '<td><strong>' + Number(v.version) + '.0</strong>' + (v.current ? ' <span class="badge badge-primary">Current</span>' : '') + '</td>'
                     + '<td title="' + esc(v.when) + '">' + esc(relativeWhen(v.when)) + '</td>'
-                    + '<td>' + esc(v.by || '—') + '</td>'
+                    + '<td>' + esc(v.by || '-') + '</td>'
                     + '<td>' + esc(v.size) + '</td>'
                     + '<td>' + esc(v.comment || '') + '</td>'
                     + '<td class="sp-history-actions">' + actions + '</td>'
@@ -652,7 +652,7 @@
             var cells = $$('td', row).slice(2).map(function (td, i) {
                 if (i === 0) return row.dataset.name;
                 var time = $('time', td);
-                return time ? time.getAttribute('datetime') : td.textContent.replace(/\s+/g, ' ').trim().replace(/^—$/, '');
+                return time ? time.getAttribute('datetime') : td.textContent.replace(/\s+/g, ' ').trim().replace(/^-$/, '');
             });
             lines.push([row.dataset.type === 'folder' ? 'Folder' : (row.dataset.kind || 'File')].concat(cells));
         });
@@ -1256,7 +1256,7 @@
                 ? '<ul class="sp-access">' + access.map(function (p) {
                     return '<li><span class="sp-avatar" aria-hidden="true">' + esc(p.initials || initials(p.name)) + '</span>'
                         + '<span class="sp-access-text"><strong>' + esc(p.name) + '</strong><small>' + esc(p.access)
-                        + (p.inherited ? ' &middot; inherited from ' + esc(p.inherited) : '') + '</small></span></li>';
+                        + (p.inherited ? ' | inherited from ' + esc(p.inherited) : '') + '</small></span></li>';
                 }).join('') + '</ul>'
                 : '<p class="sp-muted">Only the owner and administrators.</p>';
             html += section('Has access', accessHtml, allowed('share', [it]) ? '<button type="button" class="sp-link" data-cmd="share">Manage access</button>' : '');
@@ -1278,7 +1278,7 @@
             if (d.type === 'document' && (d.versions || []).length) {
                 var count = d.versions.length;
                 html += section('Version history',
-                    '<p class="sp-muted">Current version ' + Number(d.versions[0].version) + '.0 &middot; ' + plural(count, 'version') + ' kept.</p>',
+                    '<p class="sp-muted">Current version ' + Number(d.versions[0].version) + '.0 | ' + plural(count, 'version') + ' kept.</p>',
                     allowed('versions', [it]) ? '<button type="button" class="sp-link" data-cmd="versions">View all</button>' : '');
             }
 

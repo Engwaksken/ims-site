@@ -208,7 +208,7 @@ $stale_indicators = array_filter($indicators, function($i) {
         <h1><i class="fas fa-chart-line" aria-hidden="true"></i> Indicator Performance Analytics</h1>
         <p>
             Period: <?php echo date('d M Y', strtotime($date_from)); ?> - <?php echo date('d M Y', strtotime($date_to)); ?>
-            &middot; Generated: <?php echo date('d M Y H:i'); ?> by <?php echo htmlspecialchars($_SESSION['full_name']); ?>
+            | Generated: <?php echo date('d M Y H:i'); ?> by <?php echo htmlspecialchars($_SESSION['full_name']); ?>
         </p>
     </div>
     <div class="hero-actions no-print">
@@ -285,7 +285,7 @@ $stale_indicators = array_filter($indicators, function($i) {
     <div class="stat-card">
         <div class="stat-icon bg-green"><i class="fas fa-check-circle" aria-hidden="true"></i></div>
         <div class="stat-info">
-            <div class="stat-label">Achieved (≥100%)</div>
+            <div class="stat-label">Achieved (100% and above)</div>
             <div class="stat-value"><?php echo $stats['achieved']; ?></div>
         </div>
     </div>
@@ -589,7 +589,7 @@ if (achievementCtx) {
     new Chart(achievementCtx, {
         type: 'doughnut',
         data: {
-            labels: ['Achieved (≥100%)', 'On Track (50-99%)', 'Below Target (<50%)', 'No Progress'],
+            labels: ['Achieved (100% and above)', 'On Track (50-99%)', 'Below Target (<50%)', 'No Progress'],
             datasets: [{
                 data: [<?php echo $stats['achieved']; ?>, <?php echo $stats['on_track']; ?>, <?php echo $stats['below_target']; ?>, <?php echo $stats['no_progress']; ?>],
                 backgroundColor: [rpiTok('--green-fg'), rpiTok('--amber-fg'), rpiTok('--red-fg'), rpiTok('--ink-200')]

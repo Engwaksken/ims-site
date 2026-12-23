@@ -277,7 +277,7 @@ $isFiltered = ($search !== '' || $filter_role !== '' || $filter_status !== '');
                 <?php if ($isFiltered): ?>
                     <strong><?= number_format($totalRows) ?></strong> result<?= $totalRows !== 1 ? 's' : '' ?>
                     <?php if ($search !== ''): ?> for <em>"<?= e($search) ?>"</em><?php endif; ?>
-                    <span class="note">&middot; <?= number_format((int)$sr['total']) ?> total</span>
+                    <span class="note">| <?= number_format((int)$sr['total']) ?> total</span>
                 <?php else: ?>
                     <strong><?= number_format($totalRows) ?></strong> user<?= $totalRows !== 1 ? 's' : '' ?>
                 <?php endif; ?>
@@ -285,7 +285,7 @@ $isFiltered = ($search !== '' || $filter_role !== '' || $filter_status !== '');
             <span class="results-page-info">
                 Page <strong><?= $page ?></strong> of <strong><?= $totalPages ?></strong>
                 <?php if ($totalRows > 0): ?>
-                    &middot; <?= number_format($offset + 1) ?>&ndash;<?= number_format(min($offset + $limit, $totalRows)) ?>
+                    | <?= number_format($offset + 1) ?>-<?= number_format(min($offset + $limit, $totalRows)) ?>
                 <?php endif; ?>
             </span>
         </div>
@@ -439,7 +439,7 @@ $isFiltered = ($search !== '' || $filter_role !== '' || $filter_status !== '');
 
             <?php foreach (perm_page_range($page, $totalPages) as $pn): ?>
                 <?php if ($pn === '...'): ?>
-                    <span class="pg-ellipsis">&hellip;</span>
+                    <span class="pg-ellipsis">...</span>
                 <?php elseif ($pn === $page): ?>
                     <span class="pg-btn pg-active" aria-current="page"><?= $pn ?></span>
                 <?php else: ?>

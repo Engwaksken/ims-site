@@ -367,7 +367,7 @@ $badge = $status_badges[$feedback['feedback_status']] ?? 'secondary';
     <div class="modal-card">
         <div class="modal-head">
             <h3 id="respondModalTitle"><i class="fas fa-reply" aria-hidden="true"></i> Respond to Feedback</h3>
-            <button type="button" class="modal-close" onclick="closeModal('respondModal')" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close" onclick="closeModal('respondModal')" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST" action="respond-feedback">

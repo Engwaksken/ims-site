@@ -929,7 +929,7 @@ function leave_pdf_html(mysqli $conn, array $r): string
         . '<h2>Leave details</h2><table class="f">' . $rows . '</table>'
         . '<h2>Approval</h2><table class="f">' . $decision . '</table>'
         . '<table class="sig"><tr><td>Staff member</td><td>Person covering</td><td>Supervisor / HR</td></tr></table>'
-        . '<div class="foot">LV-' . (int)$r['request_id'] . ' &middot; generated ' . $e(date('d M Y, H:i')) . ' from the IMS</div>'
+        . '<div class="foot">LV-' . (int)$r['request_id'] . ' | generated ' . $e(date('d M Y, H:i')) . ' from the IMS</div>'
         . '</body></html>';
 }
 

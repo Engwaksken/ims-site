@@ -235,7 +235,7 @@ Executive Office</textarea>
 <!-- Add / edit department -->
 <div id="deptModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="deptTitle" aria-hidden="true">
     <div class="modal-content">
-        <div class="modal-header"><h3 id="deptTitle"><i class="fas fa-sitemap" aria-hidden="true"></i> <span>Add department</span></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('deptModal')">&times;</button></div>
+        <div class="modal-header"><h3 id="deptTitle"><i class="fas fa-sitemap" aria-hidden="true"></i> <span>Add department</span></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('deptModal')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
         <form method="POST" action="departments" id="deptForm">
             <div class="modal-body">
                 <?= csrf_field() ?>
@@ -256,7 +256,7 @@ Executive Office</textarea>
 <!-- Delete (and merge) department -->
 <div id="deptDelModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="deptDelTitle" aria-hidden="true">
     <div class="modal-content">
-        <div class="modal-header"><h3 id="deptDelTitle"><i class="fas fa-trash" aria-hidden="true"></i> <span>Delete department</span></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('deptDelModal')">&times;</button></div>
+        <div class="modal-header"><h3 id="deptDelTitle"><i class="fas fa-trash" aria-hidden="true"></i> <span>Delete department</span></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('deptDelModal')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
         <form method="POST" action="departments">
             <div class="modal-body">
                 <?= csrf_field() ?>
@@ -278,7 +278,7 @@ Executive Office</textarea>
 <!-- Add / edit KPI category -->
 <div id="catModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="catTitle" aria-hidden="true">
     <div class="modal-content">
-        <div class="modal-header"><h3 id="catTitle"><i class="fas fa-tags" aria-hidden="true"></i> <span>Add KPI category</span></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('catModal')">&times;</button></div>
+        <div class="modal-header"><h3 id="catTitle"><i class="fas fa-tags" aria-hidden="true"></i> <span>Add KPI category</span></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('catModal')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
         <form method="POST" action="departments" id="catForm">
             <div class="modal-body">
                 <?= csrf_field() ?>
@@ -297,7 +297,7 @@ Executive Office</textarea>
 
 <div id="catDelModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="catDelTitle" aria-hidden="true">
     <div class="modal-content">
-        <div class="modal-header"><h3 id="catDelTitle"><i class="fas fa-trash" aria-hidden="true"></i> <span>Delete KPI category</span></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('catDelModal')">&times;</button></div>
+        <div class="modal-header"><h3 id="catDelTitle"><i class="fas fa-trash" aria-hidden="true"></i> <span>Delete KPI category</span></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('catDelModal')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
         <form method="POST" action="departments">
             <div class="modal-body">
                 <?= csrf_field() ?>

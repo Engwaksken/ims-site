@@ -165,7 +165,7 @@ $ssid = $ready ? (string)$settings['wifi_ssid'] : '';
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="<?= $h($cBrand) ?>">
-<title>Guest Wi-Fi · <?= $h($orgName) ?></title>
+<title>Guest Wi-Fi | <?= $h($orgName) ?></title>
 <?php if ($favicon !== ''): ?><link rel="icon" href="<?= $h($favicon) ?>"><?php endif; ?>
 <style>
 :root {
@@ -319,14 +319,14 @@ input:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px c
         <div class="state" id="dsWait">
             <div class="state-icon wait"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg></div>
             <h2><?= $h($done['message']) ?></h2>
-            <p class="muted">Connecting your device to the internet&hellip; This usually takes less than a minute. Keep this page open.</p>
+            <p class="muted">Connecting your device to the internet... This usually takes less than a minute. Keep this page open.</p>
             <?= $validUntil ?>
         </div>
         <!-- 2. Online: straight to the landing page -->
         <div class="state" id="dsOk" hidden>
             <div class="state-icon ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
             <h2>You are online!</h2>
-            <p class="muted">Taking you to <?= $h($landingHost !== '' ? $landingHost : 'the internet') ?>&hellip;</p>
+            <p class="muted">Taking you to <?= $h($landingHost !== '' ? $landingHost : 'the internet') ?>...</p>
             <?= $validUntil ?>
             <a class="btn" id="go" href="<?= $h($landing) ?>" rel="noreferrer">Start browsing</a>
         </div>
@@ -381,7 +381,7 @@ input:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px c
     <?php elseif ($pending): ?>
         <div class="state">
             <div class="state-icon wait"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg></div>
-            <h2>Checking your device&hellip;</h2>
+            <h2>Checking your device...</h2>
             <p class="muted">We are confirming your device is on the hub Wi-Fi. Keep this page open; it continues by itself.</p>
         </div>
         <script>setTimeout(function () { location.replace('hotspot'); }, 10000);</script>
@@ -458,7 +458,7 @@ input:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px c
         <script>
         document.getElementById('hsForm').addEventListener('submit', function () {
             var b = document.getElementById('hsSubmit');
-            setTimeout(function () { b.disabled = true; b.lastChild.textContent = ' Connecting…'; }, 0);
+            setTimeout(function () { b.disabled = true; b.lastChild.textContent = ' Connecting...'; }, 0);
         });
         </script>
     <?php endif; ?>
@@ -466,7 +466,7 @@ input:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px c
 
     <?php if (!$showHelp): ?>
     <footer class="foot">
-        Need help? <a href="hotspot?help">Help &amp; FAQ</a><?php if ($supportPhone !== ''): ?><span class="sep">·</span><a href="tel:<?= $h(preg_replace('/[^0-9+]/', '', $supportPhone)) ?>"><?= $h($supportPhone) ?></a><?php endif; ?><?php if ($supportWa !== ''): ?><span class="sep">·</span><a href="https://wa.me/<?= $h($supportWa) ?>" rel="noopener">WhatsApp</a><?php endif; ?>
+        Need help? <a href="hotspot?help">Help &amp; FAQ</a><?php if ($supportPhone !== ''): ?><span class="sep">|</span><a href="tel:<?= $h(preg_replace('/[^0-9+]/', '', $supportPhone)) ?>"><?= $h($supportPhone) ?></a><?php endif; ?><?php if ($supportWa !== ''): ?><span class="sep">|</span><a href="https://wa.me/<?= $h($supportWa) ?>" rel="noopener">WhatsApp</a><?php endif; ?>
     </footer>
     <?php endif; ?>
 </main>

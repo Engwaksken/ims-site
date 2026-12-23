@@ -215,7 +215,7 @@ foreach ($days as $day) {
     }
 }
 
-$filterText = implode(' · ', array_filter([
+$filterText = implode(' | ', array_filter([
     $filters['day'] !== '' ? 'Day: ' . date('j M Y', strtotime($filters['day'])) : 'All days',
     $filters['status'] !== '' ? 'Status: ' . $filters['status'] : '',
     $filters['response'] !== '' ? $responses[$filters['response']] : '',
@@ -223,7 +223,7 @@ $filterText = implode(' · ', array_filter([
     $filters['q'] !== '' ? 'Search: "' . $filters['q'] . '"' : '',
 ]));
 $daysText = $days ? implode(', ', array_map(static fn($d) => date('j M Y', strtotime($d)), $days)) : '-';
-$timeText = trim(substr((string)($event['start_time'] ?? ''), 0, 5) . (!empty($event['end_time']) ? ' – ' . substr((string)$event['end_time'], 0, 5) : ''));
+$timeText = trim(substr((string)($event['start_time'] ?? ''), 0, 5) . (!empty($event['end_time']) ? ' - ' . substr((string)$event['end_time'], 0, 5) : ''));
 $projectText = trim((string)(($event['project_name'] ?? '') ?: ($event['program_name'] ?? '')));
 /** PDF event details listed vertically, one "Label: value" per line (empty values skipped). */
 $metaTable = static function (array $pairs) use ($h): string {
@@ -274,7 +274,7 @@ if ($export === 'daily') {
     $listFile = $baseName . '-' . ($who === 'all' ? 'registered' : 'attendance') . '-' . $listDay;
     $dayLabel = date('l, j F Y', strtotime($listDay));
     if (function_exists('log_action')) {
-        log_action((int)($_SESSION['user_id'] ?? 0), 'Export Event Report', 'hub_events', $eventId, strtoupper($format) . ' · daily ' . $who . ' · ' . $listDay);
+        log_action((int)($_SESSION['user_id'] ?? 0), 'Export Event Report', 'hub_events', $eventId, strtoupper($format) . ' | daily ' . $who . ' | ' . $listDay);
     }
 
     if ($format === 'csv') {
@@ -358,7 +358,7 @@ if ($export === 'daily') {
         .footer{margin-top:12px;font-size:8.5px;color:#777;text-align:right}
     </style></head><body>
         <h1>' . $h($event['event_title']) . '</h1>
-        <h2>' . $h($listTitle) . ' &middot; ' . $h($dayLabel) . '</h2>
+        <h2>' . $h($listTitle) . ' | ' . $h($dayLabel) . '</h2>
         ' . $metaTable([
             'Venue' => ($event['venue'] ?? '') ?: '-',
             'Time' => $timeText,
@@ -416,7 +416,7 @@ $pdfChartCss = evs_pdf_chart_css();
 
 if ($export === 'summary') {
     if (function_exists('log_action')) {
-        log_action((int)($_SESSION['user_id'] ?? 0), 'Export Event Report', 'hub_events', $eventId, 'Summary ' . strtoupper((string)($_GET['format'] ?? 'pdf')) . ' · ' . $sumScope);
+        log_action((int)($_SESSION['user_id'] ?? 0), 'Export Event Report', 'hub_events', $eventId, 'Summary ' . strtoupper((string)($_GET['format'] ?? 'pdf')) . ' | ' . $sumScope);
     }
     $sumFile = $baseName . '-summary-' . ($sumDay !== '' ? $sumDay : 'all-days');
     if (($_GET['format'] ?? '') === 'csv') {
@@ -482,7 +482,7 @@ if ($export === 'summary') {
         .footer{margin-top:10px;font-size:8.5px;color:#777;text-align:right}
     </style></head><body>
         <h1>' . $h($event['event_title']) . '</h1>
-        <div class="muted">Attendance summary &middot; ' . $h($sumScope) . '</div>
+        <div class="muted">Attendance summary | ' . $h($sumScope) . '</div>
         ' . $metaTable([
             'Venue' => ($event['venue'] ?? '') ?: '-',
             'Time' => $timeText,
@@ -522,7 +522,7 @@ if ($export === 'summary') {
 */
 if ($export === 'csv') {
     if (function_exists('log_action')) {
-        log_action((int)($_SESSION['user_id'] ?? 0), 'Export Event Report', 'hub_events', $eventId, 'CSV · ' . $filterText);
+        log_action((int)($_SESSION['user_id'] ?? 0), 'Export Event Report', 'hub_events', $eventId, 'CSV | ' . $filterText);
     }
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="' . $fileName . '.csv"');
@@ -603,7 +603,7 @@ if ($export === 'pdf') {
         exit;
     }
     if (function_exists('log_action')) {
-        log_action((int)($_SESSION['user_id'] ?? 0), 'Export Event Report', 'hub_events', $eventId, 'PDF · ' . $filterText);
+        log_action((int)($_SESSION['user_id'] ?? 0), 'Export Event Report', 'hub_events', $eventId, 'PDF | ' . $filterText);
     }
 
     $stat = static fn(string $label, $value): string => '<td><strong>' . $h($value) . '</strong><br>' . $h($label) . '</td>';
@@ -647,7 +647,7 @@ if ($export === 'pdf') {
         ' . $pdfChartCss . '
     </style></head><body>
         <h1>' . $h($event['event_title']) . '</h1>
-        <div class="muted">Registration &amp; attendance report · ' . $h($filterText) . '</div>
+        <div class="muted">Registration &amp; attendance report | ' . $h($filterText) . '</div>
         ' . $metaTable([
             'Type' => ($event['event_type'] ?? '') ?: '-',
             'Days' => $daysText,
@@ -752,7 +752,7 @@ include 'includes/header.php';
     <div class="page-hero">
         <div>
             <h1><i class="fas fa-chart-column" aria-hidden="true"></i> <?= $h($event['event_title']) ?></h1>
-            <p>Registration &amp; attendance report · <?= $h($daysText) ?><?= $timeText !== '' ? ' · ' . $h($timeText) : '' ?><?= !empty($event['venue']) ? ' · ' . $h($event['venue']) : '' ?></p>
+            <p>Registration &amp; attendance report | <?= $h($daysText) ?><?= $timeText !== '' ? ' | ' . $h($timeText) : '' ?><?= !empty($event['venue']) ? ' | ' . $h($event['venue']) : '' ?></p>
         </div>
         <div class="hero-actions">
             <a href="events" class="btn"><i class="fas fa-arrow-left" aria-hidden="true"></i> Events</a>
@@ -798,7 +798,7 @@ include 'includes/header.php';
                 </select>
                 <noscript><button type="submit" class="btn btn-secondary">Show</button></noscript>
                 <span class="er-sum-actions">
-                    <button type="button" class="btn btn-soft" data-pdf-preview="<?= $h($sumUrl('pdf', true)) ?>" data-pdf-title="<?= $h('Summary · ' . $sumScope) ?>"><i class="fas fa-eye" aria-hidden="true"></i> Preview</button>
+                    <button type="button" class="btn btn-soft" data-pdf-preview="<?= $h($sumUrl('pdf', true)) ?>" data-pdf-title="<?= $h('Summary | ' . $sumScope) ?>"><i class="fas fa-eye" aria-hidden="true"></i> Preview</button>
                     <a href="<?= $h($sumUrl('pdf')) ?>" class="btn btn-primary"><i class="fas fa-file-pdf" aria-hidden="true"></i> Summary PDF</a>
                     <a href="<?= $h($sumUrl('csv')) ?>" class="btn btn-secondary"><i class="fas fa-file-csv" aria-hidden="true"></i> CSV</a>
                 </span>
@@ -813,7 +813,7 @@ include 'includes/header.php';
                 </div>
                 <div><span class="er-sum-v"><?= $sumTotals['no_show'] ?></span><span class="er-sum-l">No show</span></div>
                 <div><span class="er-sum-v"><?= $sumTotals['female'] ?> / <?= $sumTotals['male'] ?></span><span class="er-sum-l">Female / male attended</span></div>
-                <div><span class="er-sum-v"><?= $sumTotals['pwd'] ?> · <?= $sumTotals['refugee'] ?></span><span class="er-sum-l">PWD · refugees attended</span></div>
+                <div><span class="er-sum-v"><?= $sumTotals['pwd'] ?> | <?= $sumTotals['refugee'] ?></span><span class="er-sum-l">PWD | refugees attended</span></div>
             </div>
 
             <h3 class="er-sum-h">Summary per day</h3>
@@ -850,7 +850,7 @@ include 'includes/header.php';
             </div>
             <p class="form-hint">Female, male, PWD and refugee figures count people who attended. Cancelled registrations are left out.</p>
 
-            <h3 class="er-sum-h">Charts &middot; <?= $h($sumScope) ?></h3>
+            <h3 class="er-sum-h">Charts | <?= $h($sumScope) ?></h3>
             <div class="er-charts">
                 <?php foreach ($sumCharts as $title => $c): ?>
                     <figure class="er-chart">
@@ -885,11 +885,11 @@ include 'includes/header.php';
                                 </td>
                                 <td data-label="Daily list">
                                     <div class="table-actions er-daily">
-                                        <button type="button" class="btn btn-sm btn-soft" data-pdf-preview="<?= $h($dailyListUrl($day)) ?>" data-pdf-title="<?= $h('Attendance list · ' . date('D j M Y', strtotime($day))) ?>" title="Preview attendance list"><i class="fas fa-eye" aria-hidden="true"></i><span class="sr-only"> Preview attendance list</span></button>
+                                        <button type="button" class="btn btn-sm btn-soft" data-pdf-preview="<?= $h($dailyListUrl($day)) ?>" data-pdf-title="<?= $h('Attendance list | ' . date('D j M Y', strtotime($day))) ?>" title="Preview attendance list"><i class="fas fa-eye" aria-hidden="true"></i><span class="sr-only"> Preview attendance list</span></button>
                                         <a href="<?= $h($dailyListUrl($day)) ?>" class="btn btn-sm btn-primary" title="Attendance list (attended) as PDF"><i class="fas fa-file-pdf" aria-hidden="true"></i> Attended</a>
                                         <a href="<?= $h($dailyListUrl($day, 'attended', 'csv')) ?>" class="btn btn-sm btn-secondary" title="Attendance list (attended) as CSV"><i class="fas fa-file-csv" aria-hidden="true"></i></a>
                                         <a href="<?= $h($dailyListUrl($day, 'all')) ?>" class="btn btn-sm btn-secondary" title="Everyone registered for the day (sign-in sheet) as PDF"><i class="fas fa-list-check" aria-hidden="true"></i> All registered</a>
-                                        <button type="button" class="btn btn-sm btn-soft" data-pdf-preview="<?= $h($dailyListUrl($day, 'all')) ?>" data-pdf-title="<?= $h('Sign-in sheet · ' . date('D j M Y', strtotime($day))) ?>" title="Preview sign-in sheet"><i class="fas fa-eye" aria-hidden="true"></i><span class="sr-only"> Preview sign-in sheet</span></button>
+                                        <button type="button" class="btn btn-sm btn-soft" data-pdf-preview="<?= $h($dailyListUrl($day, 'all')) ?>" data-pdf-title="<?= $h('Sign-in sheet | ' . date('D j M Y', strtotime($day))) ?>" title="Preview sign-in sheet"><i class="fas fa-eye" aria-hidden="true"></i><span class="sr-only"> Preview sign-in sheet</span></button>
                                     </div>
                                 </td>
                             </tr>
@@ -956,7 +956,7 @@ include 'includes/header.php';
                                     <td data-label="#" class="cell-muted"><?= $i + 1 ?></td>
                                     <td data-label="Name">
                                         <strong><?= $h($r['attendee_name'] ?? '') ?></strong>
-                                        <div class="cell-muted"><?= $h($typeOf($r)) ?><?= !empty($r['organization']) ? ' · ' . $h($r['organization']) : '' ?><?= !empty($r['is_pwd']) ? ' · <i class="fas fa-wheelchair" aria-hidden="true"></i> PWD' . (!empty($r['pwd_type']) ? ' (' . $h($r['pwd_type']) . ')' : '') : '' ?></div>
+                                        <div class="cell-muted"><?= $h($typeOf($r)) ?><?= !empty($r['organization']) ? ' | ' . $h($r['organization']) : '' ?><?= !empty($r['is_pwd']) ? ' | <i class="fas fa-wheelchair" aria-hidden="true"></i> PWD' . (!empty($r['pwd_type']) ? ' (' . $h($r['pwd_type']) . ')' : '') : '' ?></div>
                                     </td>
                                     <td data-label="Contact"><?= $h($r['email'] ?? '') ?><?php if (!empty($r['phone'])): ?><div class="cell-muted"><?= $h($r['phone']) ?></div><?php endif; ?></td>
                                     <td data-label="District / Location"><?= $h($r['location']) ?: '<span class="cell-muted">-</span>' ?></td>
@@ -982,10 +982,10 @@ include 'includes/header.php';
     <div class="modal-content er-pdf-modal">
         <div class="modal-header">
             <h3 id="erPdfTitle"><i class="fas fa-file-pdf" aria-hidden="true"></i> <span>PDF preview</span></h3>
-            <button type="button" class="close" aria-label="Close" data-pdf-close>&times;</button>
+            <button type="button" class="close" aria-label="Close" data-pdf-close><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body er-pdf-body">
-            <div class="er-pdf-loading" id="erPdfLoading"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Building the PDF&hellip;</div>
+            <div class="er-pdf-loading" id="erPdfLoading"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Building the PDF...</div>
             <iframe id="erPdfFrame" title="PDF preview" src="about:blank"></iframe>
         </div>
         <div class="modal-footer">

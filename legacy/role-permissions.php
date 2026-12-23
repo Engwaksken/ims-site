@@ -201,7 +201,7 @@ include 'includes/header.php';
             <div class="rp-summary" aria-live="polite">
                 <strong id="rpCount"><?= $grantedCount ?></strong> of <?= count($registry) ?> allowed
                 <?php if ($roleBase !== ''): ?>
-                    <span class="note">&middot; added role, older in-page checks follow <?= e($roleBase) ?></span>
+                    <span class="note">| added role, older in-page checks follow <?= e($roleBase) ?></span>
                 <?php endif; ?>
             </div>
 

@@ -183,7 +183,7 @@ $statusBadge = static function (array $a) use ($now): array {
         return ['You declined', 'badge-danger'];
     }
     if ($a['my_response'] === 'Pending' && $a['status'] === 'Accepted') {
-        return ['Confirmed · awaiting you', 'badge-warning'];
+        return ['Confirmed | awaiting you', 'badge-warning'];
     }
     return [$a['status'], ['Pending' => 'badge-warning', 'Accepted' => 'badge-success', 'Declined' => 'badge-danger', 'Cancelled' => 'badge-secondary'][$a['status']] ?? 'badge-secondary'];
 };
@@ -289,11 +289,11 @@ include 'includes/header.php';
                             <?php foreach ($items as $item):
                                 $label = substr((string)$item['start_at'], 11, 5) . ' ' . $item['title'];
                                 if ($item['status'] === 'Event'): ?>
-                                <span class="appt-chip is-event" title="<?= $escape('Hub event you are staffing · ' . appt_format_range((string)$item['start_at'], (string)$item['end_at'])) ?>"><?= $escape($label) ?></span>
+                                <span class="appt-chip is-event" title="<?= $escape('Hub event you are staffing | ' . appt_format_range((string)$item['start_at'], (string)$item['end_at'])) ?>"><?= $escape($label) ?></span>
                                 <?php continue; endif;
                                 $awaitingMe = $item['my_response'] === 'Pending';
                                 $pending = $awaitingMe || $item['status'] === 'Pending';
-                                $tip = $item['title'] . ' with ' . $withText($item) . ' · ' . appt_format_range((string)$item['start_at'], (string)$item['end_at']) . ($awaitingMe ? ' · awaiting your response' : ($pending ? ' · awaiting a response' : ''));
+                                $tip = $item['title'] . ' with ' . $withText($item) . ' | ' . appt_format_range((string)$item['start_at'], (string)$item['end_at']) . ($awaitingMe ? ' | awaiting your response' : ($pending ? ' | awaiting a response' : ''));
                             ?>
                                 <a class="appt-chip<?= $pending ? ' is-pending' : '' ?>" href="appointments?view=<?= $awaitingMe ? 'requests' : ($pending ? 'sent' : 'upcoming') ?>" title="<?= $escape($tip) ?>"><?= $escape($label) ?></a>
                             <?php endforeach; ?>
@@ -339,9 +339,9 @@ include 'includes/header.php';
                             <div class="appt-title"><?= $escape($a['title']) ?><?php if ($rescheduled && $proposer): ?> <span class="badge badge-info"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> New time proposed by <?= $proposer['user_id'] === $uid ? 'you' : $escape($proposer['full_name']) ?></span><?php endif; ?></div>
                             <div class="appt-meta">
                                 <i class="fas fa-clock" aria-hidden="true"></i> <?= $escape(appt_format_range((string)$a['start_at'], (string)$a['end_at'])) ?>
-                                · <?= $organiser ? 'Organised by you' : 'Organised by ' . $escape($a['requester_name']) ?>
-                                <?php if (!empty($a['location'])): ?> · <i class="fas fa-location-dot" aria-hidden="true"></i> <?= $escape($a['location']) ?><?php endif; ?>
-                                <?php if ($a['status'] === 'Accepted' && $a['my_response'] === 'Accepted' && $myRemind > 0): ?> · <i class="fas fa-bell" aria-hidden="true"></i> <?= $escape($reminders[$myRemind] ?? $myRemind . ' min before') ?><?php endif; ?>
+                                | <?= $organiser ? 'Organised by you' : 'Organised by ' . $escape($a['requester_name']) ?>
+                                <?php if (!empty($a['location'])): ?> | <i class="fas fa-location-dot" aria-hidden="true"></i> <?= $escape($a['location']) ?><?php endif; ?>
+                                <?php if ($a['status'] === 'Accepted' && $a['my_response'] === 'Accepted' && $myRemind > 0): ?> | <i class="fas fa-bell" aria-hidden="true"></i> <?= $escape($reminders[$myRemind] ?? $myRemind . ' min before') ?><?php endif; ?>
                                 <?php if (!empty($a['agenda'])): ?><br><?= nl2br($escape($a['agenda'])) ?><?php endif; ?>
                                 <?php if (!empty($a['response_note'])): ?><br><strong>Note:</strong> <?= $escape($a['response_note']) ?><?php endif; ?>
                             </div>
@@ -350,7 +350,7 @@ include 'includes/header.php';
                                     [$pClass, $pIcon] = $responseBadge[$p['response']] ?? ['badge-secondary', 'fa-circle'];
                                     $pLabel = $p['is_organiser'] ? 'Organiser' : $p['response'];
                                 ?>
-                                    <li class="badge <?= $p['is_organiser'] ? 'badge-primary' : $pClass ?>" title="<?= $escape($p['full_name'] . ': ' . $pLabel . (!empty($p['response_note']) ? ' · ' . $p['response_note'] : '')) ?>">
+                                    <li class="badge <?= $p['is_organiser'] ? 'badge-primary' : $pClass ?>" title="<?= $escape($p['full_name'] . ': ' . $pLabel . (!empty($p['response_note']) ? ' | ' . $p['response_note'] : '')) ?>">
                                         <i class="fas <?= $p['is_organiser'] ? 'fa-user-tie' : $pIcon ?>" aria-hidden="true"></i>
                                         <?= $escape($p['user_id'] === $uid ? 'You' : $p['full_name']) ?><span class="sr-only"> (<?= $escape($pLabel) ?>)</span>
                                     </li>
@@ -387,7 +387,7 @@ include 'includes/header.php';
     <div class="modal-content">
         <div class="modal-header">
             <h3 id="apptCreateTitle"><i class="fas fa-handshake" aria-hidden="true"></i> New appointment</h3>
-            <button type="button" class="close" aria-label="Close">&times;</button>
+            <button type="button" class="close" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST" action="appointments">
@@ -456,7 +456,7 @@ include 'includes/header.php';
     <div class="modal-content appt-modal-sm">
         <div class="modal-header">
             <h3 id="apptRespondTitle">Respond</h3>
-            <button type="button" class="close" aria-label="Close">&times;</button>
+            <button type="button" class="close" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST" action="appointments">
@@ -494,7 +494,7 @@ include 'includes/header.php';
     <div class="modal-content appt-modal-sm">
         <div class="modal-header">
             <h3 id="apptRescheduleTitle"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> Propose a new time</h3>
-            <button type="button" class="close" aria-label="Close">&times;</button>
+            <button type="button" class="close" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
             <form method="POST" action="appointments">
@@ -537,10 +537,10 @@ include 'includes/header.php';
 
     // Respond modal: accept (pick a reminder), decline or cancel (optional reason).
     const copy = {
-        accept: ['Accept appointment', 'Accept “%s”? Once confirmed it is added to your calendar. It is fine if you already have something else at that time.', 'Accept', 'btn btn-primary'],
-        decline: ['Decline appointment', 'Decline “%s”? Tell the organiser why; they will be notified.', 'Decline', 'btn btn-danger'],
-        cancel: ['Cancel appointment', 'Cancel “%s” for everyone? All participants will be notified and the slot freed.', 'Cancel appointment', 'btn btn-danger'],
-        leave: ['Decline appointment', 'Decline “%s” after accepting? Tell the organiser why; they will be notified.', 'Decline', 'btn btn-danger'],
+        accept: ['Accept appointment', 'Accept "%s"? Once confirmed it is added to your calendar. It is fine if you already have something else at that time.', 'Accept', 'btn btn-primary'],
+        decline: ['Decline appointment', 'Decline "%s"? Tell the organiser why; they will be notified.', 'Decline', 'btn btn-danger'],
+        cancel: ['Cancel appointment', 'Cancel "%s" for everyone? All participants will be notified and the slot freed.', 'Cancel appointment', 'btn btn-danger'],
+        leave: ['Decline appointment', 'Decline "%s" after accepting? Tell the organiser why; they will be notified.', 'Decline', 'btn btn-danger'],
     };
     document.querySelectorAll('[data-respond]').forEach(b => b.addEventListener('click', () => {
         const mode = b.dataset.respond, c = copy[mode];
@@ -582,7 +582,7 @@ include 'includes/header.php';
                         return;
                     }
                     const list = document.createElement('ul');
-                    data.busy.forEach(b => { const li = document.createElement('li'); li.textContent = b.who + ': ' + b.start + '–' + b.end; list.append(li); });
+                    data.busy.forEach(b => { const li = document.createElement('li'); li.textContent = b.who + ': ' + b.start + '-' + b.end; list.append(li); });
                     busy.innerHTML = '<strong>Already booked that day</strong> (you can still book an overlapping time):';
                     busy.append(list);
                 })
@@ -623,7 +623,7 @@ include 'includes/header.php';
             const x = document.createElement('button');
             x.type = 'button';
             x.setAttribute('aria-label', 'Remove ' + b.dataset.name);
-            x.innerHTML = '&times;';
+            x.innerHTML = '<i class="fas fa-times" aria-hidden="true"></i>';
             x.addEventListener('click', () => { b.checked = false; renderPicked(); loadCreateBusy(); });
             chip.append(x);
             pickedBox.append(chip);
@@ -649,7 +649,7 @@ include 'includes/header.php';
     document.querySelectorAll('[data-reschedule]').forEach(b => b.addEventListener('click', () => {
         rescheduling = b.dataset;
         document.getElementById('apptRescheduleId').value = b.dataset.id;
-        document.getElementById('apptRescheduleMessage').textContent = 'Current time for “' + b.dataset.title + '”: ' + b.dataset.start.replace('T', ' ') + ' – ' + b.dataset.end.substring(11);
+        document.getElementById('apptRescheduleMessage').textContent = 'Current time for "' + b.dataset.title + '": ' + b.dataset.start.replace('T', ' ') + ' - ' + b.dataset.end.substring(11);
         rStart.value = b.dataset.start;
         rEnd.value = b.dataset.end;
         document.getElementById('apptRescheduleNote').value = '';

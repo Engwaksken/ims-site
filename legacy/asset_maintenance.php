@@ -239,7 +239,7 @@ $totalPages = $pageData['totalPages'];
     <div class="modal-card modal-sm">
         <div class="modal-head">
             <h3>Add Asset Maintenance</h3>
-            <button type="button" class="modal-close" onclick="closeModal('maintenanceModal')">&times;</button>
+            <button aria-label="Close" type="button" class="modal-close" onclick="closeModal('maintenanceModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <div class="modal-body">
@@ -294,7 +294,7 @@ $totalPages = $pageData['totalPages'];
     <div class="modal-card modal-sm">
         <div class="modal-head">
             <h3>Update Maintenance</h3>
-            <button type="button" class="modal-close" onclick="closeModal('updateMaintenanceModal')">&times;</button>
+            <button aria-label="Close" type="button" class="modal-close" onclick="closeModal('updateMaintenanceModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <div class="modal-body">

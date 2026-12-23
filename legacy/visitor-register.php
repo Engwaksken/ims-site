@@ -438,8 +438,8 @@ require_once __DIR__ . '/includes/visitor-register-handler.php';
 
 <footer>
     &copy; <?= date('Y') ?> <?= htmlspecialchars($hub_name, ENT_QUOTES, 'UTF-8') ?> - Visitor Management
-    &nbsp;&middot;&nbsp; <a href="#">Privacy Policy</a>
-    &nbsp;&middot;&nbsp; <a href="#">Help</a>
+    &nbsp;|&nbsp; <a href="#">Privacy Policy</a>
+    &nbsp;|&nbsp; <a href="#">Help</a>
 </footer>
 
 <script>

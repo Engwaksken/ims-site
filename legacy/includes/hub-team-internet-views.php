@@ -140,7 +140,7 @@ if ($view === 'overview'):
                     <input type="hidden" name="portal" value="<?= $key ?>">
                     <button type="submit" class="<?= $key ?><?= $mode === $key ? ' is-current' : '' ?>" <?= $canSwitch ? '' : 'disabled' ?> aria-pressed="<?= $mode === $key ? 'true' : 'false' ?>">
                         <i class="fas <?= $icon ?>" aria-hidden="true"></i>
-                        <div><strong><?= $title ?><?= $mode === $key ? ' · current' : '' ?></strong><span><?= $desc ?></span></div>
+                        <div><strong><?= $title ?><?= $mode === $key ? ' | current' : '' ?></strong><span><?= $desc ?></span></div>
                     </button>
                 </form>
             <?php endforeach; ?>
@@ -165,7 +165,7 @@ if ($view === 'overview'):
     <div class="stat-card" data-stat-href="hub-team?view=online&amp;kind=unknown"><div class="stat-icon bg-red"><i class="fas fa-circle-question" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Unknown devices online</span><span class="stat-value"><?= $counts['unknown'] ?></span></div></div>
     <div class="stat-card"><div class="stat-icon bg-teal"><i class="fas fa-chart-line" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Peak today</span><span class="stat-value"><?= $peakToday ?></span></div></div>
     <div class="stat-card" data-stat-href="hub-team?view=companies&amp;tab=devices"><div class="stat-icon bg-slate"><i class="fas fa-laptop" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Registered devices</span><span class="stat-value"><?= (int)$reg['devices'] ?></span></div></div>
-    <div class="stat-card" data-stat-href="hub-team?view=guests&amp;status=active"><div class="stat-icon bg-primary"><i class="fas fa-users" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Active staff · guests</span><span class="stat-value"><?= (int)$reg['staff'] ?> · <?= (int)$reg['guests'] ?></span></div></div>
+    <div class="stat-card" data-stat-href="hub-team?view=guests&amp;status=active"><div class="stat-icon bg-primary"><i class="fas fa-users" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Active staff | guests</span><span class="stat-value"><?= (int)$reg['staff'] ?> | <?= (int)$reg['guests'] ?></span></div></div>
 </div>
 
 <div class="hi-charts">
@@ -348,7 +348,7 @@ elseif ($view === 'staff' || $view === 'guests'):
                     <tr>
                         <?php if ($canManage): ?><td data-label="Select"><input type="checkbox" class="hr-sel" name="ids[]" value="<?= (int)$p['person_id'] ?>" aria-label="Select <?= ht_e($p['full_name']) ?>"></td><?php endif; ?>
                         <td data-label="Name"><a class="hr-name" href="hub-team?view=<?= $view ?>&amp;person=<?= (int)$p['person_id'] ?>"><?= ht_e($p['full_name']) ?></a>
-                            <small class="cell-muted"><?= ht_e($p['organisation'] ?: ($p['user_role'] ?: '')) ?><?= $p['source'] === 'hotspot' ? ' · hotspot' : '' ?></small></td>
+                            <small class="cell-muted"><?= ht_e($p['organisation'] ?: ($p['user_role'] ?: '')) ?><?= $p['source'] === 'hotspot' ? ' | hotspot' : '' ?></small></td>
                         <td data-label="Contact"><?= ht_e($p['phone'] ?: '-') ?><small class="cell-muted"><?= ht_e($p['email']) ?></small></td>
                         <td data-label="Devices"><?= (int)$p['device_count'] ?><?= (int)$p['online_count'] ? ' <span class="badge badge-success">' . (int)$p['online_count'] . ' online</span>' : '' ?></td>
                         <td data-label="Status"><?= $hiPersonBadge($p) ?></td>
@@ -378,7 +378,7 @@ elseif ($view === 'staff' || $view === 'guests'):
 <?php if ($canManage): ?>
 <div id="hiAddPerson" class="modal" role="dialog" aria-modal="true" aria-labelledby="hiAddTitle" aria-hidden="true">
     <div class="modal-content">
-        <div class="modal-header"><h3 id="hiAddTitle">Add <?= $kind === 'staff' ? 'staff member' : 'guest' ?></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('hiAddPerson')">&times;</button></div>
+        <div class="modal-header"><h3 id="hiAddTitle">Add <?= $kind === 'staff' ? 'staff member' : 'guest' ?></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('hiAddPerson')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
         <form method="post" action="<?= $hiAction ?>">
             <div class="modal-body">
                 <?= $hiHidden('save_person', $view) ?>
@@ -387,7 +387,7 @@ elseif ($view === 'staff' || $view === 'guests'):
                     <?php if ($kind === 'staff'): ?>
                         <div class="form-group is-wide"><label for="hiUser">IMS user</label>
                             <select id="hiUser" name="user_id" class="form-control" data-staff-fill="hiAddPerson"><option value="0">Not an IMS user (type the details below)</option>
-                                <?php foreach ($staffCandidates as $c): ?><option value="<?= (int)$c['user_id'] ?>" data-name="<?= ht_e($c['full_name']) ?>" data-email="<?= ht_e($c['email']) ?>" data-phone="<?= ht_e($c['phone']) ?>" data-org="<?= ht_e(trim(($c['job_title'] ?? '') . ($c['job_title'] && $c['department_name'] ? ', ' : '') . ($c['department_name'] ?? ''))) ?>"><?= ht_e($c['full_name']) ?> · <?= ht_e($c['role']) ?></option><?php endforeach; ?>
+                                <?php foreach ($staffCandidates as $c): ?><option value="<?= (int)$c['user_id'] ?>" data-name="<?= ht_e($c['full_name']) ?>" data-email="<?= ht_e($c['email']) ?>" data-phone="<?= ht_e($c['phone']) ?>" data-org="<?= ht_e(trim(($c['job_title'] ?? '') . ($c['job_title'] && $c['department_name'] ? ', ' : '') . ($c['department_name'] ?? ''))) ?>"><?= ht_e($c['full_name']) ?> | <?= ht_e($c['role']) ?></option><?php endforeach; ?>
                             </select><p class="form-hint">Choosing a user fills in their name, email, phone and department from their profile; you can still edit them.</p></div>
                     <?php endif; ?>
                     <div class="form-group"><label for="hiName"><?= $kind === 'staff' ? 'Name' : 'Name (required)' ?></label><input id="hiName" name="full_name" class="form-control" maxlength="150" <?= $kind === 'guest' ? 'required' : '' ?>></div>
@@ -429,7 +429,7 @@ elseif ($view === 'staff' || $view === 'guests'):
     <div class="modal-content">
         <div class="modal-header">
             <h3 id="hiToMemberTitle"><i class="fas fa-building-user" aria-hidden="true"></i> Make <?= ht_e($person['full_name']) ?> a member</h3>
-            <button type="button" class="close" aria-label="Close" onclick="closeModal('hiToMemberModal')">&times;</button>
+            <button type="button" class="close" aria-label="Close" onclick="closeModal('hiToMemberModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <form method="post" action="<?= $hiAction ?>" id="hiToMemberForm">
             <div class="modal-body">
@@ -448,7 +448,7 @@ elseif ($view === 'staff' || $view === 'guests'):
                 <div data-company="existing">
                     <div class="form-group"><label for="hiToMember" class="required">Member company</label>
                         <select id="hiToMember" name="member_id" class="form-control">
-                            <option value="">Choose a company…</option>
+                            <option value="">Choose a company...</option>
                             <?php foreach ($hiMembers as $hm): ?>
                                 <option value="<?= (int)$hm['member_id'] ?>"><?= ht_e(($hm['company_name'] ?: $hm['full_name'] ?: 'Member #' . $hm['member_id']) . ($hm['company_name'] && $hm['full_name'] ? ' - ' . $hm['full_name'] : '') . ($hm['membership_number'] ? ' (' . $hm['membership_number'] . ')' : '') . ($hm['membership_status'] !== 'Active' ? ' - ' . $hm['membership_status'] : '')) ?></option>
                             <?php endforeach; ?>
@@ -465,7 +465,7 @@ elseif ($view === 'staff' || $view === 'guests'):
                         <div class="form-group"><label for="hiNewName" class="required">Contact person</label><input id="hiNewName" name="new_full_name" class="form-control" maxlength="150" value="<?= ht_e((string)$person['full_name']) ?>"></div>
                         <div class="form-group"><label for="hiNewEmail" class="required">Email (member login)</label><input id="hiNewEmail" type="email" name="new_email" class="form-control" maxlength="190" value="<?= ht_e((string)($person['email'] ?? '')) ?>"></div>
                         <div class="form-group"><label for="hiNewPhone">Phone</label><input id="hiNewPhone" type="tel" name="new_phone" class="form-control" maxlength="40" value="<?= ht_e((string)($person['phone'] ?? '')) ?>"></div>
-                        <div class="form-group"><label for="hiNewPlan" class="required">Subscription plan</label><select id="hiNewPlan" name="new_plan" class="form-control"><option value="">Choose…</option><?php foreach (['Daily', 'Weekly', 'Monthly', 'Quarterly', 'Annual'] as $pl): ?><option<?= $pl === 'Monthly' ? ' selected' : '' ?>><?= $pl ?></option><?php endforeach; ?></select></div>
+                        <div class="form-group"><label for="hiNewPlan" class="required">Subscription plan</label><select id="hiNewPlan" name="new_plan" class="form-control"><option value="">Choose...</option><?php foreach (['Daily', 'Weekly', 'Monthly', 'Quarterly', 'Annual'] as $pl): ?><option<?= $pl === 'Monthly' ? ' selected' : '' ?>><?= $pl ?></option><?php endforeach; ?></select></div>
                         <div class="form-group"><label for="hiNewStart">Start date</label><input id="hiNewStart" type="date" name="new_start" class="form-control" value="<?= date('Y-m-d') ?>"></div>
                         <div class="form-group"><label for="hiNewEnd">End date</label><input id="hiNewEnd" type="date" name="new_end" class="form-control" value="<?= date('Y-m-d', strtotime('+1 month -1 day')) ?>"></div>
                         <div class="form-group is-wide"><label for="hiNewPackage">Workspace package <span class="cell-muted">(seats)</span></label><select id="hiNewPackage" name="new_package_id" class="form-control"><option value="0">None yet</option><?php foreach ($hiPackages as $pk): ?><option value="<?= (int)$pk['package_id'] ?>"><?= ht_e($pk['name']) ?> (<?= (int)$pk['max_seats'] ?> seat<?= (int)$pk['max_seats'] === 1 ? '' : 's' ?>)</option><?php endforeach; ?></select><p class="form-hint">Needed to add people as team members. The member gets a login with a temporary password by email; amounts and receipts are managed in Hub Operations.</p></div>
@@ -590,7 +590,7 @@ elseif ($view === 'online'):
                             <strong><?= ht_e($oName !== '' ? $oName : (($o['vendor'] ?? '') !== '' ? $o['vendor'] . ' device' : 'Unnamed device')) ?></strong>
                             <?= hubinet_is_random_mac($o['mac_address']) ? ' <span class="badge badge-secondary" title="Private / random MAC address: the device may show a different address on other days or networks">Private MAC</span>' : '' ?>
                             <?= !empty($o['pf']) ? ' <span class="badge badge-info" title="Added by hand on pfSense (Captive Portal &gt; MACs)">pfSense list</span>' . ($o['pf']['action'] === 'block' ? ' <span class="badge badge-danger">Blocked on pfSense</span>' : '') : '' ?>
-                            <small class="cell-muted"><code><?= ht_e($o['mac_address']) ?></code><?= $oMeta ? ' &middot; ' . ht_e(implode(' / ', $oMeta)) : '' ?></small>
+                            <small class="cell-muted"><code><?= ht_e($o['mac_address']) ?></code><?= $oMeta ? ' | ' . ht_e(implode(' / ', $oMeta)) : '' ?></small>
                             <?php if ($d && ($o['hostname'] ?? '') !== '' && $o['hostname'] !== $d['label']): ?><small class="cell-muted">Device name: <?= ht_e($o['hostname']) ?></small><?php endif; ?>
                             <?= $d ? '<div style="margin-top:4px">' . hubinet_speed_cell($d, $canControl, $onlineReturn) . '</div>' : '' ?>
                         </td>
@@ -613,7 +613,7 @@ elseif ($view === 'online'):
                             <?php if ($uT > 0): $uPct = $usageMax > 0 ? max(2, (int)round($uT / $usageMax * 100)) : 0; ?>
                                 <div class="hi-usage" title="Today: <?= ht_e(hubinet_bytes($uD)) ?> downloaded, <?= ht_e(hubinet_bytes($uU)) ?> uploaded<?= $usageSum > 0 ? ' (' . round($uT / $usageSum * 100) . '% of all data in this list)' : '' ?>. Last 7 days: <?= ht_e(hubinet_bytes((int)($usageByMac[$o['mac_address']]['week'] ?? 0))) ?>.">
                                     <div class="meter"><div class="meter-fill <?= $uPct >= 75 ? 'tone-red' : ($uPct >= 40 ? 'tone-amber' : 'tone-green') ?>" style="width:<?= $uPct ?>%"></div></div>
-                                    <small><strong><?= ht_e(hubinet_bytes($uT)) ?></strong> &middot; &darr; <?= ht_e(hubinet_bytes($uD)) ?> &uarr; <?= ht_e(hubinet_bytes($uU)) ?></small>
+                                    <small><strong><?= ht_e(hubinet_bytes($uT)) ?></strong> | <i class="fas fa-arrow-down" aria-hidden="true"></i> <?= ht_e(hubinet_bytes($uD)) ?> <i class="fas fa-arrow-up" aria-hidden="true"></i> <?= ht_e(hubinet_bytes($uU)) ?></small>
                                 </div>
                             <?php elseif ($d || empty($o['offline'])): ?>
                                 <small class="cell-muted" style="display:block">No data today</small>
@@ -648,8 +648,8 @@ elseif ($view === 'online'):
             <?php if ($onPages > 1): $onUrl = static fn(int $pg) => 'hub-team?' . http_build_query(array_filter(['view' => 'online', 'kind' => $kindFilter, 'q' => $onlineQ, 'sort' => $onSort, 'p' => $pg > 1 ? $pg : ''], fn($v) => $v !== '')); ?>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:10px 0">
                 <span class="cell-muted">Page <?= $onPage ?> of <?= $onPages ?> (<?= number_format($onlineTotal) ?> devices)</span>
-                <?php if ($onPage > 1): ?><a class="btn btn-sm btn-soft" href="<?= ht_e($onUrl($onPage - 1)) ?>">&laquo; Previous</a><?php endif; ?>
-                <?php if ($onPage < $onPages): ?><a class="btn btn-sm btn-soft" href="<?= ht_e($onUrl($onPage + 1)) ?>">Next &raquo;</a><?php endif; ?>
+                <?php if ($onPage > 1): ?><a class="btn btn-sm btn-soft" href="<?= ht_e($onUrl($onPage - 1)) ?>"><i class="fas fa-chevron-left" aria-hidden="true"></i> Previous</a><?php endif; ?>
+                <?php if ($onPage < $onPages): ?><a class="btn btn-sm btn-soft" href="<?= ht_e($onUrl($onPage + 1)) ?>">Next <i class="fas fa-chevron-right" aria-hidden="true"></i></a><?php endif; ?>
             </div>
             <?php endif; ?>
             <?php if ($canControl): ?>
@@ -676,7 +676,7 @@ elseif ($view === 'online'):
                     <option value="existing">Devices of one person</option>
                 </select>
                 <select id="hiAssignMember" name="member_id" class="form-control" style="width:auto;max-width:260px;display:inline-block;padding:4px 8px;height:auto" aria-label="Member company">
-                    <option value="">Choose a member company…</option>
+                    <option value="">Choose a member company...</option>
                     <?php foreach ($hiMemberOpts as $hm): ?>
                         <option value="<?= (int)$hm['member_id'] ?>"><?= ht_e(($hm['company_name'] ?: $hm['full_name'] ?: 'Member #' . $hm['member_id']) . ($hm['membership_number'] ? ' (' . $hm['membership_number'] . ')' : '') . ($hm['membership_status'] !== 'Active' ? ' - ' . $hm['membership_status'] : '')) ?></option>
                     <?php endforeach; ?>
@@ -748,7 +748,7 @@ elseif ($view === 'online'):
 <?php if ($canManage): ?>
 <div id="hiRegisterModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="hiRegTitle" aria-hidden="true">
     <div class="modal-content">
-        <div class="modal-header"><h3 id="hiRegTitle">Register device <code id="hiRegMac"></code></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('hiRegisterModal')">&times;</button></div>
+        <div class="modal-header"><h3 id="hiRegTitle">Register device <code id="hiRegMac"></code></h3><button type="button" class="close" aria-label="Close" onclick="closeModal('hiRegisterModal')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
         <form method="post" action="<?= $hiAction ?>">
             <div class="modal-body">
                 <?= $hiHidden('register_online', 'online') ?>
@@ -762,16 +762,16 @@ elseif ($view === 'online'):
                     <label class="hr-check" style="display:flex"><input type="radio" name="register_as" value="block"> Block this device</label>
                 </fieldset>
                 <div class="hr-form-grid" data-reg="guest staff">
-                    <div class="form-group" data-reg="staff"><label>IMS user</label><select name="user_id" class="form-control" data-staff-fill="hiRegisterModal"><option value="0">Not an IMS user</option><?php foreach ($staffCandidates as $c): ?><option value="<?= (int)$c['user_id'] ?>" data-name="<?= ht_e($c['full_name']) ?>" data-email="<?= ht_e($c['email']) ?>" data-phone="<?= ht_e($c['phone']) ?>"><?= ht_e($c['full_name']) ?> · <?= ht_e($c['role']) ?></option><?php endforeach; ?></select></div>
+                    <div class="form-group" data-reg="staff"><label>IMS user</label><select name="user_id" class="form-control" data-staff-fill="hiRegisterModal"><option value="0">Not an IMS user</option><?php foreach ($staffCandidates as $c): ?><option value="<?= (int)$c['user_id'] ?>" data-name="<?= ht_e($c['full_name']) ?>" data-email="<?= ht_e($c['email']) ?>" data-phone="<?= ht_e($c['phone']) ?>"><?= ht_e($c['full_name']) ?> | <?= ht_e($c['role']) ?></option><?php endforeach; ?></select></div>
                     <div class="form-group"><label>Name</label><input name="full_name" class="form-control" maxlength="150"></div>
                     <div class="form-group"><label>Phone</label><input name="phone" class="form-control" maxlength="40"></div>
                     <div class="form-group" data-reg="guest"><label>Access until</label><input type="datetime-local" name="valid_until" class="form-control" value="<?= date('Y-m-d') ?>T23:59"></div>
                 </div>
                 <div class="hr-form-grid" data-reg="member" hidden>
                     <div class="form-group"><label for="hiRegMember" class="required">Member company</label>
-                        <input id="hiRegMemberSearch" class="form-control" placeholder="Search company, member or number…" autocomplete="off" aria-label="Search member companies" style="margin-bottom:6px">
+                        <input id="hiRegMemberSearch" class="form-control" placeholder="Search company, member or number..." autocomplete="off" aria-label="Search member companies" style="margin-bottom:6px">
                         <select id="hiRegMember" name="reg_member_id" class="form-control">
-                            <option value="">Choose a member company…</option>
+                            <option value="">Choose a member company...</option>
                             <?php foreach ($hiMemberOpts as $hm): ?>
                                 <option value="<?= (int)$hm['member_id'] ?>"><?= ht_e(($hm['company_name'] ?: $hm['full_name'] ?: 'Member #' . $hm['member_id']) . ($hm['membership_number'] ? ' (' . $hm['membership_number'] . ')' : '') . ($hm['membership_status'] !== 'Active' ? ' - ' . $hm['membership_status'] : '')) ?></option>
                             <?php endforeach; ?>
@@ -869,7 +869,7 @@ elseif ($view === 'hotspot'):
                 <h4>1. Scan to join the Wi-Fi</h4>
                 <?php if ($wifiPayload !== ''): ?>
                     <div class="qr" id="hiQrWifi"></div>
-                    <code>Network: <?= ht_e($settings['wifi_ssid']) ?><?= $settings['wifi_security'] !== 'nopass' && $settings['wifi_key'] !== '' ? ' · Password: ' . ht_e($settings['wifi_key']) : '' ?></code>
+                    <code>Network: <?= ht_e($settings['wifi_ssid']) ?><?= $settings['wifi_security'] !== 'nopass' && $settings['wifi_key'] !== '' ? ' | Password: ' . ht_e($settings['wifi_key']) : '' ?></code>
                 <?php else: ?>
                     <p class="cell-muted">Enter the Wi-Fi network name below to create this QR code.</p>
                 <?php endif; ?>
@@ -909,7 +909,7 @@ elseif ($view === 'hotspot'):
             <div class="form-group"><label for="hiHelpPhone">Help phone number</label><input id="hiHelpPhone" type="tel" name="hotspot_help_phone" class="form-control" maxlength="40" placeholder="<?= ht_e((string)(ims_brand()['phone'] ?? '')) ?>" value="<?= ht_e($settings['hotspot_help_phone']) ?>" <?= $canSettings ? '' : 'disabled' ?>><p class="form-hint">Empty = the organisation phone.</p></div>
             <div class="form-group"><label for="hiHelpWa">WhatsApp number</label><input id="hiHelpWa" type="tel" name="hotspot_help_whatsapp" class="form-control" maxlength="40" placeholder="+256 700 000000" value="<?= ht_e($settings['hotspot_help_whatsapp']) ?>" <?= $canSettings ? '' : 'disabled' ?>><p class="form-hint">With the country code. Optional.</p></div>
             <div class="form-group"><label for="hiHelpEmail">Help email</label><input id="hiHelpEmail" type="email" name="hotspot_help_email" class="form-control" maxlength="190" placeholder="<?= ht_e((string)(ims_brand()['email'] ?? '')) ?>" value="<?= ht_e($settings['hotspot_help_email']) ?>" <?= $canSettings ? '' : 'disabled' ?>><p class="form-hint">Empty = the organisation email.</p></div>
-            <div class="form-group is-wide"><label for="hiHelp">Help content</label><textarea id="hiHelp" name="hotspot_help" class="form-control" rows="16" style="resize:vertical;min-height:260px" data-default="<?= ht_e(hubinet_default_help($settings)) ?>" <?= $canSettings ? '' : 'disabled' ?>><?= ht_e(trim($settings['hotspot_help']) !== '' ? $settings['hotspot_help'] : hubinet_default_help($settings)) ?></textarea><p class="form-hint">Edit the text freely. Plain text: start a line with <code>## </code> for a heading and <code>- </code> for a bullet; leave an empty line between paragraphs.<?php if ($canSettings): ?> <a href="#" onclick="var t=document.getElementById('hiHelp');if(confirm('Replace the help text with the standard text?')){t.value=t.dataset.default;}return false;">Reset to the standard text</a> &middot; <a href="<?= ht_e($hotspotUrl) ?>?help" target="_blank" rel="noopener">Preview</a><?php endif; ?></p></div>
+            <div class="form-group is-wide"><label for="hiHelp">Help content</label><textarea id="hiHelp" name="hotspot_help" class="form-control" rows="16" style="resize:vertical;min-height:260px" data-default="<?= ht_e(hubinet_default_help($settings)) ?>" <?= $canSettings ? '' : 'disabled' ?>><?= ht_e(trim($settings['hotspot_help']) !== '' ? $settings['hotspot_help'] : hubinet_default_help($settings)) ?></textarea><p class="form-hint">Edit the text freely. Plain text: start a line with <code>## </code> for a heading and <code>- </code> for a bullet; leave an empty line between paragraphs.<?php if ($canSettings): ?> <a href="#" onclick="var t=document.getElementById('hiHelp');if(confirm('Replace the help text with the standard text?')){t.value=t.dataset.default;}return false;">Reset to the standard text</a> | <a href="<?= ht_e($hotspotUrl) ?>?help" target="_blank" rel="noopener">Preview</a><?php endif; ?></p></div>
             <?php if ($canSettings): ?><div class="form-group is-wide"><button class="btn btn-primary"><i class="fas fa-save" aria-hidden="true"></i> Save hotspot settings</button></div><?php endif; ?>
         </form>
     </div>
@@ -1037,7 +1037,7 @@ elseif ($view === 'vouchers'):
 
 <div id="hvCreateModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="hvCreateTitle" aria-hidden="true">
     <div class="modal-content" style="max-width:640px">
-        <div class="modal-header"><h3 id="hvCreateTitle"><i class="fas fa-ticket" aria-hidden="true"></i> New vouchers</h3><button type="button" class="close" aria-label="Close" onclick="closeModal('hvCreateModal')">&times;</button></div>
+        <div class="modal-header"><h3 id="hvCreateTitle"><i class="fas fa-ticket" aria-hidden="true"></i> New vouchers</h3><button type="button" class="close" aria-label="Close" onclick="closeModal('hvCreateModal')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
         <form method="post" action="<?= $hiAction ?>">
             <div class="modal-body">
                 <p class="form-hint" style="margin-top:0">Give a voucher to a day client: they join the Wi-Fi, open any website and enter the code on the sign-in page. The time starts when the code is first used. Vouchers work even when the open guest hotspot is switched off.</p>
@@ -1046,7 +1046,7 @@ elseif ($view === 'vouchers'):
             <div class="form-group"><label for="hvQty">Number of vouchers</label><input id="hvQty" type="number" name="quantity" min="1" max="200" value="1" class="form-control" required></div>
             <div class="form-group"><label for="hvHours">Internet time per voucher</label>
                 <select id="hvHours" name="hours" class="form-control" onchange="document.getElementById('hvCustomWrap').hidden = this.value !== '-1'">
-                    <?php foreach ([1 => '1 hour', 2 => '2 hours', 4 => '4 hours', 8 => '8 hours', 24 => '1 day', 48 => '2 days', 72 => '3 days', 168 => '1 week', 720 => '30 days', -1 => 'Custom…'] as $hv => $hl): ?>
+                    <?php foreach ([1 => '1 hour', 2 => '2 hours', 4 => '4 hours', 8 => '8 hours', 24 => '1 day', 48 => '2 days', 72 => '3 days', 168 => '1 week', 720 => '30 days', -1 => 'Custom...'] as $hv => $hl): ?>
                         <option value="<?= $hv ?>"<?= $hv === 24 ? ' selected' : '' ?>><?= $hl ?></option>
                     <?php endforeach; ?>
                 </select></div>
@@ -1086,7 +1086,7 @@ elseif ($view === 'vouchers'):
             <?php endforeach; ?>
         </div>
         <?php if ($vFilters['batch'] !== ''): ?>
-            <p class="cell-muted">Showing batch <code><?= ht_e($vFilters['batch']) ?></code> &middot; <a href="<?= ht_e($vQuery(['batch' => '', 'print' => ''])) ?>">Show all vouchers</a></p>
+            <p class="cell-muted">Showing batch <code><?= ht_e($vFilters['batch']) ?></code> | <a href="<?= ht_e($vQuery(['batch' => '', 'print' => ''])) ?>">Show all vouchers</a></p>
         <?php endif; ?>
         <?php if (!$vouchers): ?>
             <div class="empty-state"><i class="fas fa-ticket" aria-hidden="true"></i><p>No vouchers<?= $vFilters['status'] !== '' || $vFilters['q'] !== '' ? ' match this filter' : ' yet. Click New vouchers to create some' ?>.</p></div>
@@ -1107,7 +1107,7 @@ elseif ($view === 'vouchers'):
                         <td data-label="Used by">
                             <?php if ($v['person_id']): ?>
                                 <a href="hub-team?view=guests&amp;person=<?= (int)$v['person_id'] ?>"><?= ht_e($v['person_name'] ?: 'Guest') ?></a>
-                                <small class="cell-muted"><?= $v['person_phone'] ? ht_e($v['person_phone']) . ' &middot; ' : '' ?>until <?= ht_e(date('j M H:i', strtotime((string)$v['valid_until']))) ?></small>
+                                <small class="cell-muted"><?= $v['person_phone'] ? ht_e($v['person_phone']) . ' | ' : '' ?>until <?= ht_e(date('j M H:i', strtotime((string)$v['valid_until']))) ?></small>
                             <?php else: ?><span class="cell-muted">Not used</span><?php endif; ?>
                         </td>
                         <td data-label="Use by"><?= ht_e(date('j M Y', strtotime((string)$v['expires_at']))) ?></td>
@@ -1138,7 +1138,7 @@ window.hiPrintVouchers = function () {
         var d = r.dataset;
         return '<div class="hi-vcard"><div class="org">' + esc(org) + '</div><div class="kind">Guest Wi-Fi voucher</div>'
             + '<div class="code">' + esc(d.code) + '</div>'
-            + '<div class="meta">' + esc(d.time) + ' of internet &middot; ' + esc(d.devices) + ' device' + (d.devices === '1' ? '' : 's') + '</div>'
+            + '<div class="meta">' + esc(d.time) + ' of internet | ' + esc(d.devices) + ' device' + (d.devices === '1' ? '' : 's') + '</div>'
             + '<ol><li>Join the Wi-Fi' + (ssid ? ' <strong>' + esc(ssid) + '</strong>' : '') + '</li><li>Open any website</li><li>Enter this code and tap Connect</li></ol>'
             + '<div class="small">Use by ' + esc(d.expires) + '. Time starts at first use.' + (phone ? ' Help: ' + esc(phone) : '') + (d.note ? '<br>' + esc(d.note) : '') + '</div></div>';
     }).join('');

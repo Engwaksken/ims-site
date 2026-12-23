@@ -20,7 +20,7 @@
                 class="modal-close"
                 onclick="closeModal('createSurveyModal')"
                 aria-label="Close modal"
-            >&times;</button>
+            ><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <div class="modal-body">

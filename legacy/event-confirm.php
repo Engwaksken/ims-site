@@ -104,7 +104,7 @@ button.is-suggested{outline:3px solid var(--ink);outline-offset:2px}
 
     <div class="info">
         <p><i class="fas fa-calendar" aria-hidden="true"></i> <strong><?= $e($registration['event_title'] ?? '') ?></strong></p>
-        <?php if ($start): ?><p><i class="fas fa-clock" aria-hidden="true"></i> <?= $e(date('l j F Y, H:i', strtotime($start))) ?><?= !empty($registration['end_time']) ? ' – ' . $e(substr((string)$registration['end_time'], 0, 5)) : '' ?></p><?php endif; ?>
+        <?php if ($start): ?><p><i class="fas fa-clock" aria-hidden="true"></i> <?= $e(date('l j F Y, H:i', strtotime($start))) ?><?= !empty($registration['end_time']) ? ' - ' . $e(substr((string)$registration['end_time'], 0, 5)) : '' ?></p><?php endif; ?>
         <?php if (!empty($registration['venue'])): ?><p><i class="fas fa-location-dot" aria-hidden="true"></i> <?= $e($registration['venue']) ?></p><?php endif; ?>
     </div>
 

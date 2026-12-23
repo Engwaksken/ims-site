@@ -575,10 +575,10 @@ $vmaAlertClass = [
                             <tbody>
                             <?php foreach ($incubation_programmes as $row): ?>
                                 <tr>
-                                    <td><?= h($row['programme'] ?? '—') ?></td>
-                                    <td><?= h($row['organisation'] ?? '—') ?></td>
-                                    <td><?= h($row['year'] ?? '—') ?></td>
-                                    <td><?= h($row['outcomes'] ?? '—') ?></td>
+                                    <td><?= h($row['programme'] ?? '-') ?></td>
+                                    <td><?= h($row['organisation'] ?? '-') ?></td>
+                                    <td><?= h($row['year'] ?? '-') ?></td>
+                                    <td><?= h($row['outcomes'] ?? '-') ?></td>
                                 </tr>
                             <?php endforeach; ?>
                             </tbody>
@@ -618,13 +618,13 @@ $vmaAlertClass = [
                         <tbody>
                         <?php foreach ($founders as $row): ?>
                             <tr>
-                                <td><?= h($row['name'] ?? '—') ?></td>
-                                <td><?= h($row['role'] ?? '—') ?></td>
-                                <td><?= h($row['age'] ?? '—') ?></td>
-                                <td><?= h($row['gender'] ?? '—') ?></td>
-                                <td><?= h($row['shareholding'] ?? '—') ?></td>
-                                <td><?= h($row['full_time'] ?? '—') ?></td>
-                                <td><?= h($row['pwd_status'] ?? '—') ?></td>
+                                <td><?= h($row['name'] ?? '-') ?></td>
+                                <td><?= h($row['role'] ?? '-') ?></td>
+                                <td><?= h($row['age'] ?? '-') ?></td>
+                                <td><?= h($row['gender'] ?? '-') ?></td>
+                                <td><?= h($row['shareholding'] ?? '-') ?></td>
+                                <td><?= h($row['full_time'] ?? '-') ?></td>
+                                <td><?= h($row['pwd_status'] ?? '-') ?></td>
                             </tr>
                         <?php endforeach; ?>
                         </tbody>
@@ -642,11 +642,11 @@ $vmaAlertClass = [
                         <tbody>
                         <?php foreach ($other_team_members as $row): ?>
                             <tr>
-                                <td><?= h($row['name'] ?? '—') ?></td>
-                                <td><?= h($row['role'] ?? '—') ?></td>
-                                <td><?= h($row['age'] ?? '—') ?></td>
-                                <td><?= h($row['gender'] ?? '—') ?></td>
-                                <td><?= h($row['pwd_status'] ?? '—') ?></td>
+                                <td><?= h($row['name'] ?? '-') ?></td>
+                                <td><?= h($row['role'] ?? '-') ?></td>
+                                <td><?= h($row['age'] ?? '-') ?></td>
+                                <td><?= h($row['gender'] ?? '-') ?></td>
+                                <td><?= h($row['pwd_status'] ?? '-') ?></td>
                             </tr>
                         <?php endforeach; ?>
                         </tbody>
@@ -764,12 +764,12 @@ $vmaAlertClass = [
                         <tbody>
                         <?php foreach ($external_funding_details as $row): ?>
                             <tr>
-                                <td><?= h($row['funder'] ?? '—') ?></td>
-                                <td><?= h($row['type'] ?? '—') ?></td>
-                                <td><?= h($row['amount'] ?? '—') ?></td>
-                                <td><?= h($row['currency'] ?? '—') ?></td>
-                                <td><?= h($row['year'] ?? '—') ?></td>
-                                <td><?= h($row['status'] ?? '—') ?></td>
+                                <td><?= h($row['funder'] ?? '-') ?></td>
+                                <td><?= h($row['type'] ?? '-') ?></td>
+                                <td><?= h($row['amount'] ?? '-') ?></td>
+                                <td><?= h($row['currency'] ?? '-') ?></td>
+                                <td><?= h($row['year'] ?? '-') ?></td>
+                                <td><?= h($row['status'] ?? '-') ?></td>
                             </tr>
                         <?php endforeach; ?>
                         </tbody>

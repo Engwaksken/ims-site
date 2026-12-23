@@ -895,7 +895,7 @@
                 onclick="closeModal('addNewModal')"
                 aria-label="Close"
             >
-                &times;
+                <i class="fas fa-times" aria-hidden="true"></i>
             </button>
         </div>
 
@@ -1002,7 +1002,7 @@
         <div class="modal-head">
             <h3><i class="fas fa-folder-plus" style="color:var(--brand-500);"></i>
             <?= $currentFolder ? 'Create Subfolder' : 'Create Folder' ?></h3>
-            <button type="button" class="modal-close" onclick="closeModal('createFolderModal')">&times;</button>
+            <button aria-label="Close" type="button" class="modal-close" onclick="closeModal('createFolderModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <form method="POST" action="includes/documents-handler.php">
@@ -1109,7 +1109,7 @@
                 onclick="closeModal('uploadModal')"
                 aria-label="Close"
             >
-                &times;
+                <i class="fas fa-times" aria-hidden="true"></i>
             </button>
         </div>
 
@@ -1393,7 +1393,7 @@
                 onclick="closeModal('editFolderModal')"
                 aria-label="Close"
             >
-                &times;
+                <i class="fas fa-times" aria-hidden="true"></i>
             </button>
         </div>
 
@@ -1559,7 +1559,7 @@
                 onclick="closeModal('editFileModal')"
                 aria-label="Close"
             >
-                &times;
+                <i class="fas fa-times" aria-hidden="true"></i>
             </button>
         </div>
 
@@ -1719,7 +1719,7 @@
                 class="modal-close"
                 onclick="closeModal('uploadFolderModal')"
             >
-                &times;
+                <i class="fas fa-times" aria-hidden="true"></i>
             </button>
         </div>
 
@@ -1792,7 +1792,7 @@
                 Permissions
             </h3>
 
-            <button type="button" class="modal-close" onclick="closeModal('permissionsModal')">&times;</button>
+            <button aria-label="Close" type="button" class="modal-close" onclick="closeModal('permissionsModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <form method="POST" action="includes/documents-handler.php">

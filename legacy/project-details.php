@@ -155,7 +155,7 @@ if (!in_array($detailsTab, $allowedDetailsTabs, true)) $detailsTab = 'overview';
             <h1><i class="fas fa-project-diagram" aria-hidden="true"></i> <?= h($project['project_name']) ?></h1>
             <p>
                 <i class="fas fa-tag" aria-hidden="true"></i> <?= h($project['project_code']) ?>
-                &nbsp;&middot;&nbsp;
+                &nbsp;|&nbsp;
                 <span class="<?= $status_badge[$project['status']] ?? 'badge badge-returned' ?>"><?= h($project['status']) ?></span>
             </p>
         </div>
@@ -210,7 +210,7 @@ if (!in_array($detailsTab, $allowedDetailsTabs, true)) $detailsTab = 'overview';
                         <span class="pj-timeline-label"><i class="fas fa-clock" aria-hidden="true"></i> Timeline</span>
                         <span class="pj-timeline-dates">
                             <?= date('d M Y', strtotime($project['start_date'])) ?>
-                            &rarr;
+                            to
                             <?= date('d M Y', strtotime($project['end_date'])) ?>
                         </span>
                     </div>
@@ -479,7 +479,7 @@ if (!in_array($detailsTab, $allowedDetailsTabs, true)) $detailsTab = 'overview';
                                 <div class="milestone-dates">
                                     Due: <?= date('d M Y', strtotime($ms['due_date'])) ?>
                                     <?php if ($ms['completion_date']): ?>
-                                        &nbsp;·&nbsp; Completed: <?= date('d M Y', strtotime($ms['completion_date'])) ?>
+                                        &nbsp;|&nbsp; Completed: <?= date('d M Y', strtotime($ms['completion_date'])) ?>
                                     <?php endif; ?>
                                 </div>
                                 <?php if ($ms['progress_percentage'] > 0): ?>
@@ -518,7 +518,7 @@ if (!in_array($detailsTab, $allowedDetailsTabs, true)) $detailsTab = 'overview';
                             <div class="beneficiary-info">
                                 <div class="beneficiary-name"><?= h($b['first_name'] . ' ' . $b['last_name']) ?></div>
                                 <div class="beneficiary-meta">
-                                    <?= h($b['participation_type']) ?> &nbsp;·&nbsp;
+                                    <?= h($b['participation_type']) ?> &nbsp;|&nbsp;
                                     Enrolled <?= date('M Y', strtotime($b['enrollment_date'])) ?>
                                 </div>
                             </div>

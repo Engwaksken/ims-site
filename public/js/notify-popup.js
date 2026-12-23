@@ -40,7 +40,7 @@
         close.type = 'button';
         close.className = 'notify-popup-close';
         close.setAttribute('aria-label', 'Dismiss');
-        close.innerHTML = '&times;';
+        close.innerHTML = '<i class="fas fa-times" aria-hidden="true"></i>';
         close.addEventListener('click', function () { card.remove(); });
         card.appendChild(title);
         card.appendChild(text);

@@ -745,7 +745,7 @@ $bank_details = [
     <div class="mo-modal" onclick="event.stopPropagation();">
         <div class="mo-modal-header">
             <h3 id="modalTitle"><i class="fas fa-calendar-plus"></i> Book Space</h3>
-            <button type="button" class="mo-close" onclick="closeBookingModal();" aria-label="Close">&times;</button>
+            <button type="button" class="mo-close" onclick="closeBookingModal();" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="mo-modal-body">
             <form method="POST" action="includes/process-booking.php" id="bookingForm" onsubmit="return handleBookingFormSubmit(event);">
@@ -892,7 +892,7 @@ $bank_details = [
     <div class="mo-modal" onclick="event.stopPropagation();">
         <div class="mo-modal-header">
             <h3><i class="fas fa-eye"></i> Booking Details</h3>
-            <button type="button" class="mo-close" onclick="closeViewModal();" aria-label="Close">&times;</button>
+            <button type="button" class="mo-close" onclick="closeViewModal();" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="mo-modal-body">
             <div class="vw-info-grid" id="vwInfoGrid"></div>
@@ -908,7 +908,7 @@ $bank_details = [
     <div class="mo-modal mo-narrow" onclick="event.stopPropagation();">
         <div class="mo-modal-header">
             <h3><i class="fas fa-credit-card"></i> Make Payment</h3>
-            <button type="button" class="mo-close" onclick="closePaymentModal();" aria-label="Close">&times;</button>
+            <button type="button" class="mo-close" onclick="closePaymentModal();" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="mo-modal-body">
             <div class="pm-amount-display">
@@ -973,7 +973,7 @@ $bank_details = [
     <div class="mo-modal mo-narrow" onclick="event.stopPropagation();">
         <div class="mo-modal-header">
             <h3><i class="fas fa-calendar-day"></i> Calendar Event</h3>
-            <button type="button" class="mo-close" onclick="closeEventDetailsModal();" aria-label="Close">&times;</button>
+            <button type="button" class="mo-close" onclick="closeEventDetailsModal();" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="mo-modal-body">
             <div class="vw-info-grid" id="evInfoGrid"></div>

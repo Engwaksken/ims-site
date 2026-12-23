@@ -217,7 +217,7 @@ include 'includes/header.php';
         <div class="card-body">
             <p style="margin:0"><?= $esc(sg_status_explained((string)$tracked['status'])) ?></p>
             <ol class="rc-steps" aria-label="Progress"><?php foreach ($steps as $i => $s): ?><li class="<?= $at !== false && $i <= $at ? 'on' : '' ?>"<?= $s === $tracked['status'] ? ' aria-current="step"' : '' ?>><?= $s ?></li><?php endforeach; ?></ol>
-            <p class="cell-muted" style="margin:10px 0 0">Sent <?= $fmt($tracked['created_at']) ?> &middot; <?= $esc($tracked['category']) ?><?= $tracked['updated_at'] ? ' &middot; last updated ' . $fmt($tracked['updated_at']) : '' ?></p>
+            <p class="cell-muted" style="margin:10px 0 0">Sent <?= $fmt($tracked['created_at']) ?> | <?= $esc($tracked['category']) ?><?= $tracked['updated_at'] ? ' | last updated ' . $fmt($tracked['updated_at']) : '' ?></p>
         </div>
     </div>
 
@@ -226,7 +226,7 @@ include 'includes/header.php';
         <div class="card-body">
             <ul class="timeline">
                 <?php foreach (array_reverse($updates) as $u): ?>
-                    <li><span class="timeline-when"><?= $fmt($u['action_date']) ?> &middot; <?= $u['from_reporter'] ? 'You' : 'Safeguarding team' ?></span><p><?= $esc($u['note']) ?></p></li>
+                    <li><span class="timeline-when"><?= $fmt($u['action_date']) ?> | <?= $u['from_reporter'] ? 'You' : 'Safeguarding team' ?></span><p><?= $esc($u['note']) ?></p></li>
                 <?php endforeach; ?>
             </ul>
             <form method="POST" action="report-concern?view=track" style="margin-top:14px" autocomplete="off">
