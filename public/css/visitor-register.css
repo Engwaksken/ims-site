@@ -854,3 +854,16 @@ a:visited {
     outline: 2px solid #ea580c;
     outline-offset: 2px;
 }
+
+/* "I have a booking" and "I want to book a space" above the sign-in form. */
+.vb-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px; align-items: start; margin-bottom: 14px; }
+.vb-choice { display: block; padding: 14px 16px; background: #fff; border: 1.5px solid var(--brand-light); border-radius: 12px; color: var(--brand-dark); font-weight: 600; text-decoration: none; }
+.vb-choice[open] { grid-column: 1 / -1; }
+.vb-choice summary { cursor: pointer; }
+.vb-choice .fas { margin: 0 4px; }
+.vb-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 12px; align-items: end; margin-top: 14px; font-weight: 400; }
+.vb-form .field { margin: 0; }
+.vb-error { margin: 12px 0 0; color: #b91c1c; font-size: 14px; }
+.vb-or { margin: 0 0 14px; text-align: center; font-size: 14px; }
+.vb-found { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 14px; padding: 14px 16px; background: var(--brand-pale); border-left: 4px solid var(--brand); border-radius: 10px; font-size: 14px; }
+.vb-found i { margin-top: 3px; color: var(--brand-dark); }

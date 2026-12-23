@@ -566,11 +566,13 @@ table tbody tr:hover {
     border-left: 4px solid var(--amber-fg);
 }
 
+/* Theme colour shade; dark text so it stays readable with any theme colour. */
 .alert-info {
-    background: var(--blue-bg);
-    color: var(--blue-fg);
-    border-left: 4px solid var(--blue-fg);
+    background: var(--brand-50);
+    color: var(--ink-900);
+    border-left: 4px solid var(--brand-600);
 }
+.alert-info > i { color: var(--brand-700); }
 
 /* Modal (legacy system - single .modal element acts as the overlay,
    toggled via .show; .modal-content is the dialog box). Used by

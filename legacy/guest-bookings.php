@@ -66,7 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             gb_run($conn, 'UPDATE guest_bookings SET paid_by = ?, paid_at = ? WHERE booking_id = ?', 'isi', [$uid, date('Y-m-d H:i:s'), $id]);
             log_action($uid, 'Guest Booking Paid', 'space_bookings', $id, "Marked guest booking $id as paid");
-            gb_mail($b, 'Payment received: booking confirmed', 'Thank you. We have received your payment and your booking is confirmed. We look forward to seeing you.');
+            gb_mail($b, 'Payment received: booking confirmed', 'Thank you. We have received your payment and your booking is confirmed. When you arrive, sign in on the visitor page: choose "I have a booking", then enter booking number ' . $id . ' and your phone number.');
             $go('guest-bookings', "Booking $id is marked as paid. The guest has been emailed.");
         }
         $note = gb_clean($_POST['note'] ?? '', 500);
@@ -121,7 +121,7 @@ $show = isset($filters[$_GET['show'] ?? '']) ? (string)$_GET['show'] : 'action';
 $counts = gb_rows($conn, "SELECT COUNT(*) AS total, SUM(b.booking_status = 'Pending') AS pending, SUM({$filters['receipts'][1]}) AS receipts,
     SUM(b.booking_status = 'Confirmed' AND b.payment_status <> 'Paid' AND g.receipt_file IS NULL) AS unpaid, SUM({$filters['coming'][1]}) AS coming
     FROM guest_bookings g JOIN space_bookings b ON b.booking_id = g.booking_id")[0] ?? [];
-$bookings = $view === 'bookings' ? gb_rows($conn, "SELECT b.*, g.pay_by, g.receipt_file, g.payment_method AS guest_payment_method, g.payment_reference AS guest_payment_reference,
+$bookings = $view === 'bookings' ? gb_rows($conn, "SELECT b.*, g.pay_by, g.receipt_file, g.arrived_at, g.payment_method AS guest_payment_method, g.payment_reference AS guest_payment_reference,
     a.full_name AS guest_name, a.email AS guest_email, a.phone AS guest_phone, a.organisation
     FROM guest_bookings g JOIN space_bookings b ON b.booking_id = g.booking_id JOIN guest_accounts a ON a.guest_id = g.guest_id
     WHERE {$filters[$show][1]} ORDER BY b.booking_date " . ($show === 'all' ? 'DESC' : 'ASC') . ', b.start_time LIMIT 300') : [];
@@ -172,7 +172,7 @@ include 'includes/header.php';
                     <td><strong><?= gb_e($b['guest_name']) ?></strong><?= $b['organisation'] ? '<br>' . gb_e($b['organisation']) : '' ?><br><small><?= gb_e($b['guest_phone']) ?><br><?= gb_e($b['guest_email']) ?></small></td>
                     <td><?= gb_e(html_entity_decode((string)$b['space_name'], ENT_QUOTES)) ?><br><small><?= gb_e($b['purpose']) ?></small></td>
                     <td><?= date('D j M Y', strtotime($b['booking_date'])) ?><br><small><?= gb_time($b['start_time']) ?> to <?= gb_time($b['end_time']) ?></small></td>
-                    <td><span class="status-pill <?= $class ?>"><?= $label ?></span><br><strong><?= gb_money($b['booking_amount']) ?></strong><br><?php if ($b['receipt_file']): ?><a href="guest-bookings?receipt=<?= $id ?>" target="_blank" rel="noopener"><i class="fas fa-receipt" aria-hidden="true"></i> Receipt</a><br><small><?= gb_e($b['guest_payment_method']) ?>, <?= gb_e($b['guest_payment_reference']) ?></small><?php elseif ($due && $b['pay_by']): ?><small>Pay by <?= date('j M, g:i A', strtotime($b['pay_by'])) ?></small><?php endif; ?></td>
+                    <td><span class="status-pill <?= $class ?>"><?= $label ?></span><br><strong><?= gb_money($b['booking_amount']) ?></strong><br><?php if ($b['receipt_file']): ?><a href="guest-bookings?receipt=<?= $id ?>" target="_blank" rel="noopener"><i class="fas fa-receipt" aria-hidden="true"></i> Receipt</a><br><small><?= gb_e($b['guest_payment_method']) ?>, <?= gb_e($b['guest_payment_reference']) ?></small><?php elseif ($due && $b['pay_by']): ?><small>Pay by <?= date('j M, g:i A', strtotime($b['pay_by'])) ?></small><?php endif; ?><?php if ($b['arrived_at']): ?><br><small><i class="fas fa-person-walking" aria-hidden="true"></i> Arrived <?= date('j M, g:i A', strtotime($b['arrived_at'])) ?></small><?php endif; ?></td>
                     <td>
                         <?php if ($due && $canPay): ?>
                             <form method="post" action="guest-bookings" onsubmit="return confirm('Mark booking <?= $id ?> as paid? The guest will be emailed.')"><?= csrf_field() ?><input type="hidden" name="action" value="paid"><input type="hidden" name="booking_id" value="<?= $id ?>"><button class="btn btn-success btn-sm" type="submit"><i class="fas fa-check" aria-hidden="true"></i> Mark as paid</button></form>

@@ -24,7 +24,7 @@ function auth_layout_start(string $title, string $subtitle): void
     <title><?= $h($title) ?> - <?= $h($brand['name']) ?></title>
     <link rel="icon" href="<?= $h($brand['favicon']) ?>" type="<?= $faviconType ?>">
     <?php require_once __DIR__ . '/pwa.php'; echo ims_pwa_head_tags($brand); ?>
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/style.css?v=<?= (int)@filemtime(dirname(__DIR__, 2) . '/public/css/style.css') ?>">
     <?= ims_theme_style_tag($brand['theme']) ?>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous" referrerpolicy="no-referrer">
     <script src="js/accessibility.js"></script>

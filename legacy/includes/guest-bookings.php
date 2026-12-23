@@ -126,7 +126,9 @@ if (!function_exists('gb_e')) {
             error_log('guest-bookings: space_bookings.member_id could not be made optional: ' . $conn->error);
             return false;
         }
-        return true;
+        // Added 2026-12-23: when the guest signed in at the door (/visitor-register).
+        $arrived = $conn->query("SHOW COLUMNS FROM guest_bookings LIKE 'arrived_at'");
+        return $arrived && ($arrived->num_rows > 0 || $conn->query('ALTER TABLE guest_bookings ADD COLUMN arrived_at DATETIME NULL'));
     }
 
     /** Have the tables been created? Never creates them, so public pages stay read only. */
@@ -420,6 +422,32 @@ if (!function_exists('gb_e')) {
             }
         }
         return $count;
+    }
+
+    /**
+     * Today's approved booking for its number and the phone it was made with, for the visitor
+     * page. Returns [booking, null] or [null, message]; the message never says which part is wrong.
+     */
+    function gb_find_today(mysqli $conn, $number, $phone): array
+    {
+        $id = (int)preg_replace('/\D/', '', is_string($number) ? $number : '');
+        $digits = static fn($v): string => substr((string)preg_replace('/\D/', '', is_string($v) ? $v : ''), -9);
+        // The hub's visitors share one internet address, so the tighter limit is per booking.
+        $keys = ['guest-arrival:' . $id => 5, 'guest-arrival-ip:' . ims_client_ip() => 40];
+        foreach ($keys as $key => $max) {
+            if (ims_rate_limit_too_many($key, $max, 3600)) {
+                return [null, 'Too many tries. Please sign in below or ask at reception.'];
+            }
+        }
+        $b = $id > 0 ? gb_booking($conn, $id) : null;
+        if (!$b || $b['booking_status'] !== 'Confirmed' || $b['booking_date'] !== date('Y-m-d')
+            || strlen($digits($phone)) < 9 || !hash_equals($digits($b['guest_phone']), $digits($phone))) {
+            foreach ($keys as $key => $max) {
+                ims_rate_limit_hit($key, 3600);
+            }
+            return [null, 'We could not find an approved booking for today with that number and phone. Please check them, or sign in below without a booking.'];
+        }
+        return [$b, null];
     }
 
     /** Can the guest still cancel? A request any time before it starts, an approved booking until 24 hours before. */

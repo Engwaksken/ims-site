@@ -17,7 +17,7 @@ require_once __DIR__ . '/includes/visitor-register-handler.php';
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&display=swap" rel="stylesheet">
 
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous" referrerpolicy="no-referrer">
-    <link rel="stylesheet" href="css/visitor-register.css">
+    <link rel="stylesheet" href="css/visitor-register.css?v=<?= (int)@filemtime(dirname(__DIR__) . '/public/css/visitor-register.css') ?>">
     <?= ims_theme_style_tag((array)($GLOBALS['IMS_SITE_BRANDING']['theme'] ?? [])) ?>
     <style>
     /* Map the page palette onto the site theme; falls back to the stylesheet's colours when no theme is set. */
@@ -80,6 +80,28 @@ require_once __DIR__ . '/includes/visitor-register-handler.php';
         <p>Quick 3-step check-in with member lookup and visitor profiling.</p>
     </div>
 
+    <?php if ($booking): ?>
+        <div class="vb-found" role="status"><i class="fas fa-circle-check" aria-hidden="true"></i>
+            <span><strong>Booking <?= (int)$booking['booking_id'] ?>: <?= gb_e($booking['space_name']) ?></strong>, <?= gb_time($booking['start_time']) ?> to <?= gb_time($booking['end_time']) ?>. We filled in what we know, so please add the rest.</span>
+        </div>
+    <?php elseif ($guest_open): ?>
+        <div class="vb-choices">
+            <details class="vb-choice"<?= $booking_error ? ' open' : '' ?>>
+                <summary><i class="fas fa-calendar-check" aria-hidden="true"></i> I have a booking</summary>
+                <?php if ($booking_error): ?><p class="vb-error" role="alert"><?= gb_e($booking_error) ?></p><?php endif; ?>
+                <form method="POST" action="visitor-register" class="vb-form">
+                    <input type="hidden" name="csrf_token" value="<?= gb_e($csrf_token) ?>">
+                    <input type="hidden" name="find_booking" value="1">
+                    <div class="field"><label for="vb_number">Booking number</label><input type="text" id="vb_number" name="booking_number" inputmode="numeric" maxlength="12" required value="<?= oldv('booking_number') ?>"></div>
+                    <div class="field"><label for="vb_phone">Phone you booked with</label><input type="tel" id="vb_phone" name="booking_phone" autocomplete="tel" maxlength="20" required value="<?= oldv('booking_phone') ?>"></div>
+                    <button type="submit" class="btn btn-primary">Find my booking</button>
+                </form>
+            </details>
+            <a class="vb-choice" href="services"><i class="fas fa-door-open" aria-hidden="true"></i> I want to book a space</a>
+        </div>
+        <p class="vb-or">Visiting now without a booking? Sign in here.</p>
+    <?php endif; ?>
+
     <div class="step-track" id="stepTrack">
         <div class="step-item active" id="si-1">
             <div class="step-dot"><span class="step-num">1</span></div>
@@ -109,6 +131,7 @@ require_once __DIR__ . '/includes/visitor-register-handler.php';
         <form method="POST" action="" id="regForm" novalidate>
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8') ?>">
             <input type="hidden" name="register_visitor" value="1">
+            <?php if ($booking): ?><input type="hidden" name="guest_booking" value="<?= (int)$booking['booking_id'] ?>"><?php endif; ?>
             <input type="hidden" name="member_user_id" id="member_user_id" value="<?= oldv('member_user_id', '0') ?>">
 
             <div class="step-panel active" id="panel-1">
@@ -177,7 +200,7 @@ require_once __DIR__ . '/includes/visitor-register-handler.php';
                                 autocomplete="name"
                                 required
                                 <?= member_old_selected() ? 'readonly' : '' ?>
-                                autofocus
+                                <?= $guest_open && !$booking ? '' : 'autofocus' ?>
                             >
                             <i class="fas fa-user ico"></i>
                         </div>

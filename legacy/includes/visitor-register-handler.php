@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/guest-bookings.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -181,6 +182,34 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'member_search') {
 }
 
 /**
+ * "I have a booking": fills in the form from a guest's space booking for today.
+ */
+$guest_open = gb_settings($conn)['enabled'] === '1';
+$booking_error = '';
+$booking = null;
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['find_booking'])) {
+    unset($_SESSION['visitor_booking']);
+    if (!hash_equals($csrf_token, (string)($_POST['csrf_token'] ?? ''))) {
+        $booking_error = 'Security token mismatch. Please refresh and try again.';
+    } else {
+        [$booking, $booking_error] = gb_find_today($conn, $_POST['booking_number'] ?? '', $_POST['booking_phone'] ?? '');
+    }
+    if ($booking) {
+        $_SESSION['visitor_booking'] = (int)$booking['booking_id'];
+        $_POST += [
+            'visitor_name' => $booking['guest_name'],
+            'phone' => $booking['guest_phone'],
+            'organization' => (string)$booking['organisation'],
+            'purpose' => ['Boardroom' => 'Meeting', 'Meeting Room' => 'Meeting', 'Event Space' => 'Event'][$booking['space_type']] ?? 'Co-working',
+        ];
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register_visitor'])
+    && (int)($_POST['guest_booking'] ?? 0) > 0 && (int)$_POST['guest_booking'] === (int)($_SESSION['visitor_booking'] ?? 0)) {
+    $booking = gb_booking($conn, (int)$_POST['guest_booking']);
+}
+
+/**
  * Form submit
  */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register_visitor'])) {
@@ -207,6 +236,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register_visitor'])) 
     $purpose            = sanitize_input($_POST['purpose'] ?? '');
     $host_contact       = sanitize_input($_POST['host_contact'] ?? '');
     $remarks            = sanitize_input($_POST['remarks'] ?? '');
+
+    // The booking's email is used but not shown on the page.
+    if ($booking && $email === '') {
+        $email = (string)$booking['guest_email'];
+    }
+    if ($booking) {
+        $remarks = trim('Space booking ' . (int)$booking['booking_id'] . ' (' . sanitize_input($booking['space_name']) . '). ' . $remarks);
+    }
 
     // Very important FK fix:
     // Only keep a member_user_id when user selected "member".
@@ -331,6 +368,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register_visitor'])) 
 
             if ($stmt->execute()) {
                 $submitted            = true;
+                if ($booking) {
+                    gb_run($conn, 'UPDATE guest_bookings SET arrived_at = ? WHERE booking_id = ? AND arrived_at IS NULL', 'si', [date('Y-m-d H:i:s'), (int)$booking['booking_id']]);
+                    unset($_SESSION['visitor_booking']);
+                }
                 $visitor_name_success = htmlspecialchars($visitor_name, ENT_QUOTES, 'UTF-8');
                 $purpose_success      = htmlspecialchars($purpose, ENT_QUOTES, 'UTF-8');
                 $date_success         = date('d M Y', strtotime($visit_date));

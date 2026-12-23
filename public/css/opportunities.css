@@ -1054,8 +1054,8 @@ select.form-control {
   border: 1px solid transparent;
 }
 .alert strong { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; }
-.alert-info    { background: var(--blue-bg);  color: var(--ink-500); border-color: var(--blue-border); }
-.alert-info strong { color: var(--blue-fg); }
+.alert-info    { background: var(--brand-50); color: var(--ink-900); border-color: var(--brand-200); }
+.alert-info strong { color: var(--brand-700); }
 .alert-warn    { background: var(--amber-bg); color: var(--ink-500); border-color: var(--amber-border); }
 .alert-warn strong { color: var(--amber-fg); }
 .alert-danger  { background: var(--red-bg);   color: var(--ink-500); border-color: var(--red-border); text-align: center; padding: 40px 24px; }

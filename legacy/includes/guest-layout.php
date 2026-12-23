@@ -17,11 +17,11 @@ function gb_page_start(string $title, string $active, ?array $guest): void
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= gb_e($title) ?> - <?= gb_e($brand['name']) ?></title>
     <link rel="icon" href="<?= gb_e($brand['favicon']) ?>">
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/style.css?v=<?= (int)@filemtime(dirname(__DIR__, 2) . '/public/css/style.css') ?>">
     <?= ims_theme_style_tag($brand['theme']) ?>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous" referrerpolicy="no-referrer">
     <script src="js/accessibility.js"></script>
-    <link rel="stylesheet" href="css/guest-bookings.css">
+    <link rel="stylesheet" href="css/guest-bookings.css?v=<?= (int)@filemtime(dirname(__DIR__, 2) . '/public/css/guest-bookings.css') ?>">
 </head>
 <body class="gb-body">
     <header class="gb-top">
