@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-/* Shared shell of the public guest booking pages (/services, /my-guest-bookings). */
+/* Shared shell of the public guest booking pages (/guest, /services, /my-guest-bookings). */
 
 require_once __DIR__ . '/auth-layout.php';
 
@@ -26,10 +26,12 @@ function gb_page_start(string $title, string $active, ?array $guest): void
 <body class="gb-body">
     <header class="gb-top">
         <div class="gb-wrap">
-            <a class="gb-brand" href="services"><img src="<?= gb_e($brand['logo']) ?>" alt="<?= gb_e($brand['name']) ?>" onerror="this.replaceWith(this.alt)"></a>
+            <a class="gb-brand" href="guest"><img src="<?= gb_e($brand['logo']) ?>" alt="<?= gb_e($brand['name']) ?>" onerror="this.replaceWith(this.alt)"></a>
             <nav aria-label="Main">
+                <?php if ($active !== 'guest'): // that page has these as its choices ?>
                 <a href="services"<?= $active === 'services' ? ' aria-current="page"' : '' ?>><i class="fas fa-door-open" aria-hidden="true"></i> Spaces</a>
                 <a href="my-guest-bookings"<?= $active === 'mine' ? ' aria-current="page"' : '' ?>><i class="fas fa-calendar-check" aria-hidden="true"></i> My bookings</a>
+                <?php endif; ?>
                 <?php if ($guest): ?>
                     <form method="post" action="my-guest-bookings"><?= csrf_field() ?><input type="hidden" name="action" value="sign_out"><button type="submit"><i class="fas fa-right-from-bracket" aria-hidden="true"></i> Sign out</button></form>
                 <?php else: ?>

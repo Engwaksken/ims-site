@@ -558,6 +558,7 @@ final class ModuleRegistry
         'privacy-policy.php' => 'privacy-policy.php',
         'terms-of-service' => 'terms-of-service.php',
         'terms-of-service.php' => 'terms-of-service.php',
+        'guest' => 'guest.php',
         'services' => 'guest-services.php',
         'my-guest-bookings' => 'my-guest-bookings.php',
         'guest-bookings' => 'guest-bookings.php',

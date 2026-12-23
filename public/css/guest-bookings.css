@@ -40,6 +40,14 @@
 #gb-busy.text-danger { color: #b91c1c; font-weight: 600; }
 .gb-text { white-space: pre-line; overflow-wrap: anywhere; }
 .gb-foot { padding-top: 16px; padding-bottom: 24px; font-size: 14px; text-align: center; }
+.gb-center { text-align: center; }
+.gb-choice { display: flex; align-items: center; gap: 14px; min-height: 64px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--brand-200, #fed7aa); border-radius: 10px; background: var(--brand-50); color: var(--ink-900); text-decoration: none; }
+.gb-choice:hover, .gb-choice:focus-visible { border-color: var(--brand-600); }
+.gb-choice > i { color: var(--brand-700); }
+.gb-choice > i:first-child { width: 28px; font-size: 22px; text-align: center; }
+.gb-choice span { flex: 1; }
+.gb-choice strong, .gb-choice small { display: block; }
+.gb-choice small { margin-top: 2px; font-size: 13px; color: var(--ink-500, #4b5563); }
 @media (max-width: 760px) {
     .gb-two { grid-template-columns: minmax(0, 1fr); }
     .gb-main .form-control { font-size: 16px; }

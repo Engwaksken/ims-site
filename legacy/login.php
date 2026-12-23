@@ -119,11 +119,14 @@ $faviconType = strtolower(pathinfo($faviconFile, PATHINFO_EXTENSION)) === 'ico' 
             <div class="login-forgot">
                 <a href="forgot-password">Forgot your password?</a>
             </div>
-            <?php require_once __DIR__ . '/includes/guest-bookings.php'; if (isset($conn) && $conn instanceof mysqli && gb_settings($conn)['enabled'] === '1'): ?>
-            <div class="login-forgot">
-                Not a member? <a href="services">Book a space as a guest</a>
+            <div class="login-guest">
+                <span>No account?</span>
+                <a href="guest" class="btn btn-secondary btn-block"><i class="fas fa-user" aria-hidden="true"></i> Continue as a guest</a>
             </div>
-            <?php endif; ?>
+            <style>
+                .login-guest { margin-top: 18px; padding-top: 16px; border-top: 1px solid #e5e7eb; text-align: center; font-size: 14px; color: #4b5563; }
+                .login-guest .btn { margin-top: 8px; justify-content: center; }
+            </style>
             <div class="login-forgot">
                 <a href="privacy-policy">Privacy policy</a> | <a href="terms-of-service">Terms</a> | <a href="delete-account">Delete account</a>
             </div>
