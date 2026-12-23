@@ -9,6 +9,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import 'config.dart';
+import 'file_types.dart';
 import 'fingerprint.dart';
 import 'load_failure.dart';
 import 'popups.dart';
@@ -373,10 +374,14 @@ class _WebShellState extends State<WebShell> {
   }
 
   Future<List<String>> _pickFiles(FileSelectorParams params) async {
+    final extensions = chooserExtensions(params.acceptTypes);
     final files = await FilePicker.pickFiles(
-      type: params.acceptTypes.every((t) => t.startsWith('image/')) && params.acceptTypes.isNotEmpty
-          ? FileType.image
-          : FileType.any,
+      type: extensions != null
+          ? FileType.custom
+          : params.acceptTypes.every((t) => t.startsWith('image/')) && params.acceptTypes.isNotEmpty
+              ? FileType.image
+              : FileType.any,
+      allowedExtensions: extensions,
     );
     final uris = files.map((f) => f.uri.toString()).toList();
     return params.mode == FileSelectorMode.openMultiple ? uris : uris.take(1).toList();
