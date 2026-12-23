@@ -1,14 +1,13 @@
 <?php
 declare(strict_types=1);
 
-/* /enquiries: questions from /enquiry. Managers see all of them; other staff see the ones given to
+/* /enquiries: questions from /enquiry, laid out like an email inbox (css/enquiries.css). Managers see all of them; other staff see the ones given to
    them. Logic: includes/enquiries.php. */
 
 ob_start();
 $page_title = 'Enquiries';
 require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/auth.php';
-require_once __DIR__ . '/includes/event-summary.php';
 require_once __DIR__ . '/includes/enquiries.php';
 require_login();
 
@@ -32,6 +31,36 @@ if (!($canAll ? enq_ensure_schema($conn) : enq_ready($conn))) {
 }
 if (!$canAll && !gb_rows($conn, 'SELECT enquiry_id FROM enquiries WHERE assigned_to = ? LIMIT 1', 'i', [$uid])) {
     $go('dashboard', 'You do not have access to Enquiries.', 'danger');
+}
+
+$folders = [
+    'inbox' => ['Inbox', 'fa-inbox', "e.status IN ('New', 'Replied')"],
+    'new' => ['Not answered', 'fa-envelope', "e.status = 'New'"],
+    'me' => ['Given to me', 'fa-user-tag', "e.status IN ('New', 'Replied') AND e.assigned_to = " . $uid],
+    'answered' => ['Answered', 'fa-reply', "e.status = 'Replied'"],
+    'done' => ['Done', 'fa-circle-check', "e.status = 'Done'"],
+    'spam' => ['Spam', 'fa-ban', "e.status = 'Spam'"],
+    'all' => ['All', 'fa-layer-group', "e.status <> 'Spam'"],
+];
+$mine = $canAll ? '1 = 1' : 'e.assigned_to = ' . $uid;
+$in = $_SERVER['REQUEST_METHOD'] === 'POST' ? $_POST : $_GET;
+$folder = is_string($in['folder'] ?? null) && isset($folders[$in['folder']]) ? $in['folder'] : 'inbox';
+$q = is_string($in['q'] ?? null) ? mb_substr(trim($in['q']), 0, 100) : '';
+$listUrl = static fn(array $with = []): string => 'enquiries?' . http_build_query(array_filter($with + ['folder' => $folder, 'q' => $q], static fn($v): bool => $v !== '' && $v !== null));
+
+// Ticked rows in the list.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bulk') {
+    csrf_protect();
+    $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', (array)($_POST['ids'] ?? []))))), 0, 100);
+    $status = is_string($_POST['status'] ?? null) ? $_POST['status'] : '';
+    if (!$ids || !in_array($status, ['New', 'Done', 'Spam'], true)) {
+        $go($listUrl(), 'Tick at least one enquiry first.', 'info');
+    }
+    // Opening again: one that was answered goes back to Answered.
+    $set = $status === 'New' ? "IF(EXISTS (SELECT 1 FROM enquiry_messages m WHERE m.enquiry_id = e.enquiry_id AND m.kind = 'reply' AND m.emailed = 1), 'Replied', 'New')" : "'$status'";
+    $n = gb_run($conn, "UPDATE enquiries e SET e.status = $set, e.updated_at = ? WHERE $mine AND e.enquiry_id IN (" . implode(',', $ids) . ')', 's', [date('Y-m-d H:i:s')]);
+    log_action($uid, 'Enquiry Status', 'enquiries', null, 'Marked ' . $status . ': ' . implode(', ', $ids));
+    $go($listUrl(), max(0, $n) . ($n === 1 ? ' enquiry' : ' enquiries') . ' ' . ['New' => 'moved to the inbox', 'Done' => 'marked as done', 'Spam' => 'marked as spam'][$status] . '.');
 }
 
 $id = (int)($_POST['enquiry_id'] ?? $_GET['id'] ?? 0);
@@ -93,108 +122,151 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $go($here, 'Nothing was changed.', 'info');
 }
 
-$mine = $canAll ? '1 = 1' : 'e.assigned_to = ' . $uid;
-$filters = [
-    'open' => ['Open', "e.status IN ('New', 'Replied')"],
-    'new' => ['Not answered', "e.status = 'New'"],
-    'me' => ['Given to me', 'e.assigned_to = ' . $uid],
-    'done' => ['Done', "e.status = 'Done'"],
-    'spam' => ['Spam', "e.status = 'Spam'"],
-];
-$show = isset($filters[$_GET['show'] ?? '']) ? (string)$_GET['show'] : 'open';
+$counts = gb_rows($conn, 'SELECT ' . implode(', ', array_map(static fn(string $k): string => "SUM({$folders[$k][2]}) AS `$k`", array_keys($folders))) . " FROM enquiries e WHERE $mine")[0] ?? [];
+/** Time for today, day and month this year, else the full date. */
+$when = static function (string $at): string {
+    $t = strtotime($at);
+    return date('Y-m-d', $t) === date('Y-m-d') ? date('g:i A', $t) : date(date('Y', $t) === date('Y') ? 'j M' : 'j M Y', $t);
+};
+$face = static fn(string $name, string $class = ''): string => '<span class="enq-face ' . $class . '" aria-hidden="true">' . gb_e(mb_strtoupper(mb_substr(trim($name) ?: '?', 0, 1))) . '</span>';
 
 include 'includes/header.php';
 ?>
-<div class="page-stack">
-    <div class="page-hero">
-        <div>
-            <h1><i class="fas fa-circle-question" aria-hidden="true"></i> Enquiries</h1>
-            <p>Questions sent on the public <a href="enquiry" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">enquiry form</a>.</p>
-        </div>
-        <?php if ($e): ?><div class="hero-actions"><a class="btn" href="enquiries"><i class="fas fa-arrow-left" aria-hidden="true"></i> All enquiries</a></div><?php endif; ?>
-    </div>
+<link rel="stylesheet" href="css/enquiries.css?v=<?= (int)@filemtime(dirname(__DIR__) . '/public/css/enquiries.css') ?>">
+<div class="enq">
+    <nav class="enq-folders" aria-label="Folders">
+        <?php foreach ($folders as $k => [$text, $icon]): $c = (int)($counts[$k] ?? 0); ?>
+            <a href="enquiries?folder=<?= $k ?>"<?= $k === $folder && !$e ? ' aria-current="page"' : '' ?>><i class="fas <?= $icon ?>" aria-hidden="true"></i> <span><?= $text ?></span><?php if ($c && !in_array($k, ['done', 'all'], true)): ?> <b><?= $c ?></b><?php endif; ?></a>
+        <?php endforeach; ?>
+        <a class="enq-form-link" href="enquiry" target="_blank" rel="noopener"><i class="fas fa-up-right-from-square" aria-hidden="true"></i> <span>Public form</span></a>
+    </nav>
+    <section class="enq-main">
 <?php if ($e):
     [$label, $class] = ENQ_STATUSES[$e['status']] ?? [$e['status'], 'status-draft'];
+    $closed = in_array($e['status'], ['Done', 'Spam'], true);
     $thread = gb_rows($conn, 'SELECT m.*, u.full_name FROM enquiry_messages m LEFT JOIN users u ON u.user_id = m.user_id WHERE m.enquiry_id = ? ORDER BY m.message_id', 'i', [$id]);
-    $button = static fn(string $status, string $icon, string $text, string $style): string => '<form method="post" action="enquiries" style="display:inline-block;margin:0 6px 6px 0">' . csrf_field()
-        . '<input type="hidden" name="action" value="status"><input type="hidden" name="enquiry_id" value="' . $id . '"><input type="hidden" name="status" value="' . $status
-        . '"><button class="btn ' . $style . '" type="submit"><i class="fas ' . $icon . '" aria-hidden="true"></i> ' . $text . '</button></form>';
+    $button = static fn(string $action, string $status, string $icon, string $text): string => '<form method="post" action="enquiries">' . csrf_field()
+        . '<input type="hidden" name="action" value="' . $action . '"><input type="hidden" name="enquiry_id" value="' . $id . '"><input type="hidden" name="status" value="' . $status
+        . '"><button class="enq-tool" type="submit"><i class="fas ' . $icon . '" aria-hidden="true"></i> <span>' . $text . '</span></button></form>';
     ?>
-    <div class="card">
-        <div class="card-header"><h3><?= gb_e(ENQ_TOPICS[$e['topic']] ?? $e['topic']) ?></h3><span class="status-pill <?= $class ?>"><?= gb_e($label) ?></span></div>
-        <div class="card-body">
-            <p><strong><?= gb_e($e['full_name']) ?></strong><?= $e['organisation'] ? ', ' . gb_e($e['organisation']) : '' ?><br>
-                <a href="mailto:<?= gb_e($e['email']) ?>"><?= gb_e($e['email']) ?></a><br><a href="tel:<?= gb_e(preg_replace('/[^+0-9]/', '', $e['phone'])) ?>"><?= gb_e($e['phone']) ?></a></p>
-            <p style="white-space:pre-line;overflow-wrap:anywhere"><?= gb_e($e['message']) ?></p>
-            <p><small>Sent <?= date('j F Y, g:i A', strtotime($e['created_at'])) ?><?= $e['preferred_date'] ? '. Would like to visit on ' . date('l j F Y', strtotime($e['preferred_date'])) : '' ?><?= $e['heard_from'] ? '. Heard about us from: ' . gb_e($e['heard_from']) : '' ?></small></p>
+        <div class="enq-bar">
+            <a class="enq-tool" href="<?= gb_e($listUrl()) ?>"><i class="fas fa-arrow-left" aria-hidden="true"></i> <span>Back</span></a>
+            <?= $closed ? $button('status', 'New', 'fa-inbox', 'Move to inbox') : $button('status', 'Done', 'fa-check', 'Done') . $button('status', 'Spam', 'fa-ban', 'Spam') ?>
+            <?= $canMember && $e['status'] !== 'Spam' ? $button('member', '', 'fa-user-check', 'Make member') : '' ?>
         </div>
-    </div>
-    <?php foreach ($thread as $m): $isReply = $m['kind'] === 'reply'; ?>
-        <div class="card"><div class="card-body">
-            <p><strong><i class="fas <?= $isReply ? 'fa-reply' : 'fa-note-sticky' ?>" aria-hidden="true"></i> <?= $isReply ? 'Answer' : 'Staff note' ?></strong> by <?= gb_e($m['full_name'] ?: 'someone') ?>, <?= date('j M Y, g:i A', strtotime($m['created_at'])) ?><?php if ($isReply && !(int)$m['emailed']): ?> <span class="status-pill status-rejected">Not sent</span><?php endif; ?></p>
-            <p style="white-space:pre-line;overflow-wrap:anywhere"><?= gb_e($m['body']) ?></p>
-        </div></div>
-    <?php endforeach; ?>
-    <div class="card">
-        <div class="card-header"><h3><i class="fas fa-reply" aria-hidden="true"></i> Answer</h3></div>
-        <div class="card-body">
-            <form method="post" action="enquiries">
-                <?= csrf_field() ?><input type="hidden" name="enquiry_id" value="<?= $id ?>">
-                <div class="form-group"><label for="e-body">Your answer or note</label><textarea class="form-control" id="e-body" name="body" rows="6" maxlength="6000" required></textarea><small>An answer is emailed to <?= gb_e($e['email']) ?> with your name. If they write back, it goes to your hub email inbox, not here.</small></div>
-                <button class="btn btn-primary" type="submit" name="action" value="reply"><i class="fas fa-paper-plane" aria-hidden="true"></i> Email this answer</button>
-                <button class="btn btn-secondary" type="submit" name="action" value="note"><i class="fas fa-note-sticky" aria-hidden="true"></i> Save as a staff note</button>
-            </form>
+        <div class="enq-subject">
+            <h2><?= gb_e(ENQ_TOPICS[$e['topic']] ?? $e['topic']) ?></h2>
+            <span class="status-pill <?= $class ?>"><?= gb_e($label) ?></span>
         </div>
-    </div>
-    <div class="card">
-        <div class="card-header"><h3><i class="fas fa-list-check" aria-hidden="true"></i> Next step</h3></div>
-        <div class="card-body">
-            <?php if ($canAll): ?>
-            <form method="post" action="enquiries" class="filters-bar">
-                <?= csrf_field() ?><input type="hidden" name="action" value="assign"><input type="hidden" name="enquiry_id" value="<?= $id ?>">
-                <select class="form-control" name="assigned_to" aria-label="Who answers this"><option value="0">Nobody yet</option><?php foreach ($staff as $sid => $name): ?><option value="<?= $sid ?>"<?= (int)$e['assigned_to'] === $sid ? ' selected' : '' ?>><?= gb_e($name) ?></option><?php endforeach; ?></select>
-                <button class="btn btn-secondary" type="submit"><i class="fas fa-user-tag" aria-hidden="true"></i> Give to this person</button>
-            </form>
-            <?php endif; ?>
-            <div style="margin-top:14px">
-                <?php if (in_array($e['status'], ['Done', 'Spam'], true)): ?><?= $button('New', 'fa-rotate-left', 'Open again', 'btn-secondary') ?>
-                <?php else: ?><?= $button('Done', 'fa-check', 'Mark as done', 'btn-success') ?><?= $button('Spam', 'fa-ban', 'This is spam', 'btn-secondary') ?><?php endif; ?>
-                <?php if ($canMember && $e['status'] !== 'Spam'): ?><form method="post" action="enquiries" style="display:inline-block"><?= csrf_field() ?><input type="hidden" name="action" value="member"><input type="hidden" name="enquiry_id" value="<?= $id ?>"><button class="btn btn-secondary" type="submit"><i class="fas fa-user-check" aria-hidden="true"></i> Make member</button></form><?php endif; ?>
-            </div>
-        </div>
-    </div>
-<?php else:
-    $c = gb_rows($conn, "SELECT SUM(e.status = 'New') AS n, SUM(e.status = 'Replied') AS r, SUM(e.status = 'Done') AS d, SUM(e.status IN ('New', 'Replied') AND e.assigned_to IS NULL) AS u FROM enquiries e WHERE $mine")[0] ?? [];
-    $rows = gb_rows($conn, "SELECT e.*, u.full_name AS assigned_name FROM enquiries e LEFT JOIN users u ON u.user_id = e.assigned_to
-        WHERE $mine AND {$filters[$show][1]} ORDER BY " . (in_array($show, ['open', 'new'], true) ? "e.status = 'New' DESC, e.created_at" : 'e.created_at DESC') . ' LIMIT 300'); ?>
-    <div class="stats-grid">
-        <?= evs_stat_card('fa-envelope-open', 'amber', 'Not answered', (int)($c['n'] ?? 0)) ?>
-        <?= evs_stat_card('fa-user-slash', 'red', 'Given to nobody', (int)($c['u'] ?? 0)) ?>
-        <?= evs_stat_card('fa-reply', 'blue', 'Answered, still open', (int)($c['r'] ?? 0)) ?>
-        <?= evs_stat_card('fa-circle-check', 'green', 'Done', (int)($c['d'] ?? 0)) ?>
-    </div>
-    <div class="card">
-        <div class="card-body"><form method="GET" action="enquiries" class="filters-bar">
-            <select name="show" class="form-control" aria-label="Show" onchange="this.form.submit()"><?php foreach ($filters as $k => [$text]): ?><option value="<?= $k ?>"<?= $show === $k ? ' selected' : '' ?>><?= $text ?></option><?php endforeach; ?></select>
-            <noscript><button class="btn btn-secondary" type="submit">Show</button></noscript>
-        </form></div>
-        <?php if (!$rows): ?><div class="card-body"><p>No enquiries here.</p></div><?php else: ?>
-        <div class="table-responsive"><table class="table data-table">
-            <thead><tr><th>From</th><th>About</th><th>Question</th><th>Sent</th><th>With</th><th>Status</th><th>Actions</th></tr></thead>
-            <tbody><?php foreach ($rows as $r): [$label, $class] = ENQ_STATUSES[$r['status']] ?? [$r['status'], 'status-draft']; ?>
-                <tr>
-                    <td><strong><?= gb_e($r['full_name']) ?></strong><?= $r['organisation'] ? '<br><small>' . gb_e($r['organisation']) . '</small>' : '' ?></td>
-                    <td><?= gb_e(ENQ_TOPICS[$r['topic']] ?? $r['topic']) ?></td>
-                    <td style="overflow-wrap:anywhere"><?= gb_e(mb_strimwidth($r['message'], 0, 90, '...')) ?></td>
-                    <td><?= date('j M Y', strtotime($r['created_at'])) ?></td>
-                    <td><?= gb_e($r['assigned_name'] ?: 'Nobody yet') ?></td>
-                    <td><span class="status-pill <?= $class ?>"><?= gb_e($label) ?></span></td>
-                    <td><a class="btn btn-primary btn-sm" href="enquiries?id=<?= (int)$r['enquiry_id'] ?>">Open</a></td>
-                </tr>
-            <?php endforeach; ?></tbody>
-        </table></div>
+        <?php if ($canAll): ?>
+        <form method="post" action="enquiries" class="enq-assign">
+            <?= csrf_field() ?><input type="hidden" name="action" value="assign"><input type="hidden" name="enquiry_id" value="<?= $id ?>">
+            <label for="e-who">Given to</label>
+            <select class="form-control" id="e-who" name="assigned_to"><option value="0">Nobody yet</option><?php foreach ($staff as $sid => $name): ?><option value="<?= $sid ?>"<?= (int)$e['assigned_to'] === (int)$sid ? ' selected' : '' ?>><?= gb_e($name) ?></option><?php endforeach; ?></select>
+            <button class="btn btn-secondary btn-sm" type="submit">Save</button>
+        </form>
         <?php endif; ?>
-    </div>
+        <article class="enq-msg">
+            <?= $face($e['full_name']) ?>
+            <div>
+                <header><strong><?= gb_e($e['full_name']) ?></strong><?= $e['organisation'] ? ' <span>' . gb_e($e['organisation']) . '</span>' : '' ?><time><?= date('j M Y, g:i A', strtotime($e['created_at'])) ?></time></header>
+                <p class="enq-to"><a href="mailto:<?= gb_e($e['email']) ?>"><?= gb_e($e['email']) ?></a> <a href="tel:<?= gb_e(preg_replace('/[^+0-9]/', '', $e['phone'])) ?>"><?= gb_e($e['phone']) ?></a></p>
+                <div class="enq-text"><?= gb_e($e['message']) ?></div>
+                <?php if ($e['preferred_date'] || $e['heard_from']): ?><p class="enq-to"><?= $e['preferred_date'] ? 'Would like to visit on ' . date('l j F Y', strtotime($e['preferred_date'])) . '. ' : '' ?><?= $e['heard_from'] ? 'Heard about us from: ' . gb_e($e['heard_from']) : '' ?></p><?php endif; ?>
+            </div>
+        </article>
+        <?php foreach ($thread as $m): $isReply = $m['kind'] === 'reply'; $by = $m['full_name'] ?: 'Someone'; ?>
+        <article class="enq-msg<?= $isReply ? '' : ' is-note' ?>">
+            <?= $face($by, 'is-staff') ?>
+            <div>
+                <header><strong><?= gb_e($by) ?></strong><?php if ($isReply && !(int)$m['emailed']): ?> <span class="status-pill status-rejected">Not sent</span><?php endif; ?><time><?= date('j M Y, g:i A', strtotime($m['created_at'])) ?></time></header>
+                <p class="enq-to"><?= $isReply ? 'to ' . gb_e($e['full_name']) : '<i class="fas fa-lock" aria-hidden="true"></i> Staff note, not emailed' ?></p>
+                <div class="enq-text"><?= gb_e($m['body']) ?></div>
+            </div>
+        </article>
+        <?php endforeach; ?>
+        <div class="enq-compose">
+            <?php foreach (['reply' => ['fa-reply', 'Reply', 'Write your answer', 'Send', 'fa-paper-plane'], 'note' => ['fa-note-sticky', 'Staff note', 'Only staff will see this', 'Save note', 'fa-lock']] as $k => [$icon, $text, $hint, $send, $sendIcon]): ?>
+            <details name="enq-compose">
+                <summary><i class="fas <?= $icon ?>" aria-hidden="true"></i> <?= $text ?></summary>
+                <form method="post" action="enquiries">
+                    <?= csrf_field() ?><input type="hidden" name="enquiry_id" value="<?= $id ?>"><input type="hidden" name="action" value="<?= $k ?>">
+                    <?php if ($k === 'reply'): ?><p class="enq-to">To: <?= gb_e($e['full_name']) ?>, <?= gb_e($e['email']) ?></p><?php endif; ?>
+                    <textarea class="form-control" name="body" rows="7" maxlength="6000" required aria-label="<?= $hint ?>" placeholder="<?= $hint ?>"></textarea>
+                    <button class="btn btn-primary" type="submit"><i class="fas <?= $sendIcon ?>" aria-hidden="true"></i> <?= $send ?></button>
+                    <?php if ($k === 'reply'): ?><small>The greeting and your name are added for you. If they write back, it goes to the hub email inbox, not here.</small><?php endif; ?>
+                </form>
+            </details>
+            <?php endforeach; ?>
+        </div>
+<?php else:
+    $where = "$mine AND {$folders[$folder][2]}";
+    $types = '';
+    $params = [];
+    if ($q !== '') {
+        $where .= " AND CONCAT_WS(' ', e.full_name, e.email, e.phone, e.organisation, e.message) LIKE ?";
+        $types = 's';
+        $params = ['%' . addcslashes($q, '%_\\') . '%'];
+    }
+    $total = (int)(gb_rows($conn, "SELECT COUNT(*) AS n FROM enquiries e WHERE $where", $types, $params)[0]['n'] ?? 0);
+    $size = 50;
+    $page = max(1, min((int)($_GET['page'] ?? 1), (int)ceil($total / $size)));
+    $from = ($page - 1) * $size;
+    $rows = gb_rows($conn, "SELECT e.*, u.full_name AS assigned_name FROM enquiries e LEFT JOIN users u ON u.user_id = e.assigned_to
+        WHERE $where ORDER BY e.created_at DESC, e.enquiry_id DESC LIMIT $from, $size", $types, $params);
+    $back = in_array($folder, ['done', 'spam'], true); ?>
+        <form class="enq-search" method="get" action="enquiries" role="search">
+            <input type="hidden" name="folder" value="<?= $folder ?>">
+            <i class="fas fa-search" aria-hidden="true"></i>
+            <input type="search" name="q" value="<?= gb_e($q) ?>" placeholder="Search <?= strtolower($folders[$folder][0]) ?>" aria-label="Search enquiries" maxlength="100">
+        </form>
+        <form method="post" action="enquiries" id="enq-list">
+            <?= csrf_field() ?><input type="hidden" name="action" value="bulk"><input type="hidden" name="folder" value="<?= $folder ?>"><input type="hidden" name="q" value="<?= gb_e($q) ?>">
+            <div class="enq-bar">
+                <?php if ($rows): ?>
+                <label class="enq-tick"><input type="checkbox" id="enq-all" aria-label="Tick all"></label>
+                <?php if ($back): ?><button class="enq-tool" type="submit" name="status" value="New"><i class="fas fa-inbox" aria-hidden="true"></i> <span>Move to inbox</span></button>
+                <?php else: ?><button class="enq-tool" type="submit" name="status" value="Done"><i class="fas fa-check" aria-hidden="true"></i> <span>Done</span></button><button class="enq-tool" type="submit" name="status" value="Spam"><i class="fas fa-ban" aria-hidden="true"></i> <span>Spam</span></button><?php endif; ?>
+                <?php endif; ?>
+                <span class="enq-pages"><?= $total ? ($from + 1) . ' to ' . ($from + count($rows)) . ' of ' . $total : '' ?>
+                    <?php if ($page > 1): ?><a class="enq-tool" href="<?= gb_e($listUrl(['page' => $page - 1])) ?>" aria-label="Newer"><i class="fas fa-chevron-left" aria-hidden="true"></i></a><?php endif; ?>
+                    <?php if ($from + $size < $total): ?><a class="enq-tool" href="<?= gb_e($listUrl(['page' => $page + 1])) ?>" aria-label="Older"><i class="fas fa-chevron-right" aria-hidden="true"></i></a><?php endif; ?></span>
+            </div>
+            <?php if (!$rows): ?><p class="enq-empty"><i class="fas <?= $folders[$folder][1] ?>" aria-hidden="true"></i><br><?= $q !== '' ? 'Nothing found for "' . gb_e($q) . '".' : 'Nothing in ' . $folders[$folder][0] . '.' ?></p><?php endif; ?>
+            <ul class="enq-rows">
+            <?php foreach ($rows as $r): ?>
+                <li<?= $r['status'] === 'New' ? ' class="is-new"' : '' ?>>
+                    <label class="enq-tick"><input type="checkbox" name="ids[]" value="<?= (int)$r['enquiry_id'] ?>" aria-label="Tick the question from <?= gb_e($r['full_name']) ?>"></label>
+                    <a href="<?= gb_e($listUrl(['id' => (int)$r['enquiry_id']])) ?>">
+                        <?= $face($r['full_name']) ?>
+                        <span class="enq-from"><?php if ($r['status'] === 'Replied'): ?><i class="fas fa-reply" aria-label="Answered" role="img"></i> <?php endif; ?><?= gb_e($r['full_name']) ?></span>
+                        <span class="enq-line"><span class="enq-topic"><?= gb_e(ENQ_TOPICS[$r['topic']] ?? $r['topic']) ?></span> <span class="enq-snip"><?= gb_e(mb_strimwidth((string)preg_replace('/\s+/u', ' ', $r['message']), 0, 160, '...')) ?></span></span>
+                        <span class="enq-who"><?= $r['assigned_name'] ? '<i class="fas fa-user" aria-hidden="true"></i> ' . gb_e($r['assigned_name']) : '' ?></span>
+                        <time><?= $when($r['created_at']) ?></time>
+                    </a>
+                </li>
+            <?php endforeach; ?>
+            </ul>
+        </form>
 <?php endif; ?>
+    </section>
 </div>
+<script>
+(function () {
+    var all = document.getElementById('enq-all');
+    if (all) {
+        all.addEventListener('change', function () {
+            document.querySelectorAll('#enq-list input[name="ids[]"]').forEach(function (box) { box.checked = all.checked; });
+        });
+    }
+    document.querySelectorAll('.enq-compose details').forEach(function (d) {
+        d.addEventListener('toggle', function () {
+            if (!d.open) { return; }
+            // Browsers that do not know <details name> keep both open.
+            document.querySelectorAll('.enq-compose details').forEach(function (o) { if (o !== d) { o.open = false; } });
+            d.querySelector('textarea').focus();
+        });
+    });
+})();
+</script>
 <?php include 'includes/footer.php';
