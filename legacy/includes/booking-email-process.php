@@ -157,6 +157,7 @@ $stmt =
     $conn->prepare("
         SELECT
             sb.booking_id,
+            sb.member_id,
             sb.space_name,
             sb.space_type,
             sb.booking_date,
@@ -167,9 +168,9 @@ $stmt =
             u.full_name AS member_name,
             u.email AS member_email
         FROM space_bookings sb
-        INNER JOIN members m
+        LEFT JOIN members m
             ON m.member_id = sb.member_id
-        INNER JOIN users u
+        LEFT JOIN users u
             ON u.user_id = m.user_id
         WHERE sb.booking_id = ?
         LIMIT 1
@@ -196,6 +197,11 @@ $booking =
     ->fetch_assoc();
 
 $stmt->close();
+
+if ($booking) {
+    require_once __DIR__ . '/guest-bookings.php';
+    [$booking] = gb_fill_names($conn, [$booking]);
+}
 
 if (!$booking) {
     booking_email_json(

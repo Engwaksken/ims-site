@@ -2,6 +2,7 @@
 
 session_start();
 require_once 'config.php';
+require_once __DIR__ . '/guest-bookings.php';
 
 // Check if user is logged in
 if (!isset($_SESSION['user_id'])) {
@@ -26,7 +27,7 @@ function check_booking_conflict($space_name, $booking_date, $start_time, $end_ti
     $query = "SELECT booking_id FROM space_bookings 
               WHERE space_name = '$space_name' 
               AND booking_date = '$booking_date'
-              AND booking_status NOT IN ('Cancelled', 'Rejected')
+              AND booking_status NOT IN ('Cancelled', 'Rejected', 'No Show')
               AND booking_id != $exclude_booking_id
               AND (
                   (start_time < '$end_time' AND end_time > '$start_time')
@@ -195,6 +196,12 @@ if (isset($_POST['action']) && $_POST['action'] == 'approve') {
         exit();
     }
     
+    if (!sbg_lock($conn, (string)$booking['space_name'], (string)$booking['booking_date'])) {
+        $_SESSION['error'] = "The calendar is busy. Please try again.";
+        header("Location: ../manage-bookings");
+        exit();
+    }
+
     // Check for conflicts (in case another booking was made)
     if (check_booking_conflict($booking['space_name'], $booking['booking_date'], 
                                $booking['start_time'], $booking['end_time'], $booking_id)) {
@@ -227,7 +234,10 @@ if (isset($_POST['action']) && $_POST['action'] == 'approve') {
                             'Your booking for {$booking_sql['space_name']} on {$booking_sql['booking_date']} has been confirmed!',
                             'view-booking?id=$booking_id'
                         )";
-        $conn->query($notif_query);
+        if (!empty($booking['member_id'])) { // a guest booking has no member
+            $conn->query($notif_query);
+        }
+        gb_after_status($conn, $booking_id, 'approved');
         
         $_SESSION['success'] = "Booking approved successfully!";
     } else {
@@ -299,7 +309,10 @@ if (isset($_POST['action']) && $_POST['action'] == 'reject') {
                             'Your booking for {$booking_sql['space_name']} on {$booking_sql['booking_date']} was rejected. Reason: $rejection_reason',
                             'my-bookings'
                         )";
-        $conn->query($notif_query);
+        if (!empty($booking['member_id'])) { // a guest booking has no member
+            $conn->query($notif_query);
+        }
+        gb_after_status($conn, $booking_id, 'rejected', trim((string)$_POST['rejection_reason']));
         
         $_SESSION['success'] = "Booking rejected. Member has been notified.";
     } else {
@@ -451,7 +464,10 @@ if (isset($_GET['action']) && $_GET['action'] == 'admin_cancel') {
                             'Your booking for {$booking_sql['space_name']} on {$booking_sql['booking_date']} has been cancelled by administration.',
                             'my-bookings'
                         )";
-        $conn->query($notif_query);
+        if (!empty($booking['member_id'])) { // a guest booking has no member
+            $conn->query($notif_query);
+        }
+        gb_after_status($conn, $booking_id, 'cancelled');
         
         $_SESSION['success'] = "Booking cancelled. Member has been notified.";
     } else {
@@ -620,7 +636,9 @@ if (isset($_GET['action']) && $_GET['action'] == 'mark_complete') {
                             'Your booking for {$booking_sql['space_name']} on {$booking_sql['booking_date']} has been marked as completed. Thank you!',
                             'my-bookings'
                         )";
-        $conn->query($notif_query);
+        if (!empty($booking['member_id'])) { // a guest booking has no member
+            $conn->query($notif_query);
+        }
         
         $_SESSION['success'] = "Booking marked as completed.";
     } else {

@@ -160,6 +160,11 @@ $booking =
 
 $stmt->close();
 
+if ($booking) {
+    require_once __DIR__ . '/includes/guest-bookings.php';
+    [$booking] = gb_fill_names($conn, [$booking]);
+}
+
 if (!$booking) {
     $_SESSION['error'] =
         'Booking not found.';

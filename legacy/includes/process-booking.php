@@ -3,6 +3,7 @@ session_start();
 require_once 'config.php';
 require_once 'mail-function.php';
 require_once __DIR__ . '/pricing.php';
+require_once __DIR__ . '/space-booking-guard.php';
 
 // Check if user is logged in
 if (!isset($_SESSION['user_id'])) {
@@ -198,9 +199,23 @@ if (isset($_POST['action']) && $_POST['action'] == 'create_booking') {
         exit();
     }
 
+    // Half and full day have a fixed price, so the times must fit what was paid for.
+    $type_error = sbg_type_error($booking_type, (strtotime($end_time) - strtotime($start_time)) / 3600);
+    if ($type_error !== null) {
+        $_SESSION['error'] = $type_error;
+        header("Location: $return_to");
+        exit();
+    }
+
     // Price is computed here; the amount posted by the form is only a preview.
     $pricing = calculate_booking_amount($conn, $member_id, $space, $booking_type, (float)$duration_hours, $booking_date);
     $total_amount = round((float)$pricing['amount'], 2);
+
+    if (!sbg_lock($conn, (string)$space['space_name'], $booking_date)) {
+        $_SESSION['error'] = "The calendar is busy. Please try again.";
+        header("Location: $return_to");
+        exit();
+    }
 
     // Check for conflicts (same space, overlapping time) - this is the
     // authoritative double-booking guard; the calendar UI is just a preview.
@@ -209,7 +224,7 @@ if (isset($_POST['action']) && $_POST['action'] == 'create_booking') {
         "SELECT * FROM space_bookings 
          WHERE space_name = '$space_name' 
          AND booking_date = '$booking_date' 
-         AND booking_status NOT IN ('Cancelled', 'No Show')
+         AND booking_status NOT IN ('Cancelled', 'Rejected', 'No Show')
          AND (
              (start_time < '$end_time' AND end_time > '$start_time')
          )",
@@ -420,6 +435,12 @@ if (isset($_POST['action']) && $_POST['action'] == 'update_booking') {
         }
     }
 
+    if (!sbg_lock($conn, (string)$booking['space_name'], $booking_date)) {
+        $_SESSION['error'] = "The calendar is busy. Please try again.";
+        header("Location: $return_to");
+        exit();
+    }
+
     // Conflict check - same space, same date, overlapping time, excluding
     // this booking's own current row.
     $conflict_result = run_query_or_fail(
@@ -428,7 +449,7 @@ if (isset($_POST['action']) && $_POST['action'] == 'update_booking') {
          WHERE space_name = '" . $conn->real_escape_string($booking['space_name']) . "' 
          AND booking_date = '$booking_date' 
          AND booking_id != $booking_id
-         AND booking_status NOT IN ('Cancelled', 'No Show')
+         AND booking_status NOT IN ('Cancelled', 'Rejected', 'No Show')
          AND (
              (start_time < '$end_time' AND end_time > '$start_time')
          )",
@@ -720,6 +741,12 @@ if (isset($_POST['reschedule_booking'])) {
         exit();
     }
 
+    if (!sbg_lock($conn, (string)$booking['space_name'], $new_date)) {
+        $_SESSION['error'] = "The calendar is busy. Please try again.";
+        header("Location: ../my-bookings?id=$booking_id");
+        exit();
+    }
+
     // Check for conflicts
     $conflict_result = run_query_or_fail(
         $conn,
@@ -727,7 +754,7 @@ if (isset($_POST['reschedule_booking'])) {
          WHERE space_name = '" . $conn->real_escape_string((string)$booking['space_name']) . "' 
          AND booking_date = '$new_date' 
          AND booking_id != $booking_id
-         AND booking_status NOT IN ('Cancelled', 'No Show')
+         AND booking_status NOT IN ('Cancelled', 'Rejected', 'No Show')
          AND (
              (start_time < '$new_end_time' AND end_time > '$new_start_time')
          )",

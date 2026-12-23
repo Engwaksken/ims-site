@@ -1,0 +1,93 @@
+<?php
+declare(strict_types=1);
+
+/* Shared shell of the public guest booking pages (/services, /my-guest-bookings). */
+
+require_once __DIR__ . '/auth-layout.php';
+
+function gb_page_start(string $title, string $active, ?array $guest): void
+{
+    $brand = ims_brand();
+    header('Cache-Control: private, no-store');
+    ?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><?= gb_e($title) ?> - <?= gb_e($brand['name']) ?></title>
+    <link rel="icon" href="<?= gb_e($brand['favicon']) ?>">
+    <link rel="stylesheet" href="css/style.css">
+    <?= ims_theme_style_tag($brand['theme']) ?>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <script src="js/accessibility.js"></script>
+    <link rel="stylesheet" href="css/guest-bookings.css">
+</head>
+<body class="gb-body">
+    <header class="gb-top">
+        <div class="gb-wrap">
+            <a class="gb-brand" href="services"><img src="<?= gb_e($brand['logo']) ?>" alt="<?= gb_e($brand['name']) ?>" onerror="this.replaceWith(this.alt)"></a>
+            <nav aria-label="Main">
+                <a href="services"<?= $active === 'services' ? ' aria-current="page"' : '' ?>><i class="fas fa-door-open" aria-hidden="true"></i> Spaces</a>
+                <a href="my-guest-bookings"<?= $active === 'mine' ? ' aria-current="page"' : '' ?>><i class="fas fa-calendar-check" aria-hidden="true"></i> My bookings</a>
+                <?php if ($guest): ?>
+                    <form method="post" action="my-guest-bookings"><?= csrf_field() ?><input type="hidden" name="action" value="sign_out"><button type="submit"><i class="fas fa-right-from-bracket" aria-hidden="true"></i> Sign out</button></form>
+                <?php else: ?>
+                    <a href="login"><i class="fas fa-user" aria-hidden="true"></i> Member sign in</a>
+                <?php endif; ?>
+            </nav>
+        </div>
+    </header>
+    <main class="gb-wrap gb-main">
+    <?php
+    foreach (['success', 'danger'] as $type) {
+        if (!empty($_SESSION['guest_' . $type])) {
+            echo auth_alert($type, (string)$_SESSION['guest_' . $type]);
+            unset($_SESSION['guest_' . $type]);
+        }
+    }
+}
+
+function gb_page_end(): void
+{
+    ?>
+    </main>
+    <footer class="gb-wrap gb-foot"><a href="privacy-policy">Privacy policy</a> | <a href="terms-of-service">Terms</a></footer>
+</body>
+</html>
+    <?php
+}
+
+/** The box for the emailed code; $action is the page that handles it. */
+function gb_code_form(string $action, string $email): void
+{
+    ?>
+    <section class="card gb-narrow">
+        <div class="card-header"><h2>Enter your code</h2></div>
+        <div class="card-body">
+            <p>If <strong><?= gb_e($email) ?></strong> can receive a code, we have just emailed it. It works for <?= GB_CODE_MINUTES ?> minutes. Check your spam folder too.</p>
+            <form method="post" action="<?= gb_e($action) ?>">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="code">
+                <div class="form-group">
+                    <label for="gb-code">6-digit code</label>
+                    <input class="form-control gb-code" id="gb-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,8}" maxlength="8" required autofocus>
+                </div>
+                <button class="btn btn-primary btn-block" type="submit">Continue</button>
+            </form>
+            <form method="post" action="<?= gb_e($action) ?>" class="gb-again">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="start_again">
+                <button class="btn btn-secondary btn-block" type="submit">Use another email or start again</button>
+            </form>
+        </div>
+    </section>
+    <?php
+}
+
+function gb_flash(string $type, string $message, string $to): never
+{
+    $_SESSION['guest_' . $type] = $message;
+    header('Location: ' . $to);
+    exit;
+}

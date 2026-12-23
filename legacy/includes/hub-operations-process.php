@@ -927,6 +927,8 @@ if (isset($_POST['approve_booking'])) {
 
         $conn->commit();
 
+        require_once __DIR__ . '/guest-bookings.php';
+        gb_after_status($conn, $booking_id, 'approved'); // emails a guest; members get the email below
         send_booking_approved_email(
             (string)(
                 $booking['member_email']
@@ -1086,6 +1088,8 @@ if (isset($_POST['reject_booking'])) {
 
         $conn->commit();
 
+        require_once __DIR__ . '/guest-bookings.php';
+        gb_after_status($conn, $booking_id, 'rejected', $reason); // emails a guest; members get the email below
         send_booking_rejected_email(
             (string)(
                 $booking['member_email']

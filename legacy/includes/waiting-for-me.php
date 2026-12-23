@@ -228,11 +228,23 @@ function wfm_items(mysqli $conn, int $uid): array
 
     // Space bookings still to come.
     if (isset($tables['space_bookings'], $tables['members']) && ims_allowed('bookings.approve', ['Administrator', 'Operations/Admin'], 'Approve bookings')) {
-        foreach (wfm_rows($conn, "SELECT b.booking_id, b.booking_date, b.start_time, u.full_name
+        require_once __DIR__ . '/guest-bookings.php';
+        foreach (gb_fill_names($conn, wfm_rows($conn, "SELECT b.booking_id, b.member_id, b.booking_date, b.start_time, u.full_name
                FROM space_bookings b LEFT JOIN members m ON m.member_id = b.member_id LEFT JOIN users u ON u.user_id = m.user_id
-              WHERE b.booking_status = 'Pending' AND b.booking_date >= ? ORDER BY b.booking_date, b.start_time", 's', [date('Y-m-d')]) as $r) {
+              WHERE b.booking_status = 'Pending' AND b.booking_date >= ? ORDER BY b.booking_date, b.start_time", 's', [date('Y-m-d')]), 'full_name') as $r) {
             $add('Space booking', 'fa-door-open', 'Booking by ' . ($r['full_name'] ?: 'a member'), [date('j M Y', strtotime((string)$r['booking_date'])) . ', ' . substr((string)$r['start_time'], 0, 5)],
                 null, $r['booking_date'], 'manage-bookings?status=Pending', 'Approve or reject');
+        }
+    }
+
+    // Payment receipts from guests.
+    if (isset($tables['space_bookings'], $tables['guest_bookings'], $tables['guest_accounts'])
+        && ims_allowed('guest_bookings.payments', ['Administrator', 'Operations/Admin', 'Finance', 'Accountant'], 'Confirm guest booking payments')) {
+        foreach (wfm_rows($conn, "SELECT b.booking_date, g.receipt_at, a.full_name FROM guest_bookings g
+               JOIN space_bookings b ON b.booking_id = g.booking_id JOIN guest_accounts a ON a.guest_id = g.guest_id
+              WHERE b.booking_status = 'Confirmed' AND b.payment_status <> 'Paid' AND g.receipt_file IS NOT NULL ORDER BY b.booking_date") as $r) {
+            $add('Guest payment', 'fa-receipt', 'Receipt from ' . $r['full_name'], ['Booking on ' . date('j M Y', strtotime((string)$r['booking_date']))],
+                $r['receipt_at'], $r['booking_date'], 'guest-bookings?show=receipts', 'Check');
         }
     }
 

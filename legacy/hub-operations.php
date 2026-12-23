@@ -496,6 +496,8 @@ if (isset($_GET['edit_receipt'])) {
     while ($row = $result->fetch_assoc()) {
         $bookings[] = $row;
     }
+    require_once __DIR__ . '/includes/guest-bookings.php';
+    $bookings = gb_fill_names($conn, $bookings);
 ?>
 <div class="card">
     <div class="card-header">

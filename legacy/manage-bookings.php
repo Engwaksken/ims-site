@@ -5,6 +5,7 @@ $page_title = 'Manage Bookings';
 
 include 'includes/config.php';
 require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/guest-bookings.php';
 
 if (
     !isset($_SESSION['user_id'])
@@ -27,6 +28,7 @@ if (
 }
 
 $conn->set_charset('utf8mb4');
+gb_expire($conn);
 
 function mb_e(mixed $value): string
 {
@@ -174,6 +176,7 @@ if ($filter_member !== '') {
             m.membership_number LIKE ?
             OR u.full_name LIKE ?
             OR u.email LIKE ?
+        " . (gb_ready($conn) ? 'OR sb.booking_id IN (SELECT gbk.booking_id FROM guest_bookings gbk JOIN guest_accounts gac ON gac.guest_id = gbk.guest_id WHERE gac.full_name LIKE ? OR gac.email LIKE ?)' : '') . "
         )
     ";
 
@@ -187,6 +190,11 @@ if ($filter_member !== '') {
     $params[] = $like;
 
     $types .= 'sss';
+
+    if (gb_ready($conn)) {
+        array_push($params, $like, $like);
+        $types .= 'ss';
+    }
 }
 
 $whereSql =
@@ -388,6 +396,7 @@ while (
 }
 
 $stmt->close();
+$bookings = gb_fill_names($conn, $bookings);
 
 $stats = [
     'total' => (int)(

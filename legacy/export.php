@@ -458,7 +458,8 @@ switch ($type) {
             LEFT JOIN users u ON u.user_id = m.user_id
             ORDER BY sb.booking_date DESC, sb.start_time DESC
         ");
-        while ($res && $r = $res->fetch_assoc()) {
+        require_once __DIR__ . '/includes/guest-bookings.php';
+        foreach (gb_fill_names($conn, $res ? $res->fetch_all(MYSQLI_ASSOC) : []) as $r) {
             ims_fputcsv($out, row(
                 $r['booking_id'], $r['member_name'], $r['space_type'], $r['space_name'],
                 $r['booking_date'], $r['start_time'], $r['end_time'], $r['duration_hours'],

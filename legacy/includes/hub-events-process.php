@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/pricing.php';
+require_once __DIR__ . '/space-booking-guard.php';
 check_login();
 
 $userId = (int)$_SESSION['user_id'];
@@ -132,6 +133,10 @@ if ($space) {
     }
     $pricing = calculate_booking_amount($conn, (int)$member['member_id'], $space, 'hourly', (float)$durationHours, $date);
     $amount = round((float)$pricing['amount'], 2);
+}
+
+if (!sbg_lock($conn, $spaceName, $date)) {
+    hub_fail('The calendar is busy. Please try again.', $return);
 }
 
 // mysqli error reporting is off in config.php, so check each step.

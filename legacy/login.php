@@ -118,6 +118,11 @@ $faviconType = strtolower(pathinfo($faviconFile, PATHINFO_EXTENSION)) === 'ico' 
             <div class="login-forgot">
                 <a href="forgot-password">Forgot your password?</a>
             </div>
+            <?php require_once __DIR__ . '/includes/guest-bookings.php'; if (isset($conn) && $conn instanceof mysqli && gb_settings($conn)['enabled'] === '1'): ?>
+            <div class="login-forgot">
+                Not a member? <a href="services">Book a space as a guest</a>
+            </div>
+            <?php endif; ?>
             <div class="login-forgot">
                 <a href="privacy-policy">Privacy policy</a> | <a href="terms-of-service">Terms</a> | <a href="delete-account">Delete account</a>
             </div>
