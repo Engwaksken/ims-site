@@ -16,6 +16,9 @@ const ENQ_TOPICS = [
     'programme' => 'Programmes and accelerator',
     'other' => 'Something else',
 ];
+/** Choices of the Visit us tab. They are kept as the first lines of the message. */
+const ENQ_TOUR_TIMES = ['10 AM', '3 PM', 'Another time'];
+const ENQ_TOUR_INTERESTS = ['Desk space', 'An office for a team', 'Meeting rooms', 'Event space', 'Programmes or training'];
 /** Tabs of /enquiry: [label, icon, topic it always sends or null]. */
 const ENQ_TABS = [
     'ask' => ['Ask a question', 'fa-circle-question', null],
@@ -85,7 +88,15 @@ if (!function_exists('enq_can_manage')) {
             return [null, 'Please choose what your question is about.'];
         }
         $message = enq_text($in['message'] ?? '', 4000);
-        if (mb_strlen($message) < 5) {
+        if ($topic === 'tour') {
+            $time = is_string($in['tour_time'] ?? null) && in_array($in['tour_time'], ENQ_TOUR_TIMES, true) ? $in['tour_time'] : '';
+            if ($time === 'Another time' && mb_strlen($message) < 2) {
+                return [null, 'Please write the time that suits you in the message box.'];
+            }
+            $interests = array_values(array_intersect(ENQ_TOUR_INTERESTS, array_filter((array)($in['interests'] ?? []), 'is_string')));
+            $message = trim(($time !== '' ? "Preferred time: $time\n" : '') . ($interests ? 'Interested in: ' . implode(', ', $interests) . "\n" : '') . "\n" . $message);
+            $message = $message !== '' ? $message : 'I would like to visit the hub.';
+        } elseif (mb_strlen($message) < 5) {
             return [null, 'Please write your question.'];
         }
         $date = is_string($in['preferred_date'] ?? null) ? $in['preferred_date'] : '';
@@ -138,8 +149,8 @@ if (!function_exists('enq_can_manage')) {
             if ($to) {
                 $link = email_app_url() . 'enquiries?id=' . $id;
                 sendEmail($to, 'New enquiry: ' . $topic, email_wrapper('<h3>New enquiry</h3><p><strong>' . gb_e($e['full_name']) . '</strong> asked about <strong>' . gb_e($topic)
-                    . "</strong>.</p><div class='info-box'>" . nl2br(gb_e($e['message'])) . "</div><a href='" . $link . "' class='btn'>Answer in IMS</a>"),
-                    "New enquiry\n{$e['full_name']} asked about $topic.\n\n{$e['message']}\n\nAnswer in IMS: $link");
+                    . "</strong>." . ($e['preferred_date'] ? ' They would like to visit on <strong>' . date('l j F Y', strtotime($e['preferred_date'])) . '</strong>.' : '') . "</p><div class='info-box'>" . nl2br(gb_e($e['message'])) . "</div><a href='" . $link . "' class='btn'>Answer in IMS</a>"),
+                    "New enquiry\n{$e['full_name']} asked about $topic." . ($e['preferred_date'] ? "\nVisit on: " . date('l j F Y', strtotime($e['preferred_date'])) : '') . "\n\n{$e['message']}\n\nAnswer in IMS: $link");
             }
         } catch (Throwable $x) {
             error_log('enquiries email: ' . $x->getMessage());

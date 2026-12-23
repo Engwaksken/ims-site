@@ -51,7 +51,7 @@ unset($_SESSION['guest_success']);
 // Per tab: heading, first line, label of the text box, example, button.
 $words = [
     'ask' => ['Ask us a question', 'Tell us what you need and we will answer by email.', 'Your question', 'For example: we are a team of four and need desks from January. What does it cost?', 'Send my question'],
-    'visit' => ['Visit us', 'Come and see the hub. Tell us when suits you and we will confirm by email.', 'About your visit', 'For example: three of us would like to see the desks and meet the team.', 'Ask for a visit'],
+    'visit' => ['Visit us', 'Come and see the hub. Tell us when suits you and we will confirm by email.', 'Anything else? (optional)', 'For example: there are three of us. We can come at 2 PM.', 'Ask for a visit'],
     'programmes' => ['Ask about our programmes', 'Tell us about your idea or business and what you are looking for.', 'Your question', 'For example: when does the next accelerator open, and who can apply?', 'Send my question'],
 ];
 $w = $words[$tab] ?? $words['ask'];
@@ -89,7 +89,15 @@ gb_page_start($tabs[$tab][0], 'guest', $guest);
                 <input type="hidden" name="tab" value="<?= $tab ?>">
                 <div class="form-group" id="q-topic-box"<?= $fixed ? ' hidden' : '' ?>><label for="q-topic">What is it about?</label><select class="form-control" id="q-topic" name="topic" required<?= $fixed ? ' disabled' : '' ?>><option value="">Choose a subject</option><?php foreach (array_diff_key(ENQ_TOPICS, ['tour' => 1, 'programme' => 1]) as $k => $label): ?><option value="<?= $k ?>"<?= $topic === $k ? ' selected' : '' ?>><?= $label ?></option><?php endforeach; ?></select></div>
                 <div class="form-group" data-for="visit"><label for="q-date">Day you would like to visit (optional)</label><input class="form-control" type="date" id="q-date" name="preferred_date" min="<?= date('Y-m-d') ?>" value="<?= $was('preferred_date') ?>"></div>
-                <div class="form-group"><label for="q-message" id="q-label"><?= $w[2] ?></label><textarea class="form-control" id="q-message" placeholder="<?= $w[3] ?>" name="message" rows="5" maxlength="4000" required><?= $was('message') ?></textarea></div>
+                <div data-for="visit">
+                    <fieldset class="enq-picks"><legend>Time (tours run Monday to Friday)</legend>
+                        <?php foreach (ENQ_TOUR_TIMES as $t): ?><label><input type="radio" name="tour_time" value="<?= $t ?>"<?= ($old['tour_time'] ?? '') === $t ? ' checked' : '' ?>> <?= $t ?></label><?php endforeach; ?>
+                    </fieldset>
+                    <fieldset class="enq-picks"><legend>What are you interested in? (optional)</legend>
+                        <?php foreach (ENQ_TOUR_INTERESTS as $t): ?><label><input type="checkbox" name="interests[]" value="<?= $t ?>"<?= in_array($t, (array)($old['interests'] ?? []), true) ? ' checked' : '' ?>> <?= $t ?></label><?php endforeach; ?>
+                    </fieldset>
+                </div>
+                <div class="form-group"><label for="q-message" id="q-label"><?= $w[2] ?></label><textarea class="form-control" id="q-message" placeholder="<?= $w[3] ?>" name="message" rows="5" maxlength="4000"<?= $tab === 'visit' ? '' : ' required' ?>><?= $was('message') ?></textarea></div>
                 <?php if ($guest): ?>
                     <p>We will answer <strong><?= gb_e($guest['full_name']) ?></strong> at <?= gb_e($guest['email']) ?>.</p>
                 <?php else: ?>
@@ -122,6 +130,7 @@ gb_page_start($tabs[$tab][0], 'guest', $guest);
             document.getElementById('q-topic-box').hidden = tab !== 'ask';
             ['q-title', 'q-lead', 'q-label'].forEach(function (id, i) { document.getElementById(id).textContent = words[i]; });
             document.getElementById('q-message').placeholder = words[3];
+            document.getElementById('q-message').required = tab !== 'visit';
             document.getElementById('q-send').textContent = words[4];
             document.getElementById('enq-message').textContent = '';
         }
