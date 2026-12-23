@@ -37,9 +37,10 @@ $faviconType = strtolower(pathinfo($faviconFile, PATHINFO_EXTENSION)) === 'ico' 
         <div class="login-card">
             <div class="login-header">
                 <h1>
-                    <img src="<?= htmlspecialchars((string)$siteBranding['logo'], ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($globalSiteName, ENT_QUOTES, 'UTF-8') ?> Logo" onerror="this.style.display='none'">
+                    <img src="<?= htmlspecialchars((string)$siteBranding['logo'], ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($globalSiteName, ENT_QUOTES, 'UTF-8') ?> Logo" onerror="this.style.display='none';document.getElementById('siteName').style.display=''">
                 </h1>
-                <p><?= htmlspecialchars($globalSiteName, ENT_QUOTES, 'UTF-8') ?></p>
+                <?php /* The name shows only when there is no logo, or it does not load. */ ?>
+                <p id="siteName"<?= trim((string)$siteBranding['logo']) !== '' ? ' style="display:none"' : '' ?>><?= htmlspecialchars($globalSiteName, ENT_QUOTES, 'UTF-8') ?></p>
             </div>
             
             <?php if ($error): ?>

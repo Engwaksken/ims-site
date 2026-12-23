@@ -120,10 +120,81 @@ function valid_datetime_or_null(string $datetime): ?string
 }
 
 /**
+ * Moves the membership to the end of the period just paid for, never to an earlier date.
+ * An Expired membership becomes Active again; Suspended, Inactive and Pending stay as staff
+ * set them. Never fails the save. Returns [sentence for the staff message, new end or ''].
+ */
+function hub_extend_membership(mysqli $conn, int $paymentId, int $staffId, string $ip): array
+{
+    try {
+        $p = fetch_one(
+            $conn,
+            'SELECT m.member_id, m.membership_number, m.membership_status, m.subscription_end_date, sp.payment_period_end, sp.invoice_number
+               FROM subscription_payments sp JOIN members m ON m.member_id = sp.member_id WHERE sp.payment_id = ? LIMIT 1',
+            'i',
+            [$paymentId]
+        );
+        $end = (string)($p['payment_period_end'] ?? '');
+        if (!$p || $end === '' || $end === '0000-00-00') {
+            return [' The payment has no period, so the membership end date was not changed.', ''];
+        }
+
+        $stmt = execute_stmt(
+            $conn,
+            "UPDATE members SET
+                membership_status = IF(membership_status = 'Expired' AND ? >= ?, 'Active', membership_status),
+                subscription_end_date = ?
+              WHERE member_id = ? AND (subscription_end_date IS NULL OR subscription_end_date < ?)",
+            'sssis',
+            [$end, date('Y-m-d'), $end, (int)$p['member_id'], $end]
+        );
+        $moved = $stmt->affected_rows > 0;
+        $stmt->close();
+        if (!$moved) {
+            return [' The membership already runs to ' . date('j F Y', strtotime((string)$p['subscription_end_date'])) . ', so its end date was not changed.', ''];
+        }
+
+        $day = date('j F Y', strtotime($end));
+        logActivity($conn, $staffId, 'Extend Membership', "Membership {$p['membership_number']} extended to $end by payment {$p['invoice_number']}", $ip);
+        $note = " The membership now runs to $day.";
+        $status = (string)$p['membership_status'];
+        if (!in_array($status, ['Active', 'Expired'], true)) {
+            $note .= " It is still $status.";
+        }
+
+        // As when staff edit the member: the end date connects or disconnects their devices.
+        try {
+            if (hubnet_ensure_schema($conn) && hubnet_settings($conn)['enabled']) {
+                $network = hubnet_apply_member($conn, (int)$p['member_id'], $staffId, 'payment-confirmed');
+                if ($network['applied'] > 0 || $network['failed'] > 0) {
+                    $note .= ' ' . $network['message'];
+                }
+            }
+        } catch (Throwable $e) {
+            error_log("Payment #$paymentId internet access failed: " . $e->getMessage());
+            $note .= ' Internet access could not be updated.';
+        }
+
+        return [$note, $day];
+    } catch (Throwable $e) {
+        error_log("Payment #$paymentId membership extension failed: " . $e->getMessage());
+        return [' The membership end date could not be changed. Please change it on the member.', ''];
+    }
+}
+
+/** What happens once when a payment becomes Paid. Returns the sentences for the staff message. */
+function hub_payment_paid(mysqli $conn, int $paymentId, int $staffId, string $ip): string
+{
+    [$note, $newEnd] = hub_extend_membership($conn, $paymentId, $staffId, $ip);
+
+    return $note . hub_tell_member_paid($conn, $paymentId, $newEnd);
+}
+
+/**
  * Tells the member that a payment is now Paid: a notification and an email. Call it only when
  * the status changes to Paid. Never fails the save. Returns a sentence for the staff message.
  */
-function hub_tell_member_paid(mysqli $conn, int $paymentId): string
+function hub_tell_member_paid(mysqli $conn, int $paymentId, string $newEnd = ''): string
 {
     try {
         $p = fetch_one(
@@ -147,7 +218,8 @@ function hub_tell_member_paid(mysqli $conn, int $paymentId): string
         $told = notify_user(
             (int)$p['user_id'],
             'Payment confirmed',
-            "We have confirmed your payment of $amount for invoice $invoice. Thank you.",
+            "We have confirmed your payment of $amount for invoice $invoice. Thank you."
+                . ($newEnd !== '' ? " Your membership now runs to $newEnd." : ''),
             'success',
             $paymentId,
             'member_payment'
@@ -163,6 +235,7 @@ function hub_tell_member_paid(mysqli $conn, int $paymentId): string
                 'Plan' => $plain($p['subscription_plan']),
                 'Period' => $period,
                 'Payment reference' => $plain($p['payment_reference']),
+                'Membership runs to' => $newEnd,
             ], static fn(string $v): bool => $v !== '');
             $html = $text = '';
             foreach ($rows as $label => $value) {
@@ -734,7 +807,7 @@ if (isset($_POST['add_subscription'])) {
 
         logActivity($conn, $user_id, 'Add Subscription Payment', "Added subscription payment: $invoice_number", $ip);
 
-        $told = $payment_status === 'Paid' ? hub_tell_member_paid($conn, $new_payment_id) : '';
+        $told = $payment_status === 'Paid' ? hub_payment_paid($conn, $new_payment_id, $user_id, $ip) : '';
         redirect_tab('subscriptions', null, "Subscription payment added successfully! Invoice #: $invoice_number." . $told);
     } catch (Exception $e) {
         redirect_tab('subscriptions', 'Error adding subscription payment: ' . $e->getMessage());
@@ -809,7 +882,7 @@ if (isset($_POST['edit_subscription'])) {
         logActivity($conn, $user_id, 'Edit Subscription Payment', "Updated subscription payment: $invoice_number", $ip);
 
         // Only when it becomes Paid, not on later edits of a paid one.
-        $told = $payment_status === 'Paid' && $payment['payment_status'] !== 'Paid' ? hub_tell_member_paid($conn, $payment_id) : '';
+        $told = $payment_status === 'Paid' && $payment['payment_status'] !== 'Paid' ? hub_payment_paid($conn, $payment_id, $user_id, $ip) : '';
         redirect_tab('subscriptions', null, 'Subscription payment updated successfully!' . $told);
     } catch (Exception $e) {
         redirect_tab('subscriptions', 'Error updating subscription payment: ' . $e->getMessage());
