@@ -111,6 +111,9 @@ if ($res) {
 /* PDF EXPORT */
 if (isset($_GET['export']) && $_GET['export'] === 'pdf') {
     $autoload = __DIR__ . '/vendor/autoload.php';
+    if (!is_file($autoload)) {
+        $autoload = dirname(__DIR__) . '/vendor/autoload.php';
+    }
 
     if (!is_file($autoload)) {
         if (ob_get_length()) ob_end_clean();
@@ -270,7 +273,8 @@ if (isset($_GET['export']) && $_GET['export'] === 'pdf') {
         'defaultFont' => 'DejaVu Sans'
     ]);
 
-    $dompdf->loadHtml($html);
+    require_once __DIR__ . '/includes/pdf-branding.php';
+    ims_pdf_load($dompdf, $html);
     $dompdf->setPaper('A4', 'landscape');
     $dompdf->render();
 require_once __DIR__ . '/includes/pdf-branding.php';

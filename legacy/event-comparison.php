@@ -205,7 +205,8 @@ if ($ready && in_array($export, ['csv', 'pdf'], true)) {
     $options = new Dompdf\Options();
     $options->set('defaultFont', 'DejaVu Sans');
     $dompdf = new Dompdf\Dompdf($options);
-    $dompdf->loadHtml($html, 'UTF-8');
+    require_once __DIR__ . '/includes/pdf-branding.php';
+    ims_pdf_load($dompdf, $html);
     $dompdf->setPaper('A4', 'landscape');
     $dompdf->render();
     require_once __DIR__ . '/includes/pdf-branding.php';

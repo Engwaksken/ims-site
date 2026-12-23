@@ -1571,7 +1571,7 @@ if (!function_exists('esg_certificate_pdf')) {
         }
 
         $html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
-            body{font-family:DejaVu Sans,sans-serif;font-size:9pt;color:#1f2937;margin-top:60px}
+            body{font-family:DejaVu Sans,sans-serif;font-size:9pt;color:#1f2937;margin:0}
             h1{font-size:15pt;margin:0 0 4px} h2{font-size:11pt;margin:16px 0 6px;border-bottom:1px solid #cbd5e1;padding-bottom:3px}
             table{width:100%;border-collapse:collapse} td,th{border:1px solid #e2e8f0;padding:4px 5px;vertical-align:top;text-align:left}
             th{background:#f1f5f9;font-size:8pt} .c{text-align:center;width:22px} .m{color:#64748b;font-size:7.5pt}
@@ -1598,7 +1598,8 @@ if (!function_exists('esg_certificate_pdf')) {
             $options->set('isRemoteEnabled', false);
             $pdf = new \Dompdf\Dompdf($options);
             $pdf->setPaper('A4', 'portrait');
-            $pdf->loadHtml($html, 'UTF-8');
+            require_once __DIR__ . '/pdf-branding.php';
+            ims_pdf_load($pdf, $html);
             $pdf->render();
             if (is_file(__DIR__ . '/pdf-branding.php')) {
                 require_once __DIR__ . '/pdf-branding.php';

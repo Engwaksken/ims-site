@@ -144,7 +144,8 @@ function wp_export_pdf(array $workplan, array $stats, string $entityLabel, int $
 
     $dompdf = new Dompdf($options);
     $dompdf->setPaper('A3', 'landscape');
-    $dompdf->loadHtml($html);
+    require_once __DIR__ . '/../includes/pdf-branding.php';
+    ims_pdf_load($dompdf, $html);
     $dompdf->render();
 require_once __DIR__ . '/../includes/pdf-branding.php';
 ims_brand_pdf($dompdf);
@@ -230,7 +231,7 @@ function wp_build_pdf_html(array $workplan, array $stats, string $entityLabel, i
                 <?php foreach ($workplan['milestones'] as $m): ?>
                     <tr class="milestone-row">
                         <td colspan="<?php echo 5 + count(WP_MONTHS); ?>">
-                            <?php echo htmlspecialchars($m['milestone_name']); ?>
+                            <?php echo htmlspecialchars((string)$m['milestone_name']); ?>
                             <?php if (!empty($m['responsible_person'])): ?>
                                 &nbsp;-&nbsp;Overall: <?php echo htmlspecialchars($m['responsible_person']); ?>
                             <?php endif; ?>
@@ -240,12 +241,12 @@ function wp_build_pdf_html(array $workplan, array $stats, string $entityLabel, i
                         <tr>
                             <td class="col-milestone"></td>
                             <td class="col-activity">
-                                <?php echo htmlspecialchars($d['title']); ?>
+                                <?php echo htmlspecialchars((string)$d['title']); ?>
                                 <?php if (!empty($d['notes'])): ?>
                                     <br><span style="color:#64748b;"><?php echo htmlspecialchars($d['notes']); ?></span>
                                 <?php endif; ?>
                             </td>
-                            <td class="col-actor"><?php echo htmlspecialchars($d['responsible_person']); ?></td>
+                            <td class="col-actor"><?php echo htmlspecialchars((string)$d['responsible_person']); ?></td>
                             <td class="col-end"><?php echo htmlspecialchars($d['end_date'] ?: ''); ?></td>
                             <td class="col-track">
                                 <?php echo wp_deliverable_on_track($d, $currentMonth) ? 'Y' : 'N'; ?>
@@ -255,7 +256,7 @@ function wp_build_pdf_html(array $workplan, array $stats, string $entityLabel, i
                                 $color = wp_status_color($entry['status']);
                             ?>
                                 <td class="col-month month-cell" style="background: <?php echo $color; ?>;"
-                                    title="<?php echo htmlspecialchars($entry['comment']); ?>">
+                                    title="<?php echo htmlspecialchars((string)$entry['comment']); ?>">
                                     <?php echo htmlspecialchars(substr($entry['status'], 0, 4)); ?>
                                 </td>
                             <?php endforeach; ?>

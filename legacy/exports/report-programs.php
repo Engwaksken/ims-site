@@ -36,7 +36,8 @@ while ($r = $res->fetch_assoc()) {
 $html .= '</table>';
 
 $pdf = new Dompdf();
-$pdf->loadHtml($html);
+require_once __DIR__ . '/../includes/pdf-branding.php';
+ims_pdf_load($pdf, $html);
 $pdf->setPaper('A4','landscape');
 $pdf->render();
 require_once __DIR__ . '/../includes/pdf-branding.php';

@@ -471,7 +471,8 @@ $options->set('defaultFont', 'Helvetica');
 $dompdf = new Dompdf($options);
 
 // Load HTML
-$dompdf->loadHtml($html);
+require_once __DIR__ . '/includes/pdf-branding.php';
+ims_pdf_load($dompdf, $html);
 
 // Set paper size
 $dompdf->setPaper('A4', 'portrait');

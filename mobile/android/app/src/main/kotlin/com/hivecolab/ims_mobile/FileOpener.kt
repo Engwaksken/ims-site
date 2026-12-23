@@ -20,6 +20,7 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLDecoder
 import java.util.concurrent.Executors
 
 /**
@@ -100,7 +101,7 @@ class FileOpener(private val activity: Activity, private val engine: FlutterEngi
                 if (type == "text/html" && expected != "text/html") {
                     throw Failure("The file could not be opened. Refresh the page and try again.")
                 }
-                val name = URLUtil.guessFileName(
+                val name = fileName(
                     url, connection.getHeaderField("Content-Disposition") ?: disposition, type,
                 ).replace(Regex("[^\\p{L}\\p{N}._ ()-]"), "_").takeLast(120)
                 // Own folder for each file, so one still open in another app is not overwritten.
@@ -120,6 +121,28 @@ class FileOpener(private val activity: Activity, private val engine: FlutterEngi
         } finally {
             activity.runOnUiThread { busyUrl = null }
         }
+    }
+
+    /**
+     * The name the website gave the file. Android's own guess only reads it for "attachment" files
+     * and names the rest after the page, so a report would open as "report-process.php".
+     */
+    private fun fileName(url: String, disposition: String?, type: String): String {
+        val given = disposition?.let { d ->
+            Regex("filename\\*\\s*=\\s*UTF-8''([^;]+)", RegexOption.IGNORE_CASE).find(d)?.let {
+                try {
+                    URLDecoder.decode(it.groupValues[1].trim().replace("+", "%2B"), "UTF-8")
+                } catch (_: IllegalArgumentException) {
+                    null
+                }
+            } ?: Regex("filename\\s*=\\s*(?:\"([^\"]*)\"|([^;]+))", RegexOption.IGNORE_CASE).find(d)?.let {
+                it.groupValues[1].ifEmpty { it.groupValues[2] }.trim()
+            }
+        }
+        val name = given?.ifBlank { null } ?: URLUtil.guessFileName(url, disposition, type)
+        val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: return name
+        val current = name.substringAfterLast('.', "").lowercase()
+        return if (current == "" || current == "php") "${name.substringBeforeLast('.')}.$extension" else name
     }
 
     /** Follows redirects itself, so each address only ever gets its own cookies. */

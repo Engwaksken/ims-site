@@ -352,7 +352,8 @@ tr, .panel, .card  { page-break-inside: avoid !important; }
     $options->set('isPhpEnabled', false);
 
     $dompdf = new Dompdf($options);
-    $dompdf->loadHtml($html, 'UTF-8');
+    require_once __DIR__ . '/pdf-branding.php';
+    ims_pdf_load($dompdf, $html);
     $dompdf->setPaper('A4', 'portrait');
     $dompdf->render();
 require_once __DIR__ . '/pdf-branding.php';

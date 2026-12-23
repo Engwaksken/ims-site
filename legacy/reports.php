@@ -229,7 +229,7 @@ if ($export === 'pdf') {
         /* Cover bar */
         .cover {
             background: #fc7f10; color: #fff;
-            padding: 18px 22px; border-radius: 6px; margin-bottom: 22px;
+            padding: 12px 22px; border-radius: 6px; margin-bottom: 12px;
         }
         .cover h1  { font-size: 20px; font-weight: 800; margin-bottom: 4px; }
         .cover p   { font-size: 11px; opacity: .8; }
@@ -237,7 +237,7 @@ if ($export === 'pdf') {
         /* Stats row */
         .stats-row {
             display: table; width: 100%; border-collapse: separate;
-            border-spacing: 8px 0; margin-bottom: 20px;
+            border-spacing: 8px 0; margin-bottom: 12px;
         }
         .stat-cell {
             display: table-cell; width: 25%;
@@ -513,7 +513,8 @@ if ($export === 'pdf') {
     $options->set('isPhpEnabled', false);
 
     $dompdf = new \Dompdf\Dompdf($options);
-    $dompdf->loadHtml($pdf_html, 'UTF-8');
+    require_once __DIR__ . '/includes/pdf-branding.php';
+    ims_pdf_load($dompdf, $pdf_html);
     $dompdf->setPaper('A4', 'portrait');
     $dompdf->render();
 require_once __DIR__ . '/includes/pdf-branding.php';

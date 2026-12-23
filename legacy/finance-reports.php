@@ -248,7 +248,8 @@ if (($_GET['export'] ?? '') === 'pdf') {
     $options->set('isRemoteEnabled', false);
     $pdf = new \Dompdf\Dompdf($options);
     $pdf->setPaper('A4', 'landscape');
-    $pdf->loadHtml($html, 'UTF-8');
+    require_once __DIR__ . '/includes/pdf-branding.php';
+    ims_pdf_load($pdf, $html);
     $pdf->render();
     require_once __DIR__ . '/includes/pdf-branding.php';
     ims_brand_pdf($pdf);

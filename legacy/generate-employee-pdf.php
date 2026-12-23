@@ -495,7 +495,8 @@ $html .= '
 </html>';
 
 // Load HTML into DomPDF
-$dompdf->loadHtml($html);
+require_once __DIR__ . '/includes/pdf-branding.php';
+ims_pdf_load($dompdf, $html);
 
 // Set paper size and orientation
 $dompdf->setPaper('A4', 'portrait');

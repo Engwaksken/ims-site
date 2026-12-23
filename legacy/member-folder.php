@@ -285,7 +285,8 @@ td{padding:6px;border-bottom:1px solid #f3f4f6;vertical-align:top}
     $options->set('isRemoteEnabled', false);
     $options->set('defaultFont', 'DejaVu Sans');
     $dompdf = new \Dompdf\Dompdf($options);
-    $dompdf->loadHtml($html);
+    require_once __DIR__ . '/includes/pdf-branding.php';
+    ims_pdf_load($dompdf, $html);
     $dompdf->setPaper('A4', 'portrait');
     $dompdf->render();
 require_once __DIR__ . '/includes/pdf-branding.php';

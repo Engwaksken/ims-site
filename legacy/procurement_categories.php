@@ -164,7 +164,8 @@ if (isset($_GET['export']) && $_GET['export'] === 'pdf') {
     $options->set('defaultFont', 'DejaVu Sans');
 
     $dompdf = new Dompdf\Dompdf($options);
-    $dompdf->loadHtml($html);
+    require_once __DIR__ . '/includes/pdf-branding.php';
+    ims_pdf_load($dompdf, $html);
     $dompdf->setPaper('A4', 'landscape');
     $dompdf->render();
 require_once __DIR__ . '/includes/pdf-branding.php';

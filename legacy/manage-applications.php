@@ -315,7 +315,8 @@ if ($export === 'summary') {
         <div class="footer">' . h(ims_brand_name()) . ' | Generated ' . h(date('j M Y, H:i')) . '</div>
     </body></html>';
     $pdf = new \Dompdf\Dompdf();
-    $pdf->loadHtml($html, 'UTF-8');
+    require_once __DIR__ . '/includes/pdf-branding.php';
+    ims_pdf_load($pdf, $html);
     $pdf->setPaper('A4', 'portrait');
     $pdf->render();
     ims_brand_pdf($pdf, pl_pdf_logos($conn, (int)($opportunity['project_id'] ?? 0), (int)($opportunity['program_id'] ?? 0)));
@@ -480,7 +481,8 @@ if ($export === 'pdf') {
         . '<tbody>' . $rows . '</tbody></table></body></html>';
 
     $pdf = new \Dompdf\Dompdf();
-    $pdf->loadHtml($html);
+    require_once __DIR__ . '/includes/pdf-branding.php';
+    ims_pdf_load($pdf, $html);
     $pdf->setPaper('A4', 'landscape');
     $pdf->render();
     require_once __DIR__ . '/includes/partner-logos.php';

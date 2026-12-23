@@ -225,7 +225,8 @@ function aer_concept_note_build(mysqli $conn, int $requestId): array
     $options->set('isRemoteEnabled', false);
     $pdf = new \Dompdf\Dompdf($options);
     $pdf->setPaper('A4', 'portrait');
-    $pdf->loadHtml($html, 'UTF-8');
+    require_once __DIR__ . '/pdf-branding.php';
+    ims_pdf_load($pdf, $html);
     $pdf->render();
     if (is_file(__DIR__ . '/pdf-branding.php')) {
         require_once __DIR__ . '/pdf-branding.php';

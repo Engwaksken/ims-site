@@ -376,7 +376,8 @@ if ($export === 'daily') {
     $options->set('isRemoteEnabled', true);
     $options->set('defaultFont', 'DejaVu Sans');
     $dompdf = new Dompdf\Dompdf($options);
-    $dompdf->loadHtml($html, 'UTF-8');
+    require_once __DIR__ . '/includes/pdf-branding.php';
+    ims_pdf_load($dompdf, $html);
     $dompdf->setPaper('A4', 'landscape');
     $dompdf->render();
     if (is_file(__DIR__ . '/includes/pdf-branding.php')) {
@@ -503,7 +504,8 @@ if ($export === 'summary') {
     $options->set('isRemoteEnabled', true);
     $options->set('defaultFont', 'DejaVu Sans');
     $dompdf = new Dompdf\Dompdf($options);
-    $dompdf->loadHtml($html, 'UTF-8');
+    require_once __DIR__ . '/includes/pdf-branding.php';
+    ims_pdf_load($dompdf, $html);
     $dompdf->setPaper('A4', 'portrait');
     $dompdf->render();
     if (is_file(__DIR__ . '/includes/pdf-branding.php')) {
@@ -676,7 +678,8 @@ if ($export === 'pdf') {
     $options->set('isRemoteEnabled', true);
     $options->set('defaultFont', 'DejaVu Sans');
     $dompdf = new Dompdf\Dompdf($options);
-    $dompdf->loadHtml($html, 'UTF-8');
+    require_once __DIR__ . '/includes/pdf-branding.php';
+    ims_pdf_load($dompdf, $html);
     $dompdf->setPaper('A4', 'landscape');
     $dompdf->render();
     if (is_file(__DIR__ . '/includes/pdf-branding.php')) {

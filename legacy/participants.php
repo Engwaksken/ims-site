@@ -305,7 +305,8 @@ if (($_GET['export'] ?? '') === 'summary') {
         <div class="footer">' . $esc(ims_brand_name()) . ' | Generated ' . $esc(date('j M Y, H:i')) . '</div>
     </body></html>';
     $pdf = new \Dompdf\Dompdf();
-    $pdf->loadHtml($html, 'UTF-8');
+    require_once __DIR__ . '/includes/pdf-branding.php';
+    ims_pdf_load($pdf, $html);
     $pdf->setPaper('A4', 'portrait');
     $pdf->render();
     ims_brand_pdf($pdf, pl_pdf_logos($conn, $filter_project_id, $filter_program_id));

@@ -381,7 +381,7 @@ $html = '
                     </tr>
                     <tr>
                         <td colspan="2" style="padding-top: 10px; font-size: 9px; color: #666;">
-                            Gender Diversity Ratio: ' . round($female/$male, 2) . ':1 (F:M)
+                            Gender Diversity Ratio: ' . ($male > 0 ? round($female / $male, 2) . ':1 (F:M)' : 'no male staff recorded') . '
                         </td>
                     </tr>
                 </table>
@@ -517,7 +517,7 @@ $html .= '
         <ul style="font-size: 10px; line-height: 1.8;">
             <li><strong>Workforce Size:</strong> ' . $total_employees . ' employees across ' . count($dept_stats) . ' departments</li>
             <li><strong>Contract Composition:</strong> ' . round(($staff/$total_employees)*100,1) . '% Full time, ' . round(($consultants/$total_employees)*100,1) . '% Consultants</li>
-            <li><strong>Gender Diversity:</strong> ' . round(($female/$total_employees)*100,1) . '% Female, ' . round(($male/$total_employees)*100,1) . '% Male (Ratio ' . round($female/$male, 2) . ':1)</li>
+            <li><strong>Gender Diversity:</strong> ' . round(($female/$total_employees)*100,1) . '% Female, ' . round(($male/$total_employees)*100,1) . '% Male (Ratio ' . ($male > 0 ? round($female / $male, 2) . ':1' : 'not available') . ')</li>
             <li><strong>Profile Completion:</strong> ' . round(($approved/$total_employees)*100,1) . '% approved, ' . round(($submitted/$total_employees)*100,1) . '% pending review</li>
             <li><strong>Workforce Stability:</strong> ' . $tenure_ranges['veteran'] . ' veteran employees (5+ years), ' . $tenure_ranges['new'] . ' new hires (< 6 months)</li>
             <li><strong>Contract Management:</strong> ' . count($contracts_expiring) . ' contracts expiring in next 90 days requiring attention</li>
@@ -534,7 +534,8 @@ $html .= '
 </html>';
 
 // Load HTML into DomPDF
-$dompdf->loadHtml($html);
+require_once __DIR__ . '/includes/pdf-branding.php';
+ims_pdf_load($dompdf, $html);
 
 // Set paper size and orientation
 $dompdf->setPaper('A4', 'portrait');

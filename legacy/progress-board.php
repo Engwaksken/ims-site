@@ -381,7 +381,7 @@ if ($export === 'pdf') {
     <style>
     @page{margin:90px 24px 56px}
     body{font-family:DejaVu Sans,sans-serif;font-size:10px;color:#111}
-    .hdr{position:fixed;top:-70px;left:0;right:0;border-bottom:2px solid #f97316;padding-bottom:6px;font-size:9px;color:#555}
+    .hdr{position:fixed;top:-52px;left:0;right:0;border-bottom:2px solid #f97316;padding-bottom:6px;font-size:9px;color:#555}
     .ftr{position:fixed;bottom:-36px;left:0;right:0;border-top:1px solid #ddd;font-size:8px;color:#888;text-align:center;padding-top:5px}
     h1{font-size:14px;margin:0 0 4px}
     h2{font-size:11px;margin:14px 0 6px;color:#f97316;border-bottom:1px solid #ddd;padding-bottom:4px}
@@ -427,7 +427,8 @@ if ($export === 'pdf') {
     $opt->set('isRemoteEnabled',true);
     $opt->set('defaultFont','DejaVu Sans');
     $dp = new \Dompdf\Dompdf($opt);
-    $dp->loadHtml($html);
+    require_once __DIR__ . '/includes/pdf-branding.php';
+    ims_pdf_load($dp, $html, 96.0);
     $dp->setPaper('A4','landscape');
     $dp->render();
 require_once __DIR__ . '/includes/pdf-branding.php';

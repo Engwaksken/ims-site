@@ -352,7 +352,8 @@ HTML;
     $options->set('chroot',               __DIR__);
 
     $dompdf = new Dompdf($options);
-    $dompdf->loadHtml($pdfHtml, 'UTF-8');
+    require_once __DIR__ . '/includes/pdf-branding.php';
+    ims_pdf_load($dompdf, $pdfHtml);
     $dompdf->setPaper('A4', 'landscape');
     $dompdf->render();
 require_once __DIR__ . '/includes/pdf-branding.php';
