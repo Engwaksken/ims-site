@@ -153,6 +153,9 @@ if (!function_exists('gb_e')) {
                 }
             }
         }
+        // Set on /payment-details; text saved here by the first version still counts until then.
+        require_once __DIR__ . '/payment-details.php';
+        $settings['payment_details'] = pmd_text(pmd_get($conn)) ?: $settings['payment_details'];
         return $settings;
     }
 

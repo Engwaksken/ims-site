@@ -56,19 +56,8 @@ if ($payment['payment_status'] == 'Paid') {
     exit();
 }
 
-// Bank details are placeholders: configure the organisation's real account details here (hardcoded - you can move to config)
-$bank_details = [
-    'bank_name' => 'Stanbic Bank Uganda',
-    'account_name' => ims_brand_name(),
-    'account_number' => '9030012345678',
-    'branch' => 'Kampala Road Branch',
-    'swift_code' => 'SBICUGKX',
-    'currency' => 'UGX',
-    'mobile_money' => [
-        'mtn' => '0772 123 456',
-        'airtel' => '0756 789 012'
-    ]
-];
+require_once __DIR__ . '/includes/payment-details.php';
+$payment_details = pmd_get($conn); // set on /payment-details
 ?>
 
 <style>
@@ -113,7 +102,7 @@ $bank_details = [
 <div class="page-hero">
     <div>
         <h1><i class="fas fa-credit-card" aria-hidden="true"></i> Make Payment</h1>
-        <p>Complete your subscription payment using bank transfer.</p>
+        <p>Complete your subscription payment using the details below.</p>
     </div>
     <div class="hero-actions">
         <a href="my-subscription" class="btn"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back</a>
@@ -186,8 +175,7 @@ $bank_details = [
             <div>
                 <strong>Payment Instructions</strong>
                 <ol>
-                    <li>Use the bank details below to make your payment via bank transfer</li>
-                   <!-- <li>Alternatively, use Mobile Money (MTN or Airtel)</li> -->
+                    <li>Use the payment details on this page</li>
                     <li>Use your <strong>Invoice Number (<?php echo $payment['invoice_number']; ?>)</strong> as payment reference</li>
                     <li>After making payment, upload your receipt using the form on the right</li>
                     <li>Our team will verify your payment within 24 hours</li>
@@ -201,85 +189,9 @@ $bank_details = [
     <div class="mp-col">
         <!-- Bank Details -->
         <div class="card">
-            <div class="card-header"><h3><i class="fas fa-university" aria-hidden="true"></i> Bank Transfer Details</h3></div>
+            <div class="card-header"><h3><i class="fas fa-university" aria-hidden="true"></i> How to Pay</h3></div>
             <div class="card-body">
-                <div class="mp-bank">
-                    <div class="mp-bank-item">
-                        <span class="mp-bank-label">Bank Name:</span>
-                        <span class="mp-bank-value">
-                            <?php echo $bank_details['bank_name']; ?>
-                            <button class="btn btn-sm btn-soft" onclick="copyToClipboard('<?php echo $bank_details['bank_name']; ?>', this)">
-                                <i class="fas fa-copy"></i>
-                            </button>
-                        </span>
-                    </div>
-
-                    <div class="mp-bank-item">
-                        <span class="mp-bank-label">Account Name:</span>
-                        <span class="mp-bank-value">
-                            <?php echo $bank_details['account_name']; ?>
-                            <button class="btn btn-sm btn-soft" onclick="copyToClipboard('<?php echo $bank_details['account_name']; ?>', this)">
-                                <i class="fas fa-copy"></i>
-                            </button>
-                        </span>
-                    </div>
-
-                    <div class="mp-bank-item">
-                        <span class="mp-bank-label">Account Number:</span>
-                        <span class="mp-bank-value">
-                            <?php echo $bank_details['account_number']; ?>
-                            <button class="btn btn-sm btn-soft" onclick="copyToClipboard('<?php echo $bank_details['account_number']; ?>', this)">
-                                <i class="fas fa-copy"></i>
-                            </button>
-                        </span>
-                    </div>
-
-                    <div class="mp-bank-item">
-                        <span class="mp-bank-label">Branch:</span>
-                        <span class="mp-bank-value"><?php echo $bank_details['branch']; ?></span>
-                    </div>
-
-                    <div class="mp-bank-item">
-                        <span class="mp-bank-label">SWIFT Code:</span>
-                        <span class="mp-bank-value">
-                            <?php echo $bank_details['swift_code']; ?>
-                            <button class="btn btn-sm btn-soft" onclick="copyToClipboard('<?php echo $bank_details['swift_code']; ?>', this)">
-                                <i class="fas fa-copy"></i>
-                            </button>
-                        </span>
-                    </div>
-
-                    <div class="mp-bank-item">
-                        <span class="mp-bank-label">Currency:</span>
-                        <span class="mp-bank-value"><?php echo $bank_details['currency']; ?></span>
-                    </div>
-                </div>
-
-                <!-- Mobile Money (disabled) -->
-               <!-- <div class="mp-mm">
-                    <h4><i class="fas fa-mobile-alt"></i> Mobile Money</h4>
-                    <div class="mp-mm-options">
-                        <div class="mp-mm-option">
-                            <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/1/14/MTN_Logo.svg/320px-MTN_Logo.svg.png"
-                                 alt="MTN" class="mp-mm-logo">
-                            <div class="mp-mm-number"><?php echo $bank_details['mobile_money']['mtn']; ?></div>
-                            <button class="btn btn-sm btn-soft"
-                                    onclick="copyToClipboard('<?php echo str_replace(' ', '', $bank_details['mobile_money']['mtn']); ?>', this)">
-                                <i class="fas fa-copy"></i> Copy
-                            </button>
-                        </div>
-
-                        <div class="mp-mm-option">
-                            <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/5/54/Airtel_Networks_Limited_Logo.svg/320px-Airtel_Networks_Limited_Logo.svg.png"
-                                 alt="Airtel" class="mp-mm-logo">
-                            <div class="mp-mm-number"><?php echo $bank_details['mobile_money']['airtel']; ?></div>
-                            <button class="btn btn-sm btn-soft"
-                                    onclick="copyToClipboard('<?php echo str_replace(' ', '', $bank_details['mobile_money']['airtel']); ?>', this)">
-                                <i class="fas fa-copy"></i> Copy
-                            </button>
-                        </div>
-                    </div>
-                </div> -->
+                <?= pmd_html($payment_details, 'mp') ?>
             </div>
         </div>
 

@@ -83,15 +83,8 @@ $completed = $conn->query("SELECT COUNT(*) as count FROM space_bookings
 $stats['completed'] = $completed;
 
 
-// Bank details are placeholders: configure the organisation's real account details here.
-$bank_details = [
-    'bank_name'      => 'Stanbic Bank Uganda',
-    'account_name'   => ims_brand_name(),
-    'account_number' => '9030012345678',
-    'branch'         => 'Kampala Road Branch',
-    'swift_code'     => 'SBICUGKX',
-    'currency'       => 'UGX',
-];
+require_once __DIR__ . '/includes/payment-details.php';
+$payment_details = pmd_get($conn); // set on /payment-details
 ?>
 
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.css" integrity="sha384-39yVKLsD9lMelmY+ij49KZgE+Mfk6hjdUPNE8yKHqdMPceLXzhlCJAK81xlD5jDj" crossorigin="anonymous" referrerpolicy="no-referrer">
@@ -923,44 +916,7 @@ $bank_details = [
                 will be marked <strong>Paid</strong> once verified.</span>
             </div>
 
-            <div class="pm-bank-box">
-                <div class="pm-bank-item">
-                    <span class="pm-label">Bank Name</span>
-                    <span class="pm-value">
-                        <?php echo htmlspecialchars($bank_details['bank_name']); ?>
-                        <button type="button" class="btn btn-secondary btn-sm pm-copy-btn" onclick="copyToClipboard(<?= htmlspecialchars(json_encode((string)($bank_details['bank_name'])), ENT_QUOTES, 'UTF-8') ?>, this)"><i class="fas fa-copy"></i></button>
-                    </span>
-                </div>
-                <div class="pm-bank-item">
-                    <span class="pm-label">Account Name</span>
-                    <span class="pm-value">
-                        <?php echo htmlspecialchars($bank_details['account_name']); ?>
-                        <button type="button" class="btn btn-secondary btn-sm pm-copy-btn" onclick="copyToClipboard(<?= htmlspecialchars(json_encode((string)($bank_details['account_name'])), ENT_QUOTES, 'UTF-8') ?>, this)"><i class="fas fa-copy"></i></button>
-                    </span>
-                </div>
-                <div class="pm-bank-item">
-                    <span class="pm-label">Account Number</span>
-                    <span class="pm-value">
-                        <?php echo htmlspecialchars($bank_details['account_number']); ?>
-                        <button type="button" class="btn btn-secondary btn-sm pm-copy-btn" onclick="copyToClipboard(<?= htmlspecialchars(json_encode((string)($bank_details['account_number'])), ENT_QUOTES, 'UTF-8') ?>, this)"><i class="fas fa-copy"></i></button>
-                    </span>
-                </div>
-                <div class="pm-bank-item">
-                    <span class="pm-label">Branch</span>
-                    <span class="pm-value"><?php echo htmlspecialchars($bank_details['branch']); ?></span>
-                </div>
-                <div class="pm-bank-item">
-                    <span class="pm-label">SWIFT Code</span>
-                    <span class="pm-value">
-                        <?php echo htmlspecialchars($bank_details['swift_code']); ?>
-                        <button type="button" class="btn btn-secondary btn-sm pm-copy-btn" onclick="copyToClipboard(<?= htmlspecialchars(json_encode((string)($bank_details['swift_code'])), ENT_QUOTES, 'UTF-8') ?>, this)"><i class="fas fa-copy"></i></button>
-                    </span>
-                </div>
-                <div class="pm-bank-item">
-                    <span class="pm-label">Currency</span>
-                    <span class="pm-value"><?php echo htmlspecialchars($bank_details['currency']); ?></span>
-                </div>
-            </div>
+            <?= pmd_html($payment_details, 'pm') ?>
         </div>
         <div class="mo-modal-footer">
             <button type="button" onclick="closePaymentModal();" class="btn btn-secondary">Close</button>

@@ -92,16 +92,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'max_open' => (string)max(1, min(20, (int)$text('max_open'))),
             'days_ahead' => (string)max(1, min(365, (int)$text('days_ahead'))),
             'open_from' => $text('open_from'), 'open_to' => $text('open_to'),
-            'payment_details' => mb_substr($text('payment_details'), 0, 2000), 'refund_policy' => mb_substr($text('refund_policy'), 0, 2000),
+            'refund_policy' => mb_substr($text('refund_policy'), 0, 2000),
         ]);
         $time = '/^([01]\d|2[0-3]):(00|30)$/';
         if (!preg_match($time, $settings['open_from']) || !preg_match($time, $settings['open_to']) || $settings['open_from'] >= $settings['open_to']) {
             $error = 'Opening and closing times must be on the hour or half hour, with closing after opening.';
         } elseif ($settings['enabled'] === '1' && $settings['payment_details'] === '') {
-            $error = 'Please write how guests should pay before opening guest booking.';
+            $error = 'Please set the payment details before opening guest booking.';
         } elseif ($settings['enabled'] === '1' && $settings['spaces'] === '') {
             $error = 'Please choose at least one space before opening guest booking.';
-        } elseif (!gb_save_settings($conn, $settings)) {
+        } elseif (!gb_save_settings($conn, array_diff_key($settings, ['payment_details' => 1]))) {
             $error = 'The settings could not be saved. Please try again.';
         } else {
             log_action($uid, 'Guest Booking Settings', 'guest_booking_settings', null, 'Guest booking ' . ($settings['enabled'] === '1' ? 'open' : 'closed') . ', spaces: ' . $settings['spaces']);
@@ -206,7 +206,10 @@ include 'includes/header.php';
                 <?php endforeach; ?></div>
                 <?php if (!$all): ?><p>There are no spaces yet. <a href="manage-space">Add a space</a>.</p><?php endif; ?>
             </fieldset>
-            <div class="form-group"><label for="s-pay">How guests pay (bank account, mobile money numbers and names)</label><textarea class="form-control" id="s-pay" name="payment_details" rows="6" maxlength="2000"><?= gb_e($settings['payment_details']) ?></textarea><small>Guests see this after their booking is approved. Please check every number carefully.</small></div>
+            <div><strong>How guests pay</strong>
+                <?php if ($settings['payment_details'] !== ''): ?><p style="white-space:pre-line"><?= gb_e($settings['payment_details']) ?></p><?php else: ?><p>Not set yet. Guest booking cannot open without it.</p><?php endif; ?>
+                <?php if (pmd_can_edit()): ?><a class="btn btn-secondary btn-sm" href="payment-details"><i class="fas fa-pen" aria-hidden="true"></i> Set payment details</a><?php else: ?><small>An administrator or finance can change this on Payment Details.</small><?php endif; ?>
+            </div>
             <div class="form-group"><label for="s-ref">Cancellation and refund rules (optional)</label><textarea class="form-control" id="s-ref" name="refund_policy" rows="4" maxlength="2000"><?= gb_e($settings['refund_policy']) ?></textarea><small>Shown before guests book and when they cancel. Guests can cancel an approved booking online until <?= GB_CANCEL_HOURS ?> hours before it starts.</small></div>
             <div class="form-row">
                 <?php foreach (['open_from' => 'Earliest start', 'open_to' => 'Latest end'] as $k => $label): ?><div class="form-group"><label for="s-<?= $k ?>"><?= $label ?></label><select class="form-control" id="s-<?= $k ?>" name="<?= $k ?>"><?php foreach ($times as $t): ?><option value="<?= $t ?>"<?= $settings[$k] === $t ? ' selected' : '' ?>><?= gb_time($t) ?></option><?php endforeach; ?></select></div><?php endforeach; ?>

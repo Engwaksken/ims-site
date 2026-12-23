@@ -21,6 +21,7 @@ if (!function_exists('ims_default_menu_items')) {
             'requisitions' => ['icon' => 'fa-money-bill-wave', 'label' => 'Petty Cash', 'category' => 'General', 'sort_order' => 5],
             'appointments' => ['icon' => 'fa-handshake', 'label' => 'Appointments', 'category' => 'Operations', 'sort_order' => 16],
             'guest-bookings' => ['icon' => 'fa-user-clock', 'label' => 'Guest Bookings', 'category' => 'Operations', 'sort_order' => 17, 'roles' => ['Administrator', 'Operations/Admin', 'Finance', 'Accountant']],
+            'payment-details' => ['icon' => 'fa-building-columns', 'label' => 'Payment Details', 'category' => 'Finance', 'sort_order' => 30, 'roles' => ['Administrator', 'Finance', 'Accountant']],
             'it-support' => ['icon' => 'fa-screwdriver-wrench', 'label' => 'IT Support', 'category' => 'IT', 'sort_order' => 17],
             'esign' => ['icon' => 'fa-file-signature', 'label' => 'E-Signatures', 'category' => 'Operations', 'sort_order' => 18],
             'portfolio' => ['icon' => 'fa-diagram-project', 'label' => 'Projects & Programs Dashboard', 'category' => 'Programs', 'sort_order' => 1],

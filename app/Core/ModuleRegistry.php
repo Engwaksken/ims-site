@@ -373,6 +373,8 @@ final class ModuleRegistry
         'login.php' => 'login.php',
         'logout' => 'logout.php',
         'logout.php' => 'logout.php',
+        'payment-details' => 'payment-details.php',
+        'payment-details.php' => 'payment-details.php',
         'make-payment' => 'make-payment.php',
         'make-payment.php' => 'make-payment.php',
         'manage-ai-apis' => 'manage-ai-apis.php',
