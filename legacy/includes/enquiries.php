@@ -16,6 +16,20 @@ const ENQ_TOPICS = [
     'programme' => 'Programmes and accelerator',
     'other' => 'Something else',
 ];
+/** Tabs of /enquiry: [label, icon, topic it always sends or null]. */
+const ENQ_TABS = [
+    'ask' => ['Ask a question', 'fa-circle-question', null],
+    'visit' => ['Visit us', 'fa-person-walking', 'tour'],
+    'book' => ['Book a space', 'fa-door-open', null],
+    'programmes' => ['Programmes', 'fa-rocket', 'programme'],
+];
+/** Tabs of /enquiries: [label, icon, condition]. */
+const ENQ_KINDS = [
+    'all' => ['Everything', 'fa-inbox', '1 = 1'],
+    'ask' => ['Questions', 'fa-circle-question', "e.topic NOT IN ('tour', 'programme')"],
+    'visit' => ['Visits', 'fa-person-walking', "e.topic = 'tour'"],
+    'programmes' => ['Programmes', 'fa-rocket', "e.topic = 'programme'"],
+];
 /** status => [label, pill class] */
 const ENQ_STATUSES = [
     'New' => ['New', 'status-pending'],

@@ -115,20 +115,7 @@ if (!$spaces): ?>
 <?php elseif (!$space): ?>
     <h1>Book a space</h1>
     <p class="gb-lead">Choose a space, pick a free time and send your request. No account is needed to look around. Members can <a href="login">sign in</a> to book as a member.</p>
-    <div class="gb-grid">
-        <?php foreach ($spaces as $id => $s): ?>
-            <article class="card gb-space">
-                <div class="gb-photo"><?php if (!empty($s['space_image'])): ?><img src="services?photo=<?= $id ?>" alt="" loading="lazy" onerror="this.remove()"><?php else: ?><i class="fas fa-door-open" aria-hidden="true"></i><?php endif; ?></div>
-                <div class="card-body">
-                    <h2><?= gb_e(html_entity_decode((string)$s['space_name'], ENT_QUOTES)) ?></h2>
-                    <p class="gb-muted"><?= gb_e($s['space_type']) ?>, up to <?= (int)$s['capacity'] ?> people</p>
-                    <?php if (trim((string)($s['amenities'] ?? '')) !== ''): ?><p class="gb-muted"><?= gb_e(html_entity_decode((string)$s['amenities'], ENT_QUOTES)) ?></p><?php endif; ?>
-                    <ul class="gb-prices"><?php foreach (gb_types($s) as $t => $price): ?><li><span><?= GB_TYPES[$t] ?></span><strong><?= gb_money($price) ?></strong></li><?php endforeach; ?></ul>
-                    <a class="btn btn-primary btn-block" href="services?space=<?= $id ?>">Check times and book</a>
-                </div>
-            </article>
-        <?php endforeach; ?>
-    </div>
+    <?php gb_space_cards($spaces); ?>
 <?php else:
     $types = gb_types($space);
     $times = [];

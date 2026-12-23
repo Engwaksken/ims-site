@@ -45,8 +45,9 @@ $folders = [
 $mine = $canAll ? '1 = 1' : 'e.assigned_to = ' . $uid;
 $in = $_SERVER['REQUEST_METHOD'] === 'POST' ? $_POST : $_GET;
 $folder = is_string($in['folder'] ?? null) && isset($folders[$in['folder']]) ? $in['folder'] : 'inbox';
+$kind = is_string($in['kind'] ?? null) && isset(ENQ_KINDS[$in['kind']]) ? $in['kind'] : 'all';
 $q = is_string($in['q'] ?? null) ? mb_substr(trim($in['q']), 0, 100) : '';
-$listUrl = static fn(array $with = []): string => 'enquiries?' . http_build_query(array_filter($with + ['folder' => $folder, 'q' => $q], static fn($v): bool => $v !== '' && $v !== null));
+$listUrl = static fn(array $with = []): string => 'enquiries?' . http_build_query(array_filter($with + ['folder' => $folder, 'kind' => $kind === 'all' ? '' : $kind, 'q' => $q], static fn($v): bool => $v !== '' && $v !== null));
 
 // Ticked rows in the list.
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bulk') {
@@ -122,7 +123,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $go($here, 'Nothing was changed.', 'info');
 }
 
-$counts = gb_rows($conn, 'SELECT ' . implode(', ', array_map(static fn(string $k): string => "SUM({$folders[$k][2]}) AS `$k`", array_keys($folders))) . " FROM enquiries e WHERE $mine")[0] ?? [];
+$counts = gb_rows($conn, 'SELECT ' . implode(', ', array_map(static fn(string $k): string => "SUM({$folders[$k][2]}) AS `$k`", array_keys($folders))) . " FROM enquiries e WHERE $mine AND " . ENQ_KINDS[$kind][2])[0] ?? [];
+$tabCounts = gb_rows($conn, 'SELECT ' . implode(', ', array_map(static fn(string $k): string => 'SUM(' . ENQ_KINDS[$k][2] . ") AS `$k`", array_keys(ENQ_KINDS)))
+    . " FROM enquiries e WHERE $mine AND {$folders[$folder][2]}")[0] ?? [];
+$canBookings = ims_allowed('guest_bookings.view', ['Administrator', 'Operations/Admin', 'Finance', 'Accountant'], 'Open the Guest Bookings page');
 /** Time for today, day and month this year, else the full date. */
 $when = static function (string $at): string {
     $t = strtotime($at);
@@ -136,7 +140,7 @@ include 'includes/header.php';
 <div class="enq">
     <nav class="enq-folders" aria-label="Folders">
         <?php foreach ($folders as $k => [$text, $icon]): $c = (int)($counts[$k] ?? 0); ?>
-            <a href="enquiries?folder=<?= $k ?>"<?= $k === $folder && !$e ? ' aria-current="page"' : '' ?>><i class="fas <?= $icon ?>" aria-hidden="true"></i> <span><?= $text ?></span><?php if ($c && !in_array($k, ['done', 'all'], true)): ?> <b><?= $c ?></b><?php endif; ?></a>
+            <a href="<?= gb_e($listUrl(['folder' => $k, 'q' => ''])) ?>"<?= $k === $folder && !$e ? ' aria-current="page"' : '' ?>><i class="fas <?= $icon ?>" aria-hidden="true"></i> <span><?= $text ?></span><?php if ($c && !in_array($k, ['done', 'all'], true)): ?> <b><?= $c ?></b><?php endif; ?></a>
         <?php endforeach; ?>
         <a class="enq-form-link" href="enquiry" target="_blank" rel="noopener"><i class="fas fa-up-right-from-square" aria-hidden="true"></i> <span>Public form</span></a>
     </nav>
@@ -200,7 +204,7 @@ include 'includes/header.php';
             <?php endforeach; ?>
         </div>
 <?php else:
-    $where = "$mine AND {$folders[$folder][2]}";
+    $where = "$mine AND {$folders[$folder][2]} AND " . ENQ_KINDS[$kind][2];
     $types = '';
     $params = [];
     if ($q !== '') {
@@ -215,13 +219,17 @@ include 'includes/header.php';
     $rows = gb_rows($conn, "SELECT e.*, u.full_name AS assigned_name FROM enquiries e LEFT JOIN users u ON u.user_id = e.assigned_to
         WHERE $where ORDER BY e.created_at DESC, e.enquiry_id DESC LIMIT $from, $size", $types, $params);
     $back = in_array($folder, ['done', 'spam'], true); ?>
+        <nav class="enq-kinds" aria-label="Kind of enquiry">
+            <?php foreach (ENQ_KINDS as $k => [$text, $icon]): ?><a href="<?= gb_e($listUrl(['kind' => $k === 'all' ? '' : $k])) ?>"<?= $k === $kind ? ' aria-current="page"' : '' ?>><i class="fas <?= $icon ?>" aria-hidden="true"></i> <?= $text ?><?php if ((int)($tabCounts[$k] ?? 0)): ?> <b><?= (int)$tabCounts[$k] ?></b><?php endif; ?></a><?php endforeach; ?>
+            <?php if ($canBookings): ?><a href="guest-bookings"><i class="fas fa-door-open" aria-hidden="true"></i> Bookings</a><?php endif; ?>
+        </nav>
         <form class="enq-search" method="get" action="enquiries" role="search">
-            <input type="hidden" name="folder" value="<?= $folder ?>">
+            <input type="hidden" name="folder" value="<?= $folder ?>"><input type="hidden" name="kind" value="<?= $kind ?>">
             <i class="fas fa-search" aria-hidden="true"></i>
             <input type="search" name="q" value="<?= gb_e($q) ?>" placeholder="Search <?= strtolower($folders[$folder][0]) ?>" aria-label="Search enquiries" maxlength="100">
         </form>
         <form method="post" action="enquiries" id="enq-list">
-            <?= csrf_field() ?><input type="hidden" name="action" value="bulk"><input type="hidden" name="folder" value="<?= $folder ?>"><input type="hidden" name="q" value="<?= gb_e($q) ?>">
+            <?= csrf_field() ?><input type="hidden" name="action" value="bulk"><input type="hidden" name="folder" value="<?= $folder ?>"><input type="hidden" name="kind" value="<?= $kind ?>"><input type="hidden" name="q" value="<?= gb_e($q) ?>">
             <div class="enq-bar">
                 <?php if ($rows): ?>
                 <label class="enq-tick"><input type="checkbox" id="enq-all" aria-label="Tick all"></label>
@@ -232,7 +240,7 @@ include 'includes/header.php';
                     <?php if ($page > 1): ?><a class="enq-tool" href="<?= gb_e($listUrl(['page' => $page - 1])) ?>" aria-label="Newer"><i class="fas fa-chevron-left" aria-hidden="true"></i></a><?php endif; ?>
                     <?php if ($from + $size < $total): ?><a class="enq-tool" href="<?= gb_e($listUrl(['page' => $page + 1])) ?>" aria-label="Older"><i class="fas fa-chevron-right" aria-hidden="true"></i></a><?php endif; ?></span>
             </div>
-            <?php if (!$rows): ?><p class="enq-empty"><i class="fas <?= $folders[$folder][1] ?>" aria-hidden="true"></i><br><?= $q !== '' ? 'Nothing found for "' . gb_e($q) . '".' : 'Nothing in ' . $folders[$folder][0] . '.' ?></p><?php endif; ?>
+            <?php if (!$rows): ?><p class="enq-empty"><i class="fas <?= $folders[$folder][1] ?>" aria-hidden="true"></i><br><?= $q !== '' ? 'Nothing found for "' . gb_e($q) . '".' : 'Nothing in ' . $folders[$folder][0] . ($kind === 'all' ? '' : ' under ' . ENQ_KINDS[$kind][0]) . '.' ?></p><?php endif; ?>
             <ul class="enq-rows">
             <?php foreach ($rows as $r): ?>
                 <li<?= $r['status'] === 'New' ? ' class="is-new"' : '' ?>>
