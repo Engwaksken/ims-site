@@ -48,13 +48,14 @@ $faviconType = strtolower(pathinfo($faviconFile, PATHINFO_EXTENSION)) === 'ico' 
         .login-hint { margin: 8px 0 0; font-size: 13px; color: #4b5563; text-align: center; }
         .login-or { display: flex; align-items: center; gap: 10px; margin: 12px 0; color: #6b7280; font-size: 13px; }
         .login-or::before, .login-or::after { content: ""; flex: 1; border-top: 1px solid #e5e7eb; }
-        .login-page .login-passkey { margin: 0 0 8px; }
+        .login-page .login-passkey { margin: 0; }
         .login-passkey[hidden] { display: none; }
         .login-passkey-status { margin: 6px 0 0; font-size: 13px; color: #4b5563; text-align: center; }
         .login-passkey-status:empty { display: none; }
         .login-passkey-status.passkey-error { color: #b91c1c; }
-        .login-page a.btn-secondary { color: #fff; }
-        .login-links { margin: 14px 0 0; font-size: 12px; text-align: center; color: #4b5563; }
+        .login-guest { margin: 12px 0 0; font-size: 14px; color: #4b5563; text-align: center; }
+        .login-guest a { display: inline-block; padding: 6px 2px; font-weight: 500; }
+        .login-links { margin: 4px 0 0; font-size: 12px; text-align: center; color: #4b5563; }
         .login-links a { display: inline-block; padding: 6px 2px; }
         .login-page .login-install { margin-top: 4px; }
         @media (max-width: 480px) {
@@ -125,16 +126,16 @@ $faviconType = strtolower(pathinfo($faviconFile, PATHINFO_EXTENSION)) === 'ico' 
                 <p class="login-hint">We will email you a code to finish signing in.</p>
             </form>
 
-            <div class="login-or"><span>or</span></div>
             <!-- Fingerprint sign-in on computers with Windows Hello / Touch ID (js/passkey.js) -->
             <div class="login-passkey" data-passkey-only hidden>
+                <div class="login-or"><span>or</span></div>
                 <button type="button" class="btn btn-secondary btn-block" data-passkey-login>
                     <i class="fas fa-fingerprint" aria-hidden="true"></i> Sign in with fingerprint
                 </button>
                 <p class="login-passkey-status" data-passkey-status role="status" aria-live="polite"></p>
             </div>
             <script src="/js/passkey.js" defer></script>
-            <a href="guest" class="btn btn-secondary btn-block"><i class="fas fa-user" aria-hidden="true"></i> Continue as a guest</a>
+            <p class="login-guest">No account? <a href="guest">Continue as a guest</a></p>
 
             <p class="login-links"><a href="privacy-policy">Privacy policy</a> | <a href="terms-of-service">Terms</a> | <a href="delete-account">Delete account</a></p>
 
