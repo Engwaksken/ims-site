@@ -128,7 +128,12 @@ if (!function_exists('gb_e')) {
         }
         // Added 2026-12-23: when the guest signed in at the door (/visitor-register).
         $arrived = $conn->query("SHOW COLUMNS FROM guest_bookings LIKE 'arrived_at'");
-        return $arrived && ($arrived->num_rows > 0 || $conn->query('ALTER TABLE guest_bookings ADD COLUMN arrived_at DATETIME NULL'));
+        if (!$arrived || ($arrived->num_rows === 0 && !$conn->query('ALTER TABLE guest_bookings ADD COLUMN arrived_at DATETIME NULL'))) {
+            return false;
+        }
+        // Added 2026-12-23: the hub member this guest became (Guest Bookings > Guests).
+        $member = $conn->query("SHOW COLUMNS FROM guest_accounts LIKE 'member_id'");
+        return $member && ($member->num_rows > 0 || $conn->query('ALTER TABLE guest_accounts ADD COLUMN member_id INT NULL'));
     }
 
     /** Have the tables been created? Never creates them, so public pages stay read only. */
@@ -626,7 +631,7 @@ if (!function_exists('gb_e')) {
             return null;
         }
         require_once __DIR__ . '/mail-function.php';
-        $sent = sendEmail($email, 'Your booking code: ' . $code, email_wrapper('<h3>Your code</h3><p>Enter this code to continue with your booking:</p>'
+        $sent = sendEmail($email, 'Your booking code: ' . $code, email_wrapper('<h3>Your code</h3><p>Enter this code to continue:</p>'
             . '<p style="font-size:28px;font-weight:bold;letter-spacing:6px">' . $code . '</p><p>It works for ' . GB_CODE_MINUTES
             . ' minutes. If you did not ask for it, you can ignore this email.</p>' . email_signoff()),
             "Your code: $code\nIt works for " . GB_CODE_MINUTES . ' minutes.');
@@ -673,6 +678,54 @@ if (!function_exists('gb_e')) {
         $_SESSION['guest_id'] = (int)$guest['guest_id'];
         ims_rate_limit_clear($key);
         return [$pending['request'], null];
+    }
+
+    /**
+     * Turns a guest into a hub member with their own login (see hub-member-create.php).
+     * Returns [ok, message]. The guest keeps their earlier bookings.
+     */
+    function gb_make_member(mysqli $conn, int $guestId, array $in, int $staffId): array
+    {
+        $guest = gb_rows($conn, 'SELECT * FROM guest_accounts WHERE guest_id = ?', 'i', [$guestId])[0] ?? null;
+        if (!$guest) {
+            return [false, 'Guest not found.'];
+        }
+        if (!empty($guest['member_id'])) {
+            return [false, $guest['full_name'] . ' is already a member.'];
+        }
+        $user = gb_rows($conn, 'SELECT u.role, m.member_id, m.membership_number FROM users u LEFT JOIN members m ON m.user_id = u.user_id
+            WHERE u.email = ? ORDER BY m.member_id DESC LIMIT 1', 's', [$guest['email']])[0] ?? null;
+        if ($user && !$user['member_id']) {
+            return [false, $guest['email'] . ' already has an account here (' . $user['role'] . '), so a member login cannot be made for it.'];
+        }
+        if ($user) {
+            $memberId = (int)$user['member_id'];
+            $message = $guest['full_name'] . ' was already member ' . $user['membership_number'] . '. The guest account is now linked to it.';
+        } else {
+            require_once __DIR__ . '/hub-member-create.php';
+            $text = static fn(string $k): string => is_string($in[$k] ?? null) ? trim($in[$k]) : '';
+            if (!in_array($text('member_type'), HUBMEM_TYPES, true)) {
+                return [false, 'Choose the member type.'];
+            }
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $text('subscription_end_date'))) {
+                return [false, 'Choose the end date.'];
+            }
+            $made = hubmem_create($conn, [
+                'full_name' => $guest['full_name'], 'email' => $guest['email'], 'phone' => $guest['phone'], 'company_name' => $text('company_name'),
+                'member_type' => $text('member_type'), 'subscription_plan' => $text('subscription_plan'),
+                'subscription_start_date' => $text('subscription_start_date'), 'subscription_end_date' => $text('subscription_end_date'),
+            ], $staffId);
+            if (!$made['ok']) {
+                return [false, $made['message']];
+            }
+            $memberId = (int)$made['member_id'];
+            $message = $made['message'] . ' Set their subscription amount in Hub Operations.';
+        }
+        if (gb_run($conn, 'UPDATE guest_accounts SET member_id = ? WHERE guest_id = ?', 'ii', [$memberId, $guestId]) < 0) {
+            $message .= ' The guest account could not be marked as a member.';
+        }
+        log_action($staffId, 'Guest Made Member', 'guest_accounts', $guestId, $guest['full_name'] . ' became member ' . $memberId);
+        return [true, $message];
     }
 
     /* ---- Emails ---------------------------------------------------------------- */

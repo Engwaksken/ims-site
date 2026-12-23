@@ -10,6 +10,7 @@ require_once __DIR__ . '/includes/guest-layout.php';
 const GB_HERE = 'my-guest-bookings';
 $guest = gb_guest($conn);
 $error = '';
+$joining = isset($_GET['join']);
 
 if (isset($_GET['receipt'])) {
     gb_send_receipt($guest ? gb_booking($conn, (int)$_GET['receipt'], (int)$guest['guest_id']) : null);
@@ -40,10 +41,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
     }
+    if ($action === 'join' && !$guest) {
+        $joining = true;
+        [$person, $error] = gb_ready($conn) ? gb_check_person($_POST) : [null, 'Guest accounts are not open at the moment.'];
+        $error = $person ? gb_send_code($conn, $person['email'], $person, null) : $error;
+        if (!$error) {
+            header('Location: ' . GB_HERE);
+            exit;
+        }
+    }
     if ($action === 'code' && !$guest) {
+        $isNew = !empty($_SESSION['guest_pending']['person']);
         [, $error] = gb_use_code($conn, is_string($_POST['code'] ?? null) ? $_POST['code'] : '');
         if (!$error) {
-            gb_flash('success', 'You are signed in.', GB_HERE);
+            $spacesOpen = (bool)gb_spaces($conn, gb_settings($conn));
+            gb_flash('success', $isNew ? 'Your guest account is ready. Next time, sign in with your email and a code.' : 'You are signed in.', $isNew && $spacesOpen ? 'services' : GB_HERE);
         }
     }
     if ($guest && in_array($action, ['receipt', 'cancel'], true)) {
@@ -73,20 +85,40 @@ if ($error) {
 
 if (!$guest):
     if (is_array($_SESSION['guest_pending'] ?? null)):
-        gb_code_form(GB_HERE, $_SESSION['guest_pending']['email']);
-    else: ?>
+        // A code asked for while booking also sends that booking, which /services does.
+        gb_code_form($_SESSION['guest_pending']['request'] ? 'services' : GB_HERE, $_SESSION['guest_pending']['email']);
+    elseif ($joining && gb_ready($conn)):
+        $was = static fn(string $k): string => gb_e(is_string($_POST[$k] ?? null) ? $_POST[$k] : ''); ?>
         <section class="card gb-narrow">
             <img class="gb-form-logo" src="<?= gb_e(ims_brand()['logo']) ?>" alt="<?= gb_e(ims_brand()['name']) ?>" onerror="this.remove()">
-            <div class="card-header"><h2>See your bookings</h2></div>
+            <div class="card-header"><h2>Create a guest account</h2></div>
             <div class="card-body">
-                <p>Enter the email you booked with. We will send you a code, so there is no password to remember.</p>
+                <p>We will email you a code to check your address. You sign in with your email and a new code each time, so there is no password.</p>
+                <form method="post" action="<?= GB_HERE ?>?join=1">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="join">
+                    <div class="form-group"><label for="f-name">Full name</label><input class="form-control" id="f-name" name="full_name" autocomplete="name" maxlength="150" required value="<?= $was('full_name') ?>"></div>
+                    <div class="form-group"><label for="f-email">Email</label><input class="form-control" type="email" id="f-email" name="email" autocomplete="email" maxlength="190" required value="<?= $was('email') ?>"></div>
+                    <div class="form-group"><label for="f-phone">Phone</label><input class="form-control" type="tel" id="f-phone" name="phone" autocomplete="tel" maxlength="20" required value="<?= $was('phone') ?>"></div>
+                    <div class="form-group"><label for="f-org">Organisation (optional)</label><input class="form-control" id="f-org" name="organisation" autocomplete="organization" maxlength="150" value="<?= $was('organisation') ?>"></div>
+                    <button class="btn btn-primary btn-block" type="submit">Create my account</button>
+                </form>
+                <p class="gb-muted gb-again">Have a guest account? <a href="<?= GB_HERE ?>">Sign in as a guest</a>. By continuing you agree to our <a href="terms-of-service">terms</a> and <a href="privacy-policy">privacy policy</a>.</p>
+            </div>
+        </section>
+    <?php else: ?>
+        <section class="card gb-narrow">
+            <img class="gb-form-logo" src="<?= gb_e(ims_brand()['logo']) ?>" alt="<?= gb_e(ims_brand()['name']) ?>" onerror="this.remove()">
+            <div class="card-header"><h2>Sign in as a guest</h2></div>
+            <div class="card-body">
+                <p>Enter the email of your guest account, or the one you booked with. We will send you a code, so there is no password to remember.</p>
                 <form method="post" action="<?= GB_HERE ?>">
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="sign_in">
                     <div class="form-group"><label for="f-email">Email</label><input class="form-control" type="email" id="f-email" name="email" autocomplete="email" maxlength="190" required></div>
                     <button class="btn btn-primary btn-block" type="submit">Send me a code</button>
                 </form>
-                <p class="gb-muted gb-again">First time here? <a href="services">Choose a space to book</a>. Member of the hub? <a href="login">Sign in here</a>.</p>
+                <p class="gb-muted gb-again">First time here? <a href="<?= GB_HERE ?>?join=1">Create a guest account</a>. Member of the hub? <a href="login">Sign in here</a>.</p>
             </div>
         </section>
     <?php endif;
@@ -100,6 +132,7 @@ $bookings = gb_rows($conn, 'SELECT b.*, g.pay_by, g.receipt_file, g.receipt_note
 ?>
     <h1>My bookings</h1>
     <p class="gb-lead">Signed in as <?= gb_e($guest['full_name']) ?>, <?= gb_e($guest['email']) ?>. <a href="services">Book a space</a></p>
+    <?php if (!empty($guest['member_id'])): ?><div class="alert alert-info" role="status"><i class="fas fa-circle-info" aria-hidden="true"></i> <span>You are a member now. Your earlier guest bookings stay here. For new bookings, <a href="login">sign in as a member</a>.</span></div><?php endif; ?>
     <?php if (!$bookings): ?><?= auth_alert('info', 'You have no bookings yet.') ?><?php endif; ?>
     <?php foreach ($bookings as $b): $id = (int)$b['booking_id']; [$label, $class] = gb_status($b); ?>
         <article class="card gb-booking">

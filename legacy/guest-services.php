@@ -75,6 +75,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
     if ($action === 'book') {
+        if (!empty($guest['member_id'])) {
+            gb_flash('danger', 'You are a member now. Please sign in as a member to book.', 'my-guest-bookings');
+        }
         [$b, $error] = gb_check_request($spaces, $settings, $_POST);
         if ($b && $guest) {
             $book($guest, $b);

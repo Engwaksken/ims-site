@@ -6,6 +6,7 @@ declare(strict_types=1);
 | Guest bookings for staff (see includes/guest-bookings.php)
 |--------------------------------------------------------------------------
 | view=bookings  guest bookings: receipts to check, mark as paid
+| view=guests    everyone with a guest account; make a guest a member
 | view=settings  open or close guest booking, spaces, payment details, rules
 | Requests are approved or rejected on /manage-bookings like any other booking.
 */
@@ -27,6 +28,8 @@ $canPay = ims_allowed('guest_bookings.payments', ['Administrator', 'Operations/A
 $canSettings = ims_allowed('guest_bookings.settings', ['Administrator', 'Operations/Admin'], 'Change guest booking settings');
 $canApprove = ims_allowed('bookings.manage', ['Administrator', 'Operations/Admin'], 'Open the Manage Bookings page');
 
+$canMember = ims_allowed('hub_operations.manage', ['Administrator', 'Operations/Admin'], 'Add and edit hub members, subscriptions and receipts');
+
 $go = static function (string $to, string $message, string $type = 'success'): never {
     $_SESSION['notification'] = ['message' => $message, 'type' => $type];
     header('Location: ' . $to, true, 303);
@@ -46,13 +49,18 @@ if (isset($_GET['receipt'])) {
 }
 
 $settings = gb_settings($conn);
-$view = $canSettings && ($_GET['view'] ?? '') === 'settings' ? 'settings' : 'bookings';
+$view = $canSettings && ($_GET['view'] ?? '') === 'settings' ? 'settings' : (($_GET['view'] ?? '') === 'guests' ? 'guests' : 'bookings');
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_protect();
     $action = $_POST['action'] ?? '';
     $uid = (int)$_SESSION['user_id'];
+
+    if ($action === 'make_member' && $canMember) {
+        [$ok, $message] = gb_make_member($conn, (int)($_POST['guest_id'] ?? 0), $_POST, $uid);
+        $go('guest-bookings?view=guests' . ($ok ? '' : '&make=' . (int)($_POST['guest_id'] ?? 0)), $message, $ok ? 'success' : 'danger');
+    }
 
     if (in_array($action, ['paid', 'refuse_receipt'], true) && $canPay) {
         $b = gb_booking($conn, (int)($_POST['booking_id'] ?? 0));
@@ -141,12 +149,11 @@ include 'includes/header.php';
     </div>
     <?php if ($error): ?><div class="alert alert-danger" role="alert"><?= gb_e($error) ?></div><?php endif; ?>
 
-    <?php if ($canSettings): ?>
     <div class="tab-shell"><nav class="tab-nav" aria-label="Guest booking views">
         <a class="tab-btn<?= $view === 'bookings' ? ' active' : '' ?>" href="guest-bookings"<?= $view === 'bookings' ? ' aria-current="page"' : '' ?>><i class="fas fa-calendar-check" aria-hidden="true"></i> Bookings</a>
-        <a class="tab-btn<?= $view === 'settings' ? ' active' : '' ?>" href="guest-bookings?view=settings"<?= $view === 'settings' ? ' aria-current="page"' : '' ?>><i class="fas fa-gear" aria-hidden="true"></i> Settings</a>
+        <a class="tab-btn<?= $view === 'guests' ? ' active' : '' ?>" href="guest-bookings?view=guests"<?= $view === 'guests' ? ' aria-current="page"' : '' ?>><i class="fas fa-users" aria-hidden="true"></i> Guests</a>
+        <?php if ($canSettings): ?><a class="tab-btn<?= $view === 'settings' ? ' active' : '' ?>" href="guest-bookings?view=settings"<?= $view === 'settings' ? ' aria-current="page"' : '' ?>><i class="fas fa-gear" aria-hidden="true"></i> Settings</a><?php endif; ?>
     </nav></div>
-    <?php endif; ?>
 
 <?php if ($view === 'bookings'): ?>
     <div class="stats-grid">
@@ -178,6 +185,56 @@ include 'includes/header.php';
                             <form method="post" action="guest-bookings" onsubmit="return confirm('Mark booking <?= $id ?> as paid? The guest will be emailed.')"><?= csrf_field() ?><input type="hidden" name="action" value="paid"><input type="hidden" name="booking_id" value="<?= $id ?>"><button class="btn btn-success btn-sm" type="submit"><i class="fas fa-check" aria-hidden="true"></i> Mark as paid</button></form>
                             <?php if ($b['receipt_file']): ?><details><summary>Receipt is wrong</summary><form method="post" action="guest-bookings"><?= csrf_field() ?><input type="hidden" name="action" value="refuse_receipt"><input type="hidden" name="booking_id" value="<?= $id ?>"><input class="form-control" name="note" maxlength="500" required aria-label="What is wrong with the receipt" placeholder="What is wrong?"><button class="btn btn-danger btn-sm" type="submit">Ask for a new one</button></form></details><?php endif; ?>
                         <?php elseif ($b['booking_status'] === 'Pending' && $canApprove): ?><a class="btn btn-primary btn-sm" href="manage-bookings?status=Pending">Approve or reject</a>
+                        <?php else: ?>-<?php endif; ?>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table></div>
+        <?php endif; ?>
+    </div>
+<?php elseif ($view === 'guests'):
+    require_once __DIR__ . '/includes/hub-member-create.php';
+    $guests = gb_rows($conn, 'SELECT a.*, m.membership_number, (SELECT COUNT(*) FROM guest_bookings g WHERE g.guest_id = a.guest_id) AS bookings
+        FROM guest_accounts a LEFT JOIN members m ON m.member_id = a.member_id ORDER BY a.created_at DESC, a.guest_id DESC LIMIT 500'); ?>
+    <?php $a = $canMember ? (gb_rows($conn, 'SELECT * FROM guest_accounts WHERE guest_id = ?', 'i', [(int)($_GET['make'] ?? 0)])[0] ?? null) : null;
+    if ($a && empty($a['member_id'])): ?>
+    <div class="card">
+        <div class="card-header"><h3><i class="fas fa-user-check" aria-hidden="true"></i> Make <?= gb_e($a['full_name']) ?> a member</h3></div>
+        <div class="card-body">
+            <p>A login is made for <strong><?= gb_e($a['email']) ?></strong> and emailed to them. If that email is already a member here, the guest account is linked to it instead.</p>
+            <form method="post" action="guest-bookings?view=guests">
+                <?= csrf_field() ?><input type="hidden" name="action" value="make_member"><input type="hidden" name="guest_id" value="<?= (int)$a['guest_id'] ?>">
+                <div class="form-row">
+                    <div class="form-group"><label for="m-type">Type</label><select class="form-control" id="m-type" name="member_type" required><?php foreach (HUBMEM_TYPES as $t): ?><option<?= $t === ($a['organisation'] ? 'Startup' : 'Individual') ? ' selected' : '' ?>><?= $t ?></option><?php endforeach; ?></select></div>
+                    <div class="form-group"><label for="m-co">Company</label><input class="form-control" id="m-co" name="company_name" maxlength="190" value="<?= gb_e($a['organisation'] ?? '') ?>"><small>Needed for a startup or corporate</small></div>
+                    <div class="form-group"><label for="m-plan">Plan</label><select class="form-control" id="m-plan" name="subscription_plan" required><?php foreach (HUBMEM_PLANS as $t): ?><option<?= $t === 'Monthly' ? ' selected' : '' ?>><?= $t ?></option><?php endforeach; ?></select></div>
+                    <div class="form-group"><label for="m-start">Start date</label><input class="form-control" type="date" id="m-start" name="subscription_start_date" required value="<?= date('Y-m-d') ?>"></div>
+                    <div class="form-group"><label for="m-end">End date</label><input class="form-control" type="date" id="m-end" name="subscription_end_date" required value="<?= date('Y-m-d', strtotime('+1 month')) ?>"></div>
+                </div>
+                <button class="btn btn-primary" type="submit"><i class="fas fa-user-check" aria-hidden="true"></i> Make member</button>
+                <a class="btn btn-secondary" href="guest-bookings?view=guests">Cancel</a>
+            </form>
+        </div>
+    </div>
+    <?php endif; ?>
+    <div class="card">
+        <div class="card-body"><p>People who created a guest account, newest first. When someone joins the community, make them a member: they get their own login by email, and you can manage them in Hub Operations.</p></div>
+        <?php if (!$guests): ?><div class="card-body"><p>No guests yet.</p></div><?php else: ?>
+        <div class="table-responsive"><table class="table data-table">
+            <thead><tr><th>Guest</th><th>Contact</th><th>Joined</th><th>Last sign-in</th><th>Bookings</th><th>Member</th></tr></thead>
+            <tbody>
+            <?php foreach ($guests as $a): $gid = (int)$a['guest_id']; ?>
+                <tr>
+                    <td><strong><?= gb_e($a['full_name']) ?></strong><?= $a['organisation'] ? '<br>' . gb_e($a['organisation']) : '' ?></td>
+                    <td><?= gb_e($a['email']) ?><br><small><?= gb_e($a['phone']) ?></small></td>
+                    <td><?= date('j M Y', strtotime($a['created_at'])) ?></td>
+                    <td><?= $a['last_login_at'] ? date('j M Y', strtotime($a['last_login_at'])) : '-' ?></td>
+                    <td><?= (int)$a['bookings'] ?></td>
+                    <td>
+                        <?php if ($a['member_id']): ?><span class="status-pill status-completed">Member <?= gb_e($a['membership_number'] ?? '') ?></span>
+                        <?php elseif ($canMember): ?>
+                            <a class="btn btn-secondary btn-sm" href="guest-bookings?view=guests&amp;make=<?= $gid ?>"><i class="fas fa-user-check" aria-hidden="true"></i> Make member</a>
                         <?php else: ?>-<?php endif; ?>
                     </td>
                 </tr>
