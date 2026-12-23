@@ -735,7 +735,7 @@ include 'includes/header.php';
 .er-sum-rate .meter{margin-top:6px}
 .er-sum-h{font-size:16px;margin:18px 0 10px}
 .er-sum-total td{font-weight:700}
-.er-charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.er-charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px, 100%),1fr));gap:14px}
 .er-chart{margin:0;border:1px solid var(--border,#e5e7eb);border-radius:10px;padding:14px}
 .er-chart figcaption{display:flex;flex-direction:column;margin-bottom:10px}
 .er-chart figcaption span{font-size:12px;color:var(--text-secondary,#666)}

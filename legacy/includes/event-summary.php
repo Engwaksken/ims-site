@@ -229,7 +229,7 @@ if (!function_exists('evs_colors')) {
     {
         return '.evs-h{font-size:16px;margin:18px 0 10px}
 .evs-total td{font-weight:700}
-.evs-charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.evs-charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px, 100%),1fr));gap:14px}
 .evs-chart{margin:0;border:1px solid var(--border,#e5e7eb);border-radius:10px;padding:14px}
 .evs-chart figcaption{display:flex;flex-direction:column;margin-bottom:10px}
 .evs-chart figcaption span{font-size:12px;color:var(--text-secondary,#666)}

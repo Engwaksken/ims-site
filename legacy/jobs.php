@@ -34,6 +34,7 @@ include 'includes/header.php';
 .jb-deadline-sub.soon { color: var(--red-fg); font-weight: 700; }
 .jb-status-sel { min-width: 120px; padding-top: 6px; padding-bottom: 6px; }
 .jb-acts { display: flex; gap: 6px; flex-wrap: nowrap; }
+@media (max-width: 640px) { .jb-acts { flex-wrap: wrap; } }
 .jb-req { color: var(--red-fg); }
 .jm-form-grid > .form-group { margin-bottom: 0; }
 .jb-tall { min-height: 110px; }

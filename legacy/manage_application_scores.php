@@ -242,7 +242,7 @@ function pgUrl(int $p): string {
 }
 .mas-crit-head h3 { font-size: 13px; margin: 0; color: var(--ink-700); }
 .mas-crit { margin-bottom: 14px; }
-.score-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+.score-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 14px; }
 .score-item { background: var(--ink-50); border: 1px solid var(--ink-100); border-radius: var(--radius-md); padding: 14px 16px; }
 .score-item-head { font-size: 13px; font-weight: 700; color: var(--ink-700); margin-bottom: 3px; }
 .score-item-head .badge { font-size: 9px; margin-right: 6px; }

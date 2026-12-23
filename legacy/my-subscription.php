@@ -78,7 +78,7 @@ $stats['days_member'] = ceil((time() - $registration_date) / (60 * 60 * 24));
 
 <style>
 /* My Subscription: overview tiles, detail tiles and the payments table extras. */
-.ms-overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 15px; margin-bottom: 20px; }
+.ms-overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 15px; margin-bottom: 20px; }
 .ms-tile { text-align: center; padding: 22px; background: var(--ink-50); border-radius: var(--radius-lg); border: 1px solid var(--ink-100); }
 .ms-tile > i { font-size: 24px; }
 .ms-tile-value { font-size: 22px; margin: 10px 0; font-weight: 700; color: var(--ink-900); }
@@ -92,7 +92,7 @@ $stats['days_member'] = ceil((time() - $registration_date) / (60 * 60 * 24));
 .ms-icon-success { color: var(--green-fg); }
 .ms-icon-warning { color: var(--amber-fg); }
 .ms-icon-danger { color: var(--red-fg); }
-.ms-info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; }
+.ms-info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 15px; }
 .ms-info-item { padding: 15px; background: var(--ink-50); border-radius: var(--radius-md); }
 .ms-info-item label { display: block; font-size: 12px; color: var(--ink-300); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 5px; }
 .ms-info-value { font-size: 16px; color: var(--ink-900); font-weight: 600; }

@@ -328,7 +328,7 @@ foreach ($reviewTypes as $rt) {
 .tip-cell:hover .tip-bubble { opacity: 1; visibility: visible; transform: translateY(0); }
 
 /* Overview tab: per-type summary cards */
-.type-summary-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.type-summary-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 14px; }
 .type-summary-card {
     background: var(--surface-card);
     border: 1.5px solid var(--ink-100);

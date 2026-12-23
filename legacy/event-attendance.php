@@ -121,7 +121,7 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
 <style>
 /* Event attendance: event facts grid, action rows and modal pick-list. */
 .ea-info-title { margin: 0; }
-.ea-info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-5); margin-top: var(--space-5); }
+.ea-info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: var(--space-5); margin-top: var(--space-5); }
 .ea-day-bar { margin-bottom: 0; }
 .ea-day-field { min-width: 260px; }
 .ea-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
@@ -135,7 +135,7 @@ $process_url = 'includes/event-attendance-process.php?id=' . (int)$event_id . '&
 .ea-pick-item { padding: var(--space-2) var(--space-3); margin-bottom: var(--space-2); background: var(--surface-hover); border-radius: var(--radius-sm); }
 .ea-pick-item label { display: flex; gap: var(--space-2); cursor: pointer; }
 .ea-modal-footer-gap { margin-top: var(--space-5); }
-.ea-edit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 var(--space-4); }
+.ea-edit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 0 var(--space-4); }
 .ea-edit-section { margin: var(--space-4) 0 var(--space-3); font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
 .ea-edit-note { font-size: 12px; color: var(--text-muted); margin: 0 0 var(--space-3); }
 .ea-check { display: flex; align-items: center; gap: var(--space-2); font-weight: normal; }

@@ -138,9 +138,10 @@ $current_year = date('Y');
 .pa-print .ap-comment-label { font-weight: 700; font-size: 10px; color: #333; }
 
 @media (max-width: 768px) {
-    .pa-grid-3 { grid-template-columns: 1fr 1fr; }
-    .pa-kra-meta, .pa-comments { grid-template-columns: 1fr; }
+    .pa-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pa-kra-meta, .pa-comments { grid-template-columns: minmax(0, 1fr); }
 }
+@media (max-width: 480px) { .pa-grid-3 { grid-template-columns: minmax(0, 1fr); } }
 </style>
 
 <div class="page-stack pa-page">

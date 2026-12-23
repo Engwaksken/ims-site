@@ -1079,7 +1079,7 @@ function handleProgramSelection() {
 <style>
 /* Participant details: page-only layout (ptd- prefix). Header, cards,
    badges, buttons, tables, alerts, empty states and modals are global. */
-.ptd-profile-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 30px; }
+.ptd-profile-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 30px; }
 
 .ptd-section-title {
     margin: 0 0 15px;
@@ -1135,7 +1135,7 @@ function handleProgramSelection() {
 .ptd-enrol-main { flex: 1; min-width: 0; }
 .ptd-enrol-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 5px; }
 .ptd-enrol-title h4 { margin: 0; color: var(--ink-700); }
-.ptd-enrol-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-top: 15px; }
+.ptd-enrol-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 15px; margin-top: 15px; }
 .ptd-fact-label { margin-bottom: 3px; font-size: var(--fs-xs); color: var(--ink-300); }
 .ptd-fact-value { font-weight: 500; color: var(--ink-700); }
 .ptd-outcomes { margin-top: 15px; padding: 15px; border-radius: var(--radius-sm); background: var(--surface-card); }
@@ -1143,7 +1143,7 @@ function handleProgramSelection() {
 .ptd-outcomes p { margin: 10px 0 0; color: var(--ink-500); }
 .ptd-enrol-actions { margin-top: 15px; }
 
-.ptd-training-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 15px; }
+.ptd-training-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 15px; }
 .ptd-training { padding: 20px; border-left: 4px solid var(--amber-fg); border-radius: var(--radius-sm); background: var(--ink-50); }
 .ptd-training h4 { margin: 0 0 10px; color: var(--ink-700); font-size: var(--fs-md); }
 .ptd-training-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--ink-300); font-size: var(--fs-base); }

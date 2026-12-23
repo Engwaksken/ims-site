@@ -45,7 +45,7 @@ component.
 |---|---|
 | Statistic | `.stats-grid.reports-stats > .stat-card > .stat-icon.bg-{primary,green,blue,amber,red,purple,slate,teal} + .stat-info > .stat-label + .stat-value` |
 | Section | `.card > .card-header + .card-body` (or `.panel > .panel-head + .panel-body`) |
-| Table | `<div class="table-responsive"><table class="table">`; add `table-stack` + `data-label` for card rows on phones |
+| Table | `<div class="table-responsive"><table class="table">`; on phones `main.js` + `mobile.css` turn tables with 4+ columns into one card per row by themselves (opt out: `data-no-cards`) |
 | Buttons | `.btn` + `.btn-primary` (main action), `.btn-secondary`, `.btn-danger`, `.btn-warning`, `.btn-info`, `.btn-soft`; `.btn-sm` in tables |
 | Status | `.badge` + `.badge-{primary,success,info,warning,danger,secondary,purple,light,dark}` (aliases `available/assigned/pending/rejected/returned`) or `.status-pill.status-*` |
 | Tab count | `<button class="tab-btn">Pending <span class="badge">3</span></button>` |

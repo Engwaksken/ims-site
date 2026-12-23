@@ -191,6 +191,10 @@ $quick_exports = [
   .params-grid { grid-template-columns: 1fr; }
   .guide-grid  { grid-template-columns: 1fr; }
   .generate-row .btn { flex: 1; justify-content: center; }
+  .report-row { position: relative; gap: 12px; padding: 12px; }
+  .report-row-icon { width: 34px; height: 34px; font-size: 14px; }
+  .report-row-check { position: absolute; top: 8px; right: 10px; }
+  .params-section { padding: 14px; }
 }
 </style>
 

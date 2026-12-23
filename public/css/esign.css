@@ -211,7 +211,7 @@ details[open] > summary .esg-chevron { transform: rotate(180deg); }
 .esg-signer-sig figcaption { font-size: 11px; color: var(--ink-400, #64748b); border-top: 1px solid var(--border, #e2e8f0); margin-top: 4px; padding-top: 3px; }
 
 /* Key/value lists */
-.esg-kv { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 20px; font-size: 13px; }
+.esg-kv { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 10px 20px; font-size: 13px; }
 .esg-kv div { min-width: 0; }
 .esg-kv dt { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-400, #64748b); margin-bottom: 2px; }
 .esg-kv dd { margin: 0; color: var(--ink-800, #1e293b); overflow-wrap: anywhere; }

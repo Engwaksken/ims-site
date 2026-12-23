@@ -535,7 +535,7 @@ if ($achievement >= 100) {
 <style>
 /* Indicator details: page-only layout (idt- prefix). Header, cards, stat
    cards, badges, buttons, empty states and modals are global. */
-.idt-info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: var(--space-5); }
+.idt-info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: var(--space-5); }
 
 .idt-section-title {
     margin: 0 0 15px;

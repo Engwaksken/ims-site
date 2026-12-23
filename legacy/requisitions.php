@@ -181,7 +181,7 @@ $waiting = (int)$stats['waiting'];
 include 'includes/header.php';
 ?>
 <style>
-.rqn-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 16px}
+.rqn-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px, 100%),1fr));gap:0 16px}
 .rqn-grid .is-wide{grid-column:1/-1}
 .rqn-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .rqn-actions form{margin:0}
@@ -256,7 +256,7 @@ include 'includes/header.php';
 .rqn-tablist [role=tab]:focus-visible{outline:2px solid var(--brand-500,#6366f1);outline-offset:-4px;border-radius:6px}
 .rqn-tab-count{min-width:20px;padding:1px 7px;border-radius:99px;background:var(--ink-100,#e2e8f0);color:var(--ink-600,#475569);font-size:11px;font-weight:700;text-align:center}
 .rqn-panel{padding:20px}
-.rqn-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.rqn-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px, 100%),1fr));gap:14px}
 .rqn-step{border:1px solid var(--ink-100,#e2e8f0);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:4px}
 .rqn-step.is-done{border-color:#bbf7d0;background:#f0fdf4}.rqn-step.is-now{border-color:#fde68a;background:#fffbeb}.rqn-step.is-bad{border-color:#fecaca;background:#fef2f2}
 .rqn-step img{display:block;max-width:180px;max-height:56px;margin-top:6px;background:#fff}

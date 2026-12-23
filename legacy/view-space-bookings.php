@@ -162,7 +162,7 @@ if ($is_admin) {
 
 .vsb-booking-details {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
     gap: var(--space-3);
     margin-top: var(--space-3);
 }

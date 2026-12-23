@@ -139,7 +139,7 @@ include 'includes/header.php';
 .pf-flags .high::before { color: var(--red-fg); }
 .pf-flags .medium::before { color: var(--amber-fg); }
 .pf-detail > td { background: var(--surface-subtle, #f8f9fb); }
-.pf-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; padding: 6px 2px; }
+.pf-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 18px; padding: 6px 2px; }
 .pf-detail-grid h4 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-300); margin: 0 0 8px; }
 .pf-mini { width: 100%; border-collapse: collapse; font-size: 13px; }
 .pf-mini td { padding: 5px 4px; border-bottom: 1px solid var(--border); vertical-align: top; }

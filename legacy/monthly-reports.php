@@ -173,6 +173,7 @@ include 'includes/header.php';
 .mr-stat { border: 1px solid var(--border); border-radius: var(--radius-md, 10px); padding: 12px 14px; background: var(--surface-card); }
 .mr-stat .n { font-size: 26px; font-weight: 800; color: var(--ink-900); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .mr-stat .lbl { color: var(--ink-600, #667); font-size: 13px; }
+@media (max-width: 480px) { .mr-stats { grid-template-columns: 1fr 1fr; gap: 8px; } .mr-stat { padding: 10px; } .mr-stat .n { font-size: 21px; } }
 .mr-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .mr-filters .form-control { width: auto; }
 .mr-section { margin-bottom: 18px; }

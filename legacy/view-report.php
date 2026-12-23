@@ -984,7 +984,8 @@ endif;
 <style>
 /* view-report.php: layout unique to this page. Components come from reports.css. */
 .vr-stats-auto { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
-.vr-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.vr-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px; }
+@media (max-width: 640px) { .vr-grid-2 { gap: 28px; } }
 .vr-grid-2 + .table-responsive, .vr-grid-2 + .empty-state { margin-top: 18px; }
 .vr-subhead { margin: 0 0 10px; padding-bottom: 7px; border-bottom: 1px solid var(--ink-50); font-size: var(--fs-xs); font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-400); }
 .table-responsive + .vr-subhead { margin-top: 18px; }
@@ -1420,29 +1421,6 @@ switch ($report_type):
         </div>
     </div>
 
-    <div class="stats-grid reports-stats vr-stats-auto">
-        <div class="stat-card">
-            <div class="stat-icon bg-amber" aria-hidden="true"><i class="fas fa-sitemap"></i></div>
-            <div class="stat-info"><span class="stat-label">Programs</span><span class="stat-value"><?= number_format(array_sum($p_sum)) ?></span></div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon bg-blue" aria-hidden="true"><i class="fas fa-project-diagram"></i></div>
-            <div class="stat-info"><span class="stat-label">Projects</span><span class="stat-value"><?= number_format(array_sum($pr_sum)) ?></span></div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon bg-purple" aria-hidden="true"><i class="fas fa-users"></i></div>
-            <div class="stat-info"><span class="stat-label">Participants</span><span class="stat-value"><?= number_format(array_sum($gender)) ?></span></div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon bg-primary" aria-hidden="true"><i class="fas fa-chart-line"></i></div>
-            <div class="stat-info"><span class="stat-label">Indicators</span><span class="stat-value"><?= number_format((int)($ind['total'] ?? 0)) ?></span></div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon bg-teal" aria-hidden="true"><i class="fas fa-calendar-check"></i></div>
-            <div class="stat-info"><span class="stat-label">Events in Period</span><span class="stat-value"><?= number_format((int)($ev['period'] ?? 0)) ?></span></div>
-        </div>
-    </div>
-
     <div class="card">
         <div class="card-header">
             <h3><i class="fas fa-clipboard-list" aria-hidden="true"></i> Visitor Purposes</h3>
@@ -1604,6 +1582,29 @@ switch ($report_type):
         $ind = $data['ind_summary'] ?? [];
         $ev = $data['events_summary'] ?? [];
 ?>
+    <div class="stats-grid reports-stats vr-stats-auto">
+        <div class="stat-card">
+            <div class="stat-icon bg-amber" aria-hidden="true"><i class="fas fa-sitemap"></i></div>
+            <div class="stat-info"><span class="stat-label">Programs</span><span class="stat-value"><?= number_format(array_sum($p_sum)) ?></span></div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon bg-blue" aria-hidden="true"><i class="fas fa-project-diagram"></i></div>
+            <div class="stat-info"><span class="stat-label">Projects</span><span class="stat-value"><?= number_format(array_sum($pr_sum)) ?></span></div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon bg-purple" aria-hidden="true"><i class="fas fa-users"></i></div>
+            <div class="stat-info"><span class="stat-label">Participants</span><span class="stat-value"><?= number_format(array_sum($gender)) ?></span></div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon bg-primary" aria-hidden="true"><i class="fas fa-chart-line"></i></div>
+            <div class="stat-info"><span class="stat-label">Indicators</span><span class="stat-value"><?= number_format((int)($ind['total'] ?? 0)) ?></span></div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon bg-teal" aria-hidden="true"><i class="fas fa-calendar-check"></i></div>
+            <div class="stat-info"><span class="stat-label">Events in Period</span><span class="stat-value"><?= number_format((int)($ev['period'] ?? 0)) ?></span></div>
+        </div>
+    </div>
+
     <div class="card">
         <div class="card-header">
             <h3>

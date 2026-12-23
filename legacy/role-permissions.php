@@ -309,7 +309,7 @@ include 'includes/header.php';
 .rp-group summary::-webkit-details-marker{display:none}
 .rp-group summary i{margin-left:auto;font-size:12px;transition:transform .15s}
 .rp-group:not([open]) summary i{transform:rotate(-90deg)}
-.rp-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px}
+.rp-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px, 100%),1fr));gap:8px}
 .rp-item{padding:0 12px 10px;border:1px solid var(--border,#e5e7eb);border-radius:var(--radius-sm);background:var(--surface-card);margin:0;min-width:0}
 .rp-item summary{display:flex;gap:10px;align-items:center;min-height:42px;cursor:pointer;list-style:none}
 .rp-item summary::-webkit-details-marker{display:none}

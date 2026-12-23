@@ -261,7 +261,7 @@ require_once __DIR__ . '/includes/header.php';
 $qs = 'year=' . $year . '&amp;entity_type=' . rawurlencode($type);
 ?>
 <style>
-.fr-page{max-width:1300px;margin:0 auto;padding:24px;display:grid;gap:22px;color:var(--ink-900)}
+.fr-page{max-width:1300px;margin:0 auto;padding:24px;display:grid;grid-template-columns:minmax(0,1fr);gap:22px;color:var(--ink-900)}
 .fr-page .fr-card{background:var(--surface-card);border:1px solid var(--border);border-radius:var(--radius-lg);padding:22px;box-shadow:var(--shadow-sm)}
 .fr-page form{display:flex;align-items:end;gap:14px;flex-wrap:wrap}
 .fr-page label{display:grid;gap:6px;font-weight:600;min-width:160px;color:var(--ink-700)}
@@ -283,7 +283,7 @@ $qs = 'year=' . $year . '&amp;entity_type=' . rawurlencode($type);
 .fr-page .fr-muted{color:var(--ink-300);font-size:.85em;font-weight:400}
 .fr-page .fr-neg{color:var(--red-fg)}
 .fr-page .fr-burn{font-weight:700}.fr-page .fr-burn.is-warn{color:var(--amber-fg)}.fr-page .fr-burn.is-over{color:var(--red-fg)}
-@media(max-width:700px){.fr-page{padding:14px}.fr-page .fr-card{padding:16px}.fr-page form>*{width:100%}}
+@media(max-width:700px){.fr-page{padding:0;gap:14px}.fr-page .fr-card{padding:16px}.fr-page form>*{width:100%}}
 </style>
 <div class="fr-page">
     <h1>Finance Budget Reports</h1>

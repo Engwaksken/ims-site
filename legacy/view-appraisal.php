@@ -105,7 +105,7 @@ function fmt_date(?string $d): string {
 /* Details grid */
 .va-info-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
     gap: 16px;
 }
 .va-info-label {

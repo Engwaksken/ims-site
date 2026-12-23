@@ -195,7 +195,7 @@ include 'includes/header.php';
 <link rel="stylesheet" href="css/hr.css">
 <script src="js/hr-ui.js"></script>
 <style>
-.lv-bal { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+.lv-bal { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 14px; }
 .lv-bal-card { border: 1px solid var(--border); border-radius: var(--radius-md, 10px); padding: 14px; background: var(--surface-card); }
 .lv-bal-card .n { font-size: 28px; font-weight: 800; color: var(--ink-900); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .lv-bal-card .lbl { font-weight: 700; color: var(--ink-700); margin-bottom: 4px; }
@@ -212,7 +212,7 @@ include 'includes/header.php';
 .lv-cover-picked { display: flex; flex-wrap: wrap; gap: 6px; min-height: 26px; align-items: center; }
 .lv-cover-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--brand-50, #eef4ff); color: var(--ink-900); border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 13px; font-weight: 600; }
 .lv-cover-chip button { border: 0; background: transparent; cursor: pointer; color: var(--ink-600, #667); padding: 0 6px; font-size: 15px; line-height: 1; }
-.lv-cover-list { max-height: 180px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 12px; }
+.lv-cover-list { max-height: 180px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 2px 12px; }
 .lv-cover-item { display: flex; align-items: center; gap: 6px; padding: 4px 2px; margin: 0; font-weight: 400; cursor: pointer; }
 .lv-cover-item small { margin-left: auto; }
 .lv-cover-item[hidden] { display: none !important; }

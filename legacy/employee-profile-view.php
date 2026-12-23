@@ -70,7 +70,7 @@ if ($employee['date_of_birth']) {
 /* Employee profile view (pv-) */
 .pv-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
     gap: 16px;
 }
 
@@ -106,7 +106,7 @@ if ($employee['date_of_birth']) {
 
 .pv-docs {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
     gap: 14px;
 }
 

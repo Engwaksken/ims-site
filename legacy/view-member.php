@@ -268,7 +268,7 @@ if ($can_open_folder && ($fstmt = $conn->prepare('SELECT COUNT(*) FROM member_do
     .tab-content.active { display: block; }
 
     /* Member details: label/value tiles in the same language as stat cards */
-    .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+    .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 14px; }
     .info-card {
         background: var(--surface-hover); border: 1px solid var(--ink-50);
         border-radius: var(--radius-lg, 12px); padding: 14px 16px;

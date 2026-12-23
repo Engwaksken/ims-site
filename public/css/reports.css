@@ -590,7 +590,7 @@ select.form-control {
 
 /* Label/value facts for record views:
    <dl class="detail-grid"><div class="detail-item"><dt class="detail-label">Email</dt><dd class="detail-value">…</dd></div></dl> */
-.detail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin: 0; }
+.detail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 12px; margin: 0; }
 .detail-item { padding: 12px 14px; background: var(--ink-50); border-radius: var(--radius-sm); min-width: 0; }
 .detail-item.is-wide { grid-column: 1 / -1; }
 .detail-label { margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-300); }
@@ -755,7 +755,7 @@ select.form-control {
 
 .report-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
   gap: 18px;
 }
 
@@ -814,7 +814,7 @@ select.form-control {
 .exports-grid,
 .quick-exports-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
   gap: 14px;
 }
 
@@ -853,7 +853,7 @@ select.form-control {
 @media (max-width: 900px) {
   .reports-wrap { padding: 16px; gap: 16px; }
   .reports-hero { padding: 24px; }
-  .report-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+  .report-grid { grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
 }
 
 @media (max-width: 640px) {
@@ -974,7 +974,7 @@ select.form-control {
 
 .activity-detail-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
     gap: 14px;
 }
 
@@ -1154,7 +1154,7 @@ select.form-control {
   .main-content .reports-stats .stat-value { font-size: 20px; }
 }
 
-@media (max-width: 360px) {
+@media (max-width: 300px) {
   .main-content .stats-grid:not(.rp-metrics):not(.idt-summary-grid),
   .main-content .reports-stats:not(.rp-metrics):not(.idt-summary-grid) {
     grid-template-columns: 1fr !important;
@@ -1266,7 +1266,7 @@ fieldset.form-group > legend { font-size: 11px; font-weight: 800; letter-spacing
 .check-picker-tools .form-control { flex: 1 1 200px; width: auto; }
 .check-picker-count { font-size: 13px; font-weight: 600; color: var(--ink-400); }
 .check-picker-list {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px 12px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 2px 12px;
   max-height: 240px; overflow-y: auto; padding: 8px 10px;
   border: 1px solid var(--ink-100); border-radius: var(--radius-sm);
 }

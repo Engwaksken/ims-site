@@ -96,6 +96,7 @@ if (isset($_GET['edit'])) {
 /* Summary: always visible; the whole bar toggles the details. */
 .ms-summary {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
     width: 100%;
     padding: var(--space-4) var(--space-5);

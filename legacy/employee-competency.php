@@ -145,7 +145,7 @@ $current_year = date('Y');
 #printArea { display: none; }
 
 @media (max-width: 768px) {
-    .bc-grid-3, .bc-comments { grid-template-columns: 1fr; }
+    .bc-grid-3, .bc-comments { grid-template-columns: minmax(0, 1fr); }
     .gp-bar { display: none; }
 }
 </style>

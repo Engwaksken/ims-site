@@ -235,7 +235,7 @@ $shown = array_slice($list, ($pageNo - 1) * $perPage, $perPage);
 include 'includes/header.php';
 ?>
 <style>
-.evc-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 14px; align-items: end; }
+.evc-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 12px 14px; align-items: end; }
 .evc-filters .form-group { margin: 0; min-width: 0; }
 .evc-filters .form-control { width: 100%; }
 .evc-tabs { flex-wrap: wrap; }

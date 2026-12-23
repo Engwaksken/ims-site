@@ -143,14 +143,15 @@ include 'includes/header.php';
 <link rel="stylesheet" href="css/hr.css">
 <style>
 .mr-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: flex-end; }
-.mr-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.mr-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr)); gap: 12px; }
+@media (max-width: 480px) { .mr-kpis { grid-template-columns: 1fr 1fr; gap: 8px; } .mr-kpi { padding: 10px; } .mr-kpi .n { font-size: 21px; } }
 .mr-kpi { border: 1px solid var(--border); border-radius: var(--radius-md, 10px); padding: 12px 14px; background: var(--surface-card); }
 .mr-kpi .n { font-size: 26px; font-weight: 800; color: var(--ink-900); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .mr-kpi .l { font-size: 12px; color: var(--ink-500); font-weight: 600; }
 .mr-kpi.is-red .n { color: var(--red-fg); }
 .mr-kpi.is-amber .n { color: var(--amber-fg); }
 .mr-kpi.is-green .n { color: var(--green-fg); }
-.mr-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.mr-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 18px; }
 .mr-cols h4 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-300); margin: 0 0 8px; }
 .mr-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .mr-t th, .mr-t td { padding: 6px 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }

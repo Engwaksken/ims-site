@@ -165,7 +165,7 @@ $json = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 .kpi-budget-bar .used { background: var(--brand-600); }
 .kpi-budget-bar .this { background: var(--green-fg, #16a34a); }
 .kpi-budget-bar .over { background: var(--red-fg, #dc2626); }
-.kpi-budget-list { list-style: none; padding: 0; margin: 8px 0 0; font-size: 13px; display: grid; gap: 4px; }
+.kpi-budget-list { list-style: none; padding: 0; margin: 8px 0 0; font-size: 13px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .kpi-budget-list li { display: flex; justify-content: space-between; gap: 8px; }
 .kpi-budget-list li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kpi-tips { font-size: 13px; padding-left: 18px; margin: 6px 0 0; display: grid; gap: 4px; }

@@ -213,7 +213,7 @@ while ($row = $result->fetch_assoc()) {
 .rpp-bar-head { display: flex; justify-content: space-between; gap: var(--space-3); margin-bottom: 5px; }
 .rpp-progress-thin { height: 8px; }
 
-.rpp-sum-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: var(--space-5); }
+.rpp-sum-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: var(--space-5); }
 .rpp-sum {
     padding: var(--space-5);
     border-left: 4px solid var(--ink-100);

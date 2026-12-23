@@ -191,7 +191,7 @@ include 'includes/header.php';
 .eo-tabs{display:flex;gap:6px;border-bottom:1px solid var(--border);margin-bottom:4px;flex-wrap:wrap}
 .eo-tabs a{padding:10px 16px;font-weight:700;color:var(--text-muted,#6b7280);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px}
 .eo-tabs a[aria-current="page"]{color:var(--primary,#2563eb);border-bottom-color:currentColor}
-.eo-groups{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.eo-groups{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(260px, 100%),1fr))}
 .eo-group{border:1px solid var(--border);border-radius:10px;padding:12px 14px}
 .eo-group > label{display:flex;gap:8px;align-items:center;font-weight:700;cursor:pointer}
 .eo-group .eo-sub{margin-top:10px;display:grid;gap:8px}

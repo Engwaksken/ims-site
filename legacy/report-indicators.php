@@ -120,7 +120,7 @@ $stale_indicators = array_filter($indicators, function($i) {
    cards, stat cards, badges, buttons, tables and alerts are global. */
 .rpi-stats-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 
-.rpi-type-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: var(--space-5); }
+.rpi-type-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: var(--space-5); }
 .rpi-type-box { padding: var(--space-5); background: var(--ink-50); border-radius: var(--radius-sm); }
 .rpi-type-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 .rpi-big-pct { font-size: 24px; font-weight: 800; }

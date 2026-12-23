@@ -310,7 +310,7 @@ if ($criteria_cohort !== '')  $crit_base['criteria_cohort'] = $criteria_cohort;
 .pool-toolbar .form-control { flex: 1 1 260px; max-width: 420px; }
 .pool-all { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-500); cursor: pointer; }
 .pool-list {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 8px;
     max-height: 340px; overflow-y: auto; padding: 4px;
     border: 1px solid var(--ink-100); border-radius: var(--radius-sm);
 }
@@ -405,7 +405,7 @@ if ($criteria_cohort !== '')  $crit_base['criteria_cohort'] = $criteria_cohort;
 }
 
 /* Reviewer workload cards */
-.reviewer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.reviewer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px; }
 .reviewer-card {
     background: var(--ink-50);
     border: 1px solid var(--ink-100);

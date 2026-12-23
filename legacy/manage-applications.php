@@ -663,7 +663,7 @@ $rem_days_text = $rem_settings['days_before']
 .ma-reminded { display: block; font-size: 11px; color: var(--ink-300); margin-top: 4px; white-space: nowrap; }
 .ma-rem-body { display: grid; gap: 14px; }
 .ma-rem-summary { margin: 0; font-size: 13.5px; color: var(--ink-600); }
-.ma-rem-forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.ma-rem-forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 16px; }
 .ma-rem-box { border: 1px solid var(--ink-50); border-radius: 10px; padding: 14px; }
 .ma-rem-box h4 { margin: 0 0 8px; font-size: 13.5px; }
 .ma-rem-box .form-group { margin-bottom: 10px; }

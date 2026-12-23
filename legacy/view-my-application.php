@@ -356,7 +356,7 @@ $vmaAlertClass = [
 .vma-alert strong { display: block; margin-bottom: 2px; }
 .vma-panel-title { display: flex; align-items: center; gap: 8px; margin: 0 0 var(--space-4); font-size: 15px; font-weight: 800; color: var(--ink-700); }
 .vma-panel-title i { color: var(--brand-500); }
-.vma-detail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.vma-detail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 12px; }
 .vma-detail-grid + * { margin-top: var(--space-5); }
 .vma-detail-item { background: var(--ink-50); border-radius: var(--radius-md); padding: 12px 14px; border-left: 3px solid var(--brand-400); }
 .vma-detail-item.full { grid-column: 1 / -1; }

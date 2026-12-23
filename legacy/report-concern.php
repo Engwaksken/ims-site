@@ -113,7 +113,7 @@ $statusBadge = ['Reported' => 'badge-warning', 'Assessing' => 'badge-info', 'Act
 include 'includes/header.php';
 ?>
 <style>
-.rc-choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.rc-choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px; }
 .rc-choice label { display: flex; gap: 10px; align-items: flex-start; padding: 14px; border: 2px solid var(--ink-100, #e5e7eb); border-radius: 10px; cursor: pointer; text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 500; }
 .rc-choice label:has(input:checked) { border-color: var(--brand-500, #4f46e5); background: var(--brand-50, #eef2ff); }
 .rc-choice strong { display: block; margin-bottom: 2px; }

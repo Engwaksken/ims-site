@@ -1,0 +1,206 @@
+/* ==========================================================================
+   MOBILE LAYER (phones, web and the Flutter app, which shows these same pages)
+   Loaded by includes/header.php after style.css and reports.css. Selectors
+   start with "body .main-content" so they also win over per-page styles.
+   Everything is inside media queries, so print never changes; larger screens
+   only get wrapping header buttons.
+     1. Page frame   2. Cards and filters   3. Statistic cards
+     4. Tables as cards (main.js adds .table-cards)   5. Dialogs
+   ========================================================================== */
+
+/* 1. PAGE FRAME ----------------------------------------------------------- */
+@media screen and (max-width: 768px) {
+    /* Below 16px, iPhones zoom the page in when a field is tapped. */
+    body .main-content input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    body .main-content select,
+    body .main-content textarea { font-size: 16px; }
+
+    body .main-content img,
+    body .main-content video,
+    body .main-content iframe { max-width: 100%; }
+}
+
+/* Many header buttons go onto a second line instead of being cut off. */
+@media screen and (min-width: 641px) {
+    body .main-content :is(.page-hero, .reports-hero) .hero-actions { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; }
+}
+
+/* Phones on their side. */
+@media screen and (min-width: 641px) and (max-width: 1024px) {
+    body .main-content { overflow-wrap: anywhere; }
+    body .main-content table { overflow-wrap: break-word; }
+    body .main-content :is(.badge, .vk-comment-author, .vk-comment-author > *) { max-width: 100%; min-width: 0; white-space: normal; }
+}
+
+@media screen and (max-width: 640px) {
+    /* The bottom space keeps the round accessibility button off the last row. */
+    body .main-content { padding: 14px 12px 88px; overflow-wrap: anywhere; }
+    body .main-content table:not(.table-cards):not(.table-stack) { overflow-wrap: break-word; }
+
+    /* Top bar: give the page title the room (the initial is decoration only). */
+    .main-header { padding: 10px 12px; }
+    .main-header .top-bar { gap: 8px; }
+    .main-header .top-bar-left { flex: 1 1 auto; gap: 4px; }
+    .main-header .top-bar-right { flex: none; gap: 8px; }
+    .main-header .menu-toggle { padding: 8px; }
+    .main-header .user-avatar { display: none; }
+
+    body .main-content .page-hero { padding: 18px 16px; }
+    body .main-content .reports-wrap { padding: 0; }
+    body .main-content .page-hero > *,
+    body .main-content .reports-hero > * { min-width: 0; max-width: 100%; }
+
+    /* Long labels wrap instead of running off the screen. */
+    body .main-content .btn,
+    body .main-content :is(.badge, .plan-chip) { max-width: 100%; white-space: normal; }
+    body .main-content :is(.badge, .plan-chip) { overflow-wrap: anywhere; }
+    body .main-content .alert { flex-wrap: wrap; }
+    body .main-content .alert > :is(p, div, span, form) { min-width: 0; max-width: 100%; }
+
+    body .main-content .form-control,
+    body .main-content select { max-width: 100%; min-width: 0; }
+
+    /* Rows of small controls: each part may shrink, none may stick out. */
+    body .main-content :is(.hr-inline, .hr-toolbar, .hr-toolbar-group, .mr-filters, .lv-filters, .card-header, .card-badges, .table-pagination-auto, .table-pagination-controls) { flex-wrap: wrap; min-width: 0; }
+    body .main-content :is(.hr-inline, .hr-toolbar, .hr-toolbar-group, .mr-filters, .lv-filters, .card-header, .card-badges) > * { min-width: 0; max-width: 100%; }
+
+    /* Booking calendars: title and buttons on their own lines. */
+    body .main-content .fc .fc-toolbar { flex-wrap: wrap; justify-content: center; gap: 8px; }
+    body .main-content .fc .fc-toolbar-title { font-size: 18px; }
+
+    .a11y-ui .a11y-fab { width: 46px; height: 46px; }
+    .a11y-ui .a11y-fab svg { width: 24px; height: 24px; }
+}
+
+/* 2. CARDS AND FILTERS ---------------------------------------------------- */
+@media screen and (max-width: 640px) {
+    /* .card and .card-body each had their own padding: 43px lost on both sides. */
+    body .main-content .card:has(> .card-body),
+    body .main-content .card:has(> .card-header) { padding: 4px; }
+    body .main-content .card > .card-header { padding: 12px 10px; }
+    body .main-content .card > .card-body { padding: 14px 10px; }
+    body .main-content .panel-body { padding: 14px; }
+    body .main-content :is(.card-body, .panel-body) :is(.tab-panels, .tab-panel) { padding: 12px 8px; }
+    body .main-content .tab-panels > .tab-panel { padding: 0; }
+}
+
+@media screen and (max-width: 430px) {
+    /* A list half a phone wide cannot show its choice ("All Depa..."). */
+    body .main-content .filters-bar > select,
+    body .main-content .filters-bar > .form-group:has(select) { flex-basis: 100%; }
+    body .main-content .filters-bar input[type="date"],
+    body .main-content .filters-bar input[type="month"] { padding-left: 8px; padding-right: 6px; }
+}
+
+/* 3. STATISTIC CARDS: two per row, icon above the figure ------------------ */
+@media screen and (max-width: 480px) {
+    body .main-content .stats-grid .stat-card,
+    body .main-content .reports-stats .stat-card {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+        padding: 12px;
+    }
+    body .main-content .stats-grid .stat-icon,
+    body .main-content .reports-stats .stat-icon { width: 32px; height: 32px; font-size: 14px; }
+    body .main-content .stats-grid .stat-info,
+    body .main-content .reports-stats .stat-info { width: 100%; min-width: 0; }
+    body .main-content .stats-grid .stat-value,
+    body .main-content .reports-stats .stat-value { font-size: 18px; overflow-wrap: break-word; }
+}
+
+/* Long amounts ("100,000,000.00") must stay on one line in half a phone. */
+@media screen and (max-width: 400px) {
+    body .main-content .stats-grid .stat-value,
+    body .main-content .reports-stats .stat-value { font-size: 16px; letter-spacing: -.6px; }
+}
+@media screen and (max-width: 350px) {
+    body .main-content .stats-grid .stat-card,
+    body .main-content .reports-stats .stat-card { padding: 10px; }
+    body .main-content .stats-grid .stat-value,
+    body .main-content .reports-stats .stat-value { font-size: 14.5px; }
+}
+
+/* 4. TABLES --------------------------------------------------------------
+   main.js marks each data table in .main-content:
+     .table-cards  4+ columns: every row becomes a card, "Heading  value"
+     .table-fit    up to 3 columns: stays a table and fits the screen
+   Pages that wrote .table-stack + data-label by hand get the same card look.
+   Opt out with data-no-cards on the table. */
+@media screen and (max-width: 640px) {
+    body .main-content table.table-fit { min-width: 0 !important; width: 100%; overflow-wrap: anywhere; }
+    body .main-content table.table-fit th,
+    body .main-content table.table-fit td { padding: 9px 8px; white-space: normal; }
+
+    body .main-content table:is(.table-cards, .table-stack) {
+        --label: 104px;
+        display: block;
+        width: 100%;
+        min-width: 0 !important;
+        border: 0;
+        background: transparent;
+        overflow-wrap: anywhere;
+    }
+    body .main-content table:is(.table-cards, .table-stack) > thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    body .main-content table:is(.table-cards, .table-stack) > :is(tbody, tfoot) { display: block; width: 100%; }
+    body .main-content table:is(.table-cards, .table-stack) > :is(tbody, tfoot) > tr {
+        display: block;
+        width: 100%;
+        margin: 0 0 12px;
+        border: 1px solid var(--slate-border);
+        border-radius: var(--radius-md);
+        background: var(--surface-card);
+        overflow: hidden;
+    }
+    body .main-content table:is(.table-cards, .table-stack) > :is(tbody, tfoot) > tr[hidden] { display: none; }
+
+    body .main-content table:is(.table-cards, .table-stack) > :is(tbody, tfoot) > tr > :is(td, th) {
+        position: static;
+        display: flow-root;
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        padding: 8px 12px !important;
+        border: 0;
+        border-bottom: 1px solid var(--ink-50);
+        text-align: left !important;
+        white-space: normal !important;
+    }
+    body .main-content table:is(.table-cards, .table-stack) > :is(tbody, tfoot) > tr > :is(td, th)[data-label]:not([data-label=""]) {
+        padding-left: calc(var(--label) + 22px) !important;
+    }
+    body .main-content table:is(.table-cards, .table-stack) > :is(tbody, tfoot) > tr > :is(td, th)[data-label]:not([data-label=""])::before {
+        content: attr(data-label);
+        float: left;
+        width: var(--label);
+        margin-left: calc(-10px - var(--label));
+        padding-top: 2px;
+        color: var(--ink-400);
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 1.4;
+        letter-spacing: .03em;
+        text-align: left;
+        text-transform: uppercase;
+        overflow-wrap: break-word;
+    }
+    body .main-content table:is(.table-cards, .table-stack) > :is(tbody, tfoot) > tr > :is(td, th):last-child { border-bottom: 0; }
+    body .main-content table:is(.table-cards, .table-stack) > :is(tbody, tfoot) > tr > td:empty { display: none; }
+    body .main-content table:is(.table-cards, .table-stack) td > .btn { margin: 2px 4px 2px 0; }
+    body .main-content table:is(.table-cards, .table-stack) td :is(.survey-actions, .budget-cell, .budget-cell *) { min-width: 0; white-space: normal; }
+    body .main-content table:is(.table-cards, .table-stack) td :is(.table-actions, .actions, .hr-inline, .survey-actions, .budget-cell) { flex-wrap: wrap; justify-content: flex-start; }
+    body .main-content table:is(.table-cards, .table-stack) td :is(.cell-truncate, .text-nowrap) { max-width: 100%; white-space: normal; }
+}
+
+/* 5. DIALOGS -------------------------------------------------------------- */
+@media screen and (max-width: 640px) {
+    body .main-content .modal-content,
+    body .main-content .modal-card,
+    body .main-content dialog { max-width: calc(100vw - 16px); min-width: 0; }
+}

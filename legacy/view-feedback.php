@@ -81,7 +81,7 @@ if ($feedback['attachments']) {
 .vf-main { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .vf-aside { display: flex; flex-direction: column; gap: 20px; }
 
-.vf-info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+.vf-info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 16px; }
 .vf-info-item { padding: 15px; background: var(--surface-hover); border: 1px solid var(--ink-50); border-radius: var(--radius-md); }
 .vf-info-item > label { display: block; margin-bottom: 5px; font-size: 11px; font-weight: 700; color: var(--ink-300); text-transform: uppercase; letter-spacing: .05em; }
 .vf-info-item .value { font-size: var(--fs-md); color: var(--ink-700); font-weight: 600; }
@@ -99,7 +99,7 @@ if ($feedback['attachments']) {
 
 .vf-priority-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: currentColor; }
 
-.vf-attachments { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 15px; }
+.vf-attachments { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 15px; }
 .vf-attachment {
     display: block; padding: 20px; text-align: center; text-decoration: none;
     background: var(--surface-hover); border: 2px solid var(--ink-50); border-radius: var(--radius-md);

@@ -84,7 +84,7 @@ $avg_achievement = $quarters_completed > 0 ? round($total_achievement / $quarter
 <style>
 .vk-meta-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
     gap: 15px;
 }
 
@@ -142,7 +142,7 @@ $avg_achievement = $quarters_completed > 0 ? round($total_achievement / $quarter
 
 .vk-quarter-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
     gap: 20px;
 }
 

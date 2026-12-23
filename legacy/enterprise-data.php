@@ -209,7 +209,7 @@ if ($view === 'edit') {
 include 'includes/header.php';
 ?>
 <style>
-.ed-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px 18px; }
+.ed-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 14px 18px; }
 .ed-grid .form-group { margin: 0; }
 .ed-figures { display: grid; gap: 12px; }
 .ed-figure { display: grid; grid-template-columns: minmax(200px, 1.3fr) 130px minmax(160px, 1fr); gap: 12px; align-items: start; }

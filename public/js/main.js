@@ -701,6 +701,82 @@ document.addEventListener('click', function (e) {
 });
 
 // ---------------------------------------------------------------------------
+// Tables on phones (css/mobile.css, up to 640px wide)
+// A table with four or more columns becomes one card per row, each value beside
+// its column heading; a smaller one is allowed to fit the screen. Only classes
+// and data-label are added, so wider screens and print look as before.
+// Left alone: tables that already use .table-stack, data-no-cards, calendars,
+// merged headings or rows, and tick-box grids, which need their columns.
+// ---------------------------------------------------------------------------
+function labelTableForPhones(table) {
+    if (table.matches('.table-stack, [data-no-cards], [role="grid"]')) return;
+    if (table.closest('.fc, [data-no-cards]') || table.querySelector('table')) return;
+    if (table.parentElement && table.parentElement.closest('table.table-cards')) return;
+
+    const heads = table.tHead ? table.tHead.rows : [];
+    if (heads.length !== 1) return;
+    const cells = Array.from(heads[0].cells);
+    if (cells.length < 1 || cells.some(cell => cell.colSpan > 1)) return;
+
+    if (cells.length <= 3) {
+        table.classList.add('table-fit');
+        return;
+    }
+
+    const rows = Array.from(table.rows).filter(row => row !== heads[0]);
+    if (rows.some(row => Array.from(row.cells).some(cell => cell.rowSpan > 1))) {
+        table.classList.remove('table-cards');
+        return;
+    }
+    const ticks = table.querySelectorAll('tbody input[type="checkbox"], tbody input[type="radio"]').length;
+    if (ticks > rows.length * 2) return;
+
+    const labels = cells.map(cell => cell.textContent.replace(/\s+/g, ' ').trim());
+    rows.forEach(row => {
+        let column = 0;
+        Array.from(row.cells).forEach(cell => {
+            if (cell.colSpan === 1 && !cell.hasAttribute('data-label')) {
+                cell.setAttribute('data-label', labels[column] || '');
+            }
+            column += cell.colSpan;
+        });
+    });
+    table.classList.add('table-cards');
+}
+
+function labelTablesForPhones() {
+    document.querySelectorAll('.main-content table').forEach(labelTableForPhones);
+}
+
+// Keep the open tab in view when the tab bar is wider than the phone.
+function showActiveTabs() {
+    document.querySelectorAll('.main-content .tab-nav, .main-content .tab-header').forEach(bar => {
+        const active = bar.querySelector('.active, [aria-selected="true"]');
+        if (!active || bar.scrollWidth <= bar.clientWidth) return;
+        const offset = active.getBoundingClientRect().left - bar.getBoundingClientRect().left;
+        bar.scrollLeft += offset - (bar.clientWidth - active.offsetWidth) / 2;
+    });
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    labelTablesForPhones();
+    showActiveTabs();
+
+    // Rows added later (search results, "add item" buttons) need labels too.
+    const main = document.querySelector('.main-content');
+    if (!main || !('MutationObserver' in window)) return;
+    let queued = false;
+    new MutationObserver(function (changes) {
+        if (queued) return;
+        const touchesTable = changes.some(change => Array.from(change.addedNodes).some(node =>
+            node.nodeType === 1 && (node.matches('table, tbody, tr, td') || node.querySelector('table'))));
+        if (!touchesTable) return;
+        queued = true;
+        requestAnimationFrame(function () { queued = false; labelTablesForPhones(); });
+    }).observe(main, { childList: true, subtree: true });
+});
+
+// ---------------------------------------------------------------------------
 // Files / export / print
 // ---------------------------------------------------------------------------
 function previewFile(input, previewId) {

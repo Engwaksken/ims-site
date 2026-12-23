@@ -210,7 +210,7 @@ include 'includes/header.php';
 /* View Activity Plan: page-only layout (va- prefix) */
 .va-hero-meta { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; font-size: var(--fs-sm); opacity: .9; }
 .va-hero-meta .status-pill { opacity: 1; }
-.va-info-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
+.va-info-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 16px; }
 .va-info-label { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--ink-300); margin-bottom: 3px; display: block; }
 .va-info-value { font-size: var(--fs-base); font-weight: 600; color: var(--ink-700); }
 .va-mgr-comment { margin: 18px 0 0; }

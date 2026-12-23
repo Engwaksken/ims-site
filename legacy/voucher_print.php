@@ -612,6 +612,14 @@ body {
         flex-wrap: wrap;
     }
 
+    .page { overflow-wrap: anywhere; }
+
+    .supplier-value,
+    .summary-value {
+        min-width: 0;
+        max-width: 100%;
+    }
+
     .toolbar-title {
         width: 100%;
         margin-left: 0;

@@ -382,6 +382,13 @@ a, a:hover, a:focus, a:active, a:visited { text-decoration: none; }
                 font-size: 22px;
             }
         }
+
+        /* Phones: long names, emails and buttons wrap inside the card. */
+        @media screen and (max-width: 640px) {
+            body { padding: 12px; }
+            .success-card { min-width: 0; padding: 28px 16px; overflow-wrap: anywhere; }
+            .success-card .btn { max-width: 100%; white-space: normal; }
+        }
        
         
         @media print {

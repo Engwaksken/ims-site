@@ -33,8 +33,8 @@ if ($token !== '') {
 }
 
 if ($event_id <= 0) {
-    http_response_code(404);
-    exit('<p style="padding:40px;font-family:sans-serif;color:#dc2626;">Invalid registration link.</p>');
+    ims_render_error_page(404, 'This registration link is not valid', 'The link is incomplete or has been changed. Please ask the organiser for a new one.');
+    exit;
 }
 
 $stmt = $conn->prepare("SELECT * FROM hub_events WHERE event_id = ? LIMIT 1");
@@ -44,8 +44,8 @@ $event = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 
 if (!$event) {
-    http_response_code(404);
-    exit('<p style="padding:40px;font-family:sans-serif;color:#dc2626;">Event not found.</p>');
+    ims_render_error_page(404, 'Event not found', 'This event does not exist or has been removed. Please ask the organiser for a new link.');
+    exit;
 }
 
 $eventTitle  = trim((string)($event['event_title'] ?? 'Event'));
@@ -57,8 +57,8 @@ $organizer   = trim((string)($event['organizer'] ?? ''));
 $eventStatus = trim((string)($event['event_status'] ?? 'Active'));
 
 if (strcasecmp($eventStatus, 'Cancelled') === 0) {
-    http_response_code(410);
-    exit('<p style="padding:40px;font-family:sans-serif;color:#dc2626;">This event has been cancelled.</p>');
+    ims_render_error_page(410, 'This event has been cancelled', 'Registration is closed. Please contact the organiser if you have questions.');
+    exit;
 }
 
 /* =========================
@@ -102,8 +102,8 @@ $eventDays = array_values(array_unique($eventDays));
 sort($eventDays);
 
 if (empty($eventDays)) {
-    http_response_code(410);
-    exit('<p style="padding:40px;font-family:sans-serif;color:#dc2626;">No valid event day was found for this event.</p>');
+    ims_render_error_page(410, 'No event day to register for', 'No valid event day was found for this event. Please contact the organiser.');
+    exit;
 }
 
 /* =========================
@@ -121,8 +121,8 @@ foreach ($eventDays as $day) {
 }
 
 if ($selectedEventDate === '') {
-    http_response_code(410);
-    exit('<p style="padding:40px;font-family:sans-serif;color:#dc2626;">Registration for this event has closed.</p>');
+    ims_render_error_page(410, 'Registration has closed', 'Registration for this event has closed.');
+    exit;
 }
 
 $success = false;

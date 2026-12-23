@@ -371,7 +371,7 @@ function safe_saved_html(?string $html): string
 .file-zone:hover,.file-zone.is-dragover{border-color:var(--brand);background:var(--soft)}
 .file-zone:focus-within{outline:2px solid color-mix(in srgb, var(--brand) 30%, transparent)}
 .opt{font-weight:500;color:var(--muted)}
-.file-previews{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:12px}
+.file-previews{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px, 100%),1fr));gap:12px;margin-top:12px}
 .file-previews:empty{display:none}
 .file-preview{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:12px;overflow:hidden;background:#fff}
 .file-preview.is-invalid{border-color:#fca5a5;background:#fef2f2}

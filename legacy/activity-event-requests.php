@@ -247,7 +247,7 @@ include 'includes/header.php';
 .aer-text{white-space:pre-wrap;line-height:1.6}
 .aer-section-title{font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-500,#64748b);margin:0 0 6px}
 .aer-concept>div+div{margin-top:18px}
-.aer-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.aer-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px, 100%),1fr));gap:12px}
 .aer-step{border:1px solid var(--ink-100,#e2e8f0);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:4px}
 .aer-step.is-done{border-color:#bbf7d0;background:#f0fdf4}.aer-step.is-now{border-color:#fde68a;background:#fffbeb}.aer-step.is-bad{border-color:#fecaca;background:#fef2f2}
 .aer-step img{display:block;max-width:180px;max-height:56px;margin-top:6px;background:#fff}

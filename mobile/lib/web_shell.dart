@@ -231,8 +231,9 @@ class _WebShellState extends State<WebShell> {
     final choice = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true, // as tall as it needs: phone on its side, large text
       builder: (context) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -395,6 +396,8 @@ class _WebShellState extends State<WebShell> {
       },
       child: Scaffold(
         backgroundColor: Colors.white,
+        // Left: the website's accessibility button sits bottom right.
+        floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
         floatingActionButton: _hasKey && _onLoginPage && !_locked && !_offline
             ? FloatingActionButton.extended(
                 onPressed: _fingerprintSignIn,
@@ -415,9 +418,9 @@ class _WebShellState extends State<WebShell> {
                   color: AppConfig.brand,
                   backgroundColor: Colors.transparent,
                 ),
-              if (_offline && !_locked) _OfflineView(onRetry: _retry),
+              if (_offline && !_locked) OfflineView(onRetry: _retry),
               if (_locked)
-                _FingerprintView(
+                FingerprintView(
                   busy: _busy,
                   onFingerprint: _fingerprintSignIn,
                   onPassword: _usePassword,
@@ -432,8 +435,9 @@ class _WebShellState extends State<WebShell> {
 }
 
 /// Shown when the app opens on a phone with fingerprint sign-in turned on.
-class _FingerprintView extends StatelessWidget {
-  const _FingerprintView({
+class FingerprintView extends StatelessWidget {
+  const FingerprintView({
+    super.key,
     required this.busy,
     required this.onFingerprint,
     required this.onPassword,
@@ -489,8 +493,8 @@ class _FingerprintView extends StatelessWidget {
   }
 }
 
-class _OfflineView extends StatelessWidget {
-  const _OfflineView({required this.onRetry});
+class OfflineView extends StatelessWidget {
+  const OfflineView({super.key, required this.onRetry});
 
   final VoidCallback onRetry;
 
@@ -499,7 +503,7 @@ class _OfflineView extends StatelessWidget {
     return ColoredBox(
       color: Colors.white,
       child: Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(32),
           child: Column(
             mainAxisSize: MainAxisSize.min,

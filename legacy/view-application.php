@@ -406,7 +406,7 @@ try {
 .card-header h3 > i { color: var(--brand-500); }
 .va-two-col { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
 .va-side-col { display: flex; flex-direction: column; gap: 20px; }
-.va-detail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.va-detail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 12px; }
 .va-detail-grid + * { margin-top: var(--space-5); }
 .va-detail-item { background: var(--ink-50); border-radius: var(--radius-md); padding: 12px 14px; border-left: 3px solid var(--brand-400); }
 .va-detail-item.full { grid-column: 1 / -1; }
