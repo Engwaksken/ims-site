@@ -248,6 +248,15 @@ function wfm_items(mysqli $conn, int $uid): array
         }
     }
 
+    // Enquiries: mine, and for managers the ones nobody has yet.
+    if (isset($tables['enquiries'])) {
+        require_once __DIR__ . '/enquiries.php';
+        foreach (wfm_rows($conn, "SELECT enquiry_id, topic, full_name, created_at FROM enquiries
+              WHERE status = 'New' AND (assigned_to = ?" . (enq_can_manage() ? ' OR assigned_to IS NULL' : '') . ') ORDER BY created_at', 'i', [$uid]) as $r) {
+            $add('Enquiry', 'fa-circle-question', 'Question from ' . $r['full_name'], [ENQ_TOPICS[$r['topic']] ?? 'Question'], $r['created_at'], null, 'enquiries?id=' . (int)$r['enquiry_id'], 'Answer');
+        }
+    }
+
     // Applicant decision communications: approvals, release, returned drafts.
     if (isset($tables['app_comm_batches'])) {
         try {

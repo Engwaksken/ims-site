@@ -22,6 +22,7 @@ if ($guest) {
     $choices[] = ['my-guest-bookings?join=1', 'fa-user-plus', 'Create a guest account', 'For your first booking, or to hear from us about joining.'];
     $choices[] = ['my-guest-bookings', 'fa-right-to-bracket', 'Sign in as a guest', 'See your bookings, how to pay, or send a receipt.'];
 }
+$choices[] = ['enquiry', 'fa-circle-question', 'Ask us a question', 'Desk space, a tour, partnerships or anything else.'];
 $choices[] = ['visitor-register', 'fa-id-badge', 'I am visiting today', 'Sign in as a visitor when you arrive.'];
 
 gb_page_start('Welcome', 'guest', $guest);

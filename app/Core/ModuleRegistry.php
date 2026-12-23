@@ -559,6 +559,8 @@ final class ModuleRegistry
         'terms-of-service' => 'terms-of-service.php',
         'terms-of-service.php' => 'terms-of-service.php',
         'guest' => 'guest.php',
+        'enquiry' => 'enquiry.php',
+        'enquiries' => 'enquiries.php',
         'services' => 'guest-services.php',
         'my-guest-bookings' => 'my-guest-bookings.php',
         'guest-bookings' => 'guest-bookings.php',
