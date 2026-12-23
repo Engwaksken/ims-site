@@ -5,6 +5,7 @@
 .gb-top .gb-wrap { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 20px; min-height: 64px; padding-top: 8px; padding-bottom: 8px; }
 .gb-brand { font-weight: 700; font-size: 18px; color: var(--ink-900); text-decoration: none; }
 .gb-brand img { display: block; height: 42px; width: auto; max-width: 180px; object-fit: contain; }
+.gb-form-logo { display: block; height: 72px; width: auto; max-width: 70%; object-fit: contain; margin: 20px auto 0; }
 .gb-top nav { display: flex; flex-wrap: wrap; gap: 4px; }
 .gb-top nav form { margin: 0; }
 .gb-top nav a, .gb-top nav button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; border: 0; background: none; font: inherit; font-size: 14px; color: var(--ink-700, #374151); text-decoration: none; cursor: pointer; border-radius: 8px; }

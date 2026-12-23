@@ -1461,6 +1461,12 @@ new Chart(revenueTrendCtx, {
                                 </td>
                                 <td>
                                     <div class="table-actions">
+                                        <?php if (!empty($sub['receipt_path'])): ?>
+                                            <a href="<?= hub_e(ims_upload_url($sub['receipt_path'])) ?>" target="_blank" rel="noopener"
+                                               class="btn btn-info btn-sm" title="View receipt" aria-label="View receipt">
+                                                <i class="fas fa-receipt" aria-hidden="true"></i>
+                                            </a>
+                                        <?php endif; ?>
                                         <a href="?edit_subscription=<?php echo $sub['payment_id']; ?>&tab=subscriptions" 
                                            class="btn btn-warning btn-sm" title="Edit">
                                             <i class="fas fa-edit"></i>

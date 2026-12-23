@@ -80,19 +80,6 @@ $payment_details = pmd_get($conn); // set on /payment-details
 .mp-mm-option { background: var(--surface-card); padding: 20px; border-radius: var(--radius-md); text-align: center; border: 1px solid var(--ink-100); }
 .mp-mm-logo { height: 30px; margin-bottom: 10px; }
 .mp-mm-number { font-size: 20px; font-weight: 700; color: var(--brand-600); margin-bottom: 10px; }
-.mp-upload { border: 2px dashed var(--brand-400); border-radius: var(--radius-lg); padding: 40px; text-align: center; margin-bottom: 20px; transition: background .2s, border-color .2s; }
-.mp-upload:hover { border-color: var(--brand-500); background: var(--ink-50); }
-.mp-upload.dragover { background: var(--brand-50); border-color: var(--brand-600); }
-.mp-upload input[type="file"] { display: none; }
-.mp-upload-icon { font-size: 56px; color: var(--brand-500); margin-bottom: 16px; }
-.mp-upload h4 { color: var(--ink-900); margin-bottom: 10px; }
-.mp-upload p { color: var(--ink-300); margin-bottom: 20px; }
-.mp-file-preview { display: none; background: var(--ink-50); padding: 20px; border-radius: var(--radius-md); margin-bottom: 20px; }
-.mp-file-preview.show { display: block; }
-.mp-file-info { display: flex; align-items: center; gap: 15px; }
-.mp-file-info > i { font-size: 40px; color: var(--brand-500); }
-.mp-file-details { flex: 1; min-width: 0; }
-.mp-file-name { font-weight: 600; color: var(--ink-900); margin-bottom: 4px; }
 @media (max-width: 968px) {
     .mp-grid, .mp-mm-options { grid-template-columns: 1fr; }
 }
@@ -177,7 +164,7 @@ $payment_details = pmd_get($conn); // set on /payment-details
                 <ol>
                     <li>Use the payment details on this page</li>
                     <li>Use your <strong>Invoice Number (<?php echo $payment['invoice_number']; ?>)</strong> as payment reference</li>
-                    <li>After making payment, upload your receipt using the form on the right</li>
+                    <li>After making payment, upload your receipt using the form on this page</li>
                     <li>Our team will verify your payment within 24 hours</li>
                     <li>You will receive a confirmation once payment is verified</li>
                 </ol>
@@ -195,74 +182,49 @@ $payment_details = pmd_get($conn); // set on /payment-details
             </div>
         </div>
 
-        <!-- Upload Receipt (disabled) -->
-      <!--  <div class="card">
-            <div class="card-header"><h3><i class="fas fa-upload"></i> Upload Payment Receipt</h3></div>
+        <!-- Upload Receipt: handled by upload-receipt.php -->
+        <div class="card" id="receipt">
+            <div class="card-header"><h3><i class="fas fa-upload" aria-hidden="true"></i> Upload Payment Receipt</h3></div>
             <div class="card-body">
+                <?php if (!empty($payment['receipt_path'])): ?>
                 <div class="alert alert-info">
-                    <i class="fas fa-info-circle"></i>
-                    Upload your payment receipt or transaction confirmation. Accepted formats: PDF, JPG, PNG (Max 5MB)
+                    <i class="fas fa-file-circle-check" aria-hidden="true"></i>
+                    <span>We have your receipt and will check it. You can send another one to replace it.
+                    <a href="<?= htmlspecialchars(ims_upload_url($payment['receipt_path'])) ?>" target="_blank" rel="noopener">View your receipt</a></span>
                 </div>
-
-                <form method="POST" action="includes/process-receipt-upload.php" enctype="multipart/form-data" id="uploadForm">
-                    <input type="hidden" name="payment_id" value="<?php echo $payment_id; ?>">
-                    <input type="hidden" name="invoice_number" value="<?php echo $payment['invoice_number']; ?>">
-
-                    <div class="mp-upload" id="uploadSection">
-                        <div class="mp-upload-icon">
-                            <i class="fas fa-cloud-upload-alt"></i>
-                        </div>
-                        <h4>Upload Your Receipt</h4>
-                        <p>Drag and drop your file here or click to browse</p>
-                        <input type="file" name="receipt_file" id="receiptFile" accept=".pdf,.jpg,.jpeg,.png" required>
-                        <label for="receiptFile" class="btn btn-primary">
-                            <i class="fas fa-folder-open"></i> Choose File
-                        </label>
+                <?php endif; ?>
+                <form method="POST" action="upload-receipt?payment_id=<?= (int)$payment_id ?>" enctype="multipart/form-data" id="uploadForm">
+                    <?= csrf_field() ?>
+                    <div class="form-group">
+                        <label for="receiptFile">Receipt (PDF, JPG or PNG, up to 5 MB)</label>
+                        <input type="file" name="receipt" id="receiptFile" class="form-control" accept=".pdf,.jpg,.jpeg,.png" required>
                     </div>
-
-                    <div class="mp-file-preview" id="filePreview">
-                        <div class="mp-file-info">
-                            <i class="fas fa-file-invoice"></i>
-                            <div class="mp-file-details">
-                                <div class="mp-file-name" id="fileName"></div>
-                                <div class="cell-muted" id="fileSize"></div>
-                            </div>
-                            <button type="button" class="btn btn-sm btn-danger" onclick="removeFile()">
-                                <i class="fas fa-times"></i> Remove
-                            </button>
-                        </div>
-                    </div>
-
                     <div class="form-group">
                         <label for="payment_method">Payment Method</label>
                         <select name="payment_method" id="payment_method" class="form-control" required>
                             <option value="">Select Payment Method</option>
-                            <option value="Bank Transfer">Bank Transfer</option>
-                            <option value="Mobile Money">Mobile Money - MTN</option>
-                            <option value="Mobile Money">Mobile Money - Airtel</option>
-                            <option value="Cash">Cash Deposit</option>
+                            <?php foreach (['Bank Transfer', 'Mobile Money', 'Cash', 'Cheque', 'Card'] as $method): ?>
+                            <option value="<?= $method ?>"<?= ($payment['payment_method'] ?? '') === $method ? ' selected' : '' ?>><?= $method ?></option>
+                            <?php endforeach; ?>
                         </select>
                     </div>
-
                     <div class="form-group">
-                        <label for="payment_reference">Transaction Reference/ID</label>
-                        <input type="text" name="payment_reference" id="payment_reference"
-                               class="form-control" placeholder="e.g., TXN123456789" required>
-                        <small class="form-hint">Enter the transaction ID from your bank receipt</small>
+                        <label for="payment_date">Payment Date</label>
+                        <input type="date" name="payment_date" id="payment_date" class="form-control" max="<?= date('Y-m-d') ?>" value="<?= htmlspecialchars((string)($payment['payment_date'] ?? '') ?: date('Y-m-d')) ?>" required>
                     </div>
-
                     <div class="form-group">
-                        <label for="notes">Additional Notes (Optional)</label>
-                        <textarea name="notes" id="notes" class="form-control" rows="3"
-                                  placeholder="Any additional information about your payment..."></textarea>
+                        <label for="payment_reference">Transaction ID or Reference</label>
+                        <input type="text" name="payment_reference" id="payment_reference" class="form-control" maxlength="100" value="<?= htmlspecialchars((string)($payment['payment_reference'] ?? '')) ?>" required>
+                        <small class="form-hint">You will find it on your receipt or payment message</small>
                     </div>
-
-                    <button type="submit" class="btn btn-success btn-block">
-                        <i class="fas fa-paper-plane"></i> Submit Receipt for Verification
-                    </button>
+                    <div class="form-group">
+                        <label for="notes">Notes (optional)</label>
+                        <textarea name="notes" id="notes" class="form-control" rows="3"><?= htmlspecialchars((string)($payment['notes'] ?? '')) ?></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-success btn-block"><i class="fas fa-paper-plane" aria-hidden="true"></i> Send receipt</button>
                 </form>
             </div>
-        </div> -->
+        </div>
     </div>
 </div>
 
@@ -271,67 +233,13 @@ $payment_details = pmd_get($conn); // set on /payment-details
 <?php include 'includes/footer.php'; ?>
 
 <script>
-// File upload handling
-const uploadSection = document.getElementById('uploadSection');
+// Say so straight away when the file is too large
 const receiptFile = document.getElementById('receiptFile');
-const filePreview = document.getElementById('filePreview');
-const fileName = document.getElementById('fileName');
-const fileSize = document.getElementById('fileSize');
-
-// Handle file selection
-receiptFile.addEventListener('change', function(e) {
-    if (this.files && this.files[0]) {
-        displayFilePreview(this.files[0]);
-    }
+receiptFile.addEventListener('change', function() {
+    const tooLarge = this.files[0] && this.files[0].size > 5 * 1024 * 1024;
+    this.setCustomValidity(tooLarge ? 'Please choose a file of up to 5 MB.' : '');
+    if (tooLarge) { this.reportValidity(); }
 });
-
-// Drag and drop
-uploadSection.addEventListener('dragover', function(e) {
-    e.preventDefault();
-    this.classList.add('dragover');
-});
-
-uploadSection.addEventListener('dragleave', function(e) {
-    e.preventDefault();
-    this.classList.remove('dragover');
-});
-
-uploadSection.addEventListener('drop', function(e) {
-    e.preventDefault();
-    this.classList.remove('dragover');
-    
-    const files = e.dataTransfer.files;
-    if (files.length > 0) {
-        receiptFile.files = files;
-        displayFilePreview(files[0]);
-    }
-});
-
-function displayFilePreview(file) {
-    // Validate file size (5MB max)
-    const maxSize = 5 * 1024 * 1024;
-    if (file.size > maxSize) {
-        alert('File size exceeds 5MB limit. Please choose a smaller file.');
-        receiptFile.value = '';
-        return;
-    }
-    
-    // Display file info
-    fileName.textContent = file.name;
-    fileSize.textContent = formatFileSize(file.size);
-    filePreview.classList.add('show');
-}
-
-function removeFile() {
-    receiptFile.value = '';
-    filePreview.classList.remove('show');
-}
-
-function formatFileSize(bytes) {
-    if (bytes < 1024) return bytes + ' B';
-    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(2) + ' KB';
-    return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
-}
 
 // Copy to clipboard
 function copyToClipboard(text, button) {
@@ -346,23 +254,10 @@ function copyToClipboard(text, button) {
     });
 }
 
-// Form validation
-document.getElementById('uploadForm').addEventListener('submit', function(e) {
-    if (!receiptFile.files || receiptFile.files.length === 0) {
-        e.preventDefault();
-        alert('Please select a receipt file to upload.');
-        return false;
-    }
-    
-    const paymentMethod = document.getElementById('payment_method').value;
-    const paymentReference = document.getElementById('payment_reference').value;
-    
-    if (!paymentMethod || !paymentReference) {
-        e.preventDefault();
-        alert('Please fill in all required fields.');
-        return false;
-    }
-    
-    return true;
+// One receipt per tap
+document.getElementById('uploadForm').addEventListener('submit', function() {
+    const btn = this.querySelector('button[type="submit"]');
+    btn.disabled = true;
+    setTimeout(function() { btn.disabled = false; }, 8000);
 });
 </script>

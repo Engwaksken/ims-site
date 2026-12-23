@@ -121,7 +121,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (empty($errors)) {
 
         /* Notify admins */
-        $admin_res = $conn->query("SELECT user_id FROM users WHERE role IN ('Administrator','Operations/Admin') LIMIT 10");
+        $admin_res = $conn->query("SELECT user_id FROM users WHERE role IN ('Administrator','Operations/Admin','Finance','Accountant') AND is_active = 1");
         while ($admin = $admin_res->fetch_assoc()) {
             notify_user(
                 (int)$admin['user_id'],

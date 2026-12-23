@@ -63,6 +63,7 @@ function gb_code_form(string $action, string $email): void
 {
     ?>
     <section class="card gb-narrow">
+        <img class="gb-form-logo" src="<?= gb_e(ims_brand()['logo']) ?>" alt="<?= gb_e(ims_brand()['name']) ?>" onerror="this.remove()">
         <div class="card-header"><h2>Enter your code</h2></div>
         <div class="card-body">
             <p>If <strong><?= gb_e($email) ?></strong> can receive a code, we have just emailed it. It works for <?= GB_CODE_MINUTES ?> minutes. Check your spam folder too.</p>

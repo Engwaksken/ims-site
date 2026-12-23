@@ -76,6 +76,7 @@ if (!$guest):
         gb_code_form(GB_HERE, $_SESSION['guest_pending']['email']);
     else: ?>
         <section class="card gb-narrow">
+            <img class="gb-form-logo" src="<?= gb_e(ims_brand()['logo']) ?>" alt="<?= gb_e(ims_brand()['name']) ?>" onerror="this.remove()">
             <div class="card-header"><h2>See your bookings</h2></div>
             <div class="card-body">
                 <p>Enter the email you booked with. We will send you a code, so there is no password to remember.</p>
