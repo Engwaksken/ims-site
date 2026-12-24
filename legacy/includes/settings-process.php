@@ -5,6 +5,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/backup-service.php';
 require_once __DIR__ . '/documents-drive-backup.php';
+require_once __DIR__ . '/files-drive-backup.php';
 require_once __DIR__ . '/pwa.php';
 
 if (session_status() === PHP_SESSION_NONE) {
@@ -1139,13 +1140,13 @@ if (isset($_POST['update_backup_settings'])) {
             'backup_storage_destination'
                 => $storage,
             'backup_google_drive_folder_id'
-                => sanitize_input(
+                => backup_drive_id(
                     settings_post(
                         'backup_google_drive_folder_id'
                     )
                 ),
             'backup_google_shared_drive_id'
-                => sanitize_input(
+                => backup_drive_id(
                     settings_post(
                         'backup_google_shared_drive_id'
                     )
@@ -1159,6 +1160,20 @@ if (isset($_POST['update_backup_settings'])) {
                     )
                 ),
         ];
+
+        /*
+         * Blank passphrase keeps the saved one. Read as typed: trimming it
+         * would leave a backup its owner cannot open.
+         */
+        $passphrase = (string)($_POST['backup_passphrase'] ?? '');
+        $passphraseAgain = (string)($_POST['backup_passphrase_again'] ?? '');
+        if ($passphrase !== '' || $passphraseAgain !== '') {
+            $problem = backup_passphrase_problem($passphrase, $passphraseAgain);
+            if ($problem !== '') {
+                settings_error($userId, $problem . ' Nothing was saved.', 'backup');
+            }
+            $backupData['backup_encryption_passphrase'] = $passphrase;
+        }
 
         /*
          * Blank JSON keeps the existing service account secret.
@@ -1262,6 +1277,10 @@ if (isset($_POST['create_backup'])) {
                 'Database backup created locally and uploaded to Google Drive successfully.';
         }
 
+        $message .= !empty($result['encrypted'])
+            ? ' It is encrypted with the backup passphrase.'
+            : ' It is not encrypted: set a backup passphrase.';
+
         settings_success(
             $userId,
             $message,
@@ -1304,14 +1323,18 @@ if (isset($_POST['documents_drive'])) {
     try {
         if ($documentsAction === 'save') {
             $on = settings_bool('backup_documents_enabled');
+            $documentsFolder = backup_drive_id(settings_post('backup_documents_folder_id'));
             if ($on === '1') {
-                ddb_test_connection($conn);   // never switch on something that cannot work
+                // Never switch on something that cannot work, or that shares the database backups.
+                ddb_require_separate($conn, $documentsFolder);
+                ddb_test_connection($conn, $documentsFolder !== '' ? $documentsFolder : backup_private_folder($conn));
             }
-            settings_upsert_many($conn, ['backup_documents_enabled' => $on], $userId);
+            settings_upsert_many($conn, ['backup_documents_enabled' => $on, 'backup_documents_folder_id' => $documentsFolder], $userId);
             $documentsMessage = $on === '1'
                 ? 'Documents are now backed up to Google Drive each time the backup task runs.'
                 : 'Automatic documents backup is switched off. Files already in Google Drive stay there.';
         } elseif ($documentsAction === 'test') {
+            ddb_require_separate($conn);
             $documentsMessage = 'Connection works: files can be added to "' . ddb_test_connection($conn) . '".';
         } else {
             ddb_test_connection($conn);
@@ -1329,6 +1352,43 @@ if (isset($_POST['documents_drive'])) {
         settings_error($userId, 'Documents backup: ' . $e->getMessage(), 'backup');
     }
     settings_success($userId, $documentsMessage, 'backup', 'Documents Google Drive Backup', 'system');
+}
+
+/*
+|--------------------------------------------------------------------------
+| UPLOADED FILES TO GOOGLE DRIVE
+|--------------------------------------------------------------------------
+*/
+
+if (isset($_POST['files_drive'])) {
+    $filesAction = (string)$_POST['files_drive'];
+    try {
+        $filesOn = settings_bool('backup_files_enabled');
+        if ($filesAction !== 'save' || $filesOn === '1') {
+            ddb_require_separate($conn);
+            ddb_test_connection($conn, backup_private_folder($conn));
+        }
+        if ($filesAction === 'save') {
+            fdb_roots($conn);   // remembers the web root for cron
+            settings_upsert_many($conn, ['backup_files_enabled' => $filesOn], $userId);
+            $filesMessage = $filesOn === '1'
+                ? 'Uploaded files are now backed up to Google Drive each time the backup task runs.'
+                : 'Automatic backup of uploaded files is switched off. Files already in Google Drive stay there.';
+        } else {
+            session_write_close();   // keep the rest of the site usable for this user meanwhile
+            try {
+                $filesRun = fdb_run($conn, 40, true, $userId);
+            } finally {
+                session_start();
+            }
+            $filesMessage = 'Uploaded files backup: ' . $filesRun['message']
+                . ($filesRun['left'] > 0 ? ' Click again to continue, or leave the rest to the automatic backup.' : '');
+        }
+    } catch (Throwable $e) {
+        error_log('Uploaded files backup: ' . $e->getMessage());
+        settings_error($userId, 'Uploaded files backup: ' . $e->getMessage(), 'backup');
+    }
+    settings_success($userId, $filesMessage, 'backup', 'Uploaded Files Google Drive Backup', 'system');
 }
 
 settings_redirect('general');

@@ -6,7 +6,9 @@ declare(strict_types=1);
 | Documents library -> Google Drive backup (one way)
 |--------------------------------------------------------------------------
 | Copies the current file of every live document to "IMS Documents" inside the
-| Drive folder set under Settings > Backup, with the same folders and names.
+| documents folder set under Settings > Backup, with the same folders and
+| names, so staff can open them while the IMS is down. Until that folder is set
+| they go to the restricted folder used for database backups.
 |
 |   - Only new / changed documents are sent: document_drive_files remembers
 |     what was copied (the stored file_path changes with every new version).
@@ -74,12 +76,41 @@ function ddb_enabled(mysqli $conn): bool
     return backup_setting($conn, 'backup_documents_enabled', '0') === '1';
 }
 
-/** Drive folder the backup goes into: the folder set in Settings, else the shared drive itself. */
+/** Drive folder for documents: their own folder, else the restricted one used for database backups. */
 function ddb_destination(mysqli $conn): string
 {
-    $folder = trim(backup_setting($conn, 'backup_google_drive_folder_id'));
+    $folder = trim(backup_setting($conn, 'backup_documents_folder_id'));
 
-    return $folder !== '' ? $folder : trim(backup_setting($conn, 'backup_google_shared_drive_id'));
+    return $folder !== '' ? $folder : backup_private_folder($conn);
+}
+
+/**
+ * Stops when people given the documents folder could also open the database
+ * backups: the same folder, or the restricted one somewhere inside it.
+ */
+function ddb_require_separate(mysqli $conn, ?string $documents = null, ?string $private = null): void
+{
+    $documents ??= trim(backup_setting($conn, 'backup_documents_folder_id'));
+    $private ??= backup_private_folder($conn);
+    if ($documents === '' || $private === '') {
+        return;
+    }
+    $id = $private;
+    for ($level = 0; $id !== '' && $level < 30; $level++) {
+        if ($id === $documents) {
+            throw new RuntimeException($level === 0
+                ? 'The documents folder is also the folder for database backups. Use a different folder, so staff cannot open the backups.'
+                : 'The folder for database backups is inside the documents folder, so staff could open the backups. Move one of them.');
+        }
+        try {
+            $id = (string)(ddb_request($conn, 'GET', ddb_files_url($id, ['fields' => 'id,parents']))['body']['parents'][0] ?? '');
+        } catch (DdbDriveError $e) {
+            if ($e->getCode() === 404) {
+                return;   // above what the service account can see, so above the documents folder too
+            }
+            throw $e;
+        }
+    }
 }
 
 /* ---------------------------------------------------------------------
@@ -195,9 +226,9 @@ function ddb_files_url(string $id = '', array $query = []): string
 }
 
 /** Name of the destination folder; throws when the service account cannot add files to it. */
-function ddb_test_connection(mysqli $conn): string
+function ddb_test_connection(mysqli $conn, ?string $id = null): string
 {
-    $id = ddb_destination($conn);
+    $id ??= ddb_destination($conn);
     if ($id === '') {
         throw new RuntimeException('Enter the Drive Folder ID under Google Drive Configuration and save first.');
     }
@@ -524,6 +555,7 @@ function ddb_run(mysqli $conn, int $seconds, bool $retryNow = false, int $userId
     try {
         @set_time_limit(0);
         $conn->query('SET SESSION wait_timeout = 7200');   // a long upload must not cost us the connection
+        ddb_require_separate($conn);
         // Another destination: everything is copied there from the start (checked
         // first, so a mistyped folder ID does not throw away what is known).
         if (backup_setting($conn, 'backup_documents_destination') !== $destination) {

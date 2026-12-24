@@ -1019,6 +1019,7 @@ if (!function_exists('ims_sensitive_setting_keys')) {
             'smtp_pass',
             'smtp_password',
             'backup_google_service_account_json',
+            'backup_encryption_passphrase',
         ];
     }
 }

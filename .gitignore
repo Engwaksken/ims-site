@@ -11,6 +11,7 @@
 /database/*.sql
 !/database/migrations/
 *.sql.gz
+*.sql.gz.enc
 /legacy/exports/*
 !/legacy/exports/*.php
 !/legacy/exports/.htaccess

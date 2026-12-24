@@ -140,7 +140,7 @@ foreach ($tables as $table) {
 // Get recent backups
 $backups = [];
 if (is_dir('exports')) {
-    $files = glob('exports/backup_*.{sql,sql.gz}', GLOB_BRACE) ?: [];
+    $files = glob('exports/backup_*.{sql,sql.gz,sql.gz.enc}', GLOB_BRACE) ?: [];
     rsort($files);
     foreach (array_slice($files, 0, 5) as $file) {
         $backups[] = [
@@ -264,7 +264,9 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
     .backup-card h4 { display: flex; align-items: center; gap: 7px; margin: 0 0 12px; font-size: var(--fs-sm); font-weight: 800; }
     .backup-card p { color: var(--ink-300); font-size: var(--fs-xs); line-height: 1.6; }
     .backup-full-btn { width: 100%; }
-    .backup-cron { font-size: 11px; }
+    .backup-cron { font-size: 11px; overflow-wrap: anywhere; }
+    .backup-card .alert > div { min-width: 0; }
+    .backup-stack { display: grid; gap: 14px; align-content: start; min-width: 0; }
     .backup-storage-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
     .backup-storage-option {
         display: flex; align-items: flex-start; gap: 8px; padding: 11px;
@@ -1358,7 +1360,8 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
     <div class="alert alert-info">
         <i class="fas fa-circle-info"></i>
         <div>
-            Backups are automatically compressed as <strong>.sql.gz</strong>.
+            Database backups are compressed (<strong>.sql.gz</strong>), and encrypted
+            (<strong>.sql.gz.enc</strong>) once a backup passphrase is saved.
             The administrator can keep them locally, upload them to Google Drive,
             or store them in both locations.
         </div>
@@ -1366,6 +1369,7 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
 
     <form method="POST" action="includes/settings-process.php">
         <div class="backup-grid">
+            <div class="backup-stack">
             <div class="backup-card">
                 <h4>
                     <i class="fas fa-clock"></i>
@@ -1478,6 +1482,31 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
             </div>
 
             <div class="backup-card">
+                <h4><i class="fas fa-lock" aria-hidden="true"></i> Encrypt Database Backups</h4>
+                <?php $backup_encrypted = !empty($backup_settings['backup_encryption_passphrase']); ?>
+                <?php if (!$backup_encrypted): ?>
+                    <div class="alert alert-warning settings-alert-flush" data-persist>
+                        <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
+                        <div>Database backups are not encrypted. Anyone who gets a backup file can read every record in the IMS.</div>
+                    </div>
+                <?php endif; ?>
+                <div class="form-group">
+                    <label for="backup_passphrase"><?= $backup_encrypted ? 'New backup passphrase' : 'Backup passphrase' ?></label>
+                    <input type="password" id="backup_passphrase" name="backup_passphrase" class="form-control" autocomplete="new-password" minlength="14" maxlength="200"
+                           placeholder="<?= $backup_encrypted ? 'Saved. Leave blank to keep it' : 'At least 14 characters' ?>">
+                </div>
+                <div class="form-group">
+                    <label for="backup_passphrase_again">Type it again</label>
+                    <input type="password" id="backup_passphrase_again" name="backup_passphrase_again" class="form-control" autocomplete="new-password" maxlength="200">
+                </div>
+                <small class="settings-hint">
+                    <strong>Keep the passphrase somewhere outside the IMS</strong>, such as a password manager two people can open.
+                    Without it an encrypted backup cannot be opened by anyone. After a change, older backups still need the older passphrase.
+                </small>
+            </div>
+            </div>
+
+            <div class="backup-card">
                 <h4>
                     <i class="fas fa-hard-drive"></i>
                     Backup Storage
@@ -1538,7 +1567,7 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
 
                     <div class="form-group">
                         <label for="backup_google_drive_folder_id">
-                            Drive Folder ID
+                            Drive Folder ID (administrators only)
                         </label>
 
                         <input
@@ -1551,7 +1580,8 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
                         >
 
                         <small class="settings-hint">
-                            Share this Drive folder with the service account email below.
+                            Paste the folder link or ID. Holds the database backups and all uploaded files, so share it only
+                            with the service account below and one or two administrators.
                         </small>
                     </div>
 
@@ -1708,7 +1738,7 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
     <div class="backup-grid">
         <div class="backup-card">
             <p>
-                Copies every file in Documents to a folder called "IMS Documents", with the same folders and names.
+                Copies every file in Documents to a folder called "IMS Documents", with the same folders and names, so staff can open them while the IMS is down.
                 It only goes one way: nothing done in Google Drive changes the IMS, and deleting a document here leaves its copy in Drive.
             </p>
             <form method="POST" action="includes/settings-process.php">
@@ -1717,7 +1747,16 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
                         <input type="checkbox" name="backup_documents_enabled" <?= ($backup_settings['backup_documents_enabled'] ?? '0') === '1' ? 'checked' : '' ?>>
                         <strong>Back up documents automatically</strong>
                     </label>
-                    <small class="settings-help">New and changed files are copied each time the backup task runs (see Backup Now). Uses the folder ID and service account saved above.</small>
+                    <small class="settings-help">New and changed files are copied each time the backup task runs (see Backup Now). Uses the service account saved above.</small>
+                </div>
+                <div class="form-group">
+                    <label for="backup_documents_folder_id">Documents Drive folder</label>
+                    <input type="text" id="backup_documents_folder_id" name="backup_documents_folder_id" class="form-control"
+                           value="<?= htmlspecialchars($backup_settings['backup_documents_folder_id'] ?? '') ?>" placeholder="Paste the folder link or ID">
+                    <small class="settings-hint">
+                        Use a separate Shared Drive with the service account as Content manager and staff as Viewers.
+                        Changing the folder copies everything again to the new one; the old copies stay where they are.
+                    </small>
                 </div>
                 <div class="settings-actions">
                     <button type="submit" name="documents_drive" value="save" class="btn btn-primary"><i class="fas fa-save" aria-hidden="true"></i> Save</button>
@@ -1726,7 +1765,11 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
             </form>
             <div class="alert alert-warning settings-alert-flush" data-persist>
                 <i class="fas fa-user-shield" aria-hidden="true"></i>
-                <div>Document permissions do not carry over: anyone who can open the Drive folder can read every file. Share it with administrators only.</div>
+                <?php if (trim($backup_settings['backup_documents_folder_id'] ?? '') === ''): ?>
+                    <div>Documents go to the same folder as the database backups. Do not share it with staff: set a separate documents folder first.</div>
+                <?php else: ?>
+                    <div>Document permissions do not carry over: anyone who can open the documents folder can read every file in it, including restricted ones.</div>
+                <?php endif; ?>
             </div>
         </div>
         <div class="backup-card">
@@ -1749,6 +1792,64 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
             <?php endif; ?>
             <form method="POST" action="includes/settings-process.php">
                 <button type="submit" name="documents_drive" value="run" class="btn btn-primary backup-full-btn"><i class="fas fa-cloud-arrow-up" aria-hidden="true"></i> Back Up Documents Now</button>
+            </form>
+        </div>
+    </div>
+
+    <?php
+    require_once __DIR__ . '/includes/files-drive-backup.php';
+    $drive_files = ['copied' => 0, 'failed' => []];
+    try {
+        $drive_files = fdb_status($conn);
+    } catch (Throwable $e) {
+        error_log('Uploaded files backup status: ' . $e->getMessage());
+    }
+    ?>
+    <h4 class="backup-list-title" id="filesBackup">
+        <i class="fas fa-folder-tree" aria-hidden="true"></i>
+        All Uploaded Files to Google Drive
+    </h4>
+    <div class="backup-grid">
+        <div class="backup-card">
+            <p>
+                Copies every uploaded file (voucher attachments, receipts, applications, signed and HR files, documents) to a folder called "IMS Files",
+                in the administrators only folder above. Together with a database backup, this is what is needed to rebuild the IMS.
+            </p>
+            <form method="POST" action="includes/settings-process.php">
+                <div class="form-group">
+                    <label class="settings-toggle-label">
+                        <input type="checkbox" name="backup_files_enabled" <?= ($backup_settings['backup_files_enabled'] ?? '0') === '1' ? 'checked' : '' ?>>
+                        <strong>Back up uploaded files automatically</strong>
+                    </label>
+                    <small class="settings-help">New and changed files are copied each time the backup task runs. Files deleted in the IMS stay in Google Drive.</small>
+                </div>
+                <div class="settings-actions">
+                    <button type="submit" name="files_drive" value="save" class="btn btn-primary"><i class="fas fa-save" aria-hidden="true"></i> Save</button>
+                </div>
+            </form>
+            <div class="alert alert-warning settings-alert-flush" data-persist>
+                <i class="fas fa-user-shield" aria-hidden="true"></i>
+                <div>These files are not encrypted and include IDs, CVs and contracts. Never share this folder with all staff.</div>
+            </div>
+        </div>
+        <div class="backup-card">
+            <div class="settings-info-row"><span>Files in Google Drive</span><strong><?= number_format((int)$drive_files['copied']) ?></strong></div>
+            <div class="settings-info-row"><span>Last run</span><strong><?= htmlspecialchars($backup_settings['backup_files_last_run_at'] ?? 'Never') ?></strong></div>
+            <?php if (!empty($backup_settings['backup_files_last_status'])): ?>
+                <p><?= htmlspecialchars($backup_settings['backup_files_last_status']) ?></p>
+            <?php endif; ?>
+            <?php if ($drive_files['failed']): ?>
+                <details>
+                    <summary><?= count($drive_files['failed']) ?> could not be copied</summary>
+                    <ul>
+                        <?php foreach (array_slice($drive_files['failed'], 0, 20) as $failed): ?>
+                            <li><strong><?= htmlspecialchars($failed['name'], ENT_QUOTES | ENT_SUBSTITUTE) ?></strong>: <?= htmlspecialchars($failed['error'], ENT_QUOTES | ENT_SUBSTITUTE) ?></li>
+                        <?php endforeach; ?>
+                    </ul>
+                </details>
+            <?php endif; ?>
+            <form method="POST" action="includes/settings-process.php">
+                <button type="submit" name="files_drive" value="run" class="btn btn-primary backup-full-btn"><i class="fas fa-cloud-arrow-up" aria-hidden="true"></i> Back Up Files Now</button>
             </form>
         </div>
     </div>
@@ -1815,9 +1916,14 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
         </h4>
 
         <p>
-            Download the required backup, decompress the
-            <strong>.sql.gz</strong> file, and import the resulting SQL file
-            through phpMyAdmin or MySQL command line.
+            Download the required backup. If its name ends in <strong>.enc</strong>, open it first with the backup passphrase, on any
+            computer with OpenSSL (Git Bash on Windows has it):
+        </p>
+        <code class="backup-cron">openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -in BACKUP.sql.gz.enc -out BACKUP.sql.gz</code>
+        <p>
+            Then decompress the <strong>.sql.gz</strong> file, import the SQL file through phpMyAdmin or the MySQL command line,
+            and put the "IMS Files" folders back in the same places on the server. Keep a copy of the server's
+            <strong>.env</strong> file with the passphrase: it is not in any backup, and saved keys cannot be read without it.
         </p>
     </div>
     </div>

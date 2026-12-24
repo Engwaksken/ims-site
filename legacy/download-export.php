@@ -37,6 +37,7 @@ $allowedTypes = [
     'xls' => 'application/vnd.ms-excel',
     'sql' => 'application/sql',
     'gz' => 'application/gzip',
+    'enc' => 'application/octet-stream',   // encrypted database backup
 ];
 
 if (!isset($allowedTypes[$extension])) {
@@ -46,7 +47,7 @@ if (!isset($allowedTypes[$extension])) {
 
 // Database backups contain every record (including password hashes):
 // administrators only. Other exports: staff roles.
-if ($isBackup || in_array($extension, ['sql', 'gz'], true)) {
+if ($isBackup || in_array($extension, ['sql', 'gz', 'enc'], true)) {
     check_role(['Administrator', 'IT Officer']);
 } else {
     check_role(IMS_STAFF_ROLES);

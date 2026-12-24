@@ -4,7 +4,8 @@ declare(strict_types=1);
 /**
  * IMS Backup Service
  *
- * - Creates compressed MySQL backups (.sql.gz)
+ * - Creates compressed MySQL backups (.sql.gz), encrypted (.sql.gz.enc) once a
+ *   backup passphrase is saved. How to restore: docs/ops/restore-backup.md
  * - Stores locally
  * - Optionally uploads to Google Drive using a service account
  * - Reads all configuration from system_settings
@@ -280,110 +281,106 @@ function backup_google_access_token(
     return $token;
 }
 
-function backup_upload_to_google_drive(
-    string $filePath,
-    string $folderId,
-    string $serviceAccountJson
-): array {
-    if (!is_file($filePath)) {
-        throw new RuntimeException(
-            'Backup file does not exist.'
-        );
+/** Drive folder or file ID from what an administrator pasted: the ID itself or its link. */
+function backup_drive_id(string $value): string
+{
+    $value = trim($value);
+    if (preg_match('~/(?:folders|drives|d)/([\w-]+)~', $value, $m) || preg_match('~[?&]id=([\w-]+)~', $value, $m)) {
+        return $m[1];
     }
 
-    $serviceAccount = json_decode(
-        $serviceAccountJson,
-        true
-    );
+    return (string)preg_replace('/[^\w-]/', '', $value);
+}
 
-    if (!is_array($serviceAccount)) {
-        throw new RuntimeException(
-            'Google service account JSON is invalid.'
-        );
+/** Restricted Drive location: database backups and IMS Files. Never shared with staff. */
+function backup_private_folder(mysqli $conn): string
+{
+    $folder = trim(backup_setting($conn, 'backup_google_drive_folder_id'));
+
+    return $folder !== '' ? $folder : trim(backup_setting($conn, 'backup_google_shared_drive_id'));
+}
+
+/* ---------------------------------------------------------------------
+   Encryption, in the format of the openssl command, so a backup can be
+   opened on any computer without the IMS:
+   openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -in X.enc -out X
+   --------------------------------------------------------------------- */
+
+const BACKUP_KDF_ROUNDS = 600000;
+const BACKUP_MIN_PASSPHRASE = 14;
+
+/** What is wrong with a new passphrase, or ''. */
+function backup_passphrase_problem(string $passphrase, string $again): string
+{
+    if ($passphrase !== $again) {
+        return 'The two passphrases are not the same.';
+    }
+    if (strlen($passphrase) < BACKUP_MIN_PASSPHRASE || strlen($passphrase) > 200) {
+        return 'The backup passphrase must have ' . BACKUP_MIN_PASSPHRASE . ' to 200 characters.';
+    }
+    // Other characters are typed differently from one computer to the next.
+    if (!preg_match('/\A[\x21-\x7E](?:[\x20-\x7E]*[\x21-\x7E])?\z/', $passphrase)) {
+        return 'Use only plain letters, numbers, spaces and keyboard symbols in the backup passphrase.';
     }
 
-    $token = backup_google_access_token(
-        $serviceAccount
-    );
+    return '';
+}
 
-    $metadata = [
-        'name' => basename($filePath),
-    ];
-
-    if ($folderId !== '') {
-        $metadata['parents'] = [$folderId];
+/** The saved passphrase, '' when none was set. One that cannot be read stops the backup. */
+function backup_passphrase(mysqli $conn): string
+{
+    $passphrase = backup_setting($conn, 'backup_encryption_passphrase');
+    if ($passphrase === '') {
+        $res = $conn->query("SELECT 1 FROM system_settings WHERE setting_key = 'backup_encryption_passphrase' AND setting_value <> ''");
+        if (!$res || $res->num_rows > 0) {
+            throw new RuntimeException('The saved backup passphrase could not be read (was APP_KEY changed?). Enter it again under Settings > Backup.');
+        }
     }
 
-    $boundary =
-        'ims_backup_'
-        . bin2hex(random_bytes(12));
+    return $passphrase;
+}
 
-    $body =
-        '--' . $boundary . "\r\n"
-        . "Content-Type: application/json; charset=UTF-8\r\n\r\n"
-        . json_encode(
-            $metadata,
-            JSON_UNESCAPED_SLASHES
-        )
-        . "\r\n"
-        . '--' . $boundary . "\r\n"
-        . "Content-Type: application/gzip\r\n\r\n"
-        . file_get_contents($filePath)
-        . "\r\n"
-        . '--' . $boundary . "--\r\n";
-
-    $url =
-        'https://www.googleapis.com/upload/drive/v3/files'
-        . '?uploadType=multipart'
-        . '&supportsAllDrives=true'
-        . '&fields=id,name,webViewLink,createdTime,size';
-
-    $curl = curl_init($url);
-
-    curl_setopt_array(
-        $curl,
-        [
-            CURLOPT_POST => true,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 120,
-            CURLOPT_HTTPHEADER => [
-                'Authorization: Bearer ' . $token,
-                'Content-Type: multipart/related; boundary=' . $boundary,
-                'Content-Length: ' . strlen($body),
-            ],
-            CURLOPT_POSTFIELDS => $body,
-        ]
-    );
-
-    $response = curl_exec($curl);
-    $httpCode = (int)curl_getinfo(
-        $curl,
-        CURLINFO_HTTP_CODE
-    );
-
-    $curlError = curl_error($curl);
-
-    curl_close($curl);
-
-    if ($response === false || $httpCode < 200 || $httpCode >= 300) {
-        throw new RuntimeException(
-            'Google Drive upload failed. '
-            . ($curlError !== '' ? $curlError : (string)$response)
-        );
+function backup_encrypt_file(string $source, string $destination, string $passphrase): void
+{
+    if (!function_exists('openssl_encrypt')) {
+        throw new RuntimeException('OpenSSL extension is required to encrypt backups.');
     }
+    $salt = random_bytes(8);
+    $keys = hash_pbkdf2('sha256', $passphrase, $salt, BACKUP_KDF_ROUNDS, 48, true);
+    $key = substr($keys, 0, 32);
+    $iv = substr($keys, 32);
 
-    $decoded = json_decode(
-        (string)$response,
-        true
-    );
-
-    if (!is_array($decoded)) {
-        throw new RuntimeException(
-            'Google Drive returned an invalid response.'
-        );
+    $in = fopen($source, 'rb');
+    $out = fopen($destination, 'wb');
+    try {
+        $ok = $in && $out && fwrite($out, 'Salted__' . $salt) === 16;
+        $chunk = $ok ? (string)stream_get_contents($in, 1048576) : '';
+        while ($ok) {
+            // Only the last piece is padded; each piece continues from the one before.
+            $next = stream_get_contents($in, 1048576);
+            $ok = $next !== false;
+            $last = $next === '' || $next === false;
+            $cipher = $ok ? openssl_encrypt($chunk, 'aes-256-cbc', $key, OPENSSL_RAW_DATA | ($last ? 0 : OPENSSL_ZERO_PADDING), $iv) : false;
+            $ok = $cipher !== false && fwrite($out, $cipher) === strlen($cipher);
+            if ($last || !$ok) {
+                break;
+            }
+            $iv = substr($cipher, -16);
+            $chunk = $next;
+        }
+        $ok = $ok && fflush($out);
+    } finally {
+        if ($in) {
+            fclose($in);
+        }
+        if ($out) {
+            fclose($out);
+        }
     }
-
-    return $decoded;
+    if (!$ok) {
+        @unlink($destination);
+        throw new RuntimeException('Could not encrypt the database backup.');
+    }
 }
 
 function backup_create_database_dump(
@@ -402,49 +399,43 @@ function backup_create_database_dump(
         );
     }
 
-    $command =
-        'mysqldump'
-        . ' --single-transaction'
-        . ' --quick'
-        . ' --skip-lock-tables'
-        . ' --user='
-        . escapeshellarg(DB_USER)
-        . ' --password='
-        . escapeshellarg(DB_PASS)
-        . ' --host='
-        . escapeshellarg(DB_HOST)
-        . ' '
-        . escapeshellarg(DB_NAME)
-        . ' > '
-        . escapeshellarg($sqlFile)
-        . ' 2>&1';
-
-    $output = [];
-    $returnCode = 1;
-
-    exec(
-        $command,
-        $output,
-        $returnCode
-    );
-
-    if (
-        $returnCode !== 0
-        ||
-        !is_file($sqlFile)
-        ||
-        filesize($sqlFile) < 1
-    ) {
-        @unlink($sqlFile);
-
-        throw new RuntimeException(
-            'mysqldump failed: '
-            . implode(
-                PHP_EOL,
-                $output
-            )
-        );
+    // The password goes in a private file, not on the command line where other
+    // programs on the server can see it; warnings go to their own file, because
+    // one inside the SQL would stop a restore.
+    $optionsFile = tempnam(sys_get_temp_dir(), 'ims');
+    $errorFile = tempnam(sys_get_temp_dir(), 'ims');
+    if ($optionsFile === false || $errorFile === false) {
+        throw new RuntimeException('Could not create the temporary files for the backup.');
     }
+    $returnCode = 1;
+    $problem = '';
+    try {
+        @chmod($optionsFile, 0600);
+        $quote = static fn(string $value): string => '"' . addcslashes($value, "\\\"") . '"';
+        $options = "[client]\nuser=" . $quote((string)DB_USER) . "\npassword=" . $quote((string)DB_PASS)
+            . "\nhost=" . $quote((string)DB_HOST) . "\nport=" . (int)DB_PORT . "\n";
+        if (file_put_contents($optionsFile, $options) !== strlen($options)) {
+            throw new RuntimeException('Could not write the temporary files for the backup.');
+        }
+        $command = 'mysqldump --defaults-extra-file=' . escapeshellarg($optionsFile)
+            . ' --single-transaction --quick --skip-lock-tables --default-character-set=utf8mb4 '
+            . escapeshellarg(DB_NAME)
+            . ' > ' . escapeshellarg($sqlFile)
+            . ' 2> ' . escapeshellarg($errorFile);
+        $output = [];
+        exec($command, $output, $returnCode);
+        $problem = trim((string)file_get_contents($errorFile));
+    } finally {
+        @unlink($optionsFile);
+        @unlink($errorFile);
+    }
+
+    clearstatcache(true, $sqlFile);
+    if ($returnCode !== 0 || !is_file($sqlFile) || filesize($sqlFile) < 1) {
+        @unlink($sqlFile);
+        throw new RuntimeException('mysqldump failed: ' . ($problem !== '' ? mb_substr($problem, 0, 500) : 'no output'));
+    }
+    @chmod($sqlFile, 0600);
 
     if (!function_exists('gzopen')) {
         @unlink($sqlFile);
@@ -499,10 +490,14 @@ function backup_create_database_dump(
         }
 
         if ($chunk !== '') {
-            gzwrite(
-                $outputHandle,
-                $chunk
-            );
+            if (gzwrite($outputHandle, $chunk) !== strlen($chunk)) {
+                fclose($input);
+                gzclose($outputHandle);
+                @unlink($sqlFile);
+                @unlink($destinationFile);
+
+                throw new RuntimeException('Could not write the backup. Is the server disk full?');
+            }
         }
     }
 
@@ -531,10 +526,10 @@ function backup_cleanup_local(
         $retentionCount
     );
 
-    $files = glob(
-        rtrim($directory, '/\\')
-        . '/backup_*.sql.gz'
-    ) ?: [];
+    $files = array_merge(
+        glob(rtrim($directory, '/\\') . '/backup_*.sql.gz') ?: [],
+        glob(rtrim($directory, '/\\') . '/backup_*.sql.gz.enc') ?: []
+    );
 
     usort(
         $files,
@@ -611,9 +606,21 @@ function backup_run(
         . '/'
         . $fileName;
 
+    $passphrase = backup_passphrase($conn);   // checked first: never fall back to a readable copy
+
     backup_create_database_dump(
         $filePath
     );
+
+    if ($passphrase !== '') {
+        try {
+            backup_encrypt_file($filePath, $filePath . '.enc', $passphrase);
+        } finally {
+            @unlink($filePath);
+        }
+        $filePath .= '.enc';
+        $fileName .= '.enc';
+    }
 
     $storage =
         backup_setting(
@@ -631,31 +638,27 @@ function backup_run(
             true
         )
     ) {
-        $folderId = trim(
-            backup_setting(
-                $conn,
-                'backup_google_drive_folder_id'
-            )
-        );
-
-        $serviceJson =
-            backup_setting(
-                $conn,
-                'backup_google_service_account_json'
-            );
-
-        if ($serviceJson === '') {
-            throw new RuntimeException(
-                'Google Drive backup is selected but service account JSON is not configured.'
-            );
+        require_once __DIR__ . '/documents-drive-backup.php';
+        try {
+            $folderId = backup_private_folder($conn);
+            if ($folderId === '') {
+                throw new RuntimeException('Google Drive backup is selected but no Drive Folder ID is set.');
+            }
+            ddb_require_separate($conn);
+            $driveResult = [
+                'id' => ddb_upload($conn, $filePath, $passphrase !== '' ? 'application/octet-stream' : 'application/gzip', $fileName, $folderId, ''),
+            ];
+        } catch (Throwable $e) {
+            // Tried again every 15 minutes: keep only the newest attempt here, so
+            // copies neither fill the disk nor push out the older local backups.
+            $earlier = basename(backup_setting($conn, 'backup_not_uploaded'));
+            if (preg_match('/^backup_[\w-]+\.sql\.gz(\.enc)?$/', $earlier) && $earlier !== $fileName) {
+                @unlink($exportsDir . '/' . $earlier);
+            }
+            backup_setting_save($conn, 'backup_not_uploaded', $fileName, $userId);
+            throw $e;
         }
-
-        $driveResult =
-            backup_upload_to_google_drive(
-                $filePath,
-                $folderId,
-                $serviceJson
-            );
+        backup_setting_save($conn, 'backup_not_uploaded', '', $userId);
     }
 
     /*
@@ -663,21 +666,11 @@ function backup_run(
      */
     if ($storage === 'google_drive') {
         @unlink($filePath);
-    } else {
-        $retentionCount = max(
-            1,
-            (int)backup_setting(
-                $conn,
-                'backup_retention_count',
-                '14'
-            )
-        );
-
-        backup_cleanup_local(
-            $exportsDir,
-            $retentionCount
-        );
     }
+    backup_cleanup_local(
+        $exportsDir,
+        max(1, (int)backup_setting($conn, 'backup_retention_count', '14'))
+    );
 
     backup_setting_save(
         $conn,
@@ -724,6 +717,7 @@ function backup_run(
             : '',
         'storage' => $storage,
         'google_drive' => $driveResult,
+        'encrypted' => $passphrase !== '',
     ];
 }
 

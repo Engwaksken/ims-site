@@ -8,8 +8,9 @@ declare(strict_types=1);
  * Run this file from cPanel cron every 15 minutes.
  *
  * The runner decides whether a backup is due based on Settings > Backup.
- * New and changed documents go to Google Drive on every run when that is
- * switched on (documents-drive-backup.php), whatever the database schedule.
+ * New and changed documents and uploaded files go to Google Drive on every run
+ * when that is switched on (documents-drive-backup.php, files-drive-backup.php),
+ * whatever the database schedule.
  */
 
 /*
@@ -38,6 +39,7 @@ if (PHP_SAPI !== 'cli' && PHP_SAPI !== 'phpdbg') {
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/backup-service.php';
 require_once __DIR__ . '/documents-drive-backup.php';
+require_once __DIR__ . '/files-drive-backup.php';
 
 if (!isset($conn) || !($conn instanceof mysqli)) {
     fwrite(
@@ -89,14 +91,27 @@ try {
     $exitCode = 1;
 }
 
-// Documents library to Google Drive (a failed database backup does not stop it).
+// Documents library, then uploaded files, to Google Drive. One failing does not
+// stop the next. Together they must end before the next run, 15 minutes later.
+$driveSeconds = PHP_SAPI === 'cli' || PHP_SAPI === 'phpdbg' ? 780 : 60;
+$driveStarted = time();
 try {
     if (ddb_enabled($conn)) {
-        $documents = ddb_run($conn, PHP_SAPI === 'cli' || PHP_SAPI === 'phpdbg' ? 780 : 60);
+        $documents = ddb_run($conn, fdb_enabled($conn) ? intdiv($driveSeconds, 2) : $driveSeconds);
         echo 'Documents to Google Drive: ' . $documents['message'] . "\n";
     }
 } catch (Throwable $e) {
     fwrite(STDERR, 'Documents backup failed: ' . $e->getMessage() . "\n");
+    $exitCode = 1;
+}
+
+try {
+    if (fdb_enabled($conn)) {
+        $files = fdb_run($conn, max(20, $driveSeconds - (time() - $driveStarted)));
+        echo 'Uploaded files to Google Drive: ' . $files['message'] . "\n";
+    }
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Uploaded files backup failed: ' . $e->getMessage() . "\n");
     $exitCode = 1;
 }
 
