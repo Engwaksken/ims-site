@@ -727,7 +727,7 @@ $entityIcon  = strtolower($entityType) === 'project' ? 'fa-project-diagram' : 'f
                 </div>
             <?php else: ?>
                 <div class="table-wrap">
-                    <table class="deliverables-table">
+                    <table class="deliverables-table"<?= sd_list('deliverable') ?>>
                         <thead>
                             <tr>
                                 <th>Deliverable</th>
@@ -747,7 +747,7 @@ $entityIcon  = strtolower($entityType) === 'project' ? 'fa-project-diagram' : 'f
                             $dBudget   = (float)($deliverable['budget_allocation'] ?? 0);
                             $dActual   = (float)($deliverable['actual_cost'] ?? 0);
                             ?>
-                            <tr>
+                            <tr<?= sd_row('deliverable', $deliverable) ?>>
                                 <td>
                                     <div class="deliverable-title">
                                         <?= h($deliverable['deliverable_title'] ?? 'Untitled Deliverable') ?>

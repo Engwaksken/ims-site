@@ -258,7 +258,7 @@ function fmt_date(?string $d): string {
             </div>
             <?php else: ?>
             <div class="table-responsive">
-            <table class="table">
+            <table class="table"<?= sd_list('appraisal') ?>>
                 <thead>
                     <tr>
                         <th class="ap-index">#</th>
@@ -273,7 +273,7 @@ function fmt_date(?string $d): string {
                 </thead>
                 <tbody>
                 <?php foreach ($appraisals as $i => $ap): ?>
-                <tr>
+                <tr<?= sd_row('appraisal', $ap) ?>>
                     <td class="ap-index"><?php echo $i+1; ?></td>
                     <td>
                         <div class="ap-title">
@@ -351,7 +351,7 @@ function fmt_date(?string $d): string {
             </div>
             <?php else: ?>
             <div class="table-responsive">
-            <table class="table">
+            <table class="table"<?= sd_list('activity_plan') ?>>
                 <thead>
                     <tr>
                         <th class="ap-index">#</th>
@@ -367,7 +367,7 @@ function fmt_date(?string $d): string {
                 </thead>
                 <tbody>
                 <?php foreach ($activities as $i => $act): ?>
-                <tr>
+                <tr<?= sd_row('activity_plan', $act) ?>>
                     <td class="ap-index"><?php echo $i+1; ?></td>
                     <td>
                         <div class="ap-title"><?php echo htmlspecialchars($act['plan_title']); ?></div>
@@ -450,7 +450,7 @@ function fmt_date(?string $d): string {
             </div>
             <?php else: ?>
             <div class="table-responsive">
-            <table class="table">
+            <table class="table"<?= sd_list('competency') ?>>
                 <thead>
                     <tr>
                         <th class="ap-index">#</th>
@@ -477,7 +477,7 @@ function fmt_date(?string $d): string {
                     $gap  = $circ - $dash;
                     $ring_class = $pct >= 100 ? 'ap-ring-done' : ($pct >= 50 ? 'ap-ring-mid' : 'ap-ring-low');
                 ?>
-                <tr>
+                <tr<?= sd_row('competency', $bc) ?>>
                     <td class="ap-index"><?php echo $i+1; ?></td>
                     <td>
                         <div class="ap-title">

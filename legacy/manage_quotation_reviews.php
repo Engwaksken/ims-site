@@ -652,7 +652,7 @@ $stmt->close();
     <div id="tab-comments" class="tab-panel" role="tabpanel">
         <div class="panel">
             <div class="panel-body table-wrap">
-                <table class="table">
+                <table class="table"<?= sd_list('quotation_review') ?>>
                     <thead>
                     <tr>
                         <th>Reviewer</th>
@@ -669,7 +669,7 @@ $stmt->close();
                     <?php endif; ?>
 
                     <?php foreach ($allReviews as $review): ?>
-                        <tr>
+                        <tr<?= sd_row('quotation_review', $review) ?>>
                             <td><?= e($review['full_name']) ?></td>
                             <td><?= e($review['supplier_name']) ?></td>
                             <td><?= number_format((int)$review['score']) ?>%</td>

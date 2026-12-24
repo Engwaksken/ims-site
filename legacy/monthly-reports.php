@@ -253,11 +253,11 @@ include 'includes/header.php';
                 <div class="empty-state"><i class="fas fa-file-circle-plus" aria-hidden="true"></i><p>You have not written a monthly report yet.</p></div>
             <?php else: ?>
                 <div class="table-responsive">
-                    <table class="table table-stack hr-table">
+                    <table class="table table-stack hr-table"<?= sd_list('monthly_report') ?>>
                         <thead><tr><th>Month</th><th>Status</th><th>Supervisor</th><th>Submitted</th><th>Reviewed</th><th></th></tr></thead>
                         <tbody>
                         <?php foreach ($mine as $r): ?>
-                            <tr>
+                            <tr<?= sd_row('monthly_report', $r) ?>>
                                 <td data-label="Month"><strong><?= $e(mr_period_label((string)$r['period'])) ?></strong></td>
                                 <td data-label="Status"><?= $badge((string)$r['status']) ?></td>
                                 <td data-label="Supervisor"><?= $e($r['supervisor_name'] ?: '-') ?></td>
@@ -406,11 +406,11 @@ include 'includes/header.php';
                 <div class="empty-state"><i class="fas fa-mug-hot" aria-hidden="true"></i><p>No monthly reports are waiting for you.</p></div>
             <?php else: ?>
                 <div class="table-responsive">
-                    <table class="table table-stack hr-table">
+                    <table class="table table-stack hr-table"<?= sd_list('monthly_report') ?>>
                         <thead><tr><th>Staff</th><th>Month</th><th>Submitted</th><th></th></tr></thead>
                         <tbody>
                         <?php foreach ($waiting as $r): ?>
-                            <tr>
+                            <tr<?= sd_row('monthly_report', $r) ?>>
                                 <td data-label="Staff"><strong><?= $e($r['user_name']) ?></strong><div class="hr-muted"><?= $e(trim(($r['job_title'] ?: '') . ($r['department_name'] ? ' | ' . $r['department_name'] : ''), ' |')) ?></div></td>
                                 <td data-label="Month"><?= $e(mr_period_label((string)$r['period'])) ?></td>
                                 <td data-label="Submitted"><?= $e($fmtDate($r['submitted_at'])) ?></td>
@@ -453,13 +453,13 @@ include 'includes/header.php';
                 <div class="empty-state"><i class="fas fa-users" aria-hidden="true"></i><p><?= $scope === 'team' ? 'Nobody is assigned to you as supervisor yet.' : 'No staff found.' ?></p></div>
             <?php else: ?>
                 <div class="table-responsive">
-                    <table class="table table-stack hr-table">
+                    <table class="table table-stack hr-table"<?= sd_list('monthly_report') ?>>
                         <thead><tr><th>Staff</th><th>Department</th><th>Supervisor</th><th>Status</th><th>Submitted</th><th></th></tr></thead>
                         <tbody>
                         <?php foreach ($people as $p):
                             $r = $monthReports[(int)$p['user_id']] ?? null;
                             $st = $r['status'] ?? 'Not started'; ?>
-                            <tr>
+                            <tr<?= sd_row('monthly_report', $r ?? 0) ?>>
                                 <td data-label="Staff"><strong><?= $e($p['name']) ?></strong><?php if (!empty($p['job_title'])): ?><div class="hr-muted"><?= $e($p['job_title']) ?></div><?php endif; ?></td>
                                 <td data-label="Department"><?= $e($p['department_name'] ?: '-') ?></td>
                                 <td data-label="Supervisor"><?= $p['supervisor_name'] ? $e($p['supervisor_name']) : '<span class="hr-muted">None assigned</span>' ?></td>

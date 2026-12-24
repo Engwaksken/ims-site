@@ -16,7 +16,14 @@
  * Each selected row is deleted with one request to that handler, one after
  * another. The page then reloads and reports how many rows really went
  * (rows still present after the reload were refused by the server).
- * "Select all" picks the rows on screen (current page and filter).
+ * "Select all" picks the rows on screen (current page and filter); with more
+ * pages in the table, the bar also offers to select every row that matches.
+ *
+ * More options:
+ *   data-bulk-delete-batch     the handler takes many IDs at once (field "ids") and
+ *                              answers with JSON: super-delete.php, for Super Admins
+ *   data-bulk-use="selector"   use the tick boxes the rows already have
+ *   on a list of cards instead of a <table>: each [data-row-id] gets a tick box
  */
 (function () {
     'use strict';
@@ -35,6 +42,13 @@
         return !(row.classList.contains('pg-hidden') || row.classList.contains('stat-filter-hidden') || row.hidden || row.style.display === 'none');
     }
 
+    /** On another page of the table, but not filtered out. */
+    function rowMatches(row) {
+        // main.js pages tables with display:none and marks the rows its search found.
+        var paged = row.dataset.tableSearchMatch === 'true' && row.dataset.tableInitiallyHidden !== 'true';
+        return !(row.classList.contains('stat-filter-hidden') || row.hidden || (row.style.display === 'none' && !paged));
+    }
+
     function popupConfirm(msg, opts) {
         return window.hrConfirm ? window.hrConfirm(msg, opts) : Promise.resolve(window.confirm(msg));
     }
@@ -51,31 +65,53 @@
         try { fields = JSON.parse(table.getAttribute('data-bulk-delete-fields') || '{}'); } catch (e) { fields = {}; }
         var l = labels(table);
         // This table's own rows only (not rows of tables nested inside a cell).
+        var isTable = table.tagName === 'TABLE';
+        var batch = table.hasAttribute('data-bulk-delete-batch');
+        var use = table.getAttribute('data-bulk-use');
         var rows = [];
-        Array.prototype.forEach.call(table.tBodies, function (tb) { rows = rows.concat(Array.prototype.slice.call(tb.rows)); });
+        if (isTable) Array.prototype.forEach.call(table.tBodies, function (tb) { rows = rows.concat(Array.prototype.slice.call(tb.rows)); });
+        else rows = Array.prototype.slice.call(table.querySelectorAll('[data-row-id]'));
         var deletable = rows.filter(function (r) { return r.hasAttribute('data-row-id'); });
         if (!url || !deletable.length) return;
 
+        var box = function (r) {
+            return '<input type="checkbox" class="bd-sel" value="' + String(r.getAttribute('data-row-id')).replace(/"/g, '') + '" aria-label="Select this ' + l.one + '">';
+        };
+        if (use) {
+            deletable.forEach(function (r) {
+                var own = r.querySelector(use);
+                if (own) { own.classList.add('bd-sel'); own.dataset.bdId = r.getAttribute('data-row-id'); }
+            });
+        } else if (!isTable) {
+            deletable.forEach(function (r) {
+                var tick = document.createElement('label');
+                tick.className = 'bd-tick';
+                tick.innerHTML = box(r) + ' <span>Select</span>';
+                var into = r.tagName === 'DETAILS' ? r.querySelector('summary') : r;   // the rest can be folded away
+                into.insertBefore(tick, into.firstChild);
+            });
+        }
+
         // Checkbox column (header + every body row, so columns stay aligned).
-        var headRow = table.tHead && table.tHead.rows[0];
+        var headRow = isTable && !use && table.tHead && table.tHead.rows[0];
         if (headRow) {
             var th = document.createElement('th');
             th.className = 'bd-col';
             th.innerHTML = '<input type="checkbox" class="bd-all" aria-label="Select all ' + l.many + ' on this page">';
             headRow.insertBefore(th, headRow.firstElementChild);
         }
-        rows.forEach(function (r) {
+        if (isTable && !use) rows.forEach(function (r) {
             var td = document.createElement('td');
             td.className = 'bd-col';
             td.setAttribute('data-label', 'Select');
             var single = r.cells.length === 1 && r.cells[0].colSpan > 1;
             if (single) { r.cells[0].colSpan += 1; return; }
             if (r.hasAttribute('data-row-id')) {
-                td.innerHTML = '<input type="checkbox" class="bd-sel" value="' + String(r.getAttribute('data-row-id')).replace(/"/g, '') + '" aria-label="Select this ' + l.one + '">';
+                td.innerHTML = box(r);
             }
             r.insertBefore(td, r.firstElementChild);
         });
-        Array.prototype.forEach.call(table.tFoot ? table.tFoot.rows : [], function (r) {
+        Array.prototype.forEach.call(isTable && !use && table.tFoot ? table.tFoot.rows : [], function (r) {
             if (r.firstElementChild) r.firstElementChild.colSpan = (r.firstElementChild.colSpan || 1) + 1;
         });
 
@@ -84,19 +120,25 @@
         bar.className = 'bd-bar';
         bar.hidden = true;
         bar.innerHTML = '<span class="bd-count"></span>'
+            + '<button type="button" class="btn btn-sm btn-secondary bd-every"></button>'
             + '<button type="button" class="btn btn-sm btn-secondary bd-clear">Clear selection</button>'
             + '<button type="button" class="btn btn-sm btn-danger bd-go"><i class="fas fa-trash" aria-hidden="true"></i> Delete selected</button>';
         var anchor = table.closest('.table-responsive, .table-wrap, [class*="table-wrap"]') || table;
         anchor.parentNode.insertBefore(bar, anchor.nextSibling);
 
-        var boxes = function () { return Array.prototype.slice.call(table.querySelectorAll('input.bd-sel')); };
+        // The row (or card) a tick box belongs to.
+        var rowOf = function (b) {
+            return b.closest('[data-row-id]') || b.closest('tr');
+        };
+        var idOf = function (b) { return b.dataset.bdId || b.value; };
+        var boxes = function () { return Array.prototype.slice.call(table.querySelectorAll('input.bd-sel:not(:disabled)')); };
         var picked = function () { return boxes().filter(function (b) { return b.checked; }); };
         var last = null;
 
         function refresh() {
-            var all = boxes().filter(function (b) { return rowVisible(b.closest('tr')); });
+            var all = boxes().filter(function (b) { return rowVisible(rowOf(b)); });
             var sel = picked();
-            boxes().forEach(function (b) { b.closest('tr').classList.toggle('is-selected', b.checked); });
+            boxes().forEach(function (b) { rowOf(b).classList.toggle('is-selected', b.checked); });
             var head = table.querySelector('.bd-all');
             if (head) {
                 var onScreen = all.filter(function (b) { return b.checked; }).length;
@@ -105,6 +147,10 @@
             }
             bar.hidden = sel.length === 0;
             bar.querySelector('.bd-count').textContent = plural(sel.length, l) + ' selected';
+            var matching = boxes().filter(function (b) { return rowMatches(rowOf(b)); });
+            var every = bar.querySelector('.bd-every');
+            every.hidden = matching.every(function (b) { return b.checked; });
+            every.textContent = 'Select all ' + matching.length;
         }
 
         table.addEventListener('click', function (e) {
@@ -113,15 +159,21 @@
             var list = boxes();
             if (e.shiftKey && last && last !== b) {
                 var a = list.indexOf(last), z = list.indexOf(b);
-                list.slice(Math.min(a, z), Math.max(a, z) + 1).forEach(function (x) { if (rowVisible(x.closest('tr'))) x.checked = b.checked; });
+                list.slice(Math.min(a, z), Math.max(a, z) + 1).forEach(function (x) { if (rowVisible(rowOf(x))) x.checked = b.checked; });
             }
             last = b;
         });
         table.addEventListener('change', function (e) {
             if (e.target.matches('.bd-all')) {
-                boxes().forEach(function (b) { if (rowVisible(b.closest('tr'))) b.checked = e.target.checked; });
+                boxes().forEach(function (b) { if (rowVisible(rowOf(b))) b.checked = e.target.checked; });
             }
             if (e.target.matches('.bd-all, .bd-sel')) refresh();
+        });
+        // The page's own "select all" ticks boxes without telling us.
+        if (use) document.addEventListener('change', function () { setTimeout(refresh, 0); });
+        bar.querySelector('.bd-every').addEventListener('click', function () {
+            boxes().forEach(function (b) { if (rowMatches(rowOf(b))) b.checked = true; });
+            refresh();
         });
         bar.querySelector('.bd-clear').addEventListener('click', function () {
             boxes().forEach(function (b) { b.checked = false; });
@@ -129,12 +181,12 @@
         });
 
         bar.querySelector('.bd-go').addEventListener('click', function () {
-            var ids = picked().map(function (b) { return b.value; });
+            var ids = picked().map(idOf);
             if (!ids.length) return;
             popupConfirm('Delete ' + plural(ids.length, l) + '? This cannot be undone.', {
                 title: 'Delete ' + (ids.length === 1 ? l.one : l.many), okText: 'Delete ' + ids.length, danger: true,
             }).then(function (yes) {
-                if (yes) run(ids);
+                if (yes) (batch ? runBatches : run)(ids);
             });
         });
 
@@ -161,6 +213,41 @@
             return fetch(url, { method: 'POST', body: body, credentials: 'same-origin' });
         }
 
+        function finish(ids, failed, reasons) {
+            try {
+                sessionStorage.setItem(STORE, JSON.stringify({ path: location.pathname + location.search, ids: ids, one: l.one, many: l.many, failed: failed, reasons: reasons }));
+            } catch (e) { /* ignore */ }
+            window.location.reload();
+        }
+
+        function runBatches(ids) {
+            var go = bar.querySelector('.bd-go');
+            go.disabled = bar.querySelector('.bd-clear').disabled = bar.querySelector('.bd-every').disabled = true;
+            var reasons = {}, refused = 0;
+            var next = function (i) {
+                if (i >= ids.length) return finish(ids, refused, reasons);
+                go.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Deleting ' + Math.min(i + 50, ids.length) + ' of ' + ids.length + '...';
+                var body = new FormData();
+                Object.keys(fields).forEach(function (k) { body.append(k, fields[k]); });
+                body.append('ids', ids.slice(i, i + 50).join(','));
+                body.append('csrf_token', token);
+                fetch(url, { method: 'POST', body: body, credentials: 'same-origin' }).then(function (res) {
+                    return res.json().catch(function () { return { error: 'The server did not answer properly.' }; });
+                }).catch(function () { return { error: 'The connection was lost.' }; }).then(function (answer) {
+                    if (answer.error) {   // nothing more would work: stop here
+                        reasons[answer.error] = ids.length - i;
+                        return finish(ids, refused + ids.length - i, reasons);
+                    }
+                    Object.keys(answer.refused || {}).forEach(function (id) {
+                        refused++;
+                        reasons[answer.refused[id]] = (reasons[answer.refused[id]] || 0) + 1;
+                    });
+                    next(i + 50);
+                });
+            };
+            next(0);
+        }
+
         function run(ids) {
             var go = bar.querySelector('.bd-go');
             go.disabled = true;
@@ -168,10 +255,7 @@
             var done = 0, failed = 0;
             var next = function (i) {
                 if (i >= ids.length) {
-                    try {
-                        sessionStorage.setItem(STORE, JSON.stringify({ path: location.pathname + location.search, ids: ids, one: l.one, many: l.many, failed: failed }));
-                    } catch (e) { /* ignore */ }
-                    window.location.reload();
+                    finish(ids, failed, null);
                     return;
                 }
                 go.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Deleting ' + (i + 1) + ' of ' + ids.length + '...';
@@ -194,17 +278,20 @@
         try { info = JSON.parse(raw); } catch (e) { return; }
         if (!info || info.path !== location.pathname + location.search) return;
         var present = {};
-        Array.prototype.forEach.call(document.querySelectorAll('[data-bulk-delete] tr[data-row-id]'), function (r) { present[r.getAttribute('data-row-id')] = true; });
+        if (!info.reasons) Array.prototype.forEach.call(document.querySelectorAll('[data-bulk-delete] tr[data-row-id]'), function (r) { present[r.getAttribute('data-row-id')] = true; });
         var kept = info.ids.filter(function (id) { return present[id]; }).length;
+        if (info.reasons) kept = info.failed;
         var gone = info.ids.length - kept;
         var l = { one: info.one, many: info.many };
         var msg = plural(gone, l) + ' deleted.';
-        if (kept) msg += '\n' + plural(kept, l) + ' could not be deleted: still in use, not permitted, or refused. Open one to see why.';
+        if (info.reasons) {
+            Object.keys(info.reasons).forEach(function (why) { msg += '\n' + info.reasons[why] + ' not deleted: ' + why.replace(/\.$/, '') + '.'; });
+        } else if (kept) msg += '\n' + plural(kept, l) + ' could not be deleted: still in use, not permitted, or refused. Open one to see why.';
         popupAlert(msg, { title: kept ? 'Some ' + l.many + ' were not deleted' : 'Deleted' });
     }
 
     function init() {
-        Array.prototype.forEach.call(main.querySelectorAll('table[data-bulk-delete]'), setup);
+        Array.prototype.forEach.call(main.querySelectorAll('[data-bulk-delete]'), setup);
         report();
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

@@ -624,11 +624,11 @@ include 'includes/header.php';
             $badges = ['Active' => 'badge-success', 'In-Active' => 'badge-danger'];
         ?>
             <div class="table-responsive">
-                <table class="table">
+                <table class="table"<?php if ($canDelete): ?> data-bulk-delete="enterprise-data" data-bulk-delete-fields='{"action":"delete","record_id":"{id}"}' data-bulk-delete-label="record|records"<?php endif; ?>>
                     <thead><tr><th>Company and project</th><th>Region</th><th>Sector</th><th>Stage</th><th class="ed-num">Revenue (USD)</th><th class="ed-num">Full-time</th><th class="ed-num">Part-time</th><th class="ed-num">Finance (USD)</th><th>Status</th><th>Actions</th></tr></thead>
                     <tbody>
                     <?php foreach ($records as $r): ?>
-                        <tr>
+                        <tr<?= $canDelete ? ' data-row-id="' . (int)$r['record_id'] . '"' : '' ?>>
                             <td class="ed-company"><a href="enterprise-data?view=edit&amp;id=<?= (int)$r['record_id'] ?>"><strong><?= $esc($r['company_name']) ?></strong></a><div class="cell-muted"><?= $esc($r['program_name'] . ($r['location'] !== null ? ', ' . $r['location'] : '')) ?></div></td>
                             <td><?= $esc($r['region'] ?? '-') ?></td>
                             <td><?= $esc($r['sector'] ?? '-') ?></td>

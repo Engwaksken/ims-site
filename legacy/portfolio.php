@@ -169,11 +169,11 @@ include 'includes/header.php';
         <div class="card-header"><h3><i class="fas fa-list-check" aria-hidden="true"></i> Follow-ups assigned to you <span class="badge"><?= count($myFollowups) ?></span></h3></div>
         <div class="card-body">
             <div class="table-responsive">
-                <table class="table table-stack hr-table">
+                <table class="table table-stack hr-table"<?= sd_list('followup') ?>>
                     <thead><tr><th>Follow-up</th><th>Project / program</th><th>Due</th><th>From</th><th></th></tr></thead>
                     <tbody>
                     <?php foreach ($myFollowups as $f): $ent = $all[pf_key((string)$f['entity_type'], (int)$f['entity_id'])] ?? pf_entity($conn, (string)$f['entity_type'], (int)$f['entity_id']); ?>
-                        <tr>
+                        <tr<?= sd_row('followup', $f) ?>>
                             <td data-label="Follow-up"><strong><?= $e($f['title']) ?></strong></td>
                             <td data-label="Project / program"><?= $e(trim(($ent['code'] ?? '') . ' ' . ($ent['name'] ?? ''))) ?><div class="pf-type"><?= $e($f['entity_type']) ?></div></td>
                             <td data-label="Due" class="<?= $f['due_date'] && $f['due_date'] < $today ? 'pf-overdue' : '' ?>"><?= $f['due_date'] ? $e(date('j M Y', strtotime((string)$f['due_date']))) : '-' ?></td>

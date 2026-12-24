@@ -149,7 +149,7 @@ $scoreFields = [
             </div>
 
             <div class="table-wrap">
-                <table class="table">
+                <table class="table"<?= sd_list('field_visit') ?>>
                     <thead>
                         <tr>
                             <th>Visit Code</th>
@@ -174,7 +174,7 @@ $scoreFields = [
                         <?php else: ?>
                             <?php foreach ($visits as $visit): ?>
                                 <?php $score = (float)($visit['field_overall_score'] ?? 0); ?>
-                                <tr>
+                                <tr<?= sd_row('field_visit', $visit) ?>>
                                     <td><strong><?php echo h($visit['visit_code']); ?></strong></td>
                                     <td>
                                         <strong><?php echo h($visit['startup_name']); ?></strong>

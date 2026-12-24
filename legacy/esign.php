@@ -323,7 +323,7 @@ include 'includes/header.php';
                 </div>
             <?php else: ?>
                 <div class="table-responsive">
-                    <table class="table table-stack">
+                    <table class="table table-stack"<?= sd_list('esign') ?>>
                         <thead>
                             <tr>
                                 <th scope="col">Document</th>
@@ -339,7 +339,7 @@ include 'includes/header.php';
                             $signed = (int)$r['signed'];
                             $pct = $total > 0 ? (int)round($signed / $total * 100) : 0;
                         ?>
-                            <tr>
+                            <tr<?= sd_row('esign', $r) ?>>
                                 <td data-label="Document">
                                     <a class="esg-title" href="esign?id=<?= (int)$r['envelope_id'] ?>"><?= esg_h($r['title']) ?></a>
                                     <div class="cell-muted"><?= esg_h(esg_ref((int)$r['envelope_id'])) ?> | <?= esg_h($r['original_name']) ?><?php if ($r['due_date'] && $r['status'] === 'In Progress'): ?> | due <?= esg_h(date('j M Y', (int)strtotime((string)$r['due_date']))) ?><?php endif; ?></div>

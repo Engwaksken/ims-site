@@ -264,7 +264,7 @@ function opp_link_label(array $opp, array $lists): string
                 <button type="button" class="btn btn-soft btn-sm" data-ao-toggle="open"><i class="fas fa-expand" aria-hidden="true"></i> Expand all</button>
                 <button type="button" class="btn btn-soft btn-sm" data-ao-toggle="close"><i class="fas fa-compress" aria-hidden="true"></i> Collapse all</button>
             </div>
-            <div class="ao-list">
+            <div class="ao-list"<?= sd_list('opportunity') ?>>
             <?php foreach($opportunities as $i => $opp):
                 $status = (string)($opp['status'] ?? 'Draft');
                 $badgeMap = ['Published'=>'badge-available','Draft'=>'badge-pending','Closed'=>'badge-returned','Completed'=>'badge-purple'];
@@ -275,7 +275,7 @@ function opp_link_label(array $opp, array $lists): string
                 $preview = strip_html_preview($opp['description'] ?? '', 260);
                 $csrf = h(csrf_token());
             ?>
-                <details class="ao-item" data-status="<?= h($status) ?>" id="opp-<?= $oid ?>">
+                <details<?= sd_row('opportunity', $oid) ?> class="ao-item" data-status="<?= h($status) ?>" id="opp-<?= $oid ?>">
                     <summary class="ao-summary">
                         <span class="ao-icon"><i class="fas fa-bullhorn" aria-hidden="true"></i></span>
                         <span class="ao-title" title="<?= h($opp['opportunity_title']) ?>"><?= h($opp['opportunity_title']) ?></span>

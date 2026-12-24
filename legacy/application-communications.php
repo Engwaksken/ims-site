@@ -602,11 +602,11 @@ $opp = $opportunity_id > 0 && $ready ? acg_opportunity($conn, $opportunity_id) :
     <div class="card"><div class="card-body">
         <h3>Communications</h3>
         <?php if ($batches): ?>
-            <div class="table-responsive"><table class="table">
+            <div class="table-responsive"><table class="table"<?= sd_list('comm_batch') ?>>
                 <thead><tr><th>#</th><th>Outcome</th><th>Status</th><th>Revision</th><th>Prepared by</th><th>Updated</th><th></th></tr></thead>
                 <tbody>
                 <?php foreach ($batches as $b): ?>
-                    <tr>
+                    <tr<?= sd_row('comm_batch', $b) ?>>
                         <td><?= (int)$b['batch_id'] ?></td>
                         <td><?= h($b['outcome_status']) ?></td>
                         <td><span class="badge <?= h($STATUS_LABELS[$b['status']][1] ?? 'badge-secondary') ?>"><?= h($STATUS_LABELS[$b['status']][0] ?? $b['status']) ?></span></td>

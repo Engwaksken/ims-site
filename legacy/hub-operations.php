@@ -553,7 +553,7 @@ if (isset($_GET['edit_receipt'])) {
         
         <!-- Bookings Table -->
         <div class="table-responsive">
-            <table class="table">
+            <table class="table"<?= sd_list('space_booking') ?>>
                 <thead>
                     <tr>
                         <th>Member</th>
@@ -574,7 +574,7 @@ if (isset($_GET['edit_receipt'])) {
                         </tr>
                     <?php else: ?>
                         <?php foreach ($bookings as $booking): ?>
-                            <tr>
+                            <tr<?= sd_row('space_booking', $booking) ?>>
                                 <td>
                                     <strong><?php echo hub_e($booking['member_name'] ?? 'N/A'); ?></strong>
                                 </td>
@@ -881,7 +881,7 @@ if (isset($_GET['edit_receipt'])) {
         
         <!-- Feedback Table -->
         <div class="table-responsive">
-            <table class="table">
+            <table class="table"<?= sd_list('feedback') ?>>
                 <thead>
                     <tr>
                         <th>Member</th>
@@ -901,7 +901,7 @@ if (isset($_GET['edit_receipt'])) {
                         </tr>
                     <?php else: ?>
                         <?php foreach ($feedbacks as $feedback): ?>
-                            <tr>
+                            <tr<?= sd_row('feedback', $feedback) ?>>
                                 <td>
                                     <?php if ($feedback['is_anonymous']): ?>
                                         <em class="cell-muted">Anonymous</em>

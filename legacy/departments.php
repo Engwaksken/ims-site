@@ -151,11 +151,11 @@ Executive Office</textarea>
         <div class="card-header"><h3><i class="fas fa-list" aria-hidden="true"></i> All departments</h3></div>
         <div class="card-body">
             <div class="table-responsive">
-                <table class="table table-stack hr-table">
+                <table class="table table-stack hr-table"<?php if ($canDept): ?> data-bulk-delete="departments" data-bulk-delete-fields='{"action":"dept_delete","department_id":"{id}"}' data-bulk-delete-label="department|departments"<?php endif; ?>>
                     <thead><tr><th>Department</th><th>Head</th><th>Staff</th><th>KPIs</th><th>Actions</th></tr></thead>
                     <tbody>
                     <?php foreach ($departments as $d): ?>
-                        <tr>
+                        <tr<?= $canDept ? ' data-row-id="' . (int)$d['department_id'] . '"' : '' ?>>
                             <td data-label="Department"><strong><?= $e($d['department_name']) ?></strong><?php if (!empty($d['department_code'])): ?><span class="dept-code"><?= $e($d['department_code']) ?></span><?php endif; ?>
                                 <?php if (!empty($d['description'])): ?><div class="hr-muted"><?= $e($d['description']) ?></div><?php endif; ?></td>
                             <td data-label="Head"><?= $e($d['head_name'] ?: '-') ?></td>
@@ -204,11 +204,11 @@ Executive Office</textarea>
         <div class="card-body">
             <p class="hr-muted">Staff pick one of these for every KPI. Keep the list short and clear; the description is shown to staff as guidance.</p>
             <div class="table-responsive">
-                <table class="table table-stack hr-table">
+                <table class="table table-stack hr-table"<?php if ($canCat): ?> data-bulk-delete="departments?view=categories" data-bulk-delete-fields='{"action":"cat_delete","category_id":"{id}"}' data-bulk-delete-label="category|categories"<?php endif; ?>>
                     <thead><tr><th>Category</th><th>Guidance for staff</th><th>KPIs</th><th>Actions</th></tr></thead>
                     <tbody>
                     <?php foreach ($categories as $c): ?>
-                        <tr>
+                        <tr<?= $canCat ? ' data-row-id="' . (int)$c['category_id'] . '"' : '' ?>>
                             <td data-label="Category"><strong><?= $e($c['category_name']) ?></strong><?php if (!empty($c['category_code'])): ?><span class="dept-code"><?= $e($c['category_code']) ?></span><?php endif; ?></td>
                             <td data-label="Guidance"><?= $e($c['description'] ?? '') ?: '<span class="hr-muted">-</span>' ?></td>
                             <td data-label="KPIs"><?= (int)($c['kpi_count'] ?? 0) ?></td>

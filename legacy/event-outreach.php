@@ -358,11 +358,11 @@ include 'includes/header.php';
             <?php else: ?>
                 <p class="cell-muted"><?= count(array_filter($inviteLog, static fn($r) => !empty($r['registered']))) ?> of <?= count($inviteLog) ?> invited people have registered.</p>
                 <div class="table-responsive">
-                    <table class="table table-stack">
+                    <table class="table table-stack"<?= sd_list('event_invite') ?>>
                         <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Group</th><th scope="col">Last sent</th><th scope="col">Times</th><th scope="col">Registered</th></tr></thead>
                         <tbody>
                             <?php foreach ($inviteLog as $r): ?>
-                                <tr>
+                                <tr<?= sd_row('event_invite', $r) ?>>
                                     <td data-label="Name"><?= $h($r['full_name']) ?><?php if (!empty($r['organization'])): ?><div class="cell-muted"><?= $h($r['organization']) ?></div><?php endif; ?></td>
                                     <td data-label="Email"><?= $h($r['email']) ?></td>
                                     <td data-label="Group"><?= $h(EVO_AUDIENCES[$r['audience']] ?? $r['audience']) ?></td>

@@ -282,7 +282,7 @@ include 'includes/header.php';
     <?php else: ?>
         <div class="card">
             <div class="table-responsive">
-                <table class="table">
+                <table class="table"<?= sd_list('activity_plan') ?>>
                     <thead>
                         <tr>
                             <th>Plan</th>
@@ -302,7 +302,7 @@ include 'includes/header.php';
                         $label = status_label((string)$plan['status']);
                         $can_edit = in_array((string)$plan['status'], ['draft', 'rejected'], true);
                         ?>
-                        <tr>
+                        <tr<?= sd_row('activity_plan', $plan) ?>>
                             <td>
                                 <div class="plan-title"><?= h($plan['plan_title']) ?></div>
                                 <div class="cell-muted">

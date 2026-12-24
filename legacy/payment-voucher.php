@@ -1457,7 +1457,7 @@ body > .modal-backdrop.show { opacity: .55; }
         <div class="card-header"><h3><i class="fas fa-list" aria-hidden="true"></i> Vouchers</h3></div>
         <div class="card-body">
         <div class="table-responsive">
-        <table class="table pv-table">
+        <table class="table pv-table"<?= sd_list('voucher') ?>>
             <thead>
             <tr>
                 <th class="text-center" style="width:46px">
@@ -1492,7 +1492,7 @@ body > .modal-backdrop.show { opacity: .55; }
                     $currency = strtoupper((string)($voucher['currency'] ?? 'UGX'));
                     $id = (int)$voucher['id'];
                     ?>
-                    <tr id="voucherRow<?= $id ?>">
+                    <tr<?= sd_row('voucher', $voucher) ?> id="voucherRow<?= $id ?>">
                         <td class="text-center">
                             <input type="checkbox"
                                    class="voucher-check"

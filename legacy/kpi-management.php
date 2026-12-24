@@ -452,7 +452,7 @@ foreach ($departments as $dept) {
         </div>
         
         <!-- KPI List -->
-        <div id="kpiListTab">
+        <div id="kpiListTab"<?= sd_list('kpi') ?>>
             <?php if (empty($kpis)): ?>
                 <div class="empty-state">
                     <i class="fas fa-bullseye" aria-hidden="true"></i>
@@ -479,7 +479,7 @@ foreach ($departments as $dept) {
                     }
                     ?>
                     
-                    <div class="km-item <?php echo strtolower(str_replace(' ', '-', $kpi['status'])); ?>">
+                    <div class="km-item <?php echo strtolower(str_replace(' ', '-', $kpi['status'])); ?>"<?= sd_row('kpi', $kpi) ?>>
                         <div class="km-item-header">
                             <div class="km-item-main">
                                 <div class="km-item-title"><?php echo htmlspecialchars($kpi['kpi_title']); ?></div>

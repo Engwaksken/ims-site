@@ -1972,7 +1972,7 @@ function ac_list_page_url(
 
             <div class="table-wrap">
 
-                <table class="table">
+                <table class="table"<?= sd_list('activity') ?>>
 
                     <thead>
                         <tr>
@@ -2038,7 +2038,7 @@ function ac_list_page_url(
                                 $isCarriedOver = !empty($activity['carried_over']);
                                 ?>
 
-                                <tr class="<?= $isCarriedOver ? 'task-carried-over' : '' ?>">
+                                <tr<?= sd_row('activity', $activity) ?> class="<?= $isCarriedOver ? 'task-carried-over' : '' ?>">
 
                                     <td style="max-width:260px;">
 

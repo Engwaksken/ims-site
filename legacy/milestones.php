@@ -1498,7 +1498,7 @@ function ms_page_url(int $page): string
 
         <div class="table-wrap">
 
-            <table class="table">
+            <table class="table"<?= sd_list('milestone') ?>>
 
                 <thead>
 
@@ -1632,7 +1632,7 @@ function ms_page_url(int $page): string
                             );
                             ?>
 
-                            <tr>
+                            <tr<?= sd_row('milestone', $milestone) ?>>
 
                                 <td style="max-width:260px;">
 

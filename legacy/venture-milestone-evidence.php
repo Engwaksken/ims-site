@@ -184,7 +184,7 @@ if ($applicationId > 0) {
             </div>
 
             <div class="table-wrap">
-                <table class="table">
+                <table class="table"<?= sd_list('evidence') ?>>
                     <thead>
                         <tr>
                             <th>Milestone</th><th>Evidence</th><th>File</th><th>Review Status</th><th>Score</th><th>Reviewer Comments</th><th>Uploaded</th>
@@ -194,7 +194,7 @@ if ($applicationId > 0) {
                         <?php if (empty($evidenceRows)): ?>
                             <tr><td colspan="7" class="empty-state"><i class="fas fa-folder-open"></i><span>No evidence uploaded yet.</span></td></tr>
                         <?php else: foreach ($evidenceRows as $row): ?>
-                            <tr>
+                            <tr<?= sd_row('evidence', $row) ?>>
                                 <td><strong><?php echo h($row['milestone_title'] ?? '-'); ?></strong><br><small><?php echo h($row['startup_name'] ?? ''); ?></small></td>
                                 <td><strong><?php echo h($row['evidence_title']); ?></strong><br><small><?php echo h($row['evidence_description'] ?? ''); ?></small></td>
                                 <td><a href="<?php echo h(ims_upload_url($row['evidence_file'], true)); ?>" class="btn btn-sm btn-soft" download><i class="fas fa-download"></i> Download</a></td>

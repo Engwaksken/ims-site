@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/pwa.php';
+require_once __DIR__ . '/super-delete.php';   // sd_list(), sd_row()
 check_login();
 
 $user_name = $_SESSION['full_name'] ?? $_SESSION['username'] ?? 'User';

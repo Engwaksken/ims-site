@@ -252,7 +252,7 @@ require_once __DIR__ . '/includes/header.php';
             </div>
         </div>
     <?php else: ?>
-        <ul class="nt-list">
+        <ul class="nt-list"<?= sd_list('notification') ?>>
             <?php foreach ($ntRows as $n): ?>
                 <?php
                 $type     = isset($ntIcons[$n['type']]) ? (string)$n['type'] : 'info';
@@ -261,7 +261,7 @@ require_once __DIR__ . '/includes/header.php';
                 $refType  = trim((string)($n['reference_type'] ?? ''));
                 $refId    = (int)($n['reference_id'] ?? 0);
                 ?>
-                <li class="nt-item<?= $isUnread ? ' is-unread' : '' ?>">
+                <li<?= sd_row('notification', $n) ?> class="nt-item<?= $isUnread ? ' is-unread' : '' ?>">
                     <span class="nt-icon t-<?= h($type) ?>" aria-hidden="true"><i class="fas <?= h($ntIcons[$type]) ?>"></i></span>
                     <div class="nt-body">
                         <p class="nt-title">

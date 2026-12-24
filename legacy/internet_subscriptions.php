@@ -400,7 +400,7 @@ ims_brand_pdf($dompdf);
     <div class="card-header"><h3><i class="fas fa-list" aria-hidden="true"></i> Subscriptions</h3></div>
     <div class="card-body">
     <div class="table-responsive">
-        <table class="table" id="subsTable">
+        <table class="table" id="subsTable"<?= sd_list('internet_subscription') ?>>
             <thead>
             <tr>
                 <th>Member</th>
@@ -456,7 +456,7 @@ ims_brand_pdf($dompdf);
                 );
                 ?>
 
-                <tr data-status="<?= h($status) ?>" data-search="<?= h($searchText) ?>">
+                <tr<?= sd_row('internet_subscription', $row) ?> data-status="<?= h($status) ?>" data-search="<?= h($searchText) ?>">
                     <td>
                         <div class="member-cell">
                             <div class="member-avatar"><?= h($initials ?: '?') ?></div>

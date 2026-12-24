@@ -600,11 +600,11 @@ include 'includes/header.php';
                     <input type="hidden" name="action" value="policies_bulk">
                     <input type="hidden" name="return_view" value="policies">
                     <div class="table-responsive">
-                        <table class="table table-stack hr-table">
+                        <table class="table table-stack hr-table"<?= sd_list('policy', '.hr-sel') ?>>
                             <thead><tr><th class="hr-sel-col"><input type="checkbox" class="hr-sel-all" aria-label="Select all policies"></th><th>Policy</th><th>Category</th><th>Version</th><th>Shared</th><th>Acknowledged</th><th>Actions</th></tr></thead>
                             <tbody>
                             <?php foreach ($policies as $p): $pct = (int)$p['shared'] ? round((int)$p['acked'] / (int)$p['shared'] * 100) : 0; ?>
-                                <tr>
+                                <tr<?= sd_row('policy', $p) ?>>
                                     <td data-label="Select"><input type="checkbox" class="hr-sel" name="policy_ids[]" value="<?= (int)$p['policy_id'] ?>" aria-label="Select <?= $e($p['title']) ?>"></td>
                                     <td data-label="Policy">
                                         <a class="hr-name" href="hr-operations?view=policies&policy=<?= (int)$p['policy_id'] ?>"><?= $e($p['title']) ?></a>

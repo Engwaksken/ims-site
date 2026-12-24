@@ -438,14 +438,14 @@ include 'includes/header.php';
                     <div class="empty-state"><i class="fas fa-inbox" aria-hidden="true"></i><p>No applicants here yet. Share the job with <button type="button" class="btn btn-sm btn-soft" onclick="hrOpenEmbed(<?= $jobId ?>)">Embed &amp; share</button></p></div>
                 <?php else: ?>
                     <div class="table-responsive">
-                        <table class="table table-stack">
+                        <table class="table table-stack"<?= sd_list('job_application', '.hr-pick') ?>>
                             <thead><tr>
                                 <th><label class="sr-only" for="hrAll">Select all</label><input type="checkbox" id="hrAll"></th>
                                 <th>#</th><th>Applicant</th><th>AI score</th><th>Fit</th><th>Interview</th><th>Stage</th>
                             </tr></thead>
                             <tbody>
                             <?php foreach ($candidates as $rank => $r): ?>
-                                <tr>
+                                <tr<?= sd_row('job_application', $r) ?>>
                                     <td data-label="Select"><input type="checkbox" name="ids[]" value="<?= (int)$r['application_id'] ?>" class="hr-pick" aria-label="Select <?= $e($r['applicant_name']) ?>"></td>
                                     <td data-label="Rank"><span class="hr-rank"><?= $r['ai_score'] !== null && $r['stage'] !== 'Rejected' ? $rank + 1 : '-' ?></span></td>
                                     <td data-label="Applicant">
@@ -572,11 +572,11 @@ include 'includes/header.php';
                 <div class="empty-state"><i class="fas fa-calendar" aria-hidden="true"></i><p>No interviews scheduled. Shortlist applicants, then use <strong>Schedule interview</strong>.</p></div>
             <?php else: ?>
                 <div class="table-responsive">
-                    <table class="table table-stack">
+                    <table class="table table-stack"<?= sd_list('interview') ?>>
                         <thead><tr><th>Candidate</th><th>When</th><th>Panel</th><th>Scored</th><th>Result</th><th>Status</th><th>Actions</th></tr></thead>
                         <tbody>
                         <?php foreach ($interviews as $iv): ?>
-                            <tr>
+                            <tr<?= sd_row('interview', $iv) ?>>
                                 <td data-label="Candidate"><a class="hr-name" href="recruitment?job_id=<?= $jobId ?>&app=<?= (int)$iv['application_id'] ?>"><?= $e($iv['applicant_name']) ?></a></td>
                                 <td data-label="When"><?= $e(date('D j M Y, H:i', strtotime((string)$iv['scheduled_at']))) ?><div class="hr-muted"><?= $e($iv['mode']) ?><?= $iv['location'] ? ' | ' . $e($iv['location']) : '' ?></div></td>
                                 <td data-label="Panel"><?= $e($iv['panel_names'] ?: '-') ?></td>

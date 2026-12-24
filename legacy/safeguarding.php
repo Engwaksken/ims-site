@@ -245,11 +245,11 @@ ob_start(); ?>
             <div class="empty-state"><i class="fas fa-shield-heart" aria-hidden="true"></i><p>No cases match. <?= $canAll ? '' : 'You only see cases you reported or hold.' ?></p></div>
         <?php else: ?>
             <div class="table-responsive">
-                <table class="table">
+                <table class="table"<?= sd_list('safeguarding_case') ?>>
                     <thead><tr><th>Reference</th><th>Type</th><th>Risk</th><th>Status</th><th>Held by</th><th>Next follow-up</th><th>Reported</th></tr></thead>
                     <tbody>
                     <?php foreach ($cases as $c): $late = $c['status'] !== 'Closed' && $c['next_followup'] && $c['next_followup'] < date('Y-m-d'); ?>
-                        <tr>
+                        <tr<?= sd_row('safeguarding_case', $c) ?>>
                             <td><a href="safeguarding?view=case&amp;id=<?= (int)$c['case_id'] ?>"><strong><?= $esc($c['case_ref'] ?: sg_ref((int)$c['case_id'], (string)$c['created_at'])) ?></strong></a><?php if ($c['project_name']): ?><div class="cell-muted"><?= $esc($c['project_name']) ?></div><?php endif; ?></td>
                             <td><?= $esc($c['category']) ?></td>
                             <td><span class="badge <?= $riskBadge[$c['risk_level']] ?? 'badge-secondary' ?>"><?= $esc($c['risk_level']) ?></span></td>
@@ -378,11 +378,11 @@ ob_start(); ?>
             <div class="empty-state"><i class="fas fa-graduation-cap" aria-hidden="true"></i><p>No records match.</p></div>
         <?php else: ?>
             <div class="table-responsive">
-                <table class="table">
+                <table class="table"<?php if ($canTrainings): ?> data-bulk-delete="safeguarding?view=trainings" data-bulk-delete-fields='{"action":"training_delete","record_id":"{id}"}' data-bulk-delete-label="record|records"<?php endif; ?>>
                     <thead><tr><th>Staff</th><th>Training / policy</th><th>Type</th><th>Completed</th><th>Expires</th><?php if ($canTrainings): ?><th>Actions</th><?php endif; ?></tr></thead>
                     <tbody>
                     <?php foreach ($trainings as $t): ?>
-                        <tr>
+                        <tr<?= $canTrainings ? ' data-row-id="' . (int)$t['record_id'] . '"' : '' ?>>
                             <td><?= $esc($t['full_name'] ?: 'User #' . (int)$t['user_id']) ?></td>
                             <td><strong><?= $esc($t['title']) ?></strong><?php if ($t['provider'] || $t['notes']): ?><div class="cell-muted"><?= $esc(implode(' - ', array_filter([$t['provider'], $t['notes']]))) ?></div><?php endif; ?></td>
                             <td><?= $esc($t['item_type']) ?></td>

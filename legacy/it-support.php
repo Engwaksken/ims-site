@@ -452,7 +452,7 @@ include 'includes/header.php';
                 </div>
             <?php else: ?>
                 <div class="table-responsive">
-                    <table class="table table-stack">
+                    <table class="table table-stack"<?= sd_list('it_ticket') ?>>
                         <thead>
                             <tr>
                                 <th scope="col">Request</th>
@@ -465,7 +465,7 @@ include 'includes/header.php';
                         </thead>
                         <tbody>
                             <?php foreach ($rows as $r): ?>
-                                <tr>
+                                <tr<?= sd_row('it_ticket', $r) ?>>
                                     <td data-label="Request">
                                         <a class="its-subject" href="it-support?id=<?= (int)$r['ticket_id'] ?>"><?= $escape($r['subject']) ?></a>
                                         <div class="cell-muted"><?= $escape(its_ref((int)$r['ticket_id'])) ?> | <i class="fas <?= $escape($categories[$r['category']] ?? 'fa-circle-question') ?>" aria-hidden="true"></i> <?= $escape($r['category']) ?><?php if ((int)$r['replies'] > 0): ?> | <i class="fas fa-comment" aria-hidden="true"></i> <?= (int)$r['replies'] ?><?php endif; ?><?php if (!empty($r['attachment_path'])): ?> | <i class="fas fa-paperclip" aria-label="Has attachment"></i><?php endif; ?></div>

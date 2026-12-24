@@ -531,60 +531,31 @@ switch ($action) {
     }
 
     case 'bulk_delete_applications': {
-        if (($_SESSION['role'] ?? '') !== 'Administrator') {
-            failTo($redirectBack, 'Only administrators can delete applications.');
+        require_once __DIR__ . '/includes/pwa.php';
+        require_once __DIR__ . '/includes/super-delete.php';
+        if (!ims_is_super_admin()) {
+            failTo($redirectBack, 'Only a Super Admin can delete applications.');
         }
         $opportunity_id = (int)($_POST['opportunity_id'] ?? 0);
         $selected_ids = $_POST['selected_applications'] ?? [];
         if ($opportunity_id < 1 || !is_array($selected_ids) || !$selected_ids) {
-            failTo($redirectBack, 'Select Draft or Submitted applications to delete.');
+            failTo($redirectBack, 'Select the applications to delete.');
         }
-        $ids = array_values(array_unique(array_filter(array_map('intval', $selected_ids), static fn($id) => $id > 0)));
-        if (!$ids) failTo($redirectBack, 'No valid applications selected.');
-
-        // Scope deletion to the requested opportunity and Draft/Submitted statuses only.
-        $placeholders = implode(',', array_fill(0, count($ids), '?'));
-        $types = 'i' . str_repeat('i', count($ids));
-        $stmt = $conn->prepare("SELECT application_id FROM applications WHERE opportunity_id = ? AND status IN ('Submitted', 'Draft') AND application_id IN ($placeholders)");
-        if (!$stmt) failTo($redirectBack, 'Could not validate selected applications.');
-        $params = array_merge([$opportunity_id], $ids);
-        $stmt->bind_param($types, ...$params);
-        $stmt->execute();
-        $result = $stmt->get_result();
-        $deletable = [];
-        while ($result && ($row = $result->fetch_assoc())) $deletable[] = (int)$row['application_id'];
-        $stmt->close();
-        if (!$deletable) failTo($redirectBack, 'No selected Draft or Submitted applications were found for this opportunity.');
-
-        $deleteMarks = implode(',', array_fill(0, count($deletable), '?'));
-        $deleteTypes = str_repeat('i', count($deletable));
-        $conn->begin_transaction();
-        try {
-            // Remove dependent reviews first so deletion works even without cascading foreign keys.
-            foreach (['application_reviews', 'application_review_scores'] as $table) {
-                $exists = $conn->query("SHOW TABLES LIKE '{$table}'");
-                if ($exists && $exists->num_rows > 0) {
-                    $del = $conn->prepare("DELETE FROM {$table} WHERE application_id IN ($deleteMarks)");
-                    if (!$del) throw new RuntimeException($conn->error);
-                    $del->bind_param($deleteTypes, ...$deletable);
-                    if (!$del->execute()) throw new RuntimeException($del->error);
-                    $del->close();
-                }
-            }
-            $del = $conn->prepare("DELETE FROM applications WHERE opportunity_id = ? AND status IN ('Submitted', 'Draft') AND application_id IN ($deleteMarks)");
-            if (!$del) throw new RuntimeException($conn->error);
-            $deleteParams = array_merge([$opportunity_id], $deletable);
-            $del->bind_param('i' . $deleteTypes, ...$deleteParams);
-            if (!$del->execute()) throw new RuntimeException($del->error);
-            $count = $del->affected_rows;
-            $del->close();
-            $conn->commit();
-            log_activity($conn, $user_id, 'Bulk Delete Applications', "Deleted {$count} Draft or Submitted applications for opportunity #{$opportunity_id}");
-            okTo("manage-applications?opportunity_id={$opportunity_id}", "Deleted {$count} Draft or Submitted application(s).");
-        } catch (Throwable $error) {
-            $conn->rollback();
-            failTo($redirectBack, 'Could not delete the selected applications.');
+        @set_time_limit(180);
+        // Only applications of the opportunity on screen.
+        $ids = array_filter(array_unique(array_map('intval', $selected_ids)), static fn(int $id): bool =>
+            (bool)sd_rows($conn, 'SELECT 1 FROM applications WHERE opportunity_id = ' . $opportunity_id . ' AND application_id = ?', $id));
+        $result = sd_delete($conn, 'application', $ids, (int)$user_id);
+        $count = count($result['deleted']);
+        $kept = [];
+        foreach (array_count_values($result['refused']) as $reason => $number) {
+            $kept[] = $number . ' not deleted: ' . $reason . '.';
         }
+        if (!$count) {
+            failTo($redirectBack, $kept ? implode(' ', $kept) : 'No selected applications were found for this opportunity.');
+        }
+        log_activity($conn, $user_id, 'Bulk Delete Applications', "Deleted {$count} applications of opportunity #{$opportunity_id}");
+        okTo("manage-applications?opportunity_id={$opportunity_id}", "Deleted {$count} application(s). " . implode(' ', $kept));
     }
 
     /* ------------------------------------------------------------

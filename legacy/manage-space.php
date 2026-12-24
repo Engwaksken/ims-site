@@ -355,7 +355,7 @@ if (isset($_GET['edit'])) {
         </div>
     </div>
 
-    <div class="ms-grid">
+    <div class="ms-grid"<?= sd_list('space') ?>>
         <?php foreach ($spaces as $space):
             // Desks and private offices are rented monthly; other spaces by the hour/day.
             $monthly_only_types = ['Private Office', 'Hot Desk', 'Dedicated Desk'];
@@ -363,7 +363,7 @@ if (isset($_GET['edit'])) {
             $space_id = (int)$space['availability_id'];
             $has_monthly = isset($space['monthly_rate']) && (float)$space['monthly_rate'] > 0;
         ?>
-        <article class="ms-card <?php echo !$space['is_available'] ? 'unavailable' : ''; ?>" data-space-id="<?php echo $space_id; ?>">
+        <article<?= sd_row('space', $space) ?> class="ms-card <?php echo !$space['is_available'] ? 'unavailable' : ''; ?>" data-space-id="<?php echo $space_id; ?>">
             <?php if ($space['space_image']): ?>
                 <img src="<?php echo htmlspecialchars(ims_upload_url($space['space_image'])); ?>" alt="<?php echo htmlspecialchars($space['space_name']); ?>" class="ms-image" loading="lazy">
             <?php else: ?>

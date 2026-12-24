@@ -170,11 +170,11 @@ include 'includes/header.php';
             </form>
         </div>
         <?php if (!$bookings): ?><div class="card-body"><p>No guest bookings here.</p></div><?php else: ?>
-        <div class="table-responsive"><table class="table data-table">
+        <div class="table-responsive"><table class="table data-table"<?= sd_list('space_booking') ?>>
             <thead><tr><th>Booking</th><th>Guest</th><th>Space</th><th>Date and time</th><th>Status and payment</th><th>Actions</th></tr></thead>
             <tbody>
             <?php foreach ($bookings as $b): $id = (int)$b['booking_id']; [$label, $class] = gb_status($b); $due = $b['booking_status'] === 'Confirmed' && $b['payment_status'] !== 'Paid'; ?>
-                <tr>
+                <tr<?= sd_row('space_booking', $b) ?>>
                     <td><?= $id ?></td>
                     <td><strong><?= gb_e($b['guest_name']) ?></strong><?= $b['organisation'] ? '<br>' . gb_e($b['organisation']) : '' ?><br><small><?= gb_e($b['guest_phone']) ?><br><?= gb_e($b['guest_email']) ?></small></td>
                     <td><?= gb_e(html_entity_decode((string)$b['space_name'], ENT_QUOTES)) ?><br><small><?= gb_e($b['purpose']) ?></small></td>
@@ -221,11 +221,11 @@ include 'includes/header.php';
     <div class="card">
         <div class="card-body"><p>People who created a guest account, newest first. When someone joins the community, make them a member: they get their own login by email, and you can manage them in Hub Operations.</p></div>
         <?php if (!$guests): ?><div class="card-body"><p>No guests yet.</p></div><?php else: ?>
-        <div class="table-responsive"><table class="table data-table">
+        <div class="table-responsive"><table class="table data-table"<?= sd_list('guest') ?>>
             <thead><tr><th>Guest</th><th>Contact</th><th>Joined</th><th>Last sign-in</th><th>Bookings</th><th>Member</th></tr></thead>
             <tbody>
             <?php foreach ($guests as $a): $gid = (int)$a['guest_id']; ?>
-                <tr>
+                <tr<?= sd_row('guest', $a) ?>>
                     <td><strong><?= gb_e($a['full_name']) ?></strong><?= $a['organisation'] ? '<br>' . gb_e($a['organisation']) : '' ?></td>
                     <td><?= gb_e($a['email']) ?><br><small><?= gb_e($a['phone']) ?></small></td>
                     <td><?= date('j M Y', strtotime($a['created_at'])) ?></td>

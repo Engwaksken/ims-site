@@ -528,11 +528,11 @@ include 'includes/header.php';
                 <div class="empty-state"><i class="fas fa-tags" aria-hidden="true"></i><h4>No codes yet</h4><p>Add the first code, or copy the codes already recorded under Projects and Programs.</p></div>
             <?php else: ?>
                 <div class="table-responsive">
-                    <table class="table table-stack">
+                    <table class="table table-stack"<?= sd_list('petty_code') ?>>
                         <thead><tr><th scope="col">Code</th><th scope="col">Project / program</th><th scope="col">Status</th><th scope="col" style="text-align:right">Requests</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
                         <tbody>
                         <?php foreach ($codes as $c): $on = (int)$c['is_active'] === 1; ?>
-                            <tr>
+                            <tr<?= sd_row('petty_code', $c) ?>>
                                 <td data-label="Code"><strong><?= $e($c['code']) ?></strong></td>
                                 <td data-label="Project / program"><?= $e($c['name']) ?></td>
                                 <td data-label="Status"><span class="badge <?= $on ? 'badge-success' : 'badge-secondary' ?>"><?= $on ? 'In the dropdown' : 'Hidden' ?></span></td>
@@ -581,7 +581,7 @@ include 'includes/header.php';
                 </div>
             <?php else: ?>
                 <div class="table-responsive">
-                    <table class="table table-stack">
+                    <table class="table table-stack"<?= sd_list('requisition') ?>>
                         <thead><tr>
                             <th scope="col">Petty cash request</th>
                             <?php if ($view !== 'mine'): ?><th scope="col">Requested by</th><?php endif; ?>
@@ -595,7 +595,7 @@ include 'includes/header.php';
                             $rid = (int)$row['requisition_id'];
                             $rowStep = rqn_my_step($row, $uid);
                             $rowEditable = rqn_is_editable($row, $uid); ?>
-                            <tr>
+                            <tr<?= sd_row('requisition', $row) ?>>
                                 <td data-label="Petty cash request">
                                     <a href="requisitions?id=<?= $rid ?>"><strong><?= $e(rqn_ref($row)) ?></strong></a>
                                     <div class="cell-muted"><?= $e($row['project_code'] !== '' ? $row['project_code'] . ' | ' : '') ?><?= $e($fmtDate($row['req_date'])) ?></div>

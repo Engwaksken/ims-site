@@ -273,7 +273,7 @@ while ($row = $years_result->fetch_assoc()) {
         <div class="card-header"><h3><i class="fas fa-list" aria-hidden="true"></i> Payments (<?php echo $total_records; ?>)</h3></div>
         <div class="card-body">
     <div class="table-responsive">
-        <table class="table">
+        <table class="table"<?= sd_list('subscription_payment') ?>>
             <thead>
                 <tr>
                     <th>Invoice #</th>
@@ -288,7 +288,7 @@ while ($row = $years_result->fetch_assoc()) {
             </thead>
             <tbody>
                 <?php foreach ($payments as $payment): ?>
-                <tr>
+                <tr<?= sd_row('subscription_payment', $payment) ?>>
                     <td>
                         <span class="ph-invoice"><?php echo htmlspecialchars($payment['invoice_number']); ?></span>
                     </td>

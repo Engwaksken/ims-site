@@ -533,7 +533,7 @@ include 'includes/header.php';
                 </div>
             <?php else: ?>
                 <div class="table-responsive">
-                    <table class="table table-stack">
+                    <table class="table table-stack"<?= sd_list('activity_request') ?>>
                         <thead><tr>
                             <th scope="col">Request</th>
                             <th scope="col">Project / activity</th>
@@ -546,7 +546,7 @@ include 'includes/header.php';
                         <?php foreach ($rows as $row):
                             $rid = (int)$row['request_id'];
                             $rowStage = aer_my_stage($row, $uid); ?>
-                            <tr data-aer-id="<?= $rid ?>" data-aer-status="<?= $e($row['status']) ?>">
+                            <tr<?= sd_row('activity_request', $row) ?> data-aer-id="<?= $rid ?>" data-aer-status="<?= $e($row['status']) ?>">
                                 <td data-label="Request" class="aer-title-cell">
                                     <a href="activity-event-requests?id=<?= $rid ?>"><?= $e($row['title']) ?></a>
                                     <div class="cell-muted"><?= $e($row['reference_code']) ?> | <?= $e($row['event_type']) ?> | <?= $e($fmtDate($row['start_date'])) ?></div>

@@ -508,7 +508,7 @@ if (
     </div>
 
     <div class="table-responsive">
-        <table class="table table-stack">
+        <table class="table table-stack"<?= sd_list('space_booking') ?>>
             <thead>
                 <tr>
                     <th>Space</th>
@@ -547,7 +547,7 @@ if (
                     default => 'badge-secondary',
                 };
                 ?>
-                <tr>
+                <tr<?= sd_row('space_booking', $booking) ?>>
                     <td data-label="Space">
                         <strong>
                             <?= hub_book_e($booking['space_name'] ?? '') ?>

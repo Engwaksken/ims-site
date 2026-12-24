@@ -279,11 +279,11 @@ include 'includes/header.php';
             <div class="empty-state"><i class="fas fa-pen-nib" aria-hidden="true"></i><p>No content matches. <?= $canManage ? 'Add the first item with "Add content".' : '' ?></p></div>
         <?php else: ?>
             <div class="table-responsive">
-                <table class="table">
+                <table class="table"<?php if ($canDelete): ?> data-bulk-delete="communications-tracker" data-bulk-delete-fields='{"action":"content_delete","id":"{id}"}' data-bulk-delete-label="content item|content items"<?php endif; ?>>
                     <thead><tr><th>Content</th><th>Status</th><th>Owner</th><th>Due</th><th>Published</th><th class="text-right text-nowrap">Reach</th><th class="text-right text-nowrap">Views</th><th class="text-right text-nowrap">Engagements</th><?php if ($canManage): ?><th>Actions</th><?php endif; ?></tr></thead>
                     <tbody>
                     <?php foreach ($items as $r): $late = !in_array($r['status'], ['Published', 'Cancelled'], true) && $r['due_date'] && $r['due_date'] < date('Y-m-d'); ?>
-                        <tr>
+                        <tr<?= $canDelete ? ' data-row-id="' . (int)$r['item_id'] . '"' : '' ?>>
                             <td><strong><?php if ($r['link']): ?><a href="<?= $esc($r['link']) ?>" target="_blank" rel="noopener noreferrer"><?= $esc($r['title']) ?> <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a><?php else: ?><?= $esc($r['title']) ?><?php endif; ?></strong>
                                 <div class="cell-muted"><?= $esc(implode(' - ', array_filter([$r['content_type'], str_replace(',', ', ', (string)$r['channels']), $r['project_name']]))) ?></div></td>
                             <td><span class="badge <?= $statusBadge[$r['status']] ?? 'badge-secondary' ?>"><?= $esc($r['status']) ?></span></td>
@@ -380,11 +380,11 @@ include 'includes/header.php';
             <div class="empty-state"><i class="fas fa-newspaper" aria-hidden="true"></i><p>No coverage recorded<?= $filters['q'] || $filters['tone'] || $filters['mtype'] || $filters['month'] ? ' for these filters' : ' yet' ?>.</p></div>
         <?php else: ?>
             <div class="table-responsive">
-                <table class="table">
+                <table class="table"<?php if ($canDelete): ?> data-bulk-delete="communications-tracker?view=media" data-bulk-delete-fields='{"action":"media_delete","id":"{id}"}' data-bulk-delete-label="coverage entry|coverage entries"<?php endif; ?>>
                     <thead><tr><th>Date</th><th>Outlet</th><th>Headline</th><th>Tone</th><th>Project / program</th><?php if ($canManage): ?><th>Actions</th><?php endif; ?></tr></thead>
                     <tbody>
                     <?php foreach ($media as $m): ?>
-                        <tr>
+                        <tr<?= $canDelete ? ' data-row-id="' . (int)$m['media_id'] . '"' : '' ?>>
                             <td><?= $fmt($m['coverage_date']) ?></td>
                             <td><strong><?= $esc($m['outlet']) ?></strong><div class="cell-muted"><?= $esc($m['media_type']) ?></div></td>
                             <td><?php if ($m['link']): ?><a href="<?= $esc($m['link']) ?>" target="_blank" rel="noopener noreferrer"><?= $esc($m['headline']) ?> <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a><?php else: ?><?= $esc($m['headline']) ?><?php endif; ?></td>

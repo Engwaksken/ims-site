@@ -340,7 +340,7 @@ $baseLink .= $baseLink === '?' ? '' : '&';
     </form>
 
     <div class="table-responsive">
-        <table class="table">
+        <table class="table"<?= sd_list('internet_log') ?>>
             <thead>
                 <tr>
                     <th>#</th>
@@ -368,7 +368,7 @@ $baseLink .= $baseLink === '?' ? '' : '&';
                             $isActive = strtolower((string)($log['subscription_status'] ?? '')) === 'active'
                                 && $remaining !== 'Expired';
                         ?>
-                        <tr>
+                        <tr<?= sd_row('internet_log', $log) ?>>
                             <td><?= $offset + $index + 1 ?></td>
                             <td><?= h($log['connected_at'] ?? '') ?></td>
                             <td><?= h($log['full_name'] ?? '-') ?></td>

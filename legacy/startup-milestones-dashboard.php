@@ -660,7 +660,7 @@ $basePageUrl = 'startup-milestones-dashboard' . ($baseQueryString ? '?' . $baseQ
                     </div>
 
                     <div class="table-wrap">
-                        <table class="table" id="fieldReportsTable">
+                        <table class="table" id="fieldReportsTable"<?= sd_list('field_visit') ?>>
                             <thead>
                                 <tr>
                                     <th>Visit Code</th>
@@ -722,7 +722,7 @@ $basePageUrl = 'startup-milestones-dashboard' . ($baseQueryString ? '?' . $baseQ
                                             'submitted_at' => format_datetime($report['submitted_at'] ?? $report['updated_at'] ?? $report['created_at'] ?? null),
                                         ];
                                         ?>
-                                        <tr>
+                                        <tr<?= sd_row('field_visit', $report) ?>>
                                             <td>
                                                 <strong><?php echo h($report['visit_code']); ?></strong>
                                                 <br>
@@ -864,7 +864,7 @@ $basePageUrl = 'startup-milestones-dashboard' . ($baseQueryString ? '?' . $baseQ
                 </div>
             <?php else: ?>
                 <div class="table-wrap">
-                    <table class="table">
+                    <table class="table"<?= sd_list('evidence') ?>>
                         <thead>
                             <tr>
                                 <th>Startup</th>
@@ -904,7 +904,7 @@ $basePageUrl = 'startup-milestones-dashboard' . ($baseQueryString ? '?' . $baseQ
                                         'reviewer_comments' => (string)($evidence['reviewer_comments'] ?? ''),
                                     ];
                                     ?>
-                                    <tr>
+                                    <tr<?= sd_row('evidence', $evidence) ?>>
                                         <td>
                                             <strong><?php echo h($evidence['startup_name']); ?></strong>
                                             <br>

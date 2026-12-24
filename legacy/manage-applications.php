@@ -1694,7 +1694,7 @@ function confirmBulkAction() {
 function confirmBulkDelete() {
     const checked = document.querySelectorAll('.app-checkbox:checked').length;
     if (checked === 0) { alert('Please select at least one application.'); return false; }
-    return confirm(`Permanently delete selected Draft or Submitted application(s) for this opportunity? Other statuses will be kept.`);
+    return confirm(`Permanently delete the selected application(s), whatever their status? Their reviews and files go too. This cannot be undone.`);
 }
 
 const remindDrafts = (() => {

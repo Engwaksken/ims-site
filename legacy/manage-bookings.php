@@ -670,7 +670,7 @@ body.mb-modal-open { overflow: hidden; }
 
         <div class="card-body">
         <div class="table-responsive">
-            <table class="table mb-table">
+            <table class="table mb-table"<?= sd_list('space_booking') ?>>
                 <thead>
                     <tr>
                         <th>Ref</th>
@@ -857,7 +857,7 @@ body.mb-modal-open { overflow: hidden; }
                             ),
                     ];
                     ?>
-                    <tr class="<?= $status === 'Pending' ? 'pending' : '' ?>">
+                    <tr<?= sd_row('space_booking', $booking) ?> class="<?= $status === 'Pending' ? 'pending' : '' ?>">
                         <td>
                             <strong>
                                 #<?= (int)$booking['booking_id'] ?>

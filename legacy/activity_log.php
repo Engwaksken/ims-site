@@ -264,7 +264,7 @@ $stats = $stats_result->fetch_assoc();
         
         <!-- Activity Log Table -->
         <div class="table-responsive">
-            <table class="table" id="activityLogTable">
+            <table class="table" id="activityLogTable"<?= sd_list('activity_log') ?>>
                 <thead>
                     <tr>
                         <th class="al-time-col">Time</th>
@@ -287,7 +287,7 @@ $stats = $stats_result->fetch_assoc();
                         </tr>
                     <?php else: ?>
                         <?php foreach ($logs as $log): ?>
-                            <tr>
+                            <tr<?= sd_row('activity_log', $log) ?>>
                                 <td>
                                     <small>
                                         <?php echo date('d M Y', strtotime($log['action_time'])); ?><br>

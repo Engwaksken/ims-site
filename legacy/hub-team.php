@@ -253,14 +253,14 @@ if ($view === 'settings'):
                 <button type="button" class="btn btn-primary" onclick="openPackageModal(null)"><i class="fas fa-plus" aria-hidden="true"></i> Add package</button>
             </div>
             <div class="table-responsive">
-                <table class="table">
+                <table class="table"<?= sd_list('hub_package') ?>>
                     <thead><tr><th>Package</th><th>Seats</th><th>Devices</th><th>Members</th><th>Status</th><th></th></tr></thead>
                     <tbody>
                     <?php if ($packages === []): ?>
                         <tr><td colspan="6"><div class="empty-state"><i class="fas fa-chair" aria-hidden="true"></i><p>No packages yet.</p></div></td></tr>
                     <?php endif; ?>
                     <?php foreach ($packages as $package): ?>
-                        <tr>
+                        <tr<?= sd_row('hub_package', $package) ?>>
                             <td><strong><?= ht_e($package['name']) ?></strong><?= $package['description'] ? '<small class="cell-muted">' . ht_e($package['description']) . '</small>' : '' ?></td>
                             <td><?= (int)$package['max_seats'] ?> <?= (int)$package['max_seats'] === 1 ? 'person' : 'people' ?></td>
                             <td><?php $pkgLimit = hubnet_device_limit_label($package); ?><?= $pkgLimit === 'No limit' ? '<span class="cell-muted">No limit</span>' : ht_e($pkgLimit) ?></td>
@@ -763,7 +763,7 @@ elseif ($memberId > 0):
     <div class="card-header"><h3><i class="fas fa-users" aria-hidden="true"></i> Team (<?= count($people) ?>)</h3></div>
     <div class="card-body">
         <div class="table-responsive">
-            <table class="table">
+            <table class="table"<?php if (ims_is_super_admin()): ?> data-bulk-delete="includes/hub-team-process" data-bulk-delete-fields='{"action":"remove_team_member","team_member_id":"{id}"}' data-bulk-delete-label="person|people"<?php endif; ?>>
                 <thead><tr><th>Person</th><th>Status</th><th>Devices &amp; internet</th><th>Actions</th></tr></thead>
                 <tbody>
                 <?php foreach ($people as $person):
@@ -773,7 +773,7 @@ elseif ($memberId > 0):
                     $scope = $isPrimary ? 'primary' : 'team_member';
                     $scopeId = $isPrimary ? $memberId : $personId;
                 ?>
-                    <tr>
+                    <tr<?= ims_is_super_admin() && !$isPrimary ? ' data-row-id="' . $personId . '"' : '' ?>>
                         <td>
                             <strong><?= ht_e($person['full_name']) ?></strong>
                             <small class="cell-muted"><?= ht_e($person['job_title'] ?? '') ?><?= !empty($person['email']) ? ' | ' . ht_e($person['email']) : '' ?><?= !empty($person['phone']) ? ' | ' . ht_e($person['phone']) : '' ?></small>
@@ -1166,14 +1166,14 @@ else:
             </form>
 
             <div class="table-responsive">
-                <table class="table">
+                <table class="table"<?php if (ims_is_super_admin()): ?> data-bulk-delete="includes/hub-team-process" data-bulk-delete-fields='{"action":"remove_device","device_id":"{id}"}' data-bulk-delete-label="device|devices"<?php endif; ?>>
                     <thead><tr><th>Person</th><th>Company / type</th><th>Device</th><th>Mode</th><th>Speed</th><th>pfSense</th><th>Actions</th></tr></thead>
                     <tbody>
                     <?php if ($devices === []): ?>
                         <tr><td colspan="7"><div class="empty-state"><i class="fas fa-laptop" aria-hidden="true"></i><p>No devices registered<?= $hasDeviceFilter ? ' match the filter' : ' yet. Open a company\'s Team page to add people and devices' ?>.</p></div></td></tr>
                     <?php endif; ?>
                     <?php foreach ($devices as $device): $expected = hubnet_state_for_mode(hubnet_desired_mode($device)); ?>
-                        <tr>
+                        <tr<?= (ims_is_super_admin() && ($device['owner_kind'] ?? 'member') === 'member') ? ' data-row-id="' . (int)$device['device_id'] . '"' : '' ?>>
                             <?php if (($device['owner_kind'] ?? 'member') === 'member'): ?>
                             <td><strong><?= ht_e($device['person_name']) ?></strong><?= empty($device['team_member_id']) ? '<small class="cell-muted">Primary member</small>' : (($device['team_status'] ?? '') !== 'Active' ? '<small class="cell-muted">Suspended</small>' : '') ?></td>
                             <td><a href="hub-team?member_id=<?= (int)$device['member_id'] ?>"><?= ht_e($device['company_name'] ?: $device['primary_name']) ?></a><small class="cell-muted"><?= ht_e($device['membership_status']) ?></small></td>

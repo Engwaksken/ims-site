@@ -271,12 +271,12 @@ include 'includes/header.php';
                 <div class="empty-state"><i class="fas fa-umbrella-beach" aria-hidden="true"></i><p>You have not requested any leave yet.</p></div>
             <?php else: ?>
                 <div class="table-responsive">
-                    <table class="table table-stack hr-table">
+                    <table class="table table-stack hr-table"<?= sd_list('leave') ?>>
                         <thead><tr><th>Type</th><th>Dates</th><th>Days</th><th>Covering</th><th>Status</th><th>Approver</th><th>Comments</th><th>Actions</th></tr></thead>
                         <tbody>
                         <?php foreach ($myRequests as $r):
                             $canCancel = $r['status'] === 'Pending' || ($r['status'] === 'Approved' && $r['start_date'] > $today); ?>
-                            <tr>
+                            <tr<?= sd_row('leave', $r) ?>>
                                 <td data-label="Type"><?= $e($r['type_name']) ?></td>
                                 <td data-label="Dates"><?= $e(leave_fmt_date($r['start_date'])) ?><?= $r['end_date'] !== $r['start_date'] ? ' to ' . $e(leave_fmt_date($r['end_date'])) : '' ?><?php if ($r['reason']): ?><div class="hr-muted"><?= $e($r['reason']) ?></div><?php endif; ?></td>
                                 <td data-label="Days" class="lv-num"><?= leave_fmt_days($r['days']) ?></td>
@@ -344,14 +344,14 @@ include 'includes/header.php';
                     <input type="hidden" name="action" value="decide">
                     <input type="hidden" name="return_view" value="approvals">
                     <div class="table-responsive">
-                        <table class="table table-stack hr-table">
+                        <table class="table table-stack hr-table"<?= sd_list('leave', '.hr-sel') ?>>
                             <thead><tr><th class="hr-sel-col"><input type="checkbox" class="hr-sel-all" aria-label="Select all requests"></th><th>Staff</th><th>Type</th><th>Dates</th><th>Days</th><th>Balance after</th><th>Cover</th></tr></thead>
                             <tbody>
                             <?php foreach ($pending as $r):
                                 $b = $pendingBalances[(int)$r['user_id']][(int)$r['type_id']] ?? null;
                                 $after = $b ? $b['remaining'] - (float)$r['days'] : null;
                                 $self = (int)$r['user_id'] === $uid; ?>
-                                <tr>
+                                <tr<?= sd_row('leave', $r) ?>>
                                     <td data-label="Select"><?php if (!$self): ?><input type="checkbox" class="hr-sel" name="request_ids[]" value="<?= (int)$r['request_id'] ?>" aria-label="Select request from <?= $e($r['user_name']) ?>"><?php endif; ?></td>
                                     <td data-label="Staff"><strong><?= $e($r['user_name']) ?></strong><?php if ($self): ?><div class="hr-muted">Your own request: someone else must decide it</div><?php endif; ?><div class="hr-muted">Requested <?= $e(date('j M Y', strtotime((string)$r['created_at']))) ?> | <a href="leave?doc=<?= (int)$r['request_id'] ?>" target="_blank" rel="noopener">Leave form</a></div></td>
                                     <td data-label="Type"><?= $e($r['type_name']) ?></td>
@@ -378,11 +378,11 @@ include 'includes/header.php';
                 <p class="hr-muted">Nothing decided yet.</p>
             <?php else: ?>
                 <div class="table-responsive">
-                    <table class="table table-stack hr-table">
+                    <table class="table table-stack hr-table"<?= sd_list('leave') ?>>
                         <thead><tr><th>Staff</th><th>Type</th><th>Dates</th><th>Days</th><th>Status</th><th>By</th><th>Comments</th><th>Form</th></tr></thead>
                         <tbody>
                         <?php foreach ($decided as $r): ?>
-                            <tr>
+                            <tr<?= sd_row('leave', $r) ?>>
                                 <td data-label="Staff"><?= $e($r['user_name']) ?></td>
                                 <td data-label="Type"><?= $e($r['type_name']) ?></td>
                                 <td data-label="Dates"><?= $e(leave_fmt_date($r['start_date'])) ?><?= $r['end_date'] !== $r['start_date'] ? ' to ' . $e(leave_fmt_date($r['end_date'])) : '' ?></td>
@@ -608,11 +608,11 @@ include 'includes/header.php';
                 </form>
                 <?php if ($adjustments): ?>
                     <div class="table-responsive" style="margin-top:16px">
-                        <table class="table table-stack hr-table">
+                        <table class="table table-stack hr-table"<?php if (ims_is_super_admin()): ?> data-bulk-delete="leave" data-bulk-delete-fields='{"action":"delete_adjustment","adjustment_id":"{id}"}' data-bulk-delete-label="adjustment|adjustments"<?php endif; ?>>
                             <thead><tr><th>Staff</th><th>Type</th><th>Days</th><th>Note</th><th></th></tr></thead>
                             <tbody>
                             <?php foreach ($adjustments as $a): ?>
-                                <tr>
+                                <tr<?= ims_is_super_admin() ? ' data-row-id="' . (int)$a['adjustment_id'] . '"' : '' ?>>
                                     <td data-label="Staff"><?= $e($a['user_name']) ?></td>
                                     <td data-label="Type"><?= $e($a['type_name']) ?></td>
                                     <td data-label="Days" class="lv-num"><?= (float)$a['days'] > 0 ? '+' : '' ?><?= leave_fmt_days($a['days']) ?></td>

@@ -307,7 +307,7 @@ include 'includes/header.php';
                 </div>
             </div>
         <?php else: ?>
-            <div class="card-body">
+            <div class="card-body"<?= sd_list('appointment') ?>>
                 <?php if (!$rows): ?>
                     <div class="empty-state">
                         <i class="fas fa-calendar-xmark" aria-hidden="true"></i>
@@ -334,7 +334,7 @@ include 'includes/header.php';
                         . ' data-group="' . (count($a['participants']) > 2 ? '1' : '0') . '"';
                     $upcomingFuture = $view === 'upcoming' && (string)$a['start_at'] > $now;
                 ?>
-                    <article class="appt-row">
+                    <article<?= sd_row('appointment', $a) ?> class="appt-row">
                         <div>
                             <div class="appt-title"><?= $escape($a['title']) ?><?php if ($rescheduled && $proposer): ?> <span class="badge badge-info"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> New time proposed by <?= $proposer['user_id'] === $uid ? 'you' : $escape($proposer['full_name']) ?></span><?php endif; ?></div>
                             <div class="appt-meta">

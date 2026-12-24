@@ -241,9 +241,9 @@ include 'includes/header.php';
                     <?php if ($from + $size < $total): ?><a class="enq-tool" href="<?= gb_e($listUrl(['page' => $page + 1])) ?>" aria-label="Older"><i class="fas fa-chevron-right" aria-hidden="true"></i></a><?php endif; ?></span>
             </div>
             <?php if (!$rows): ?><p class="enq-empty"><i class="fas <?= $folders[$folder][1] ?>" aria-hidden="true"></i><br><?= $q !== '' ? 'Nothing found for "' . gb_e($q) . '".' : 'Nothing in ' . $folders[$folder][0] . ($kind === 'all' ? '' : ' under ' . ENQ_KINDS[$kind][0]) . '.' ?></p><?php endif; ?>
-            <ul class="enq-rows">
+            <ul class="enq-rows"<?= sd_list('enquiry', 'input[name=\'ids[]\']') ?>>
             <?php foreach ($rows as $r): ?>
-                <li<?= $r['status'] === 'New' ? ' class="is-new"' : '' ?>>
+                <li<?= sd_row('enquiry', $r) ?><?= $r['status'] === 'New' ? ' class="is-new"' : '' ?>>
                     <label class="enq-tick"><input type="checkbox" name="ids[]" value="<?= (int)$r['enquiry_id'] ?>" aria-label="Tick the question from <?= gb_e($r['full_name']) ?>"></label>
                     <a href="<?= gb_e($listUrl(['id' => (int)$r['enquiry_id']])) ?>">
                         <?= $face($r['full_name']) ?>
