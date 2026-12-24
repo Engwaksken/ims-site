@@ -103,8 +103,12 @@ function sd_types(): array
             'after' => static function (mysqli $c, int $id): callable {
                 require_once __DIR__ . '/voucher-attachments.php';
                 $paths = sd_exists($c, 'payment_voucher_attachments', 'voucher_id') ? pvf_remove_all($c, $id) : [];
-                return static function () use ($paths, $id): void {
+                $logo = basename((string)(sd_rows($c, 'SELECT logo_filename FROM payment_vouchers WHERE id = ?', $id)[0]['logo_filename'] ?? ''));
+                return static function () use ($paths, $id, $logo): void {
                     pvf_unlink_paths($paths);
+                    if ($logo !== '') {
+                        sd_remove_file('voucher_logos/' . $logo);
+                    }
                     @rmdir(pvf_directory($id));
                 };
             }],
