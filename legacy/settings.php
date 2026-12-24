@@ -162,6 +162,7 @@ $allowed_tabs = [
     'google',
     'workspace',
     'backup',
+    'quickbooks',
     'privacy',
     'system',
 ];
@@ -352,6 +353,9 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
     </a>
     <a href="settings?tab=backup" class="tab-btn <?php echo $active_tab == 'backup' ? 'active' : ''; ?>">
         <i class="fas fa-database" aria-hidden="true"></i> Backup
+    </a>
+    <a href="settings?tab=quickbooks" class="tab-btn <?php echo $active_tab == 'quickbooks' ? 'active' : ''; ?>">
+        <i class="fas fa-file-invoice-dollar" aria-hidden="true"></i> QuickBooks
     </a>
     <a href="settings?tab=privacy" class="tab-btn <?php echo $active_tab == 'privacy' ? 'active' : ''; ?>">
         <i class="fas fa-user-shield" aria-hidden="true"></i> Privacy &amp; Terms
@@ -2037,6 +2041,73 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
 <?php endif; ?>
 
 <!-- Privacy policy, terms of service + account deletion requests (includes/account-privacy.php) -->
+<?php if ($active_tab == 'quickbooks'):
+    require_once __DIR__ . '/includes/quickbooks.php';
+    $qbo_connected = qbo_realm($conn) !== '';
+    $qbo_mode = qbo_setting($conn, 'environment', 'sandbox');
+    $qbo_expires = (int)qbo_setting($conn, 'refresh_expires', '0');
+    $qbo_h = static fn($v): string => htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
+<div class="card">
+    <div class="card-header"><h3><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i> QuickBooks Online</h3>
+        <span class="badge badge-<?= $qbo_connected ? 'success' : 'secondary' ?>"><?= $qbo_connected ? 'Connected' : 'Not connected' ?></span></div>
+    <div class="card-body">
+    <p class="settings-hint">
+        Lets Finance send approved payment vouchers to QuickBooks as unpaid bills, from the <a href="quickbooks">QuickBooks page</a>.
+        The IMS never makes payments there, and never changes or deletes anything.
+    </p>
+    <?php if (qbo_setting($conn, 'problem') !== ''): ?>
+        <div class="alert alert-danger" data-persist><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><div><?= $qbo_h(qbo_setting($conn, 'problem')) ?></div></div>
+    <?php endif; ?>
+
+    <?php if ($qbo_connected): ?>
+        <div class="settings-info-row"><span>Company</span><strong><?= $qbo_h(qbo_setting($conn, 'company_name')) ?><?= $qbo_mode === 'production' ? '' : ' (practice company)' ?></strong></div>
+        <div class="settings-info-row"><span>Home currency</span><strong><?= $qbo_h(qbo_setting($conn, 'home_currency')) ?>, multicurrency <?= qbo_setting($conn, 'multicurrency') === '1' ? 'on' : 'off' ?></strong></div>
+        <div class="settings-info-row"><span>Connected on</span><strong><?= $qbo_h(qbo_setting($conn, 'connected_at')) ?></strong></div>
+        <?php if ($qbo_expires > 0): ?>
+            <div class="settings-info-row"><span>Connect again if it is not used before</span><strong><?= date('Y-m-d', $qbo_expires) ?></strong></div>
+        <?php endif; ?>
+    <?php endif; ?>
+
+    <form method="POST" action="includes/settings-process.php" class="settings-space-top">
+        <div class="form-group">
+            <label for="qbo_redirect">Redirect URI</label>
+            <input type="text" id="qbo_redirect" class="form-control" readonly value="<?= $qbo_h(qbo_redirect_uri()) ?>">
+            <small class="settings-hint">Add this address to the app at developer.intuit.com, under Keys and credentials.</small>
+        </div>
+        <div class="form-group">
+            <label for="qbo_environment">Company type</label>
+            <select id="qbo_environment" name="qbo_environment" class="form-control">
+                <option value="sandbox" <?= $qbo_mode === 'sandbox' ? 'selected' : '' ?>>Practice company (development keys)</option>
+                <option value="production" <?= $qbo_mode === 'production' ? 'selected' : '' ?>>Real company (production keys)</option>
+            </select>
+            <small class="settings-hint">Start with the practice company. What is sent there is kept apart from the real one.</small>
+        </div>
+        <div class="form-group">
+            <label for="qbo_client_id">Client ID</label>
+            <input type="text" id="qbo_client_id" name="qbo_client_id" class="form-control" autocomplete="off" spellcheck="false" required value="<?= $qbo_h(qbo_setting($conn, 'client_id')) ?>">
+        </div>
+        <div class="form-group">
+            <label for="qbo_client_secret">Client Secret</label>
+            <input type="password" id="qbo_client_secret" name="qbo_client_secret" class="form-control" autocomplete="new-password"
+                   placeholder="<?= qbo_setting($conn, 'client_secret') !== '' ? 'Saved. Leave blank to keep it' : '' ?>">
+            <small class="settings-hint">Stored encrypted and never shown again.</small>
+        </div>
+        <div class="settings-actions">
+            <button type="submit" name="quickbooks" value="save" class="btn btn-primary"><i class="fas fa-save" aria-hidden="true"></i> Save</button>
+            <?php if (qbo_setting($conn, 'client_secret') !== ''): ?>
+                <a href="quickbooks-callback?start=1" class="btn btn-secondary"><i class="fas fa-plug" aria-hidden="true"></i> <?= $qbo_connected ? 'Connect again' : 'Connect to QuickBooks' ?></a>
+            <?php endif; ?>
+        </div>
+    </form>
+    <?php if ($qbo_connected): ?>
+        <form method="POST" action="includes/settings-process.php" class="settings-space-top">
+            <button type="submit" name="quickbooks" value="disconnect" class="btn btn-danger"><i class="fas fa-link-slash" aria-hidden="true"></i> Disconnect</button>
+        </form>
+    <?php endif; ?>
+    </div>
+</div>
+<?php endif; ?>
+
 <?php if ($active_tab == 'privacy'):
     require_once __DIR__ . '/includes/account-privacy.php';
     $unsaved = is_array($_SESSION['policy_draft'] ?? null) ? $_SESSION['policy_draft'] : []; // refused text, so nothing typed is lost

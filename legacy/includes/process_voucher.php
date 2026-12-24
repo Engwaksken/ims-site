@@ -1467,6 +1467,13 @@ function pvHandleDelete(mysqli $conn): never
         );
     }
 
+    require_once __DIR__ . '/quickbooks.php';
+    if (qbo_voucher_in_books($conn, $id)) {
+        throw new InvalidArgumentException(
+            'This voucher was sent to QuickBooks. Delete its bill there, use Check on the QuickBooks page, then delete the voucher.'
+        );
+    }
+
     pvf_ensure_schema($conn); // before the transaction: DDL would commit it
 
     $conn->begin_transaction();

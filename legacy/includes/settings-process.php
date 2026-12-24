@@ -6,6 +6,7 @@ require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/backup-service.php';
 require_once __DIR__ . '/documents-drive-backup.php';
 require_once __DIR__ . '/files-drive-backup.php';
+require_once __DIR__ . '/quickbooks.php';
 require_once __DIR__ . '/pwa.php';
 
 if (session_status() === PHP_SESSION_NONE) {
@@ -1389,6 +1390,46 @@ if (isset($_POST['files_drive'])) {
         settings_error($userId, 'Uploaded files backup: ' . $e->getMessage(), 'backup');
     }
     settings_success($userId, $filesMessage, 'backup', 'Uploaded Files Google Drive Backup', 'system');
+}
+
+/*
+|--------------------------------------------------------------------------
+| QUICKBOOKS ONLINE CONNECTION
+|--------------------------------------------------------------------------
+*/
+
+if (isset($_POST['quickbooks'])) {
+    $quickbooksMessage = '';
+    try {
+        if ((string)$_POST['quickbooks'] === 'disconnect') {
+            $quickbooksMessage = qbo_disconnect($conn, $userId)
+                ? 'QuickBooks is disconnected. What was already sent stays there.'
+                : 'QuickBooks is disconnected here, but Intuit did not confirm. Also remove the app inside QuickBooks, under Apps.';
+        } else {
+            $quickbooksId = settings_post('qbo_client_id');
+            $quickbooksSecret = settings_post('qbo_client_secret');
+            $quickbooksMode = settings_post('qbo_environment') === 'production' ? 'production' : 'sandbox';
+            $quickbooksChanged = $quickbooksId !== qbo_setting($conn, 'client_id') || $quickbooksMode !== qbo_setting($conn, 'environment', 'sandbox');
+            if (!preg_match('/\A[A-Za-z0-9_-]{10,100}\z/', $quickbooksId) || ($quickbooksSecret !== '' && !preg_match('/\A[\x21-\x7E]{10,200}\z/', $quickbooksSecret))) {
+                throw new InvalidArgumentException('Copy the Client ID and Client Secret exactly as Intuit shows them.');
+            }
+            if ($quickbooksChanged && qbo_realm($conn) !== '') {
+                throw new InvalidArgumentException('Disconnect QuickBooks before changing the Client ID or the company type.');
+            }
+            if ($quickbooksChanged && $quickbooksSecret === '') {
+                throw new InvalidArgumentException('Enter the Client Secret that belongs to this Client ID.');
+            }
+            if (ims_encryption_key() === null) {
+                throw new InvalidArgumentException('Set APP_KEY in the .env file first: without it the QuickBooks keys cannot be stored safely.');
+            }
+            qbo_save($conn, ['client_id' => $quickbooksId, 'environment' => $quickbooksMode] + ($quickbooksSecret !== '' ? ['client_secret' => $quickbooksSecret] : []), $userId);
+            $quickbooksMessage = 'QuickBooks settings saved.' . (qbo_realm($conn) === '' ? ' Now click Connect to QuickBooks.' : '');
+        }
+    } catch (Throwable $e) {
+        error_log('QuickBooks settings: ' . $e->getMessage());
+        settings_error($userId, $e->getMessage(), 'quickbooks');
+    }
+    settings_success($userId, $quickbooksMessage, 'quickbooks', 'QuickBooks Connection', 'system');
 }
 
 settings_redirect('general');
