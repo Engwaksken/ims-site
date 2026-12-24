@@ -12,7 +12,9 @@ declare(strict_types=1);
 | Actual = approved concept notes; Concept amount = requests in
 | review or returned. Requests are converted into the budget line's
 | currency (UGX <-> USD at the System Settings rate, includes/currency.php).
-| Burn rate = (Actual + Concept amount) / Original budget x 100.
+| Current budget = original budget + revisions.
+| Burn rate = (Actual + Concept amount) / Current budget x 100.
+| The BvA template (expenses, LPOs, concept notes) is budget-vs-actual.php.
 */
 
 require_once __DIR__ . '/includes/config.php';
@@ -31,6 +33,7 @@ if (!isset($conn) || !$conn instanceof mysqli) {
 // Concept note columns (verifier_id, flow) used by the committed-spend filters below.
 require_once __DIR__ . '/includes/activity-requests.php';
 aer_ensure_schema($conn);
+$currentBudget = bva_current_sql($conn, 'b');
 
 $year = filter_var($_GET['year'] ?? date('Y'), FILTER_VALIDATE_INT);
 if ($year === false || $year < 2000 || $year > 2100) {
@@ -49,7 +52,7 @@ $fx = ims_fx_sql('r.requested_amount', 'r.currency', 'b.currency', $fxRate);
 // milestone chosen on the latest request for that activity.
 $sql = "SELECT x.*, ms.milestone_name, ms.due_date AS milestone_due
           FROM (
-            SELECT b.budget_line_id, b.entity_type, b.entity_id, b.activity_name, b.fiscal_year, b.currency, b.allocated_amount,
+            SELECT b.budget_line_id, b.entity_type, b.entity_id, b.activity_name, b.fiscal_year, b.currency, $currentBudget AS allocated_amount,
                    CASE WHEN b.entity_type = 'Project' THEN p.project_code ELSE pr.program_code END AS entity_code,
                    CASE WHEN b.entity_type = 'Project' THEN p.project_name ELSE pr.program_name END AS entity_name,
                    COALESCE(
@@ -199,7 +202,7 @@ if (($_GET['export'] ?? '') === 'csv') {
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="finance-budget-report-' . $year . '.csv"');
     $out = fopen('php://output', 'wb');
-    fputcsv($out, ['Code', 'Project/program', 'Milestone', 'Activity (code description)', 'Currency', 'Original budget', 'Actual', 'Concept amount', 'Remaining', 'Burn rate (%)']);
+    fputcsv($out, ['Code', 'Project/program', 'Milestone', 'Activity (code description)', 'Currency', 'Current budget', 'Actual', 'Concept amount', 'Remaining', 'Burn rate (%)']);
     foreach ($groups as $g) {
         foreach ($g['milestones'] as $ms) {
             foreach ($ms['activities'] as $a) {
@@ -217,7 +220,7 @@ if (($_GET['export'] ?? '') === 'csv') {
 
 $summaryHtml = '';
 foreach ($totals as $currency => $t) {
-    $summaryHtml .= '<div class="summary"><strong>' . number_format($t['allocated'], 2) . ' ' . fr_h($currency) . '</strong><span>Original budget</span>'
+    $summaryHtml .= '<div class="summary"><strong>' . number_format($t['allocated'], 2) . ' ' . fr_h($currency) . '</strong><span>Current budget</span>'
         . '<strong>' . number_format($t['actual'], 2) . ' ' . fr_h($currency) . '</strong><span>Actual</span>'
         . '<strong>' . number_format($t['concept'], 2) . ' ' . fr_h($currency) . '</strong><span>Concept amount</span>'
         . '<strong>' . number_format($t['allocated'] - $t['actual'] - $t['concept'], 2) . ' ' . fr_h($currency) . '</strong><span>Remaining</span></div>';
@@ -240,9 +243,9 @@ if (($_GET['export'] ?? '') === 'pdf') {
         . 'table{width:100%;border-collapse:collapse}th,td{padding:6px 7px;border:1px solid #d1d5db;text-align:left;vertical-align:top}th{background:#fff4ed;font-size:8px;text-transform:uppercase}td.num{text-align:right;white-space:nowrap}'
         . '.fr-code-row td{background:#f3f4f6}.fr-ms{font-weight:bold}.fr-act{padding-left:14px;display:block}.fr-muted{color:#6b7280}.fr-neg{color:#b42318}'
         . '</style></head><body><h1>Finance Budget Report</h1><div class="meta">Fiscal year: ' . $year . ' &nbsp;|&nbsp; Entity: ' . ($type === '' ? 'All' : fr_h($type))
-        . ' &nbsp;|&nbsp; Generated: ' . date('Y-m-d H:i') . '<br>Burn rate = (Actual + Concept amount) / Original budget x 100. ' . fr_h($rateNote) . '</div>'
+        . ' &nbsp;|&nbsp; Generated: ' . date('Y-m-d H:i') . '<br>Burn rate = (Actual + Concept amount) / Current budget x 100. ' . fr_h($rateNote) . '</div>'
         . $summaryHtml
-        . '<table><thead><tr><th>Code</th><th>Milestone / activity (code description)</th><th>Original budget</th><th>Actual</th><th>Concept amount</th><th>Remaining</th><th>Burn rate</th></tr></thead><tbody>'
+        . '<table><thead><tr><th>Code</th><th>Milestone / activity (code description)</th><th>Current budget</th><th>Actual</th><th>Concept amount</th><th>Remaining</th><th>Burn rate</th></tr></thead><tbody>'
         . fr_body($groups) . '</tbody></table></body></html>';
     $options = new \Dompdf\Options();
     $options->set('isRemoteEnabled', false);
@@ -306,7 +309,7 @@ $qs = 'year=' . $year . '&amp;entity_type=' . rawurlencode($type);
 
     <section class="stats-grid reports-stats">
         <?php foreach ($totals as $currency => $t): ?>
-            <div class="stat-card"><div class="stat-icon bg-blue"><i class="fas fa-coins" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label"><?= $year ?> Original budget (<?= fr_h($currency) ?>)</span><span class="stat-value"><?= number_format($t['allocated'], 2) ?></span></div></div>
+            <div class="stat-card"><div class="stat-icon bg-blue"><i class="fas fa-coins" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label"><?= $year ?> Current budget (<?= fr_h($currency) ?>)</span><span class="stat-value"><?= number_format($t['allocated'], 2) ?></span></div></div>
             <div class="stat-card"><div class="stat-icon bg-amber"><i class="fas fa-hand-holding-dollar" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label"><?= $year ?> Actual (<?= fr_h($currency) ?>)</span><span class="stat-value"><?= number_format($t['actual'], 2) ?></span></div></div>
             <div class="stat-card"><div class="stat-icon bg-purple"><i class="fas fa-file-alt" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label"><?= $year ?> Concept amount (<?= fr_h($currency) ?>)</span><span class="stat-value"><?= number_format($t['concept'], 2) ?></span></div></div>
             <div class="stat-card"><div class="stat-icon bg-green"><i class="fas fa-wallet" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label"><?= $year ?> Remaining (<?= fr_h($currency) ?>)</span><span class="stat-value"><?= number_format($t['allocated'] - $t['actual'] - $t['concept'], 2) ?></span></div></div>
@@ -317,7 +320,7 @@ $qs = 'year=' . $year . '&amp;entity_type=' . rawurlencode($type);
         <h2>Budget lines</h2>
         <div class="fr-table-wrap">
             <table data-no-paginate>
-                <thead><tr><th>Code</th><th>Milestone / activity (code description)</th><th class="num">Original budget</th><th class="num">Actual</th><th class="num">Concept amount</th><th class="num">Remaining</th><th class="num">Burn rate</th></tr></thead>
+                <thead><tr><th>Code</th><th>Milestone / activity (code description)</th><th class="num">Current budget</th><th class="num">Actual</th><th class="num">Concept amount</th><th class="num">Remaining</th><th class="num">Burn rate</th></tr></thead>
                 <tbody><?= fr_body($groups) ?></tbody>
             </table>
         </div>

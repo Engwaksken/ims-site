@@ -63,7 +63,7 @@ function dsr_budgets(mysqli $conn, int $year): ?array
     require_once __DIR__ . '/activity-requests.php';
     aer_ensure_schema($conn);
     $rate = ims_usd_ugx_rate($conn);
-    $allocated = ims_fx_sql('b.allocated_amount', 'b.currency', "'USD'", $rate);
+    $allocated = ims_fx_sql(bva_current_sql($conn, 'b'), 'b.currency', "'USD'", $rate);
     $requested = ims_fx_sql('r.requested_amount', 'r.currency', "'USD'", $rate);
 
     try {

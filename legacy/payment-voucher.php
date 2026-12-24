@@ -351,6 +351,7 @@ if ((string)($_GET['download_template'] ?? '') === '1') {
         'item_qty',
         'item_unit_price',
         'item_budget_line',
+        'item_commitment',
     ]);
 
     ims_fputcsv($output, [
@@ -1810,13 +1811,17 @@ $endRow = min($offset + $perPage, $totalRows);
                                 <th style="width:80px">Qty</th>
                                 <th style="width:120px">Unit price</th>
                                 <th style="width:120px">Total</th>
-                                <th style="width:130px">Budget line</th>
+                                <th style="width:170px">Budget code / paid against</th>
                                 <th style="width:40px"></th>
                             </tr>
                             </thead>
                             <tbody id="itemsBody"></tbody>
                         </table>
                     </div>
+                    <?php require_once __DIR__ . '/includes/budget-lines.php'; ?>
+                    <datalist id="pvBudgetCodes"><?php foreach (bva_code_options($conn) as $option): ?><option value="<?= pvEsc($option['value']) ?>"><?= pvEsc($option['label']) ?></option><?php endforeach; ?></datalist>
+                    <datalist id="pvCommitments"><?php foreach (bva_open_commitments($conn) as $option): ?><option value="<?= pvEsc($option['value']) ?>"><?= pvEsc($option['label']) ?></option><?php endforeach; ?></datalist>
+                    <p class="form-hint">Once the voucher is approved, each item counts as an expense on its budget code. When it pays an LPO or concept note, choose it as well, so the amount is not counted twice.</p>
                     <div class="pv-items-foot">
                         <button type="button" class="btn btn-sm btn-outline-secondary" onclick="addItemRow()">
                             <i class="fas fa-plus me-1"></i>Add row
@@ -2404,7 +2409,8 @@ function addItemRow(item) {
         '<td><input class="it-input" type="number" min="0" step="any" name="items[' + index + '][qty]" value="' + escapeHtml(item.qty || '') + '" oninput="recalculateTotals()" required></td>' +
         '<td><input class="it-input" type="number" min="0" step="any" name="items[' + index + '][unit_price]" value="' + escapeHtml(item.unit_price || '') + '" oninput="recalculateTotals()" required></td>' +
         '<td><input class="it-input item-total" value="" readonly></td>' +
-        '<td><input class="it-input" name="items[' + index + '][budget_line]" value="' + escapeHtml(item.budget_line || '') + '"></td>' +
+        '<td><input class="it-input" name="items[' + index + '][budget_line]" list="pvBudgetCodes" placeholder="Budget code" aria-label="Budget code" value="' + escapeHtml(item.budget_line || '') + '">' +
+            '<input class="it-input" style="margin-top:4px" name="items[' + index + '][commitment]" list="pvCommitments" maxlength="60" placeholder="LPO / concept note" aria-label="LPO or concept note paid" value="' + escapeHtml(item.commitment || '') + '"></td>' +
         '<td><button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest(\'tr\').remove();recalculateTotals()"><i class="fas fa-trash"></i></button></td>';
 
     document.getElementById('itemsBody').appendChild(row);
@@ -2990,7 +2996,7 @@ function viewVoucher(id) {
             const itemRows = items.map(function (item, index) {
                 return '<tr>' +
                     '<td class="pvv-num-col">' + (index + 1) + '</td>' +
-                    '<td>' + escapeHtml(item.item || '-') + '</td>' +
+                    '<td>' + escapeHtml(item.item || '-') + (item.budget_line || item.commitment ? '<div class="pvv-sub">' + escapeHtml([item.budget_line, item.commitment].filter(Boolean).join(' | ')) + '</div>' : '') + '</td>' +
                     '<td class="text-end">' + escapeHtml(item.qty || '-') + '</td>' +
                     '<td class="text-end">' + money(item.unit_price) + '</td>' +
                     '<td class="text-end"><strong>' + money(item.total_price) + '</strong></td>' +

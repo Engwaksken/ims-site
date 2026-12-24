@@ -257,6 +257,8 @@ function pvCleanItems(array $items): array
             'unit_price' => round($unitPrice, 2),
             'total_price' => round($qty * $unitPrice, 2),
             'budget_line' => $budgetLine,
+            // LPO number or concept note reference this item pays (budget vs actual).
+            'commitment' => mb_substr(pvCleanCsvValue($item['commitment'] ?? ''), 0, 60),
         ];
     }
 
@@ -687,6 +689,12 @@ function pvNormalizeHeader(mixed $heading): string
         'budget' => 'item_budget_line',
         'budgetline' => 'item_budget_line',
         'budget_code' => 'item_budget_line',
+
+        // LPO or concept note paid
+        'commitment' => 'item_commitment',
+        'lpo' => 'item_commitment',
+        'lpo_no' => 'item_commitment',
+        'concept_note' => 'item_commitment',
     ];
 
     return $aliases[$heading] ?? $heading;
@@ -1814,6 +1822,11 @@ function pvHandleBulkUpload(mysqli $conn): never
                     $row,
                     $map,
                     'item_budget_line'
+                ),
+                'commitment' => pvCsvValue(
+                    $row,
+                    $map,
+                    'item_commitment'
                 ),
             ];
         }

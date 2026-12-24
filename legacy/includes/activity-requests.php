@@ -33,6 +33,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/voucher-approval.php';   // pva_*: staff list, profile signatures, emails
 require_once __DIR__ . '/currency.php';
+require_once __DIR__ . '/budget-lines.php';       // bva_*: budget line figures
 
 /** Flow 1 (legacy) stages. Use aer_stages($r) / aer_stage($r), never this directly. */
 const AER_STAGES = [
@@ -676,6 +677,7 @@ function aer_decide(mysqli $conn, int $uid, int $id, string $decision, string $c
     $from = (string)$r['status'];
     $newStatus = $decision === 'Approved' ? $stage['next'] : $decision;
 
+    bva_ensure_schema($conn);   // before the transaction: DDL would commit it
     $conn->begin_transaction();
     try {
         // The activity must fit its budget line for the year when the request
@@ -770,7 +772,7 @@ function aer_budget_check(mysqli $conn, array $r): string
 {
     $id = (int)$r['request_id'];
     $year = (int)substr((string)$r['start_date'], 0, 4);
-    $stmt = $conn->prepare('SELECT allocated_amount, currency FROM project_program_budget_lines WHERE entity_type = ? AND entity_id = ? AND activity_name = ? AND fiscal_year = ? FOR UPDATE');
+    $stmt = $conn->prepare('SELECT budget_line_id, currency FROM project_program_budget_lines WHERE entity_type = ? AND entity_id = ? AND activity_name = ? AND fiscal_year = ? FOR UPDATE');
     $stmt->bind_param('sisi', $r['entity_type'], $r['entity_id'], $r['activity_name'], $year);
     $stmt->execute();
     $line = $stmt->get_result()->fetch_assoc();
@@ -785,16 +787,22 @@ function aer_budget_check(mysqli $conn, array $r): string
     if ($inLine === null || !preg_match('/^[A-Z]{3,10}$/', $lineCurrency)) {
         return 'The request currency cannot be converted to the budget line currency (only UGX and USD are converted).';
     }
+    // Remaining budget after expenses, LPOs and approved concept notes (budget vs actual)...
+    $bva = bva_compute($conn)['lines'][(int)$line['budget_line_id']] ?? null;
+    if (!$bva) {
+        return 'The budget line could not be read. Please try again.';
+    }
+    // ...less other requests that passed this check and wait for their final signature.
     $stmt = $conn->prepare("SELECT COALESCE(SUM(" . ims_fx_sql('requested_amount', 'currency', "'" . $lineCurrency . "'", $rate) . "), 0) AS committed
         FROM activity_event_requests WHERE entity_type = ? AND entity_id = ? AND activity_name = ? AND YEAR(start_date) = ?
-          AND " . aer_committed_sql('activity_event_requests') . " AND request_id <> ?");
+          AND " . aer_committed_sql('activity_event_requests') . " AND status <> 'Approved' AND request_id <> ?");
     $stmt->bind_param('sisii', $r['entity_type'], $r['entity_id'], $r['activity_name'], $year, $id);
     $stmt->execute();
-    $committed = (float)($stmt->get_result()->fetch_assoc()['committed'] ?? 0);
+    $available = $bva['remaining'] - (float)($stmt->get_result()->fetch_assoc()['committed'] ?? 0);
     $stmt->close();
-    if ($committed + $inLine > (float)$line['allocated_amount']) {
-        return 'Insufficient budget: ' . $lineCurrency . ' ' . number_format(max(0, (float)$line['allocated_amount'] - $committed), 2)
-            . ' is left on this activity line. Increase the allocation or return the request.';
+    if (round($inLine, 2) > round($available, 2)) {
+        return 'Insufficient budget: ' . $lineCurrency . ' ' . number_format(max(0, $available), 2)
+            . ' is left on this activity line. Ask Finance to revise the budget, or return the request.';
     }
     return '';
 }

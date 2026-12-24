@@ -47,6 +47,7 @@ fputcsv($output, [
     'item_qty',
     'item_unit_price',
     'item_budget_line',
+    'item_commitment',
 ]);
 
 $today = date('Y-m-d');

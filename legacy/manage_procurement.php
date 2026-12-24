@@ -15,6 +15,7 @@ require_once 'includes/procurement-import.php';
 require_once 'includes/mail-function.php';
 require_once 'includes/process_my_requests.php';
 require_once 'includes/manage-assets.php';
+require_once 'includes/budget-lines.php';
 
 check_role(IMS_STAFF_ROLES);
 
@@ -129,6 +130,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
     }
     $proc_id = $conn->insert_id;
     $stmt->close();
+
+    /* Budget line the LPO will be charged to (optional; Finance can set it later) */
+    $charge_line = (int)($_POST['budget_line_id'] ?? 0);
+    if ($charge_line > 0 && ($link_project || $link_program) && bva_ensure_schema($conn)) {
+        $charge_type = $link_project ? 'Project' : 'Program';
+        $charge_entity = (int)($link_project ?: $link_program);
+        $stmt = $conn->prepare('UPDATE procurement_requests q JOIN project_program_budget_lines b ON b.budget_line_id = ? AND b.entity_type = ? AND b.entity_id = ?
+            SET q.budget_line_id = b.budget_line_id WHERE q.procurement_id = ?');
+        $stmt->bind_param('isii', $charge_line, $charge_type, $charge_entity, $proc_id);
+        $stmt->execute();
+        $stmt->close();
+    }
 
     /* Insert items */
     if ($proc_id > 0) {
@@ -870,6 +883,16 @@ $onAssets = $tab === 'assets';
                             </div>
                         </div>
                     </div>
+                    <div class="form-group full" id="budget_line_wrap" style="display:none;">
+                        <label class="form-label" for="budget_line_id">Budget line <span style="color:var(--ink-300);font-weight:400;text-transform:none;letter-spacing:0;">- optional</span></label>
+                        <select name="budget_line_id" id="budget_line_id" class="form-control">
+                            <option value="">Not sure, Finance will choose</option>
+                            <?php $budgetLines = bva_ensure_schema($conn) ? $conn->query('SELECT budget_line_id, entity_type, entity_id, budget_code, activity_name, fiscal_year FROM project_program_budget_lines ORDER BY budget_code, activity_name') : false; ?>
+                            <?php foreach ($budgetLines ? $budgetLines->fetch_all(MYSQLI_ASSOC) : [] as $bl): ?>
+                                <option value="<?= (int)$bl['budget_line_id'] ?>" data-entity="<?= e(strtolower($bl['entity_type']) . '-' . $bl['entity_id']) ?>"><?= e(trim($bl['budget_code'] . ' ' . $bl['activity_name']) . ' (' . $bl['fiscal_year'] . ')') ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
                 </div>
 
                 <!-- Section: Items -->
@@ -981,7 +1004,24 @@ function toggleLinkSelect() {
     /* Clear the hidden one */
     if (val !== 'project') document.getElementById('link_project_id').value = '';
     if (val !== 'program') document.getElementById('link_program_id').value = '';
+    filterBudgetLines();
 }
+
+/* Only the budget lines of the chosen project or program */
+function filterBudgetLines() {
+    const type = document.getElementById('link_type').value;
+    const id = type ? document.getElementById('link_' + type + '_id').value : '';
+    const select = document.getElementById('budget_line_id');
+    let count = 0;
+    select.querySelectorAll('option[data-entity]').forEach(function (o) {
+        const match = id !== '' && o.dataset.entity === type + '-' + id;
+        o.hidden = o.disabled = !match;
+        if (match) count++;
+        else if (o.selected) select.value = '';
+    });
+    document.getElementById('budget_line_wrap').style.display = count ? '' : 'none';
+}
+['link_project_id', 'link_program_id'].forEach(function (id) { document.getElementById(id).addEventListener('change', filterBudgetLines); });
 
 /* -- Modal helpers -- */
 function openModal(id)  { document.getElementById(id)?.classList.add('show');    document.body.style.overflow='hidden'; }
