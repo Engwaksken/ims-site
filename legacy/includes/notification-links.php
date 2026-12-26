@@ -19,6 +19,7 @@ function ims_notification_link(?string $type, int $id): ?array
         'hr_policy'       => ['my-hr', 'Open My HR Docs'],
         'hr_reminder'     => ['my-hr', 'Open My HR Docs'],
         'job_application' => ['recruitment', 'Open recruitment'],
+        'file_watch'      => ['settings?tab=security', 'Review the files'],
         'account_deletion' => ['settings?tab=privacy', 'Open deletion requests'],
     ];
     $withId = [

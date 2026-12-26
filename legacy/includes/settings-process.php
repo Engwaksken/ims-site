@@ -400,6 +400,39 @@ if (isset($_POST['update_settings'])) {
 
 /*
 |--------------------------------------------------------------------------
+| SECURITY: changed program files (Super Admin only, includes/file-watch.php)
+|--------------------------------------------------------------------------
+*/
+
+if (isset($_POST['file_watch_check']) || isset($_POST['file_watch_accept'])) {
+    if (!ims_is_super_admin()) {
+        settings_error($userId, 'Only a Super Admin can review program files.', 'general');
+    }
+    require_once __DIR__ . '/file-watch.php';
+    try {
+        if (isset($_POST['file_watch_accept'])) {
+            $seen = json_decode((string)($_POST['seen'] ?? ''), true);
+            $seen = is_array($seen) ? array_filter($seen, 'is_string') : [];
+            $done = count(fw_accept($conn, $seen, $userId));
+            $message = $done . ' file change' . ($done === 1 ? '' : 's') . ' accepted.'
+                . ($done < count($seen) ? ' The rest changed again or were already dealt with.' : '');
+        } else {
+            $check = fw_check($conn);
+            $message = match (true) {
+                $check['state'] === 'busy' => 'A check is already running. Look again in a minute.',
+                $check['new'] !== []       => count($check['new']) . ' new change' . (count($check['new']) === 1 ? '' : 's') . ' found.',
+                default                    => 'Checked ' . number_format($check['files']) . ' files. Nothing new.',
+            };
+        }
+    } catch (Throwable $e) {
+        error_log('File watch settings: ' . $e->getMessage());
+        settings_error($userId, 'The program files could not be checked. The error log has the details.', 'security');
+    }
+    settings_success($userId, $message, 'security', isset($_POST['file_watch_accept']) ? 'Review File Changes' : 'Check Program Files', 'file_watch_changes');
+}
+
+/*
+|--------------------------------------------------------------------------
 | MOBILE APP (Super Admin only)
 |--------------------------------------------------------------------------
 */

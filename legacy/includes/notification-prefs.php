@@ -20,6 +20,7 @@ const NP_GROUPS = [
     'applications' => ['Applications & reviews', 'Applications assigned to you to review', true],
     'events'       => ['Events & appointments', 'Appointments, hub events, event registrations', true],
     'safeguarding' => ['Safeguarding', 'Safeguarding cases', false],
+    'security'     => ['Security alerts', 'New or changed program files on the server (administrators only)', false],
     'greetings'    => ['Birthday and holiday messages', 'Birthday wishes, public holidays and other greetings. Turn off "Show in bell" to stop them completely, emails too', true],
     'other'        => ['Everything else', 'System messages and anything not listed above', true],
 ];
@@ -38,6 +39,7 @@ const NP_TYPE_GROUP = [
     'appointment' => 'events', 'hub_event' => 'events', 'event_registration' => 'events',
     'safeguarding_case' => 'safeguarding',
     'greeting' => 'greetings',
+    'file_watch' => 'security',
 ];
 
 function np_group_for(?string $referenceType): string

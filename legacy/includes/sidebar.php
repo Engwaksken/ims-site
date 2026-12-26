@@ -45,6 +45,10 @@ if (isset($conn) && $conn instanceof mysqli) {
     // Birthday and holiday messages, the same way.
     require_once __DIR__ . '/greetings-lazy.php';
     greet_dispatch_lazily();
+
+    // Alert about new or changed program files, the same way.
+    require_once __DIR__ . '/file-watch-lazy.php';
+    fw_check_lazily();
 }
 
 try {

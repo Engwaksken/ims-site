@@ -166,9 +166,10 @@ $allowed_tabs = [
     'privacy',
     'system',
 ];
-// Mobile App: Super Admin only (Administrator or a role added on top of it).
+// Mobile App and Security: Super Admin only (Administrator or a role added on top of it).
 if (ims_is_super_admin()) {
     $allowed_tabs[] = 'mobile';
+    $allowed_tabs[] = 'security';
 }
 
 if (!in_array($active_tab, $allowed_tabs, true)) {
@@ -363,6 +364,9 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
     <?php if (ims_is_super_admin()): ?>
     <a href="settings?tab=mobile" class="tab-btn <?php echo $active_tab == 'mobile' ? 'active' : ''; ?>">
         <i class="fas fa-mobile-screen-button" aria-hidden="true"></i> Mobile App
+    </a>
+    <a href="settings?tab=security" class="tab-btn <?php echo $active_tab == 'security' ? 'active' : ''; ?>">
+        <i class="fas fa-shield-halved" aria-hidden="true"></i> Security
     </a>
     <?php endif; ?>
     <a href="settings?tab=system" class="tab-btn <?php echo $active_tab == 'system' ? 'active' : ''; ?>">
@@ -2187,6 +2191,87 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
     </div>
 </div>
 <?php endif; ?>
+<?php endif; ?>
+
+<!-- Changed program files (includes/file-watch.php) -->
+<?php if ($active_tab == 'security' && ims_is_super_admin()):
+    require_once __DIR__ . '/includes/file-watch.php';
+    require_once __DIR__ . '/includes/event-summary.php';
+    $fw_h = static fn($v): string => htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $fw_date = static fn(?string $d): string => $d ? date('d M Y H:i', (int)strtotime($d)) : '';
+    try {
+        fw_ensure_schema($conn);
+        $fw_state = fw_query($conn, 'SELECT * FROM file_watch_state WHERE id = 1')->fetch_assoc();
+        $fw_open = fw_open($conn);
+        $fw_past = fw_query($conn, "SELECT c.*, u.full_name FROM file_watch_changes c LEFT JOIN users u ON u.user_id = c.reviewed_by
+            WHERE c.status <> 'open' ORDER BY c.reviewed_at DESC, c.change_id DESC LIMIT 30")->fetch_all(MYSQLI_ASSOC);
+        $fw_error = false;
+    } catch (Throwable $e) {
+        error_log('File watch page: ' . $e->getMessage());
+        [$fw_state, $fw_open, $fw_past, $fw_error] = [null, [], [], true];
+    }
+    $fw_urgent = count(array_filter($fw_open, static fn(array $c): bool => (bool)$c['is_urgent']));
+    $fw_kinds = ['new' => ['New', 'warning'], 'changed' => ['Changed', 'info'], 'removed' => ['Removed', 'secondary']]; ?>
+<div class="card">
+    <div class="card-header"><h3><i class="fas fa-shield-halved" aria-hidden="true"></i> Program file changes</h3>
+        <form method="POST" action="includes/settings-process.php"><?= csrf_field() ?><button type="submit" name="file_watch_check" value="1" class="btn btn-secondary btn-sm"><i class="fas fa-rotate" aria-hidden="true"></i> Check now</button></form></div>
+    <div class="card-body">
+    <p class="settings-hint">
+        Hackers often add or edit PHP files. Administrators get a notification and an email when a program file is added, changed or removed.
+        After a system update, accept the changes here.
+    </p>
+    <?php if ($fw_error): ?>
+        <div class="alert alert-danger" data-persist>The file check is unavailable. The error log has the details.</div>
+    <?php elseif (!$fw_state): ?>
+        <div class="alert alert-info" data-persist>No check has run yet. "Check now" records today's files as trusted, so do it when you know the system is clean.</div>
+    <?php else: ?>
+        <div class="stats-grid reports-stats">
+            <?= evs_stat_card('fa-triangle-exclamation', $fw_open ? 'red' : 'green', 'Waiting for review', number_format(count($fw_open))) ?>
+            <?= evs_stat_card('fa-file-code', 'blue', 'Files watched', number_format((int)$fw_state['files'])) ?>
+            <?= evs_stat_card('fa-clock', strtotime($fw_state['checked_at']) < time() - 86400 ? 'amber' : 'slate', 'Last check', date('H:i', (int)strtotime($fw_state['checked_at'])), date('d M Y', (int)strtotime($fw_state['checked_at']))) ?>
+        </div>
+        <?php if ($fw_urgent): ?>
+            <div class="alert alert-danger" data-persist><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><div>
+                <?= $fw_urgent ?> <?= $fw_urgent === 1 ? 'file is' : 'files are' ?> in a folder that should never hold programs. Do not open <?= $fw_urgent === 1 ? 'it' : 'them' ?> in a browser. Ask your developer or hosting company to check now.</div></div>
+        <?php endif; ?>
+        <?php if (!$fw_open): ?>
+            <div class="empty-state"><i class="fas fa-circle-check" aria-hidden="true"></i><p>No changes waiting. Files are compared with the trusted list started on <?= $fw_date($fw_state['trusted_at']) ?>.</p></div>
+        <?php else: ?>
+            <form method="POST" action="includes/settings-process.php" data-confirm="Accept all <?= count($fw_open) ?> changes? Only do this if you know who made them."<?= $fw_urgent ? ' data-confirm-danger' : '' ?>>
+                <?= csrf_field() ?><input type="hidden" name="file_watch_accept" value="1">
+                <input type="hidden" name="seen" value="<?= $fw_h(json_encode(array_column($fw_open, 'sha256', 'change_id'), JSON_FORCE_OBJECT)) ?>">
+                <p><button type="submit" class="btn btn-primary"><i class="fas fa-check-double" aria-hidden="true"></i> Accept all <?= count($fw_open) ?></button></p>
+            </form>
+            <div class="table-responsive"><table class="table">
+                <thead><tr><th>File</th><th>Change</th><th>File date</th><th>Found</th><th>Actions</th></tr></thead>
+                <tbody>
+                <?php foreach (array_slice($fw_open, 0, 200) as $c): ?>
+                    <tr><td style="overflow-wrap:anywhere"><?= $fw_h($c['path']) ?></td>
+                        <td><span class="badge badge-<?= $fw_kinds[$c['kind']][1] ?>"><?= $fw_kinds[$c['kind']][0] ?></span><?php if ($c['is_urgent']): ?> <span class="badge badge-danger">Should not be there</span><?php endif; ?></td>
+                        <td><?= $fw_date($c['file_time']) ?></td><td><?= $fw_date($c['found_at']) ?></td>
+                        <td><form method="POST" action="includes/settings-process.php" data-confirm="Accept this change to <?= $fw_h($c['path']) ?>?"><?= csrf_field() ?><input type="hidden" name="file_watch_accept" value="1">
+                            <input type="hidden" name="seen" value="<?= $fw_h(json_encode([$c['change_id'] => $c['sha256']], JSON_FORCE_OBJECT)) ?>"><button type="submit" class="btn btn-secondary btn-sm">Accept</button></form></td></tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table></div>
+            <?php if (count($fw_open) > 200): ?><p class="settings-hint">Showing the first 200 of <?= count($fw_open) ?>.</p><?php endif; ?>
+        <?php endif; ?>
+        <?php if ($fw_past): ?>
+            <h4>Recently closed</h4>
+            <div class="table-responsive"><table class="table">
+                <thead><tr><th>File</th><th>Change</th><th>Result</th><th>Date</th></tr></thead>
+                <tbody>
+                <?php foreach ($fw_past as $c): ?>
+                    <tr><td style="overflow-wrap:anywhere"><?= $fw_h($c['path']) ?></td><td><?= $fw_kinds[$c['kind']][0] ?></td>
+                        <td><?= $c['status'] === 'accepted' ? 'Accepted by ' . $fw_h($c['full_name'] ?? 'the update command') : 'Undone or changed again' ?></td>
+                        <td><?= $fw_date($c['reviewed_at']) ?></td></tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table></div>
+        <?php endif; ?>
+    <?php endif; ?>
+    </div>
+</div>
 <?php endif; ?>
 
 <?php if ($active_tab == 'system'): ?>
