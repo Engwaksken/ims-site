@@ -1,4 +1,5 @@
-/* Opens a document in Word, Excel or PowerPoint on the computer (includes/office-open.php). */
+/* Opens a document in Word, Excel or PowerPoint on the computer, to read (includes/office-open.php)
+   or to edit and save straight back (includes/office-edit.php). */
 (function () {
     'use strict';
 
@@ -6,24 +7,27 @@
     var ua = navigator.userAgent;
     var supported = /Windows NT|Macintosh/.test(ua) && !(/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 
-    function open(id) {
-        return fetch('/includes/documents-handler.php?action=office_link&id=' + encodeURIComponent(id), { credentials: 'same-origin' })
+    function start(id, action, command) {
+        return fetch('/includes/documents-handler.php?action=' + action + '&id=' + encodeURIComponent(id), { credentials: 'same-origin' })
             .then(function (r) { return r.json(); })
             .catch(function () { throw new Error('The file could not be opened. Refresh the page and try again.'); })
             .then(function (d) {
                 if (!d.ok) throw new Error(d.error);
-                window.location.href = d.scheme + ':ofv|u|' + window.location.origin + d.path;
+                window.location.href = d.scheme + ':' + command + '|u|' + window.location.origin + d.path;
                 return d.app;
             });
     }
 
-    window.imsOffice = { supported: supported, open: open };
+    function open(id) { return start(id, 'office_link', 'ofv'); }
+    function edit(id) { return start(id, 'office_edit_link', 'ofe'); }
+
+    window.imsOffice = { supported: supported, open: open, edit: edit };
 
     if (!supported) return;
-    document.querySelectorAll('[data-office-open]').forEach(function (btn) {
+    document.querySelectorAll('[data-office-open], [data-office-edit]').forEach(function (btn) {
         btn.hidden = false;
         btn.addEventListener('click', function () {
-            open(btn.dataset.officeOpen).catch(function (e) { btn.textContent = e.message; btn.disabled = true; });
+            (btn.dataset.officeEdit ? edit(btn.dataset.officeEdit) : open(btn.dataset.officeOpen)).catch(function (e) { btn.textContent = e.message; btn.disabled = true; });
         });
     });
 })();

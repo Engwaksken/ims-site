@@ -35,6 +35,13 @@ function ofo_signature(int $documentId, int $userId, int $expires): string
     return hash_hmac('sha256', "office-file|$documentId|$userId|$expires", $key);
 }
 
+/** The document's name in an Office address, without the ending. Office shows it as the title. */
+function ofo_file_title(array $doc, string $ext): string
+{
+    $name = (string)preg_replace('/\.' . preg_quote($ext, '/') . '$/i', '', trim((string)$doc['document_name']));
+    return trim((string)preg_replace('/[^A-Za-z0-9_-]+/', ' ', $name)) ?: 'Document';
+}
+
 /** ['scheme' => 'ms-word', 'path' => '/office-file/<token>/Name.docx', 'app' => 'Word'] or null. */
 function ofo_link(array $doc, int $userId): ?array
 {
@@ -44,13 +51,10 @@ function ofo_link(array $doc, int $userId): ?array
     }
     $expires = time() + OFO_MINUTES * 60;
     $id = (int)$doc['document_id'];
-    // Office shows this name and picks the file type from it.
-    $name = (string)preg_replace('/\.' . preg_quote($ext, '/') . '$/i', '', trim((string)$doc['document_name']));
-    $name = trim((string)preg_replace('/[^A-Za-z0-9_-]+/', ' ', $name)) ?: 'Document';
     return [
         'scheme' => OFO_APPS[$ext][1],
         'app' => OFO_APPS[$ext][0],
-        'path' => "/office-file/$id.$userId.$expires." . ofo_signature($id, $userId, $expires) . '/' . rawurlencode(substr($name, 0, 80)) . '.' . $ext,
+        'path' => "/office-file/$id.$userId.$expires." . ofo_signature($id, $userId, $expires) . '/' . rawurlencode(substr(ofo_file_title($doc, $ext), 0, 80)) . '.' . $ext,
     ];
 }
 

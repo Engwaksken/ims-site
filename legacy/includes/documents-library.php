@@ -856,8 +856,10 @@ if (!function_exists('doc_lib_ready')) {
      * Stores an uploaded file under uploads/documents/ the same way
      * uploadDocument() does (gzip for compressible types).
      */
-    function doc_lib_store_upload(array $file): array
+    function doc_lib_store_upload(array $file, bool $received = false): array
     {
+        // $received: the server wrote tmp_name itself (saved from Office), so it is not a form upload.
+        $move = $received ? 'rename' : 'move_uploaded_file';
         $errors = validateFileUpload($file);
 
         if ($errors) {
@@ -878,7 +880,7 @@ if (!function_exists('doc_lib_ready')) {
         if (doc_should_compress($extension)) {
             $temporary = $uploadDir . $token . '.upload';
 
-            if (!move_uploaded_file((string)$file['tmp_name'], $temporary)) {
+            if (!$move((string)$file['tmp_name'], $temporary)) {
                 return ['success' => false, 'error' => 'Failed to save the uploaded file.'];
             }
 
@@ -907,7 +909,7 @@ if (!function_exists('doc_lib_ready')) {
 
         $name = $token . '.' . $suffix;
 
-        if (!move_uploaded_file((string)$file['tmp_name'], $uploadDir . $name)) {
+        if (!$move((string)$file['tmp_name'], $uploadDir . $name)) {
             return ['success' => false, 'error' => 'Failed to save the uploaded file.'];
         }
 
@@ -987,8 +989,19 @@ if (!function_exists('doc_lib_ready')) {
         return $rows[0] ?? null;
     }
 
-    /** Uploads $file as the new current version of a document. */
-    function doc_lib_add_version(mysqli $conn, int $documentId, array $file, int $userId, string $comment): array
+    /**
+     * Uploads $file as the new current version of a document. $replaceCurrent keeps the version
+     * number and drops the current file: a further save in the same Office session.
+     */
+    function doc_lib_add_version(
+        mysqli $conn,
+        int $documentId,
+        array $file,
+        int $userId,
+        string $comment,
+        bool $received = false,
+        bool $replaceCurrent = false
+    ): array
     {
         if (!doc_lib_ready($conn)) {
             return ['success' => false, 'error' => 'Version history is not available on this server yet.'];
@@ -1000,10 +1013,22 @@ if (!function_exists('doc_lib_ready')) {
             return ['success' => false, 'error' => 'Document not found.'];
         }
 
-        $stored = doc_lib_store_upload($file);
+        $stored = doc_lib_store_upload($file, $received);
 
         if (empty($stored['success'])) {
             return $stored;
+        }
+
+        if ($replaceCurrent) {
+            $version = max(1, (int)($doc['version_number'] ?? 1));
+
+            if (!doc_lib_apply_file($conn, $documentId, $stored, $version, $userId)) {
+                doc_lib_unlink($stored['file_path']);
+                return ['success' => false, 'error' => 'Could not save the file.'];
+            }
+
+            doc_lib_unlink((string)$doc['file_path']);
+            return ['success' => true, 'version' => $version];
         }
 
         if (!doc_lib_archive_current($conn, $doc, $userId, $comment)) {

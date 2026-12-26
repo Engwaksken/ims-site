@@ -156,6 +156,21 @@ if ($action === 'thumb') {
     exit;
 }
 
+// Address for editing a document in Office and saving straight back (office-edit.php).
+if ($action === 'office_edit_link') {
+    require_once __DIR__ . '/office-edit.php';
+    $documentId = (int)($_GET['id'] ?? 0);
+    $doc = $documentId > 0 ? doc_lib_document_row($conn, $documentId) : null;
+
+    if (!$doc || !empty($doc['deleted_at']) || !doc_can($conn, 'document', $documentId, $userId, $userRole, 'edit')
+        || !doc_can($conn, 'document', $documentId, $userId, $userRole, 'download')) {
+        doc_lib_json(['ok' => false, 'error' => 'You do not have permission to edit this file.'], 403);
+    }
+
+    $link = ofe_link($conn, $doc, $userId);
+    doc_lib_json(['ok' => !isset($link['error'])] + $link, isset($link['error']) ? 409 : 200);
+}
+
 // Address for opening a document in Office on the computer (office-open.php).
 if ($action === 'office_link') {
     require_once __DIR__ . '/office-open.php';
@@ -387,6 +402,8 @@ if ($action === 'upload_version') {
 
         if (!empty($_POST['check_in'])) {
             doc_lib_set_checkout($conn, $documentId, $userId, false);
+            require_once __DIR__ . '/office-edit.php';
+            ofe_end_all($conn, $documentId);
             doc_lib_log($conn, 'document', $documentId, $userId, 'checkin');
         }
 
@@ -438,6 +455,10 @@ if ($action === 'checkout' || $action === 'checkin') {
     }
 
     if (doc_lib_set_checkout($conn, $documentId, $userId, $action === 'checkout')) {
+        if ($action === 'checkin') {
+            require_once __DIR__ . '/office-edit.php';
+            ofe_end_all($conn, $documentId);
+        }
         doc_lib_log($conn, 'document', $documentId, $userId, $action);
         $_SESSION['success'] = $action === 'checkout'
             ? 'File checked out. Others can view it but not change it until you check it in.'
@@ -496,8 +517,12 @@ if (in_array($action, ['view', 'download'], true)) {
 
     // "Open in Word" on the preview page (doc_preview_html_shell).
     if ($live && $action === 'view' && doc_can($conn, 'document', $documentId, $userId, $userRole, 'download')) {
-        require_once __DIR__ . '/office-open.php';
-        $GLOBALS['IMS_PREVIEW_OFFICE'] = ['id' => $documentId, 'app' => ofo_app($live)];
+        require_once __DIR__ . '/office-edit.php';
+        $GLOBALS['IMS_PREVIEW_OFFICE'] = [
+            'id' => $documentId,
+            'app' => ofo_app($live),
+            'edit' => doc_can($conn, 'document', $documentId, $userId, $userRole, 'edit') ? ofe_app($conn, $live) : '',
+        ];
     }
 }
 

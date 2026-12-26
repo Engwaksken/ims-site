@@ -493,6 +493,12 @@ if (!function_exists('ims_csrf_auto_enforce')) {
             return;
         }
 
+        // Word, Excel and PowerPoint: the secret address decides, the web session is never used
+        // (legacy/office-file.php).
+        if (ims_script_name() === 'office-file.php') {
+            return;
+        }
+
         // pfSense hub internet agent: HMAC-signed body (legacy/hub-network-agent.php).
         if (ims_script_name() === 'hub-network-agent.php') {
             return;

@@ -165,9 +165,12 @@ function doc_preview_html_shell(
     echo '<div class="preview-actions">';
     echo '<a class="preview-btn" href="' . $safeBack . '">Back</a>';
     $office = $GLOBALS['IMS_PREVIEW_OFFICE'] ?? null;
+    if ($office && $office['edit'] !== '') {
+        echo '<button type="button" class="preview-btn" data-office-edit="' . (int)$office['id'] . '" hidden>Edit in ' . doc_preview_escape($office['edit']) . '</button>';
+    }
     if ($office && $office['app'] !== '') {
         echo '<button type="button" class="preview-btn" data-office-open="' . (int)$office['id'] . '" hidden>Open in ' . doc_preview_escape($office['app']) . '</button>';
-        echo '<script src="/js/office-open.js" defer></script>';
+        echo '<script src="/js/office-open.js?v=2" defer></script>';
     }
     echo '<a class="preview-btn primary" href="' . $safeDownload . '">Download</a>';
     echo '</div></header>';
