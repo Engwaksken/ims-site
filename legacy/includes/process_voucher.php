@@ -68,7 +68,7 @@ function pvRequireStatement(mysqli $conn, string $sql): mysqli_stmt
 
     if (!$stmt) {
         throw new RuntimeException(
-            'Database prepare failed: ' . $conn->error
+            'Database prepare failed: ' . ims_db_error($conn->error)
         );
     }
 
@@ -389,7 +389,7 @@ function pvEnsureVoucherSettingsTable(mysqli $conn): void
 
     if (!$conn->query($sql)) {
         throw new RuntimeException(
-            'Unable to initialise voucher settings: ' . $conn->error
+            'Unable to initialise voucher settings: ' . ims_db_error($conn->error)
         );
     }
 
@@ -535,7 +535,7 @@ function pvHandleSaveVoucherLogo(mysqli $conn): never
         }
 
         throw new RuntimeException(
-            'Unable to update voucher logo: ' . $stmt->error
+            'Unable to update voucher logo: ' . ims_db_error($stmt->error)
         );
     }
 
@@ -586,7 +586,7 @@ function pvHandleRemoveVoucherLogo(mysqli $conn): never
 
     if (!$stmt->execute()) {
         throw new RuntimeException(
-            'Unable to remove voucher logo: ' . $stmt->error
+            'Unable to remove voucher logo: ' . ims_db_error($stmt->error)
         );
     }
 
@@ -1169,7 +1169,7 @@ function pvHandleSave(mysqli $conn): never
 
         if (!$stmt->execute()) {
             throw new RuntimeException(
-                'Unable to save voucher: ' . $stmt->error
+                'Unable to save voucher: ' . ims_db_error($stmt->error)
             );
         }
 
@@ -1515,7 +1515,7 @@ function pvHandleDelete(mysqli $conn): never
 
         if (!$stmt->execute()) {
             throw new RuntimeException(
-                'Unable to delete voucher: ' . $stmt->error
+                'Unable to delete voucher: ' . ims_db_error($stmt->error)
             );
         }
 
@@ -2032,7 +2032,7 @@ function pvHandleBulkUpload(mysqli $conn): never
                 if (!$stmt->execute()) {
                     throw new RuntimeException(
                         'Database insert failed: ' .
-                        $stmt->error
+                        ims_db_error($stmt->error)
                     );
                 }
 

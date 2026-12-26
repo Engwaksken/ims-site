@@ -35,10 +35,10 @@ RewriteRule ^(?:app|config|routes|vendor|storage|database|tests|mobile)(?:/|$) -
 RewriteRule ^legacy/(?:cron|database|helpers|services|partials|cgi-bin|vendor)(?:/|$) - [F,L,NC]
 
 # Library-only include files are never valid web entry points
-RewriteRule ^(?:legacy/)?includes/(?:config|security|auth|header|sidebar|footer|mail-function|google-calendar-service|backup-service|AiReviewService|workplan-stats|unifi_api|task-carryover|task-reminders|task-importer|site-theme|nsp-integration|quickbooks|super-delete)\.php$ - [F,L,NC]
+RewriteRule ^(?:legacy/)?includes/(?:config|security|auth|header|sidebar|footer|mail-function|google-calendar-service|backup-service|AiReviewService|workplan-stats|unifi_api|task-carryover|task-reminders|task-importer|site-theme|nsp-integration|quickbooks|super-delete)(?:\.php)?/?$ - [F,L,NC]
 
 # Database dumps, backups, logs, environment and editor/backup artifacts
-RewriteRule (?:^|/)(?:error_log|php_errors?\.log|\.user\.ini|composer\.(?:json|lock)|artisan|generate-key\.php)$ - [F,L,NC]
+RewriteRule (?:^|/)(?:error_log|php_errors?\.log|\.user\.ini|composer\.(?:json|lock)|artisan|(?:generate-key|settings-google-connection-snippet)(?:\.php)?/?)$ - [F,L,NC]
 RewriteRule \.(?:sql|sql\.gz|gz|bak|bk|old|orig|save|swp|swo|tmp|log|ini|env|sh|dist|md|lock|yml|yaml)$ - [F,L,NC]
 
 # Generated exports/backups are only served through the authenticated
@@ -48,6 +48,18 @@ RewriteRule ^(?:legacy/)?exports/.+\.(?!php$)[A-Za-z0-9]+$ - [F,L,NC]
 
 # Prevent PHP/script execution from uploads
 RewriteRule ^(?:legacy/|public/)?uploads/.+\.(?:php\d?|phtml|phar|pht|phps|cgi|pl|py|sh|asp|aspx|jsp|htaccess|shtml)$ - [F,L,NC]
+
+# Nor from folders that only hold files: a planted script there must not run
+RewriteRule ^(?:legacy/|public/)?(?:assets|css|js|images|fonts|vendor|docs|tools|\.well-known)/(?:.*/)?[^/]+\.(?:php\d?|phtml|phar|pht|phps|cgi|pl|py|sh|asp|aspx|jsp|shtml)(?:/|$) - [F,L,NC]
+
+# exports/ may only run its own report scripts (with or without .php)
+RewriteRule ^(?:legacy/)?exports/(?!(?:export|report-programs|report-programs-export|report-projects-export|report-projects-pdf)(?:\.php)?/?$). - [F,L,NC]
+
+# The extensionless pages below (9, 10) must not reach a script in these
+# folders either, e.g. /images/x for images/x.php
+RewriteCond %{DOCUMENT_ROOT}/$1.php -f [OR]
+RewriteCond %{DOCUMENT_ROOT}/legacy/$1.php -f
+RewriteRule ^((?:legacy/|public/)?(?:assets|css|js|images|fonts|vendor|docs|tools|uploads|\.well-known)/.+?)/?$ - [F,L,NC]
 
 
 # ============================================================

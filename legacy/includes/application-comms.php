@@ -693,13 +693,13 @@ function acg_exec(mysqli $conn, string $sql, string $types = '', array $params =
 {
     $stmt = $conn->prepare($sql);
     if (!$stmt) {
-        throw new RuntimeException($conn->error);
+        throw new RuntimeException(ims_db_error($conn->error));
     }
     if ($types !== '') {
         $stmt->bind_param($types, ...$params);
     }
     if (!$stmt->execute()) {
-        $err = $stmt->error;
+        $err = ims_db_error($stmt->error);
         $stmt->close();
         throw new RuntimeException($err);
     }

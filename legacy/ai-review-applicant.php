@@ -27,7 +27,7 @@ if (!$application_id) {
 function fetchOne(mysqli $conn, string $sql, string $types = '', array $params = []): ?array {
     $stmt = $conn->prepare($sql);
     if (!$stmt) {
-        throw new RuntimeException($conn->error);
+        throw new RuntimeException(ims_db_error($conn->error));
     }
 
     if ($types !== '') {
@@ -44,7 +44,7 @@ function fetchOne(mysqli $conn, string $sql, string $types = '', array $params =
 function fetchAll(mysqli $conn, string $sql, string $types = '', array $params = []): array {
     $stmt = $conn->prepare($sql);
     if (!$stmt) {
-        throw new RuntimeException($conn->error);
+        throw new RuntimeException(ims_db_error($conn->error));
     }
 
     if ($types !== '') {

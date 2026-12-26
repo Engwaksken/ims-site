@@ -22,8 +22,8 @@ if (isset($_POST['add_user'])) {
     }
     
     // Validate password length
-    if (strlen($password) < 6) {
-        send_notification($_SESSION['user_id'], 'Password must be at least 6 characters', 'danger');
+    if (strlen($password) < 8) {
+        send_notification($_SESSION['user_id'], 'Password must be at least 8 characters', 'danger');
         header("Location: ../users");
         exit();
     }
@@ -64,7 +64,7 @@ if (isset($_POST['add_user'])) {
         log_action($_SESSION['user_id'], 'Add User', 'users', $new_user_id, "Added user: $username");
         send_notification($_SESSION['user_id'], 'User added successfully', 'success');
     } else {
-        send_notification($_SESSION['user_id'], 'Error adding user: ' . $conn->error, 'danger');
+        send_notification($_SESSION['user_id'], 'Error adding user: ' . ims_db_error($conn->error), 'danger');
     }
     
     header("Location: ../users");
@@ -117,8 +117,8 @@ if (isset($_POST['edit_user'])) {
         $password = $_POST['password'];
         
         // Validate password length
-        if (strlen($password) < 6) {
-            send_notification($_SESSION['user_id'], 'Password must be at least 6 characters', 'danger');
+        if (strlen($password) < 8) {
+            send_notification($_SESSION['user_id'], 'Password must be at least 8 characters', 'danger');
             header("Location: ../users?edit=$user_id");
             exit();
         }
@@ -136,7 +136,7 @@ if (isset($_POST['edit_user'])) {
         log_action($_SESSION['user_id'], 'Edit User', 'users', $user_id, "Updated user: $username");
         send_notification($_SESSION['user_id'], 'User updated successfully', 'success');
     } else {
-        send_notification($_SESSION['user_id'], 'Error updating user: ' . $conn->error, 'danger');
+        send_notification($_SESSION['user_id'], 'Error updating user: ' . ims_db_error($conn->error), 'danger');
     }
     
     header("Location: ../users");
@@ -164,7 +164,7 @@ if (isset($_POST['delete_user'])) {
         log_action($_SESSION['user_id'], 'Delete User', 'users', $user_id, "Deleted user: $username");
         send_notification($_SESSION['user_id'], 'User deleted successfully', 'success');
     } else {
-        send_notification($_SESSION['user_id'], 'Error deleting user: ' . $conn->error, 'danger');
+        send_notification($_SESSION['user_id'], 'Error deleting user: ' . ims_db_error($conn->error), 'danger');
     }
     
     header("Location: ../users");

@@ -240,7 +240,7 @@ if ($action === 'add_device') {
     ");
 
     if (!$memberStmt) {
-        $_SESSION['error'] = 'Database error: ' . $conn->error;
+        $_SESSION['error'] = 'Database error: ' . ims_db_error($conn->error);
         redirect_back();
     }
 
@@ -297,7 +297,7 @@ if ($action === 'add_device') {
     ");
 
     if (!$stmt) {
-        $_SESSION['error'] = 'Database error: ' . $conn->error;
+        $_SESSION['error'] = 'Database error: ' . ims_db_error($conn->error);
         redirect_back();
     }
 
@@ -320,7 +320,7 @@ if ($action === 'add_device') {
             ? 'Device added, subscription activated, and pfSense authorization sent.'
             : 'Device added and subscription activated, but pfSense authorization could not be confirmed.';
     } else {
-        $_SESSION['error'] = 'Failed to add device: ' . $stmt->error;
+        $_SESSION['error'] = 'Failed to add device: ' . ims_db_error($stmt->error);
     }
 
     $stmt->close();
@@ -358,7 +358,7 @@ if ($action === 'approve') {
     ");
 
     if (!$stmt) {
-        $_SESSION['error'] = 'Database error: ' . $conn->error;
+        $_SESSION['error'] = 'Database error: ' . ims_db_error($conn->error);
         redirect_back();
     }
 
@@ -408,7 +408,7 @@ if ($action === 'approve') {
     ");
 
     if (!$update) {
-        $_SESSION['error'] = 'Database error: ' . $conn->error;
+        $_SESSION['error'] = 'Database error: ' . ims_db_error($conn->error);
         redirect_back();
     }
 
@@ -428,7 +428,7 @@ if ($action === 'approve') {
             ? 'Subscription approved, activated, and pfSense authorization sent.'
             : 'Subscription approved and activated, but pfSense authorization could not be confirmed.';
     } else {
-        $_SESSION['error'] = 'Failed to approve subscription: ' . $update->error;
+        $_SESSION['error'] = 'Failed to approve subscription: ' . ims_db_error($update->error);
     }
 
     $update->close();
@@ -464,7 +464,7 @@ if ($action === 'reject') {
     ");
 
     if (!$stmt) {
-        $_SESSION['error'] = 'Database error: ' . $conn->error;
+        $_SESSION['error'] = 'Database error: ' . ims_db_error($conn->error);
         redirect_back();
     }
 

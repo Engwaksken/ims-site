@@ -19,12 +19,19 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     // Brute-force protection: 5 wrong codes end the pending login.
     $_SESSION['verification_attempts'] = (int)($_SESSION['verification_attempts'] ?? 0);
 
-    if ($_SESSION['verification_attempts'] >= 5) {
+    // Signing in again gives a new code and 5 more tries, so wrong codes are also
+    // counted per account: 10 an hour.
+    $codeKey = 'verify:user:' . (int)($_SESSION['pending_user_id'] ?? 0);
+    $codeLocked = ims_rate_limit_too_many($codeKey, 10, 3600);
+
+    if ($_SESSION['verification_attempts'] >= 5 || $codeLocked) {
         unset($_SESSION['verification_code'], $_SESSION['verification_expiry'], $_SESSION['pending_user_id'],
             $_SESSION['pending_username'], $_SESSION['pending_full_name'], $_SESSION['pending_role'],
             $_SESSION['pending_email'], $_SESSION['verification_attempts']);
 
-        $_SESSION['login_error'] = 'Too many incorrect verification codes. Please login again.';
+        $_SESSION['login_error'] = $codeLocked
+            ? 'Too many incorrect verification codes for this account. Please wait an hour, then login again.'
+            : 'Too many incorrect verification codes. Please login again.';
         header("Location: ../login");
         exit();
     }
@@ -65,6 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     }
     if ($code_ok) {
         // Code is correct - Complete login
+        ims_rate_limit_clear($codeKey);
         $user_id = $_SESSION['pending_user_id'];
         $username = $_SESSION['pending_username'];
         $full_name = $_SESSION['pending_full_name'];
@@ -106,6 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
     } else {
         // Incorrect code
+        ims_rate_limit_hit($codeKey, 3600);
         $_SESSION['verification_attempts'] = (int)($_SESSION['verification_attempts'] ?? 0) + 1;
         $_SESSION['verify_error'] = 'Invalid verification code. Please try again.';
         

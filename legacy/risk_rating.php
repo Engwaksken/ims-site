@@ -48,7 +48,7 @@ function fetchAllAssoc(mysqli $conn, string $sql, string $types = '', array $par
 {
     $stmt = $conn->prepare($sql);
     if (!$stmt) {
-        throw new RuntimeException('Prepare failed: ' . $conn->error);
+        throw new RuntimeException('Prepare failed: ' . ims_db_error($conn->error));
     }
 
     if ($types !== '' && !empty($params)) {
@@ -56,7 +56,7 @@ function fetchAllAssoc(mysqli $conn, string $sql, string $types = '', array $par
     }
 
     if (!$stmt->execute()) {
-        $error = $stmt->error;
+        $error = ims_db_error($stmt->error);
         $stmt->close();
         throw new RuntimeException('Execute failed: ' . $error);
     }
@@ -135,7 +135,7 @@ function ensureRiskRatingExists(mysqli $conn, array $app, int $applicationId, in
         ) VALUES (?, ?, ?, 1.00, 'Minor', 'Proceed with Conditions', ?, ?, ?, ?, 'draft', NOW(), NOW())
     ");
     if (!$stmt) {
-        throw new RuntimeException('Prepare failed: ' . $conn->error);
+        throw new RuntimeException('Prepare failed: ' . ims_db_error($conn->error));
     }
 
     $stmt->bind_param(
@@ -150,7 +150,7 @@ function ensureRiskRatingExists(mysqli $conn, array $app, int $applicationId, in
     );
 
     if (!$stmt->execute()) {
-        $error = $stmt->error;
+        $error = ims_db_error($stmt->error);
         $stmt->close();
         throw new RuntimeException('Failed to create risk rating: ' . $error);
     }
@@ -183,13 +183,13 @@ function ensureRiskRatingExists(mysqli $conn, array $app, int $applicationId, in
         ) VALUES (?, ?, ?, 1, 'Minor', '', '', '', '', NOW(), NOW())
     ");
     if (!$insertSection) {
-        throw new RuntimeException('Prepare failed: ' . $conn->error);
+        throw new RuntimeException('Prepare failed: ' . ims_db_error($conn->error));
     }
 
     foreach ($defaultPillars as $pillarKey => $pillarLabel) {
         $insertSection->bind_param('iss', $riskRatingId, $pillarKey, $pillarLabel);
         if (!$insertSection->execute()) {
-            $error = $insertSection->error;
+            $error = ims_db_error($insertSection->error);
             $insertSection->close();
             throw new RuntimeException('Failed to create default risk sections: ' . $error);
         }
@@ -231,13 +231,13 @@ function ensureRiskRatingExists(mysqli $conn, array $app, int $applicationId, in
         ) VALUES (?, ?, ?, 0, 0, '', NOW(), NOW())
     ");
     if (!$insertCheck) {
-        throw new RuntimeException('Prepare failed: ' . $conn->error);
+        throw new RuntimeException('Prepare failed: ' . ims_db_error($conn->error));
     }
 
     foreach ($defaultChecks as $itemCode => $itemLabel) {
         $insertCheck->bind_param('iss', $riskRatingId, $itemCode, $itemLabel);
         if (!$insertCheck->execute()) {
-            $error = $insertCheck->error;
+            $error = ims_db_error($insertCheck->error);
             $insertCheck->close();
             throw new RuntimeException('Failed to create default risk checks: ' . $error);
         }

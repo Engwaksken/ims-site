@@ -269,7 +269,7 @@ if (!function_exists('ed_fields')) {
         if (!$stmt
             || ($params && !$stmt->bind_param(str_repeat('s', count($params)), ...$params))
             || !$stmt->execute()) {
-            throw new RuntimeException('enterprise data: ' . ($stmt ? $stmt->error : $conn->error));
+            throw new RuntimeException('enterprise data: ' . ($stmt ? ims_db_error($stmt->error) : ims_db_error($conn->error)));
         }
 
         return $stmt;

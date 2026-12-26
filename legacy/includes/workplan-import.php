@@ -239,7 +239,7 @@ function wp_import_add_deliverables(mysqli $conn, int $milestoneId, array $deliv
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?" . ($hasFrequency ? ", ?" : "") . ")"
     );
     if (!$stmt) {
-        throw new RuntimeException('Workplan activity insert prepare failed: ' . $conn->error);
+        throw new RuntimeException('Workplan activity insert prepare failed: ' . ims_db_error($conn->error));
     }
 
     $count = 0;

@@ -73,7 +73,7 @@ if (isset($_POST['action']) && $_POST['action'] == 'add') {
         
         $_SESSION['success'] = "Space added successfully!";
     } else {
-        $_SESSION['error'] = "Error adding space: " . $conn->error;
+        $_SESSION['error'] = "Error adding space: " . ims_db_error($conn->error);
     }
     
     header("Location: ../manage-space");
@@ -159,7 +159,7 @@ if (isset($_POST['action']) && $_POST['action'] == 'edit') {
         
         $_SESSION['success'] = "Space updated successfully!";
     } else {
-        $_SESSION['error'] = "Error updating space: " . $conn->error;
+        $_SESSION['error'] = "Error updating space: " . ims_db_error($conn->error);
     }
     
     header("Location: ../manage-space");
@@ -189,7 +189,7 @@ if (isset($_GET['toggle_availability'])) {
         
         $_SESSION['success'] = "Space availability updated successfully!";
     } else {
-        $_SESSION['error'] = "Error updating availability: " . $conn->error;
+        $_SESSION['error'] = "Error updating availability: " . ims_db_error($conn->error);
     }
     
     header("Location: ../manage-space");
@@ -229,7 +229,7 @@ if (isset($_GET['delete_space']) && ims_allowed('spaces.delete', ['Administrator
         
         $_SESSION['success'] = "Space deleted successfully.";
     } else {
-        $_SESSION['error'] = "Error deleting space: " . $conn->error;
+        $_SESSION['error'] = "Error deleting space: " . ims_db_error($conn->error);
     }
     
     header("Location: ../manage-space");

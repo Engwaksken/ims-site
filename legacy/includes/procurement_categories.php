@@ -54,13 +54,13 @@ function addProcurementCategory(mysqli $conn): never
     ");
 
     if (!$stmt) {
-        procurement_category_flash('error', 'Failed to prepare category insert: ' . $conn->error);
+        procurement_category_flash('error', 'Failed to prepare category insert: ' . ims_db_error($conn->error));
         redirect_procurement_categories();
     }
 
     $stmt->bind_param("ss", $category_name, $description);
     $ok  = $stmt->execute();
-    $err = $stmt->error;
+    $err = ims_db_error($stmt->error);
     $stmt->close();
 
     procurement_category_flash(
@@ -106,13 +106,13 @@ function updateProcurementCategory(mysqli $conn): never
     ");
 
     if (!$stmt) {
-        procurement_category_flash('error', 'Failed to prepare category update: ' . $conn->error);
+        procurement_category_flash('error', 'Failed to prepare category update: ' . ims_db_error($conn->error));
         redirect_procurement_categories();
     }
 
     $stmt->bind_param("ssi", $category_name, $description, $category_id);
     $ok  = $stmt->execute();
-    $err = $stmt->error;
+    $err = ims_db_error($stmt->error);
     $stmt->close();
 
     procurement_category_flash(
@@ -149,13 +149,13 @@ function deleteProcurementCategory(mysqli $conn): never
     ");
 
     if (!$stmt) {
-        procurement_category_flash('error', 'Failed to prepare category delete: ' . $conn->error);
+        procurement_category_flash('error', 'Failed to prepare category delete: ' . ims_db_error($conn->error));
         redirect_procurement_categories();
     }
 
     $stmt->bind_param("i", $category_id);
     $ok  = $stmt->execute();
-    $err = $stmt->error;
+    $err = ims_db_error($stmt->error);
     $stmt->close();
 
     procurement_category_flash(

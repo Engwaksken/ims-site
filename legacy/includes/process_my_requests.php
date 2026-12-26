@@ -162,7 +162,7 @@ function submitMyAssetRequest(mysqli $conn, int $currentUserId): never
     }
 
     $ok = $stmt->execute();
-    $err = $stmt->error;
+    $err = ims_db_error($stmt->error);
     $request_id = $stmt->insert_id;
     $stmt->close();
 
@@ -321,7 +321,7 @@ function updateMyAssetRequest(mysqli $conn, int $currentUserId): never
     );
 
     $ok = $stmt->execute();
-    $err = $stmt->error;
+    $err = ims_db_error($stmt->error);
     $stmt->close();
 
     $descriptionNote = '';
@@ -377,7 +377,7 @@ function cancelMyAssetRequest(mysqli $conn, int $currentUserId): never
     $stmt->bind_param('ii', $request_id, $currentUserId);
 
     $ok = $stmt->execute();
-    $err = $stmt->error;
+    $err = ims_db_error($stmt->error);
     $stmt->close();
 
     my_request_flash(

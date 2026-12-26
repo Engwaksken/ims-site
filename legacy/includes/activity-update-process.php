@@ -224,7 +224,7 @@ try {
         LIMIT 1
     ");
     if (!$stmt) {
-        throw new Exception("Plan update prepare failed: " . $conn->error);
+        throw new Exception("Plan update prepare failed: " . ims_db_error($conn->error));
     }
 
     $stmt->bind_param(
@@ -248,7 +248,7 @@ try {
         WHERE plan_id = ?
     ");
     if (!$stmt) {
-        throw new Exception("Delete weekly entries prepare failed: " . $conn->error);
+        throw new Exception("Delete weekly entries prepare failed: " . ims_db_error($conn->error));
     }
 
     $stmt->bind_param('i', $plan_id);
@@ -261,7 +261,7 @@ try {
         WHERE plan_id = ?
     ");
     if (!$stmt) {
-        throw new Exception("Delete activities prepare failed: " . $conn->error);
+        throw new Exception("Delete activities prepare failed: " . ims_db_error($conn->error));
     }
 
     $stmt->bind_param('i', $plan_id);
@@ -275,7 +275,7 @@ try {
         VALUES (?, ?, ?, ?, ?, ?, ?, NOW())
     ");
     if (!$act_stmt) {
-        throw new Exception("Insert activity prepare failed: " . $conn->error);
+        throw new Exception("Insert activity prepare failed: " . ims_db_error($conn->error));
     }
 
     /* -- INSERT NEW WEEKLY ENTRIES -- */
@@ -285,7 +285,7 @@ try {
         VALUES (?, ?, ?, ?, ?, ?, NOW())
     ");
     if (!$week_stmt) {
-        throw new Exception("Insert weekly entry prepare failed: " . $conn->error);
+        throw new Exception("Insert weekly entry prepare failed: " . ims_db_error($conn->error));
     }
 
     foreach ($activities as $sort => $act) {

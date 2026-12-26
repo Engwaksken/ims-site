@@ -148,7 +148,7 @@ if (!function_exists('sg_ensure_schema')) {
     {
         $stmt = $conn->prepare($sql);
         if (!$stmt || ($types !== '' && !$stmt->bind_param($types, ...$params)) || !$stmt->execute()) {
-            throw new RuntimeException('safeguarding: ' . ($stmt ? $stmt->error : $conn->error));
+            throw new RuntimeException('safeguarding: ' . ($stmt ? ims_db_error($stmt->error) : ims_db_error($conn->error)));
         }
         return $stmt;
     }

@@ -221,7 +221,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                  VALUES (?, ?, ?, ?, ?)'
             );
             if (!$stmt || !$stmt->bind_param('issis', $applicationId, $status, $status, $userId, $comment) || !$stmt->execute()) {
-                throw new RuntimeException('history: ' . ($stmt ? $stmt->error : $conn->error));
+                throw new RuntimeException('history: ' . ($stmt ? ims_db_error($stmt->error) : ims_db_error($conn->error)));
             }
             $stmt->close();
             $conn->commit();

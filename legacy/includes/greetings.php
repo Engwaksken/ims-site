@@ -151,13 +151,13 @@ function greet_ensure_schema(mysqli $conn): bool
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         ] as $sql) {
             if (!$conn->query($sql)) {
-                throw new RuntimeException($conn->error);
+                throw new RuntimeException(ims_db_error($conn->error));
             }
         }
         // Column added after the first version.
         $col = $conn->query("SHOW COLUMNS FROM greeting_settings LIKE 'holidays_added_to'");
         if ($col && $col->num_rows === 0 && !$conn->query('ALTER TABLE greeting_settings ADD COLUMN holidays_added_to SMALLINT UNSIGNED NOT NULL DEFAULT 0')) {
-            throw new RuntimeException($conn->error);
+            throw new RuntimeException(ims_db_error($conn->error));
         }
         // The starting messages are added once, with the settings row: deleting them all sticks.
         $conn->begin_transaction();

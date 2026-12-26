@@ -138,13 +138,13 @@ $checkSql = "
 $checkStmt = $conn->prepare($checkSql);
 
 if (!$checkStmt) {
-    jsonOut(false, 'Failed to prepare verification query: ' . $conn->error, [], 500);
+    jsonOut(false, 'Failed to prepare verification query: ' . ims_db_error($conn->error), [], 500);
 }
 
 $checkStmt->bind_param('ii', $rrId, $appId);
 
 if (!$checkStmt->execute()) {
-    $err = $checkStmt->error;
+    $err = ims_db_error($checkStmt->error);
     $checkStmt->close();
     jsonOut(false, 'Failed to verify risk rating: ' . $err, [], 500);
 }
@@ -276,7 +276,7 @@ $updateSql = "UPDATE risk_ratings SET " . implode(', ', $setParts) . " WHERE id 
 $updateStmt = $conn->prepare($updateSql);
 
 if (!$updateStmt) {
-    jsonOut(false, 'Failed to prepare signature update: ' . $conn->error, [], 500);
+    jsonOut(false, 'Failed to prepare signature update: ' . ims_db_error($conn->error), [], 500);
 }
 
 $conn->begin_transaction();
@@ -285,7 +285,7 @@ try {
     $updateStmt->bind_param($setTypes, ...$setValues);
 
     if (!$updateStmt->execute()) {
-        $err = $updateStmt->error;
+        $err = ims_db_error($updateStmt->error);
         $updateStmt->close();
         throw new RuntimeException('Failed to save signatures: ' . $err);
     }
@@ -309,13 +309,13 @@ try {
     ");
 
     if (!$pdfStmt) {
-        throw new RuntimeException('Failed to prepare PDF update query: ' . $conn->error);
+        throw new RuntimeException('Failed to prepare PDF update query: ' . ims_db_error($conn->error));
     }
 
     $pdfStmt->bind_param('ssi', $pdf['path'], $pdf['name'], $rrId);
 
     if (!$pdfStmt->execute()) {
-        $err = $pdfStmt->error;
+        $err = ims_db_error($pdfStmt->error);
         $pdfStmt->close();
         throw new RuntimeException('Failed to update PDF path: ' . $err);
     }

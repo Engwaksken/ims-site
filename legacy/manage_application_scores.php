@@ -20,9 +20,9 @@ require_once 'includes/header.php';
 
 function fetchA(mysqli $conn, string $sql, string $types = '', array $params = []): array {
     $st = $conn->prepare($sql);
-    if (!$st) throw new RuntimeException('Prepare failed: ' . $conn->error);
+    if (!$st) throw new RuntimeException('Prepare failed: ' . ims_db_error($conn->error));
     if ($types !== '' && $params) $st->bind_param($types, ...$params);
-    if (!$st->execute()) { $e=$st->error; $st->close(); throw new RuntimeException('Execute: '.$e); }
+    if (!$st->execute()) { $e=ims_db_error($st->error); $st->close(); throw new RuntimeException('Execute: '.$e); }
     $res  = $st->get_result();
     $rows = [];
     while ($row = $res->fetch_assoc()) $rows[] = $row;

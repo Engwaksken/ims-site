@@ -306,7 +306,7 @@ function execute_stmt(mysqli $conn, string $sql, string $types = '', array $para
 {
     $stmt = $conn->prepare($sql);
     if (!$stmt) {
-        throw new Exception('Failed to prepare statement: ' . $conn->error);
+        throw new Exception('Failed to prepare statement: ' . ims_db_error($conn->error));
     }
 
     if ($types !== '' && !empty($params)) {
@@ -314,7 +314,7 @@ function execute_stmt(mysqli $conn, string $sql, string $types = '', array $para
     }
 
     if (!$stmt->execute()) {
-        $err = $stmt->error;
+        $err = ims_db_error($stmt->error);
         $stmt->close();
         throw new Exception($err);
     }

@@ -85,7 +85,7 @@ $stmt = $conn->prepare("
 ");
 
 if (!$stmt) {
-    redirect_with_message('Failed to prepare evidence review query: ' . $conn->error);
+    redirect_with_message('Failed to prepare evidence review query: ' . ims_db_error($conn->error));
 }
 
 $stmt->bind_param('isdsi', $userId, $comments, $score, $status, $evidenceId);
@@ -98,6 +98,6 @@ if ($stmt->execute()) {
     redirect_with_message('Evidence reviewed successfully.', 'success');
 }
 
-$error = $stmt->error ?: $conn->error;
+$error = ims_db_error($stmt->error ?: $conn->error);
 $stmt->close();
 redirect_with_message('Error reviewing evidence: ' . $error);

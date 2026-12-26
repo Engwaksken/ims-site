@@ -48,12 +48,12 @@ if ($action === 'delete_review') {
               AND review_type_id = ?
         ");
         if (!$stmt) {
-            throw new Exception($conn->error);
+            throw new Exception(ims_db_error($conn->error));
         }
 
         $stmt->bind_param('iii', $application_id, $reviewer_id, $review_type_id);
         if (!$stmt->execute()) {
-            $err = $stmt->error;
+            $err = ims_db_error($stmt->error);
             $stmt->close();
             throw new Exception($err);
         }
@@ -65,12 +65,12 @@ if ($action === 'delete_review') {
             LIMIT 1
         ");
         if (!$stmt) {
-            throw new Exception($conn->error);
+            throw new Exception(ims_db_error($conn->error));
         }
 
         $stmt->bind_param('i', $review_id);
         if (!$stmt->execute()) {
-            $err = $stmt->error;
+            $err = ims_db_error($stmt->error);
             $stmt->close();
             throw new Exception($err);
         }
@@ -137,12 +137,12 @@ if ($action === 'update_review') {
                 LIMIT 1
             ");
             if (!$stmt) {
-                throw new Exception($conn->error);
+                throw new Exception(ims_db_error($conn->error));
             }
 
             $stmt->bind_param('i', $score_id);
             if (!$stmt->execute()) {
-                $err = $stmt->error;
+                $err = ims_db_error($stmt->error);
                 $stmt->close();
                 throw new Exception($err);
             }
@@ -166,12 +166,12 @@ if ($action === 'update_review') {
                 LIMIT 1
             ");
             if (!$stmt) {
-                throw new Exception($conn->error);
+                throw new Exception(ims_db_error($conn->error));
             }
 
             $stmt->bind_param('dssi', $scoreVal, $comment, $nairobiNow, $score_id);
             if (!$stmt->execute()) {
-                $err = $stmt->error;
+                $err = ims_db_error($stmt->error);
                 $stmt->close();
                 throw new Exception($err);
             }
@@ -188,12 +188,12 @@ if ($action === 'update_review') {
             LIMIT 1
         ");
         if (!$stmt) {
-            throw new Exception($conn->error);
+            throw new Exception(ims_db_error($conn->error));
         }
 
         $stmt->bind_param('dsssi', $overall_score, $review_comments, $recommendation, $nairobiNow, $review_id);
         if (!$stmt->execute()) {
-            $err = $stmt->error;
+            $err = ims_db_error($stmt->error);
             $stmt->close();
             throw new Exception($err);
         }

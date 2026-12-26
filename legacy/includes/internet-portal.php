@@ -385,7 +385,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ");
 
         if (!$existingStmt) {
-            $error = 'Database error: ' . $conn->error;
+            $error = 'Database error: ' . ims_db_error($conn->error);
         } else {
             $existingStmt->bind_param('s', $clientMac);
             $existingStmt->execute();
@@ -437,7 +437,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ");
 
         if (!$memberStmt) {
-            $error = 'Database error: ' . $conn->error;
+            $error = 'Database error: ' . ims_db_error($conn->error);
         } else {
             $memberStmt->bind_param('s', $membershipNumber);
             $memberStmt->execute();
@@ -472,7 +472,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ");
 
                 if (!$planStmt) {
-                    $error = 'Database error: ' . $conn->error;
+                    $error = 'Database error: ' . ims_db_error($conn->error);
                 } else {
                     $planStmt->bind_param('i', $planId);
                     $planStmt->execute();
@@ -491,7 +491,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         ");
 
                         if (!$pendingStmt) {
-                            $error = 'Database error: ' . $conn->error;
+                            $error = 'Database error: ' . ims_db_error($conn->error);
                         } else {
                             $pendingStmt->bind_param('i', $memberId);
                             $pendingStmt->execute();
@@ -531,7 +531,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 ");
 
                                 if (!$insert) {
-                                    $error = 'Database error: ' . $conn->error;
+                                    $error = 'Database error: ' . ims_db_error($conn->error);
                                 } else {
                                     $insert->bind_param(
                                         'isids',

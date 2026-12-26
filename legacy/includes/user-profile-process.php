@@ -178,7 +178,7 @@ if (isset($_POST['update_profile'])) {
     );
 
     if (!$stmt->execute()) {
-        $error = $stmt->error;
+        $error = ims_db_error($stmt->error);
         $stmt->close();
 
         error_log('Profile update failed for user ' . $user_id . ': ' . $error);
@@ -293,7 +293,7 @@ if (isset($_POST['change_password'])) {
     $stmt->bind_param('si', $newHash, $user_id);
 
     if (!$stmt->execute()) {
-        $error = $stmt->error;
+        $error = ims_db_error($stmt->error);
         $stmt->close();
 
         error_log('Password update failed for user ' . $user_id . ': ' . $error);
@@ -316,7 +316,11 @@ if (isset($_POST['change_password'])) {
         }
     }
 
-    profile_message($user_id, 'Password changed successfully.', 'success');
+    // Keeps this session; every other one is signed out (see check_login()).
+    $_SESSION['password_mark'] = hash('sha256', $newHash);
+    session_regenerate_id(true);
+
+    profile_message($user_id, 'Password changed successfully. Other devices have been signed out.', 'success');
 
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 

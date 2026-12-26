@@ -305,19 +305,6 @@ if ($fullName === '') {
     $fullName = $userName !== '' ? $userName : 'User';
 }
 
-/*
-|--------------------------------------------------------------------------
-| Check account status
-|--------------------------------------------------------------------------
-*/
-
-if (!$isActive) {
-    $response['message'] =
-        'Your account has been deactivated. Please contact the administrator.';
-
-    sendLoginResponse($response);
-}
-
 $loginDiagnosticStage = 'password verification';
 /*
 |--------------------------------------------------------------------------
@@ -341,6 +328,19 @@ if (
     );
 
     $response['message'] = 'Invalid username or password.';
+
+    sendLoginResponse($response);
+}
+
+/*
+|--------------------------------------------------------------------------
+| Check account status
+|--------------------------------------------------------------------------
+*/
+
+if (!$isActive) {
+    $response['message'] =
+        'Your account has been deactivated. Please contact the administrator.';
 
     sendLoginResponse($response);
 }

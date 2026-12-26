@@ -113,7 +113,7 @@ function backup_setting_save(
     }
 
     if (!$stmt->execute()) {
-        $error = $stmt->error;
+        $error = ims_db_error($stmt->error);
         $stmt->close();
 
         throw new RuntimeException(

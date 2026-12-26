@@ -819,7 +819,7 @@ function doc_move_document(
     $stmt->bind_param('ii', $targetFolderId, $documentId);
 
     if (!$stmt->execute()) {
-        $error = $stmt->error;
+        $error = ims_db_error($stmt->error);
         $stmt->close();
 
         return ['success' => false, 'error' => 'Could not move document: ' . $error];
@@ -888,7 +888,7 @@ function doc_move_folder(
     $stmt->bind_param('ii', $targetFolderId, $folderId);
 
     if (!$stmt->execute()) {
-        $error = $stmt->error;
+        $error = ims_db_error($stmt->error);
         $stmt->close();
 
         return ['success' => false, 'error' => 'Could not move folder: ' . $error];
@@ -1184,7 +1184,7 @@ function doc_create_folder(
     );
 
     if (!$stmt->execute()) {
-        $error = $stmt->error;
+        $error = ims_db_error($stmt->error);
         $stmt->close();
 
         return [
@@ -1284,7 +1284,7 @@ function doc_ensure_child_folder(
     );
 
     if (!$stmt->execute()) {
-        $error = $stmt->error;
+        $error = ims_db_error($stmt->error);
         $stmt->close();
 
         throw new RuntimeException(
@@ -1859,7 +1859,7 @@ function uploadDocument(
     }
 
     if (!$stmt->execute()) {
-        $error = $stmt->error;
+        $error = ims_db_error($stmt->error);
 
         $stmt->close();
 
@@ -2131,7 +2131,7 @@ function deleteDocument(
     $stmt->bind_param('i', $documentId);
 
     if (!$stmt->execute()) {
-        $error = $stmt->error;
+        $error = ims_db_error($stmt->error);
         $stmt->close();
 
         return [

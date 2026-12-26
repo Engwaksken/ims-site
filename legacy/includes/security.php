@@ -758,6 +758,36 @@ if (!function_exists('ims_client_ip')) {
 
 /*
 |--------------------------------------------------------------------------
+| Database errors
+|--------------------------------------------------------------------------
+*/
+
+if (!function_exists('ims_db_error')) {
+    /**
+     * What people may see of a database error: a reference, never the SQL
+     * details (table and column names help attackers). The details go to the
+     * error log under the same reference.
+     */
+    function ims_db_error(?string $detail): string
+    {
+        $detail = (string) $detail;
+        if ($detail === '') {
+            return '';
+        }
+
+        $reference = strtoupper(bin2hex(random_bytes(3)));
+        error_log("[DB $reference] " . ims_script_name() . ': ' . $detail);
+
+        if (str_starts_with($detail, 'Duplicate entry')) {
+            return "an entry with the same details already exists (reference $reference).";
+        }
+
+        return "please try again. If it keeps happening, give IT this reference: $reference.";
+    }
+}
+
+/*
+|--------------------------------------------------------------------------
 | Upload validation
 |--------------------------------------------------------------------------
 */

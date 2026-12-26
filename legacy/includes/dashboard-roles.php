@@ -88,7 +88,7 @@ function dsr_budgets(mysqli $conn, int $year): ?array
               GROUP BY x.entity_type, x.entity_id"
         );
         if (!$stmt) {
-            throw new RuntimeException($conn->error);
+            throw new RuntimeException(ims_db_error($conn->error));
         }
         $stmt->bind_param('i', $year);
         $stmt->execute();

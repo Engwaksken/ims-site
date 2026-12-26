@@ -191,7 +191,7 @@ function addAsset(mysqli $conn, int $currentUserId, bool $isAssetManager): never
     ");
 
     if (!$stmt) {
-        asset_flash('error', 'Failed to prepare asset insert: ' . $conn->error);
+        asset_flash('error', 'Failed to prepare asset insert: ' . ims_db_error($conn->error));
         redirect_to_assets();
     }
 
@@ -214,7 +214,7 @@ function addAsset(mysqli $conn, int $currentUserId, bool $isAssetManager): never
     );
 
     $ok  = $stmt->execute();
-    $err = $stmt->error;
+    $err = ims_db_error($stmt->error);
     $stmt->close();
 
     asset_flash(
@@ -306,7 +306,7 @@ function updateAsset(mysqli $conn, bool $isAssetManager): never
     ");
 
     if (!$stmt) {
-        asset_flash('error', 'Failed to prepare asset update: ' . $conn->error);
+        asset_flash('error', 'Failed to prepare asset update: ' . ims_db_error($conn->error));
         redirect_to_assets();
     }
 
@@ -330,7 +330,7 @@ function updateAsset(mysqli $conn, bool $isAssetManager): never
     );
 
     $ok  = $stmt->execute();
-    $err = $stmt->error;
+    $err = ims_db_error($stmt->error);
     $stmt->close();
 
     asset_flash(
@@ -380,13 +380,13 @@ function deleteAsset(mysqli $conn, bool $isAssetManager): never
     $stmt = $conn->prepare("DELETE FROM assets WHERE asset_id = ? LIMIT 1");
 
     if (!$stmt) {
-        asset_flash('error', 'Failed to prepare delete: ' . $conn->error);
+        asset_flash('error', 'Failed to prepare delete: ' . ims_db_error($conn->error));
         redirect_to_assets();
     }
 
     $stmt->bind_param('i', $asset_id);
     $ok  = $stmt->execute();
-    $err = $stmt->error;
+    $err = ims_db_error($stmt->error);
     $stmt->close();
 
     asset_flash(
@@ -466,7 +466,7 @@ function requestAsset(mysqli $conn, int $currentUserId): never
         ");
 
         if (!$stmt) {
-            asset_flash('error', 'Failed to prepare request: ' . $conn->error);
+            asset_flash('error', 'Failed to prepare request: ' . ims_db_error($conn->error));
             redirect_to_assets();
         }
 
@@ -489,7 +489,7 @@ function requestAsset(mysqli $conn, int $currentUserId): never
         ");
 
         if (!$stmt) {
-            asset_flash('error', 'Failed to prepare request: ' . $conn->error);
+            asset_flash('error', 'Failed to prepare request: ' . ims_db_error($conn->error));
             redirect_to_assets();
         }
 
@@ -506,7 +506,7 @@ function requestAsset(mysqli $conn, int $currentUserId): never
     }
 
     $ok  = $stmt->execute();
-    $err = $stmt->error;
+    $err = ims_db_error($stmt->error);
     $newRequestId = (int)$stmt->insert_id;
     $stmt->close();
     $descriptionNote = $ok ? asset_request_save_description($conn, $newRequestId, $currentUserId, $description) : '';
@@ -707,13 +707,13 @@ function deleteAssetRequest(mysqli $conn, bool $isAssetManager): never
     $stmt = $conn->prepare("DELETE FROM asset_requests WHERE request_id = ? LIMIT 1");
 
     if (!$stmt) {
-        asset_flash('error', 'Failed to prepare delete: ' . $conn->error);
+        asset_flash('error', 'Failed to prepare delete: ' . ims_db_error($conn->error));
         redirect_to_assets();
     }
 
     $stmt->bind_param('i', $request_id);
     $ok  = $stmt->execute();
-    $err = $stmt->error;
+    $err = ims_db_error($stmt->error);
     $stmt->close();
 
     asset_flash(
@@ -837,7 +837,7 @@ function updateAssetDepreciation(mysqli $conn, bool $isAssetManager): never
     ");
 
     if (!$stmt) {
-        asset_flash('error', 'Database error: ' . $conn->error);
+        asset_flash('error', 'Database error: ' . ims_db_error($conn->error));
         redirect_to_assets();
     }
 
@@ -865,13 +865,13 @@ function updateAssetDepreciation(mysqli $conn, bool $isAssetManager): never
     ");
 
     if (!$stmt) {
-        asset_flash('error', 'Failed to prepare depreciation update: ' . $conn->error);
+        asset_flash('error', 'Failed to prepare depreciation update: ' . ims_db_error($conn->error));
         redirect_to_assets();
     }
 
     $stmt->bind_param('ddsi', $rate, $currentValue, $now, $asset_id);
     $ok  = $stmt->execute();
-    $err = $stmt->error;
+    $err = ims_db_error($stmt->error);
     $stmt->close();
 
     asset_flash(
@@ -941,13 +941,13 @@ function offloadAsset(mysqli $conn, int $currentUserId, bool $isAssetManager): n
     ");
 
     if (!$stmt) {
-        asset_flash('error', 'Failed to prepare offload: ' . $conn->error);
+        asset_flash('error', 'Failed to prepare offload: ' . ims_db_error($conn->error));
         redirect_to_assets();
     }
 
     $stmt->bind_param('siiss', $reason, $currentUserId, $now, $now, $asset_id);
     $ok  = $stmt->execute();
-    $err = $stmt->error;
+    $err = ims_db_error($stmt->error);
     $stmt->close();
 
     asset_flash(

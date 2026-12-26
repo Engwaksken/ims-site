@@ -207,7 +207,7 @@ function jobs_save(array $d): array
     if ($conn->query($sql)) {
         return ['ok' => true, 'job_id' => $jobId ?: $conn->insert_id];
     }
-    return ['ok' => false, 'msg' => 'Database error: ' . $conn->error];
+    return ['ok' => false, 'msg' => 'Database error: ' . ims_db_error($conn->error)];
 }
 
 
@@ -216,7 +216,7 @@ function jobs_delete(int $id): array
     global $conn;
     return $conn->query("DELETE FROM jobs WHERE job_id = $id")
         ? ['ok' => true,  'msg' => 'Job deleted.']
-        : ['ok' => false, 'msg' => $conn->error];
+        : ['ok' => false, 'msg' => ims_db_error($conn->error)];
 }
 
 
@@ -230,7 +230,7 @@ function jobs_toggle(int $id, string $field): array
     }
     return $conn->query("UPDATE jobs SET `$field` = 1 - `$field` WHERE job_id = $id")
         ? ['ok' => true,  'msg' => 'Toggled.']
-        : ['ok' => false, 'msg' => $conn->error];
+        : ['ok' => false, 'msg' => ims_db_error($conn->error)];
 }
 
 
@@ -248,7 +248,7 @@ function jobs_set_status(int $id, string $status): array
         : '';
     return $conn->query("UPDATE jobs SET status='$s'$pub WHERE job_id=$id")
         ? ['ok' => true,  'msg' => 'Status updated.']
-        : ['ok' => false, 'msg' => $conn->error];
+        : ['ok' => false, 'msg' => ims_db_error($conn->error)];
 }
 
 

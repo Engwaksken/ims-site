@@ -27,7 +27,7 @@ function safe_query($conn, $sql, $redirect, $context = 'Database query') {
     $result = $conn->query($sql);
     if ($result === false) {
         error_log("$context failed: {$conn->error} | SQL: $sql");
-        $_SESSION['error'] = "$context failed: " . $conn->error;
+        $_SESSION['error'] = "$context failed: " . ims_db_error($conn->error);
         header("Location: $redirect");
         exit();
     }
@@ -264,7 +264,7 @@ if (isset($_POST['action']) && $_POST['action'] === 'toggle_auto_renew') {
         header("Location: $redirect_back");
     } else {
         error_log("Auto-renew #$member_id: update failed: " . $conn->error);
-        $_SESSION['error'] = "Error updating auto-renew settings: " . $conn->error;
+        $_SESSION['error'] = "Error updating auto-renew settings: " . ims_db_error($conn->error);
         header("Location: $redirect_back");
     }
     exit();

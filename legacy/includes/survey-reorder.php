@@ -17,7 +17,7 @@ if ($survey_id <= 0 || !is_array($order)) {
 
 $stmt = $conn->prepare("UPDATE survey_questions SET question_order = ? WHERE question_id = ? AND survey_id = ?");
 if (!$stmt) {
-    echo json_encode(['success' => false, 'message' => $conn->error]);
+    echo json_encode(['success' => false, 'message' => ims_db_error($conn->error)]);
     exit;
 }
 

@@ -61,7 +61,7 @@ if (isset($_POST['add_linkage'])) {
                 log_action($_SESSION['user_id'], 'Link Beneficiary to Project', 'project_beneficiaries', $stmt->insert_id, "Linked beneficiary $beneficiary_id ($beneficiary_name) to project $link_project_id ({$project_data['project_code']})");
                 send_notification($_SESSION['user_id'], "Successfully linked to project: {$project_data['project_code']}", 'success');
             } else {
-                send_notification($_SESSION['user_id'], 'Error creating project linkage: ' . $conn->error, 'danger');
+                send_notification($_SESSION['user_id'], 'Error creating project linkage: ' . ims_db_error($conn->error), 'danger');
             }
         }
     }
@@ -92,7 +92,7 @@ if (isset($_POST['add_linkage'])) {
                 log_action($_SESSION['user_id'], 'Link Beneficiary to Program', 'programs_beneficiaries', $stmt->insert_id, "Linked Participant $beneficiary_id ($beneficiary_name) to program $link_program_id ({$program_data['program_code']})");
                 send_notification($_SESSION['user_id'], "Successfully linked to program: {$program_data['program_code']}", 'success');
             } else {
-                send_notification($_SESSION['user_id'], 'Error creating program linkage: ' . $conn->error, 'danger');
+                send_notification($_SESSION['user_id'], 'Error creating program linkage: ' . ims_db_error($conn->error), 'danger');
             }
         }
     }
@@ -120,7 +120,7 @@ if (isset($_POST['remove_project_link'])) {
         log_action($_SESSION['user_id'], 'Remove Project Linkage', 'project_beneficiaries', 0, "Removed linkage between beneficiary $beneficiary_id ($beneficiary_name) and project $project_id ($project_code)");
         send_notification($_SESSION['user_id'], "Successfully removed linkage to project: $project_code", 'success');
     } else {
-        send_notification($_SESSION['user_id'], 'Error removing project linkage: ' . $conn->error, 'danger');
+        send_notification($_SESSION['user_id'], 'Error removing project linkage: ' . ims_db_error($conn->error), 'danger');
     }
     
     header("Location: ../participant-details?id=$beneficiary_id");
@@ -146,7 +146,7 @@ if (isset($_POST['remove_program_link'])) {
         log_action($_SESSION['user_id'], 'Remove Program Linkage', 'programs_beneficiaries', 0, "Removed linkage between Participant $beneficiary_id ($beneficiary_name) and program $program_id ($program_code)");
         send_notification($_SESSION['user_id'], "Successfully removed linkage to program: $program_code", 'success');
     } else {
-        send_notification($_SESSION['user_id'], 'Error removing program linkage: ' . $conn->error, 'danger');
+        send_notification($_SESSION['user_id'], 'Error removing program linkage: ' . ims_db_error($conn->error), 'danger');
     }
     
     header("Location: ../participant-details?id=$beneficiary_id");

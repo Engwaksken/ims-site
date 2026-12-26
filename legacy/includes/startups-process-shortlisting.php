@@ -729,7 +729,7 @@ if ($action === 'assign_review_type') {
 
         $updApplication->bind_param('iii', $review_type_id, $current_user_id, $application_id);
         if (!$updApplication->execute()) {
-            throw new RuntimeException('Failed to update application review type: ' . $updApplication->error);
+            throw new RuntimeException('Failed to update application review type: ' . ims_db_error($updApplication->error));
         }
         $affected_application = (int)$updApplication->affected_rows;
         $updApplication->close();

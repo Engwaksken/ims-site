@@ -162,7 +162,7 @@ $stmt = $conn->prepare("
 
 if (!$stmt) {
     if (is_file($paths['disk_path'])) unlink($paths['disk_path']);
-    redirect_with_message('Failed to prepare evidence upload query: ' . $conn->error, 'danger', $location);
+    redirect_with_message('Failed to prepare evidence upload query: ' . ims_db_error($conn->error), 'danger', $location);
 }
 
 $stmt->bind_param(
@@ -181,7 +181,7 @@ if ($stmt->execute()) {
     redirect_with_message('Evidence uploaded successfully.', 'success', $location . '#history');
 }
 
-$error = $stmt->error ?: $conn->error;
+$error = ims_db_error($stmt->error ?: $conn->error);
 $stmt->close();
 if (is_file($paths['disk_path'])) unlink($paths['disk_path']);
 redirect_with_message('Error uploading evidence: ' . $error, 'danger', $location);

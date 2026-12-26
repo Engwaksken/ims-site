@@ -33,7 +33,7 @@ function prepare_or_die(mysqli $conn, string $sql, string $label): mysqli_stmt
     if (!$stmt) {
         die(
             '<h3>' . e($label) . '</h3>' .
-            '<p>' . e($conn->error) . '</p>' .
+            '<p>' . e(ims_db_error($conn->error)) . '</p>' .
             '<pre>' . e($sql) . '</pre>'
         );
     }

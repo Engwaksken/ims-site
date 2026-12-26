@@ -22,6 +22,12 @@ function unifiRequest(string $method, string $endpoint, ?array $payload = null):
 
     $url = rtrim(UNIFI_API_BASE, '/') . '/' . ltrim($endpoint, '/');
 
+    $host = trim((string)parse_url($url, PHP_URL_HOST), '[]');
+    $local = filter_var($host, FILTER_VALIDATE_IP)
+        ? !filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)
+        : (!str_contains($host, '.') || (bool)preg_match('/\.(local|lan|home|internal)$/i', $host));
+    $verifyTls = ims_env_bool('UNIFI_VERIFY_TLS', !$local);
+
     $ch = curl_init($url);
 
     $headers = [
@@ -37,9 +43,10 @@ function unifiRequest(string $method, string $endpoint, ?array $payload = null):
         CURLOPT_TIMEOUT        => 30,
         CURLOPT_CONNECTTIMEOUT => 10,
 
-        // UniFi often uses self-signed SSL certificates.
-        CURLOPT_SSL_VERIFYPEER => false,
-        CURLOPT_SSL_VERIFYHOST => false,
+        // A controller on the local network has a self-signed certificate; over the
+        // internet the certificate is checked so the API key cannot be intercepted.
+        CURLOPT_SSL_VERIFYPEER => $verifyTls,
+        CURLOPT_SSL_VERIFYHOST => $verifyTls ? 2 : 0,
     ]);
 
     if ($payload !== null) {

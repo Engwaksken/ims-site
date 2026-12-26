@@ -92,7 +92,7 @@ function qbo_sql(mysqli $conn, string $sql, string $types = '', mixed ...$values
 {
     $stmt = $conn->prepare($sql);
     if (!$stmt || ($types !== '' && !$stmt->bind_param($types, ...$values)) || !$stmt->execute()) {
-        throw new RuntimeException('QuickBooks records could not be read or saved: ' . $conn->error);
+        throw new RuntimeException('QuickBooks records could not be read or saved: ' . ims_db_error($conn->error));
     }
     $res = $stmt->get_result();
     $rows = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];

@@ -180,13 +180,13 @@ try {
             LIMIT 1
         ");
         if (!$critStmt) {
-            throw new Exception("Prepare failed (review_criteria): " . $conn->error);
+            throw new Exception("Prepare failed (review_criteria): " . ims_db_error($conn->error));
         }
 
         $critStmt->bind_param("i", $criteria_id);
 
         if (!$critStmt->execute()) {
-            $err = $critStmt->error;
+            $err = ims_db_error($critStmt->error);
             $critStmt->close();
             throw new Exception("Execute failed (review_criteria): " . $err);
         }
@@ -227,7 +227,7 @@ try {
                 updated_at     = VALUES(updated_at)
         ");
         if (!$st) {
-            throw new Exception("Prepare failed (review_scores): " . $conn->error);
+            throw new Exception("Prepare failed (review_scores): " . ims_db_error($conn->error));
         }
 
         $st->bind_param(
@@ -243,7 +243,7 @@ try {
         );
 
         if (!$st->execute()) {
-            $err = $st->error;
+            $err = ims_db_error($st->error);
             $st->close();
             throw new Exception("Execute failed (review_scores): " . $err);
         }
@@ -275,13 +275,13 @@ try {
           AND rc.is_active = 1
     ");
     if (!$st) {
-        throw new Exception("Prepare failed (calc): " . $conn->error);
+        throw new Exception("Prepare failed (calc): " . ims_db_error($conn->error));
     }
 
     $st->bind_param("iii", $application_id, $reviewer_id, $review_type_id);
 
     if (!$st->execute()) {
-        $err = $st->error;
+        $err = ims_db_error($st->error);
         $st->close();
         throw new Exception("Execute failed (calc): " . $err);
     }
@@ -328,7 +328,7 @@ try {
             updated_at      = VALUES(updated_at)
     ");
     if (!$st) {
-        throw new Exception("Prepare failed (application_reviews): " . $conn->error);
+        throw new Exception("Prepare failed (application_reviews): " . ims_db_error($conn->error));
     }
 
     $st->bind_param(
@@ -344,7 +344,7 @@ try {
     );
 
     if (!$st->execute()) {
-        $err = $st->error;
+        $err = ims_db_error($st->error);
         $st->close();
         throw new Exception("Execute failed (application_reviews): " . $err);
     }
@@ -363,13 +363,13 @@ try {
           AND reviewer_id    = ?
     ");
     if (!$st) {
-        throw new Exception("Prepare failed (assignments): " . $conn->error);
+        throw new Exception("Prepare failed (assignments): " . ims_db_error($conn->error));
     }
 
     $st->bind_param("ssii", $new_status, $updatedAt, $application_id, $reviewer_id);
 
     if (!$st->execute()) {
-        $err = $st->error;
+        $err = ims_db_error($st->error);
         $st->close();
         throw new Exception("Execute failed (assignments): " . $err);
     }

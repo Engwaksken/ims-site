@@ -152,7 +152,7 @@ if (!function_exists('ct_ensure_schema')) {
     {
         $stmt = $conn->prepare($sql);
         if (!$stmt || ($types !== '' && !$stmt->bind_param($types, ...$params)) || !$stmt->execute()) {
-            throw new RuntimeException('comms tracker: ' . ($stmt ? $stmt->error : $conn->error));
+            throw new RuntimeException('comms tracker: ' . ($stmt ? ims_db_error($stmt->error) : ims_db_error($conn->error)));
         }
         $result = $stmt->get_result();
         $rows = $result ? $result->fetch_all(MYSQLI_ASSOC) : [];
@@ -164,7 +164,7 @@ if (!function_exists('ct_ensure_schema')) {
     {
         $stmt = $conn->prepare($sql);
         if (!$stmt || !$stmt->bind_param($types, ...$params) || !$stmt->execute()) {
-            throw new RuntimeException('comms tracker: ' . ($stmt ? $stmt->error : $conn->error));
+            throw new RuntimeException('comms tracker: ' . ($stmt ? ims_db_error($stmt->error) : ims_db_error($conn->error)));
         }
         $id = (int)$stmt->insert_id;
         $stmt->close();

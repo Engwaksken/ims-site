@@ -81,7 +81,7 @@ if ((!$schemaReady || !$collabReady) && $_SERVER['REQUEST_METHOD'] === 'POST' &&
             CONSTRAINT fk_employee_tasks_assignee FOREIGN KEY (assigned_to) REFERENCES users(user_id) ON DELETE CASCADE,
             CONSTRAINT fk_employee_tasks_creator FOREIGN KEY (created_by) REFERENCES users(user_id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-        if (!$createTasks) $schemaRepairError = 'Could not create employee_tasks: ' . $conn->error;
+        if (!$createTasks) $schemaRepairError = 'Could not create employee_tasks: ' . ims_db_error($conn->error);
         $tableCheck = $conn->query("SHOW TABLES LIKE 'employee_tasks'");
     }
 
@@ -102,7 +102,7 @@ if ((!$schemaReady || !$collabReady) && $_SERVER['REQUEST_METHOD'] === 'POST' &&
             $columnCheck = $conn->query("SHOW COLUMNS FROM employee_tasks LIKE '" . $conn->real_escape_string($column) . "'");
             if ($columnCheck && $columnCheck->num_rows > 0) continue;
             if (!$conn->query("ALTER TABLE employee_tasks ADD COLUMN `$column` $definition")) {
-                $schemaRepairError = 'Could not add ' . $column . ': ' . $conn->error;
+                $schemaRepairError = 'Could not add ' . $column . ': ' . ims_db_error($conn->error);
                 break;
             }
         }
@@ -117,14 +117,14 @@ if ((!$schemaReady || !$collabReady) && $_SERVER['REQUEST_METHOD'] === 'POST' &&
             $indexCheck = $conn->query("SHOW INDEX FROM employee_tasks WHERE Key_name='" . $conn->real_escape_string($index) . "'");
             if ($indexCheck && $indexCheck->num_rows > 0) continue;
             if (!$conn->query("CREATE $definition")) {
-                $schemaRepairError = 'Could not create index ' . $index . ': ' . $conn->error;
+                $schemaRepairError = 'Could not create index ' . $index . ': ' . ims_db_error($conn->error);
                 break;
             }
         }
 
         $schemaReady = $inspectTaskSchema();
         if ($schemaReady && $schemaRepairError === '' && !task_collab_create_table($conn)) {
-            $schemaRepairError = 'Could not create employee_task_collaborators: ' . $conn->error;
+            $schemaRepairError = 'Could not create employee_task_collaborators: ' . ims_db_error($conn->error);
         }
         if ($schemaReady && $schemaRepairError === '') {
             $conn->query("INSERT INTO menu_items (page,icon,label,category,sort_order,is_active)

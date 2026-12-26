@@ -498,7 +498,7 @@ try {
 
     if (!$stmt->execute()) {
         $statementErrorNumber = $stmt->errno;
-        $statementError = $stmt->error;
+        $statementError = ims_db_error($stmt->error);
         $stmt->close();
 
         if ($statementErrorNumber === 1062) {

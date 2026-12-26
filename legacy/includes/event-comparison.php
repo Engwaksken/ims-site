@@ -38,7 +38,7 @@ if (!function_exists('evc_compare')) {
     {
         $res = $conn->query($sql);
         if (!$res) {
-            throw new RuntimeException('event comparison: ' . $conn->error);
+            throw new RuntimeException('event comparison: ' . ims_db_error($conn->error));
         }
 
         return $res->fetch_all(MYSQLI_ASSOC);
@@ -240,7 +240,7 @@ if (!function_exists('evc_compare')) {
               ORDER BY a.application_id"
         );
         if (!$res) {
-            throw new RuntimeException('event comparison applicants: ' . $conn->error);
+            throw new RuntimeException('event comparison applicants: ' . ims_db_error($conn->error));
         }
 
         $entries = [];

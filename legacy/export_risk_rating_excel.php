@@ -38,7 +38,7 @@ function fetchOneAssoc(mysqli $conn, string $sql, string $types = '', array $par
 {
     $stmt = $conn->prepare($sql);
     if (!$stmt) {
-        throw new RuntimeException('Prepare failed: ' . $conn->error);
+        throw new RuntimeException('Prepare failed: ' . ims_db_error($conn->error));
     }
 
     if ($types !== '' && !empty($params)) {
@@ -46,7 +46,7 @@ function fetchOneAssoc(mysqli $conn, string $sql, string $types = '', array $par
     }
 
     if (!$stmt->execute()) {
-        $err = $stmt->error;
+        $err = ims_db_error($stmt->error);
         $stmt->close();
         throw new RuntimeException('Execute failed: ' . $err);
     }
@@ -64,7 +64,7 @@ function fetchAllAssoc(mysqli $conn, string $sql, string $types = '', array $par
 {
     $stmt = $conn->prepare($sql);
     if (!$stmt) {
-        throw new RuntimeException('Prepare failed: ' . $conn->error);
+        throw new RuntimeException('Prepare failed: ' . ims_db_error($conn->error));
     }
 
     if ($types !== '' && !empty($params)) {
@@ -72,7 +72,7 @@ function fetchAllAssoc(mysqli $conn, string $sql, string $types = '', array $par
     }
 
     if (!$stmt->execute()) {
-        $err = $stmt->error;
+        $err = ims_db_error($stmt->error);
         $stmt->close();
         throw new RuntimeException('Execute failed: ' . $err);
     }

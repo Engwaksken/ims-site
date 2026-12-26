@@ -159,7 +159,7 @@ function refresh_milestone_deliverables_summary(mysqli $conn, int $milestoneId):
     ");
 
     if (!$stmt) {
-        throw new RuntimeException('Failed to prepare deliverable summary query: ' . $conn->error);
+        throw new RuntimeException('Failed to prepare deliverable summary query: ' . ims_db_error($conn->error));
     }
 
     $stmt->bind_param('i', $milestoneId);
@@ -186,13 +186,13 @@ function refresh_milestone_deliverables_summary(mysqli $conn, int $milestoneId):
     $stmt = $conn->prepare("UPDATE milestones SET deliverables = ? WHERE milestone_id = ?");
 
     if (!$stmt) {
-        throw new RuntimeException('Failed to prepare milestone summary update: ' . $conn->error);
+        throw new RuntimeException('Failed to prepare milestone summary update: ' . ims_db_error($conn->error));
     }
 
     $stmt->bind_param('si', $summary, $milestoneId);
 
     if (!$stmt->execute()) {
-        $error = $stmt->error ?: $conn->error;
+        $error = ims_db_error($stmt->error ?: $conn->error);
         $stmt->close();
 
         throw new RuntimeException('Failed to refresh milestone deliverables summary: ' . $error);
@@ -334,13 +334,13 @@ if (isset($_POST['add_update'])) {
         ");
 
         if (!$stmt) {
-            throw new RuntimeException('Failed to prepare update insert: ' . $conn->error);
+            throw new RuntimeException('Failed to prepare update insert: ' . ims_db_error($conn->error));
         }
 
         $stmt->bind_param('issdi', $milestoneId, $updateText, $updateType, $progressPercentage, $userId);
 
         if (!$stmt->execute()) {
-            $error = $stmt->error ?: $conn->error;
+            $error = ims_db_error($stmt->error ?: $conn->error);
             $stmt->close();
 
             throw new RuntimeException('Error adding update: ' . $error);
@@ -378,13 +378,13 @@ if (isset($_POST['add_update'])) {
             ");
 
             if (!$stmt) {
-                throw new RuntimeException('Failed to prepare milestone progress update: ' . $conn->error);
+                throw new RuntimeException('Failed to prepare milestone progress update: ' . ims_db_error($conn->error));
             }
 
             $stmt->bind_param('dssi', $progressPercentage, $status, $completionDate, $milestoneId);
 
             if (!$stmt->execute()) {
-                $error = $stmt->error ?: $conn->error;
+                $error = ims_db_error($stmt->error ?: $conn->error);
                 $stmt->close();
 
                 throw new RuntimeException('Error updating milestone progress: ' . $error);
@@ -509,7 +509,7 @@ if (isset($_POST['update_deliverable'])) {
         ");
 
         if (!$stmt) {
-            throw new RuntimeException('Failed to prepare deliverable update query: ' . $conn->error);
+            throw new RuntimeException('Failed to prepare deliverable update query: ' . ims_db_error($conn->error));
         }
 
         $stmt->bind_param(
@@ -530,7 +530,7 @@ if (isset($_POST['update_deliverable'])) {
         );
 
         if (!$stmt->execute()) {
-            $error = $stmt->error ?: $conn->error;
+            $error = ims_db_error($stmt->error ?: $conn->error);
             $stmt->close();
 
             throw new RuntimeException('Error updating deliverable: ' . $error);
@@ -637,7 +637,7 @@ if (isset($_POST['upload_document'])) {
         ");
 
         if (!$stmt) {
-            throw new RuntimeException('Failed to prepare document insert: ' . $conn->error);
+            throw new RuntimeException('Failed to prepare document insert: ' . ims_db_error($conn->error));
         }
 
         $stmt->bind_param(
@@ -651,7 +651,7 @@ if (isset($_POST['upload_document'])) {
         );
 
         if (!$stmt->execute()) {
-            $error = $stmt->error ?: $conn->error;
+            $error = ims_db_error($stmt->error ?: $conn->error);
             $stmt->close();
 
             throw new RuntimeException('Error uploading document: ' . $error);

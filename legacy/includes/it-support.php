@@ -230,7 +230,7 @@ if (!function_exists('its_add_comment')) {
     {
         $stmt = $conn->prepare('INSERT INTO it_support_comments (ticket_id, user_id, kind, body, created_at) VALUES (?, ?, ?, ?, ?)');
         if (!$stmt) {
-            throw new RuntimeException($conn->error);
+            throw new RuntimeException(ims_db_error($conn->error));
         }
         $now = date('Y-m-d H:i:s');
         $stmt->bind_param('iisss', $ticketId, $userId, $kind, $body, $now);
@@ -304,7 +304,7 @@ if (!function_exists('its_create')) {
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
             );
             if (!$stmt) {
-                throw new RuntimeException($conn->error);
+                throw new RuntimeException(ims_db_error($conn->error));
             }
             $stmt->bind_param('isssssss', $userId, $category, $priority, $subject, $description, $locationValue, $deviceValue, $now);
             $stmt->execute();
@@ -559,7 +559,7 @@ if (!function_exists('its_set_status')) {
              WHERE ticket_id = ?"
         );
         if (!$stmt) {
-            throw new RuntimeException($conn->error);
+            throw new RuntimeException(ims_db_error($conn->error));
         }
         $stmt->bind_param('ssssssisi', $status, $status, $now, $status, $status, $now, $userId, $now, $id);
         $stmt->execute();

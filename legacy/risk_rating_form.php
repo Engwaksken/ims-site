@@ -75,7 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (post_str('action') === 'insert')) 
     $stmt = $conn->prepare($sql);
 
     if (!$stmt) {
-        $response['message'] = 'Prepare failed: ' . $conn->error;
+        $response['message'] = 'Prepare failed: ' . ims_db_error($conn->error);
         header('Content-Type: application/json');
         echo json_encode($response);
         exit();
@@ -103,7 +103,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (post_str('action') === 'insert')) 
             'id'      => $new_id,
         ];
     } else {
-        $err = $stmt->error;
+        $err = ims_db_error($stmt->error);
         $stmt->close();
         $response['message'] = 'Execute failed: ' . $err;
     }

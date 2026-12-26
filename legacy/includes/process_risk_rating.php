@@ -89,7 +89,7 @@ function dbFetchAll(mysqli $conn, string $sql, string $types = '', array $params
 {
     $stmt = $conn->prepare($sql);
     if (!$stmt) {
-        throw new RuntimeException('Prepare failed: ' . $conn->error);
+        throw new RuntimeException('Prepare failed: ' . ims_db_error($conn->error));
     }
 
     if ($types !== '' && !empty($params)) {
@@ -97,7 +97,7 @@ function dbFetchAll(mysqli $conn, string $sql, string $types = '', array $params
     }
 
     if (!$stmt->execute()) {
-        $err = $stmt->error;
+        $err = ims_db_error($stmt->error);
         $stmt->close();
         throw new RuntimeException('Execute failed: ' . $err);
     }
@@ -125,7 +125,7 @@ function dbExecute(mysqli $conn, string $sql, string $types = '', array $params 
 {
     $stmt = $conn->prepare($sql);
     if (!$stmt) {
-        throw new RuntimeException('Prepare failed: ' . $conn->error);
+        throw new RuntimeException('Prepare failed: ' . ims_db_error($conn->error));
     }
 
     if ($types !== '' && !empty($params)) {
@@ -133,7 +133,7 @@ function dbExecute(mysqli $conn, string $sql, string $types = '', array $params 
     }
 
     if (!$stmt->execute()) {
-        $err = $stmt->error;
+        $err = ims_db_error($stmt->error);
         $stmt->close();
         throw new RuntimeException('Execute failed: ' . $err);
     }
@@ -255,7 +255,7 @@ try {
         WHERE id = ? AND risk_rating_id = ?
     ");
     if (!$stmtSection) {
-        throw new RuntimeException('Prepare failed (sections): ' . $conn->error);
+        throw new RuntimeException('Prepare failed (sections): ' . ims_db_error($conn->error));
     }
 
     $pillarScoreTotal = 0.0;
@@ -291,7 +291,7 @@ try {
         );
 
         if (!$stmtSection->execute()) {
-            $err = $stmtSection->error;
+            $err = ims_db_error($stmtSection->error);
             $stmtSection->close();
             throw new RuntimeException('Failed to update section ID ' . $sectionId . ': ' . $err);
         }
@@ -326,7 +326,7 @@ try {
         WHERE id = ? AND risk_rating_id = ?
     ");
     if (!$stmtCheck) {
-        throw new RuntimeException('Prepare failed (checks): ' . $conn->error);
+        throw new RuntimeException('Prepare failed (checks): ' . ims_db_error($conn->error));
     }
 
     foreach ($validCheckIds as $checkId) {
@@ -343,7 +343,7 @@ try {
         $stmtCheck->bind_param('iisii', $isYes, $isNo, $remarks, $checkId, $riskRatingId);
 
         if (!$stmtCheck->execute()) {
-            $err = $stmtCheck->error;
+            $err = ims_db_error($stmtCheck->error);
             $stmtCheck->close();
             throw new RuntimeException('Failed to update check ID ' . $checkId . ': ' . $err);
         }
@@ -401,7 +401,7 @@ try {
                 updated_at        = NOW()
         ");
         if (!$stmtCriteria) {
-            throw new RuntimeException('Prepare failed (criteria): ' . $conn->error);
+            throw new RuntimeException('Prepare failed (criteria): ' . ims_db_error($conn->error));
         }
 
         foreach ($criteriaAwarded as $rawCriteriaId => $rawAwarded) {
@@ -437,7 +437,7 @@ try {
             );
 
             if (!$stmtCriteria->execute()) {
-                $err = $stmtCriteria->error;
+                $err = ims_db_error($stmtCriteria->error);
                 $stmtCriteria->close();
                 throw new RuntimeException('Failed to save criteria score for criteria ID ' . $criteriaId . ': ' . $err);
             }

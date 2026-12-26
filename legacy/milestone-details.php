@@ -188,7 +188,7 @@ $sql .= $hasPrograms
 $sql .= " WHERE m.milestone_id = ? LIMIT 1";
 
 $stmt = $conn->prepare($sql);
-if (!$stmt) die('Failed to prepare milestone query: ' . h($conn->error));
+if (!$stmt) die('Failed to prepare milestone query: ' . h(ims_db_error($conn->error)));
 $stmt->bind_param('i', $milestone_id);
 $stmt->execute();
 $result    = $stmt->get_result();

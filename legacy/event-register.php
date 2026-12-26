@@ -520,7 +520,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                 $selectedEventDate = $attendanceDate;
                 $success = true;
             } else {
-                $error = 'Registration failed: ' . $ins->error;
+                $error = 'Registration failed: ' . ims_db_error($ins->error);
                 if ($signature_path !== '') {
                     @unlink(__DIR__ . '/' . $signature_path);
                 }

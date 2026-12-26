@@ -226,7 +226,7 @@ if (isset($_POST['save_startup_milestone'])) {
         ");
 
         if (!$stmt) {
-            redirect_with_message('Failed to prepare update query: ' . $conn->error);
+            redirect_with_message('Failed to prepare update query: ' . ims_db_error($conn->error));
         }
 
         $stmt->bind_param(
@@ -263,7 +263,7 @@ if (isset($_POST['save_startup_milestone'])) {
             redirect_with_message('Startup milestone updated successfully.', 'success');
         }
 
-        $error = $stmt->error ?: $conn->error;
+        $error = ims_db_error($stmt->error ?: $conn->error);
         $stmt->close();
 
         redirect_with_message('Error updating startup milestone: ' . $error);
@@ -290,7 +290,7 @@ if (isset($_POST['save_startup_milestone'])) {
     ");
 
     if (!$stmt) {
-        redirect_with_message('Failed to prepare insert query: ' . $conn->error);
+        redirect_with_message('Failed to prepare insert query: ' . ims_db_error($conn->error));
     }
 
     $stmt->bind_param(
@@ -329,7 +329,7 @@ if (isset($_POST['save_startup_milestone'])) {
         redirect_with_message('Startup milestone added successfully.', 'success');
     }
 
-    $error = $stmt->error ?: $conn->error;
+    $error = ims_db_error($stmt->error ?: $conn->error);
     $stmt->close();
 
     redirect_with_message('Error adding startup milestone: ' . $error);
@@ -350,7 +350,7 @@ if (isset($_POST['delete_startup_milestone'])) {
     $stmt = $conn->prepare("DELETE FROM startup_milestones WHERE milestone_id = ?");
 
     if (!$stmt) {
-        redirect_with_message('Failed to prepare delete query: ' . $conn->error);
+        redirect_with_message('Failed to prepare delete query: ' . ims_db_error($conn->error));
     }
 
     $stmt->bind_param('i', $milestoneId);
@@ -370,7 +370,7 @@ if (isset($_POST['delete_startup_milestone'])) {
         redirect_with_message('Startup milestone deleted successfully.', 'success');
     }
 
-    $error = $stmt->error ?: $conn->error;
+    $error = ims_db_error($stmt->error ?: $conn->error);
     $stmt->close();
 
     redirect_with_message('Error deleting startup milestone: ' . $error);

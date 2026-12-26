@@ -296,7 +296,7 @@ if (!function_exists('ati_fields')) {
         $run = static function (string $sql, array $params) use ($conn): mysqli_stmt {
             $stmt = $conn->prepare($sql);
             if (!$stmt || !$stmt->bind_param(str_repeat('s', count($params)), ...$params) || !$stmt->execute()) {
-                throw new RuntimeException('attendance import: ' . ($stmt ? $stmt->error : $conn->error));
+                throw new RuntimeException('attendance import: ' . ($stmt ? ims_db_error($stmt->error) : ims_db_error($conn->error)));
             }
             return $stmt;
         };

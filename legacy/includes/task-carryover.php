@@ -146,7 +146,7 @@ if (!function_exists('task_carryover_run')) {
             );
 
             if (!$select) {
-                throw new RuntimeException('select prepare failed: ' . $conn->error);
+                throw new RuntimeException('select prepare failed: ' . ims_db_error($conn->error));
             }
 
             $types = str_repeat('s', count($statuses)) . 's';
@@ -183,7 +183,7 @@ if (!function_exists('task_carryover_run')) {
             ) : null;
 
             if (!$update) {
-                throw new RuntimeException('update prepare failed: ' . $conn->error);
+                throw new RuntimeException('update prepare failed: ' . ims_db_error($conn->error));
             }
 
             $conn->begin_transaction();

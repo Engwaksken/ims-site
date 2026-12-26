@@ -122,7 +122,7 @@ function fetch_risk_rating(mysqli $conn, int $riskRatingId): ?array
 
     $stmt = $conn->prepare($sql);
     if (!$stmt) {
-        throw new RuntimeException('Failed to prepare risk rating query: ' . $conn->error);
+        throw new RuntimeException('Failed to prepare risk rating query: ' . ims_db_error($conn->error));
     }
 
     $stmt->bind_param('i', $riskRatingId);
@@ -154,11 +154,11 @@ function update_prepared_signature(
         ";
         $stmt = $conn->prepare($sql);
         if (!$stmt) {
-            throw new RuntimeException('Failed to prepare prepared-signature clear query: ' . $conn->error);
+            throw new RuntimeException('Failed to prepare prepared-signature clear query: ' . ims_db_error($conn->error));
         }
         $stmt->bind_param('i', $riskRatingId);
         if (!$stmt->execute()) {
-            $err = $stmt->error;
+            $err = ims_db_error($stmt->error);
             $stmt->close();
             throw new RuntimeException('Failed to clear Prepared By signature: ' . $err);
         }
@@ -182,11 +182,11 @@ function update_prepared_signature(
     ";
     $stmt = $conn->prepare($sql);
     if (!$stmt) {
-        throw new RuntimeException('Failed to prepare prepared-signature update query: ' . $conn->error);
+        throw new RuntimeException('Failed to prepare prepared-signature update query: ' . ims_db_error($conn->error));
     }
     $stmt->bind_param('issi', $userId, $userName, $signaturePath, $riskRatingId);
     if (!$stmt->execute()) {
-        $err = $stmt->error;
+        $err = ims_db_error($stmt->error);
         $stmt->close();
         throw new RuntimeException('Failed to save Prepared By signature: ' . $err);
     }
@@ -216,11 +216,11 @@ function update_reviewed_signature(
         ";
         $stmt = $conn->prepare($sql);
         if (!$stmt) {
-            throw new RuntimeException('Failed to prepare reviewed-signature clear query: ' . $conn->error);
+            throw new RuntimeException('Failed to prepare reviewed-signature clear query: ' . ims_db_error($conn->error));
         }
         $stmt->bind_param('si', $reviewerComments, $riskRatingId);
         if (!$stmt->execute()) {
-            $err = $stmt->error;
+            $err = ims_db_error($stmt->error);
             $stmt->close();
             throw new RuntimeException('Failed to clear Reviewed By signature: ' . $err);
         }
@@ -246,7 +246,7 @@ function update_reviewed_signature(
         ";
         $stmt = $conn->prepare($sql);
         if (!$stmt) {
-            throw new RuntimeException('Failed to prepare reviewed-signature update query: ' . $conn->error);
+            throw new RuntimeException('Failed to prepare reviewed-signature update query: ' . ims_db_error($conn->error));
         }
         $stmt->bind_param('isssi', $userId, $userName, $signaturePath, $reviewerComments, $riskRatingId);
     } else {
@@ -260,13 +260,13 @@ function update_reviewed_signature(
         ";
         $stmt = $conn->prepare($sql);
         if (!$stmt) {
-            throw new RuntimeException('Failed to prepare reviewer-comments update query: ' . $conn->error);
+            throw new RuntimeException('Failed to prepare reviewer-comments update query: ' . ims_db_error($conn->error));
         }
         $stmt->bind_param('si', $reviewerComments, $riskRatingId);
     }
 
     if (!$stmt->execute()) {
-        $err = $stmt->error;
+        $err = ims_db_error($stmt->error);
         $stmt->close();
         throw new RuntimeException('Failed to save Reviewed By details: ' . $err);
     }
@@ -294,11 +294,11 @@ function update_approved_signature(
         ";
         $stmt = $conn->prepare($sql);
         if (!$stmt) {
-            throw new RuntimeException('Failed to prepare approved-signature clear query: ' . $conn->error);
+            throw new RuntimeException('Failed to prepare approved-signature clear query: ' . ims_db_error($conn->error));
         }
         $stmt->bind_param('i', $riskRatingId);
         if (!$stmt->execute()) {
-            $err = $stmt->error;
+            $err = ims_db_error($stmt->error);
             $stmt->close();
             throw new RuntimeException('Failed to clear Approved By signature: ' . $err);
         }
@@ -322,11 +322,11 @@ function update_approved_signature(
     ";
     $stmt = $conn->prepare($sql);
     if (!$stmt) {
-        throw new RuntimeException('Failed to prepare approved-signature update query: ' . $conn->error);
+        throw new RuntimeException('Failed to prepare approved-signature update query: ' . ims_db_error($conn->error));
     }
     $stmt->bind_param('issi', $userId, $userName, $signaturePath, $riskRatingId);
     if (!$stmt->execute()) {
-        $err = $stmt->error;
+        $err = ims_db_error($stmt->error);
         $stmt->close();
         throw new RuntimeException('Failed to save Approved By signature: ' . $err);
     }

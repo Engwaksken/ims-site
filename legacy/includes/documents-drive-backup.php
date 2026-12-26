@@ -291,7 +291,7 @@ function ddb_documents(mysqli $conn): array
         FROM documents d LEFT JOIN document_drive_files b ON b.document_id = d.document_id
         WHERE 1 = 1' . doc_live_sql($conn, 'd') . ' ORDER BY attempts, d.document_id');
     if (!$res) {
-        throw new RuntimeException('The documents could not be listed: ' . $conn->error);
+        throw new RuntimeException('The documents could not be listed: ' . ims_db_error($conn->error));
     }
 
     return $res->fetch_all(MYSQLI_ASSOC);
@@ -335,7 +335,7 @@ function ddb_save_folder(mysqli $conn, int $folderId, string $driveId, string $n
     $stmt = $conn->prepare('REPLACE INTO document_drive_folders (folder_id, drive_id, drive_name, drive_parent) VALUES (?, ?, ?, ?)');
     $stmt->bind_param('isss', $folderId, $driveId, $name, $parent);
     if (!$stmt->execute()) {
-        throw new RuntimeException('Could not record a Drive folder: ' . $stmt->error);
+        throw new RuntimeException('Could not record a Drive folder: ' . ims_db_error($stmt->error));
     }
     $stmt->close();
 }
@@ -511,7 +511,7 @@ function ddb_copy_document(mysqli $conn, array $doc, string $parent): string
     $path = (string)$doc['file_path'];
     $stmt->bind_param('issss', $id, $driveId, $path, $name, $parent);
     if (!$stmt->execute()) {
-        throw new RuntimeException('Copied, but could not be recorded: ' . $stmt->error);
+        throw new RuntimeException('Copied, but could not be recorded: ' . ims_db_error($stmt->error));
     }
     $stmt->close();
 

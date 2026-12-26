@@ -33,7 +33,7 @@ if (isset($_POST['clear_old_logs']) && ims_allowed('activity_log.clear', ['Admin
         log_action($_SESSION['user_id'], 'Clear Activity Logs', 'activity_log', null, "Deleted $count log entries older than $days_to_keep days");
         send_notification($_SESSION['user_id'], "Successfully deleted $count old log entries", 'success');
     } else {
-        send_notification($_SESSION['user_id'], 'Error clearing logs: ' . $conn->error, 'danger');
+        send_notification($_SESSION['user_id'], 'Error clearing logs: ' . ims_db_error($conn->error), 'danger');
     }
     
     header("Location: activity_log");

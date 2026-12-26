@@ -212,7 +212,7 @@ function isValidReviewType(mysqli $conn, ?int $review_type_id, bool $mustBeActiv
 
     $stmt = $conn->prepare($sql);
     if (!$stmt) {
-        throw new RuntimeException('Prepare failed (review type check): ' . $conn->error);
+        throw new RuntimeException('Prepare failed (review type check): ' . ims_db_error($conn->error));
     }
 
     $stmt->bind_param('i', $review_type_id);
@@ -383,7 +383,7 @@ try {
             VALUES (?, ?, ?, ?, NOW(), 'Pending', 0)
         ");
         if (!$insert || !$exists || !$backfill) {
-            throw new RuntimeException('Prepare failed (assign): ' . $conn->error);
+            throw new RuntimeException('Prepare failed (assign): ' . ims_db_error($conn->error));
         }
 
         $reviewerInfo = [];
@@ -447,7 +447,7 @@ try {
 
                 $insert->bind_param('iiii', $app_id, $rev_id, $review_type_id, $current_user_id);
                 if (!$insert->execute()) {
-                    throw new RuntimeException('Execute failed (assign insert): ' . $insert->error);
+                    throw new RuntimeException('Execute failed (assign insert): ' . ims_db_error($insert->error));
                 }
 
                 if ($insert->affected_rows > 0) {
@@ -598,7 +598,7 @@ try {
             LIMIT 1
         ");
         if (!$fetch) {
-            throw new RuntimeException('Prepare failed (fetch reminder): ' . $conn->error);
+            throw new RuntimeException('Prepare failed (fetch reminder): ' . ims_db_error($conn->error));
         }
 
         $upd = $conn->prepare("
@@ -608,7 +608,7 @@ try {
             WHERE assignment_id = ?
         ");
         if (!$upd) {
-            throw new RuntimeException('Prepare failed (update reminder): ' . $conn->error);
+            throw new RuntimeException('Prepare failed (update reminder): ' . ims_db_error($conn->error));
         }
 
         $sent = 0;
@@ -684,7 +684,7 @@ try {
             LIMIT 1
         ");
         if (!$chk) {
-            throw new RuntimeException('Prepare failed (check remove): ' . $conn->error);
+            throw new RuntimeException('Prepare failed (check remove): ' . ims_db_error($conn->error));
         }
 
         $chk->bind_param('i', $assignment_id);
@@ -703,7 +703,7 @@ try {
 
         $del = $conn->prepare('DELETE FROM reviewer_assignments WHERE assignment_id = ? LIMIT 1');
         if (!$del) {
-            throw new RuntimeException('Prepare failed (delete assignment): ' . $conn->error);
+            throw new RuntimeException('Prepare failed (delete assignment): ' . ims_db_error($conn->error));
         }
 
         $del->bind_param('i', $assignment_id);
@@ -757,7 +757,7 @@ try {
                 LIMIT 1
             ");
             if (!$stmt) {
-                throw new RuntimeException('Prepare failed (criteria update): ' . $conn->error);
+                throw new RuntimeException('Prepare failed (criteria update): ' . ims_db_error($conn->error));
             }
 
             $stmt->bind_param(
@@ -784,7 +784,7 @@ try {
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
             ");
             if (!$stmt) {
-                throw new RuntimeException('Prepare failed (criteria insert): ' . $conn->error);
+                throw new RuntimeException('Prepare failed (criteria insert): ' . ims_db_error($conn->error));
             }
 
             $stmt->bind_param(
@@ -839,7 +839,7 @@ try {
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
             ");
             if (!$insert) {
-                throw new RuntimeException('Prepare failed (criteria bundle insert): ' . $conn->error);
+                throw new RuntimeException('Prepare failed (criteria bundle insert): ' . ims_db_error($conn->error));
             }
 
             $savedCount   = 0;
@@ -890,7 +890,7 @@ try {
                     );
 
                     if (!$insert->execute()) {
-                        throw new RuntimeException('Execute failed (criteria bundle insert): ' . $insert->error);
+                        throw new RuntimeException('Execute failed (criteria bundle insert): ' . ims_db_error($insert->error));
                     }
 
                     $savedCount++;
@@ -948,7 +948,7 @@ try {
             SELECT review_type_id, ?, ?, category, question, description, max_score, weight, is_active, ?, NOW(), NOW()
             FROM review_criteria WHERE review_type_id = ? AND {$fw} ORDER BY criteria_id");
         if (!$ins) {
-            throw new RuntimeException('Prepare failed (copy criteria): ' . $conn->error);
+            throw new RuntimeException('Prepare failed (copy criteria): ' . ims_db_error($conn->error));
         }
         $ins->bind_param('iiii' . $ft, ...array_merge([$toOpp, $toCohort, $current_user_id, $rt], $fp));
         $ins->execute();
@@ -985,7 +985,7 @@ try {
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
         ");
         if (!$stmt) {
-            throw new RuntimeException('Prepare failed (bulk criteria insert): ' . $conn->error);
+            throw new RuntimeException('Prepare failed (bulk criteria insert): ' . ims_db_error($conn->error));
         }
 
         $saved   = 0;
@@ -1066,7 +1066,7 @@ try {
 
         $stmt = $conn->prepare('DELETE FROM review_criteria WHERE criteria_id = ? LIMIT 1');
         if (!$stmt) {
-            throw new RuntimeException('Prepare failed (delete criteria): ' . $conn->error);
+            throw new RuntimeException('Prepare failed (delete criteria): ' . ims_db_error($conn->error));
         }
 
         $stmt->bind_param('i', $criteria_id);
@@ -1101,7 +1101,7 @@ try {
             LIMIT 1
         ");
         if (!$chk) {
-            throw new RuntimeException('Prepare failed (duplicate review type): ' . $conn->error);
+            throw new RuntimeException('Prepare failed (duplicate review type): ' . ims_db_error($conn->error));
         }
 
         $chk->bind_param('si', $name, $review_type_id);
@@ -1127,7 +1127,7 @@ try {
                 LIMIT 1
             ");
             if (!$stmt) {
-                throw new RuntimeException('Prepare failed (update review type): ' . $conn->error);
+                throw new RuntimeException('Prepare failed (update review type): ' . ims_db_error($conn->error));
             }
 
             $stmt->bind_param('ssiii', $name, $description, $sort_order, $is_active, $review_type_id);
@@ -1142,7 +1142,7 @@ try {
                 VALUES (?, ?, ?, ?, ?, NOW(), NOW())
             ");
             if (!$stmt) {
-                throw new RuntimeException('Prepare failed (insert review type): ' . $conn->error);
+                throw new RuntimeException('Prepare failed (insert review type): ' . ims_db_error($conn->error));
             }
 
             $stmt->bind_param('ssiii', $name, $description, $sort_order, $is_active, $current_user_id);
@@ -1174,7 +1174,7 @@ try {
             LIMIT 1
         ");
         if (!$stmt) {
-            throw new RuntimeException('Prepare failed (toggle review type): ' . $conn->error);
+            throw new RuntimeException('Prepare failed (toggle review type): ' . ims_db_error($conn->error));
         }
 
         $stmt->bind_param('i', $review_type_id);
@@ -1202,7 +1202,7 @@ try {
             WHERE review_type_id = ?
         ");
         if (!$chk) {
-            throw new RuntimeException('Prepare failed (check review type use): ' . $conn->error);
+            throw new RuntimeException('Prepare failed (check review type use): ' . ims_db_error($conn->error));
         }
 
         $chk->bind_param('i', $review_type_id);
@@ -1218,7 +1218,7 @@ try {
 
         $stmt = $conn->prepare('DELETE FROM review_types WHERE review_type_id = ? LIMIT 1');
         if (!$stmt) {
-            throw new RuntimeException('Prepare failed (delete review type): ' . $conn->error);
+            throw new RuntimeException('Prepare failed (delete review type): ' . ims_db_error($conn->error));
         }
 
         $stmt->bind_param('i', $review_type_id);

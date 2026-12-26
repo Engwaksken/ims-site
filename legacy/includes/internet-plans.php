@@ -81,7 +81,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ");
 
                 if (!$stmt) {
-                    throw new RuntimeException($conn->error);
+                    throw new RuntimeException(ims_db_error($conn->error));
                 }
 
                 $stmt->bind_param(
@@ -118,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ");
 
                 if (!$stmt) {
-                    throw new RuntimeException($conn->error);
+                    throw new RuntimeException(ims_db_error($conn->error));
                 }
 
                 $stmt->bind_param(
@@ -157,7 +157,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ");
 
             if (!$stmt) {
-                throw new RuntimeException($conn->error);
+                throw new RuntimeException(ims_db_error($conn->error));
             }
 
             $stmt->bind_param('i', $id);
@@ -182,7 +182,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ");
 
             if (!$check) {
-                throw new RuntimeException($conn->error);
+                throw new RuntimeException(ims_db_error($conn->error));
             }
 
             $check->bind_param('i', $id);
@@ -197,7 +197,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $conn->prepare("DELETE FROM internet_plans WHERE id = ?");
 
             if (!$stmt) {
-                throw new RuntimeException($conn->error);
+                throw new RuntimeException(ims_db_error($conn->error));
             }
 
             $stmt->bind_param('i', $id);

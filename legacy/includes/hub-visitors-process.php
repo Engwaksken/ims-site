@@ -91,7 +91,7 @@ if (isset($_POST['add_visitor'])) {
             "Added visitor: {$f['visitor_name']} on {$f['visit_date']}");
         hv_redirect('Visitor logged successfully!');
     } else {
-        hv_redirect('Error logging visitor: ' . $conn->error, false);
+        hv_redirect('Error logging visitor: ' . ims_db_error($conn->error), false);
     }
     $stmt->close();
 }
@@ -147,7 +147,7 @@ if (isset($_POST['edit_visitor'])) {
             "Updated visitor ID $visitor_id: \"$old_name\" ? \"{$f['visitor_name']}\"");
         hv_redirect('Visitor updated successfully!');
     } else {
-        hv_redirect('Error updating visitor: ' . $conn->error, false);
+        hv_redirect('Error updating visitor: ' . ims_db_error($conn->error), false);
     }
     $stmt->close();
 }
@@ -187,7 +187,7 @@ if (isset($_GET['delete'])) {
             "Deleted visitor: $v_name (visit date: $v_date)");
         hv_redirect('Visitor record deleted successfully.');
     } else {
-        hv_redirect('Error deleting visitor: ' . $conn->error, false);
+        hv_redirect('Error deleting visitor: ' . ims_db_error($conn->error), false);
     }
     $del->close();
 }
@@ -235,7 +235,7 @@ if (isset($_POST['bulk_delete'])) {
             "Deleted $count visitor(s): " . implode(', ', $names));
         hv_redirect("$count visitor record(s) deleted successfully.");
     } else {
-        hv_redirect('Error bulk-deleting visitors: ' . $conn->error, false);
+        hv_redirect('Error bulk-deleting visitors: ' . ims_db_error($conn->error), false);
     }
     $del->close();
 }
@@ -446,7 +446,7 @@ if (isset($_GET['mark_member'])) {
         log_action($user_id, 'Update Visitor', 'hub_visitors', $visitor_id, "Marked \"$v_name\" (ID $visitor_id) as a Hub member");
         hv_redirect("$v_name has been marked as a Hub member.");
     } else {
-        hv_redirect('Error updating visitor: ' . $conn->error, false);
+        hv_redirect('Error updating visitor: ' . ims_db_error($conn->error), false);
     }
     $upd->close();
 }
@@ -485,7 +485,7 @@ if (isset($_GET['approve_self_reg'])) {
             "Approved self-registered visitor: \"$v_name\" (ID $visitor_id)");
         hv_redirect("Self-registration for \"$v_name\" approved.");
     } else {
-        hv_redirect('Error approving visitor: ' . $conn->error, false);
+        hv_redirect('Error approving visitor: ' . ims_db_error($conn->error), false);
     }
     $upd->close();
 }

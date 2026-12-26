@@ -63,7 +63,7 @@ try {
 
     if (!$space_result) {
         http_response_code(500);
-        echo json_encode(['error' => 'Space lookup query failed: ' . $conn->error]);
+        echo json_encode(['error' => 'Space lookup query failed: ' . ims_db_error($conn->error)]);
         exit();
     }
 
@@ -106,6 +106,6 @@ try {
 } catch (Throwable $e) {
     error_log('get-quote.php error: ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['error' => 'Quote calculation failed: ' . $e->getMessage()]);
+    echo json_encode(['error' => 'Quote calculation failed: ' . ims_db_error($e->getMessage())]);
     exit();
 }

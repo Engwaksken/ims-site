@@ -391,13 +391,13 @@ function replace_milestone_deliverables(mysqli $conn, int $milestoneId, array $d
     $deleteStmt = $conn->prepare("DELETE FROM milestone_deliverables WHERE milestone_id = ?");
 
     if (!$deleteStmt) {
-        throw new RuntimeException('Failed to prepare deliverables delete query: ' . $conn->error);
+        throw new RuntimeException('Failed to prepare deliverables delete query: ' . ims_db_error($conn->error));
     }
 
     $deleteStmt->bind_param('i', $milestoneId);
 
     if (!$deleteStmt->execute()) {
-        $error = $deleteStmt->error ?: $conn->error;
+        $error = ims_db_error($deleteStmt->error ?: $conn->error);
         $deleteStmt->close();
         throw new RuntimeException('Failed to delete old deliverables: ' . $error);
     }
@@ -426,7 +426,7 @@ function replace_milestone_deliverables(mysqli $conn, int $milestoneId, array $d
     $stmt = $conn->prepare($sql);
 
     if (!$stmt) {
-        throw new RuntimeException('Failed to prepare deliverables insert query: ' . $conn->error);
+        throw new RuntimeException('Failed to prepare deliverables insert query: ' . ims_db_error($conn->error));
     }
 
     foreach ($deliverables as $item) {
@@ -453,7 +453,7 @@ function replace_milestone_deliverables(mysqli $conn, int $milestoneId, array $d
         );
 
         if (!$stmt->execute()) {
-            $error = $stmt->error ?: $conn->error;
+            $error = ims_db_error($stmt->error ?: $conn->error);
             $stmt->close();
             throw new RuntimeException('Failed to save deliverable "' . $title . '": ' . $error);
         }
@@ -467,13 +467,13 @@ function delete_milestone_deliverables(mysqli $conn, int $milestoneId): void
     $stmt = $conn->prepare("DELETE FROM milestone_deliverables WHERE milestone_id = ?");
 
     if (!$stmt) {
-        throw new RuntimeException('Failed to prepare deliverables delete query: ' . $conn->error);
+        throw new RuntimeException('Failed to prepare deliverables delete query: ' . ims_db_error($conn->error));
     }
 
     $stmt->bind_param('i', $milestoneId);
 
     if (!$stmt->execute()) {
-        $error = $stmt->error ?: $conn->error;
+        $error = ims_db_error($stmt->error ?: $conn->error);
         $stmt->close();
         throw new RuntimeException('Failed to delete deliverables: ' . $error);
     }
@@ -581,7 +581,7 @@ if (isset($_POST['add_milestone'])) {
         $stmt = $conn->prepare($sql);
 
         if (!$stmt) {
-            throw new RuntimeException('Failed to prepare add milestone query: ' . $conn->error);
+            throw new RuntimeException('Failed to prepare add milestone query: ' . ims_db_error($conn->error));
         }
 
         $stmt->bind_param(
@@ -608,7 +608,7 @@ if (isset($_POST['add_milestone'])) {
         );
 
         if (!$stmt->execute()) {
-            $error = $stmt->error ?: $conn->error;
+            $error = ims_db_error($stmt->error ?: $conn->error);
             $stmt->close();
             throw new RuntimeException('Error adding milestone: ' . $error);
         }
@@ -735,7 +735,7 @@ if (isset($_POST['edit_milestone'])) {
         $stmt = $conn->prepare($sql);
 
         if (!$stmt) {
-            throw new RuntimeException('Failed to prepare update milestone query: ' . $conn->error);
+            throw new RuntimeException('Failed to prepare update milestone query: ' . ims_db_error($conn->error));
         }
 
         $stmt->bind_param(
@@ -762,7 +762,7 @@ if (isset($_POST['edit_milestone'])) {
         );
 
         if (!$stmt->execute()) {
-            $error = $stmt->error ?: $conn->error;
+            $error = ims_db_error($stmt->error ?: $conn->error);
             $stmt->close();
             throw new RuntimeException('Error updating milestone: ' . $error);
         }
@@ -820,13 +820,13 @@ if (isset($_POST['delete_milestone'])) {
         $stmt = $conn->prepare("DELETE FROM milestones WHERE milestone_id = ?");
 
         if (!$stmt) {
-            throw new RuntimeException('Failed to prepare delete milestone query: ' . $conn->error);
+            throw new RuntimeException('Failed to prepare delete milestone query: ' . ims_db_error($conn->error));
         }
 
         $stmt->bind_param('i', $milestoneId);
 
         if (!$stmt->execute()) {
-            $error = $stmt->error ?: $conn->error;
+            $error = ims_db_error($stmt->error ?: $conn->error);
             $stmt->close();
             throw new RuntimeException('Error deleting milestone: ' . $error);
         }

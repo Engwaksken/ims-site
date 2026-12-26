@@ -180,7 +180,7 @@ if (!function_exists('apt_sync')) {
             };
             $res = $conn->query('SELECT beneficiary_id, first_name, last_name, phone, email FROM beneficiaries ORDER BY beneficiary_id');
             if (!$res) {
-                throw new RuntimeException($conn->error);
+                throw new RuntimeException(ims_db_error($conn->error));
             }
             while ($row = $res->fetch_assoc()) {
                 $remember((int)$row['beneficiary_id'], $row);
@@ -199,14 +199,14 @@ if (!function_exists('apt_sync')) {
             );
             $link = $conn->prepare('INSERT INTO applicant_participants (application_id, beneficiary_id) VALUES (?, ?)');
             if (!$batch || !$link) {
-                throw new RuntimeException($conn->error);
+                throw new RuntimeException(ims_db_error($conn->error));
             }
 
             $last = 0;
             do {
                 $batch->bind_param('i', $last);
                 if (!$batch->execute()) {
-                    throw new RuntimeException($batch->error);
+                    throw new RuntimeException(ims_db_error($batch->error));
                 }
                 $rows = $batch->get_result()->fetch_all(MYSQLI_ASSOC);
                 foreach ($rows as $a) {
@@ -283,7 +283,7 @@ if (!function_exists('apt_sync')) {
             }
             if (!isset(apt_columns($conn, 'applicant_participants')['company_checked'])
                 && !$conn->query('ALTER TABLE applicant_participants ADD COLUMN company_checked TINYINT(1) NOT NULL DEFAULT 0')) {
-                throw new RuntimeException($conn->error);
+                throw new RuntimeException(ims_db_error($conn->error));
             }
             $hasContact = isset(apt_columns($conn, 'applications')['contact_person']);
             $res = $conn->query(
@@ -299,7 +299,7 @@ if (!function_exists('apt_sync')) {
             );
             $mark = $conn->prepare('UPDATE applicant_participants SET company_checked = 1 WHERE application_id = ?');
             if (!$res || !$mark) {
-                throw new RuntimeException($conn->error);
+                throw new RuntimeException(ims_db_error($conn->error));
             }
             foreach ($res->fetch_all(MYSQLI_ASSOC) as $row) {
                 $company = apt_company((string)$row['startup_name'], [

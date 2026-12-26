@@ -711,7 +711,7 @@ try {
 
     $message = $e instanceof InvalidArgumentException
         ? $e->getMessage()
-        : (str_contains($e->getMessage(), 'Duplicate') ? 'That entry already exists.' : 'Could not complete the request. Please try again.');
+        : (preg_match('/Duplicate|already exists/', $e->getMessage()) ? 'That entry already exists.' : 'Could not complete the request. Please try again.');
 
     $settingsTab = match ($action) {
         'save_package' => 'packages',

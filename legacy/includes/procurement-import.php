@@ -255,7 +255,7 @@ function procurement_import_save(mysqli $conn, array $requests, int $userId): ar
         (procurement_id, item_name, quantity, unit, estimated_unit_price, specifications)
         VALUES (?, ?, ?, ?, ?, ?)");
     if (!$reqStmt || !$itemStmt) {
-        throw new RuntimeException('Failed to prepare the procurement import: ' . $conn->error);
+        throw new RuntimeException('Failed to prepare the procurement import: ' . ims_db_error($conn->error));
     }
 
     $created = [];
@@ -269,14 +269,14 @@ function procurement_import_save(mysqli $conn, array $requests, int $userId): ar
                 $r['urgency'], $r['department'], $r['department_id'], $r['needed_by'],
                 $r['project_id'], $r['program_id'], $userId);
             if (!$reqStmt->execute()) {
-                throw new RuntimeException("Could not save request \"{$r['title']}\": " . $reqStmt->error);
+                throw new RuntimeException("Could not save request \"{$r['title']}\": " . ims_db_error($reqStmt->error));
             }
             $procId = (int)$conn->insert_id;
 
             foreach ($r['items'] as $item) {
                 $itemStmt->bind_param('isisds', $procId, $item['name'], $item['qty'], $item['unit'], $item['price'], $item['spec']);
                 if (!$itemStmt->execute()) {
-                    throw new RuntimeException("Could not save item \"{$item['name']}\": " . $itemStmt->error);
+                    throw new RuntimeException("Could not save item \"{$item['name']}\": " . ims_db_error($itemStmt->error));
                 }
             }
 

@@ -22,7 +22,7 @@ class RiskRatingReportService
     {
         $stmt = $this->conn->prepare($sql);
         if (!$stmt) {
-            throw new Exception('Prepare failed: ' . $this->conn->error);
+            throw new Exception('Prepare failed: ' . ims_db_error($this->conn->error));
         }
 
         if ($types !== '' && !empty($params)) {
@@ -30,7 +30,7 @@ class RiskRatingReportService
         }
 
         if (!$stmt->execute()) {
-            $err = $stmt->error;
+            $err = ims_db_error($stmt->error);
             $stmt->close();
             throw new Exception('Execute failed: ' . $err);
         }
@@ -46,7 +46,7 @@ class RiskRatingReportService
     {
         $stmt = $this->conn->prepare($sql);
         if (!$stmt) {
-            throw new Exception('Prepare failed: ' . $this->conn->error);
+            throw new Exception('Prepare failed: ' . ims_db_error($this->conn->error));
         }
 
         if ($types !== '' && !empty($params)) {
@@ -54,7 +54,7 @@ class RiskRatingReportService
         }
 
         if (!$stmt->execute()) {
-            $err = $stmt->error;
+            $err = ims_db_error($stmt->error);
             $stmt->close();
             throw new Exception('Execute failed: ' . $err);
         }

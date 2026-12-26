@@ -76,7 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             VALUES (?, ?, ?, ?, ?)
         ");
         if (!$stmt) {
-            redirectWithMsg($surveyId, 'error', 'Database error: ' . $conn->error);
+            redirectWithMsg($surveyId, 'error', 'Database error: ' . ims_db_error($conn->error));
         }
 
         $stmt->bind_param("issii", $surveyId, $questionText, $questionType, $isRequired, $order);
@@ -161,7 +161,7 @@ if (isset($_GET['delete'])) {
 
         redirectWithMsg($surveyId, 'success', 'Question deleted.');
     } else {
-        redirectWithMsg($surveyId, 'error', 'Database error: ' . $conn->error);
+        redirectWithMsg($surveyId, 'error', 'Database error: ' . ims_db_error($conn->error));
     }
 }
 

@@ -12,7 +12,7 @@ function rows(mysqli $conn, string $sql, string $types = '', array $params = [])
     $stmt = $conn->prepare($sql);
 
     if (!$stmt) {
-        throw new RuntimeException($conn->error);
+        throw new RuntimeException(ims_db_error($conn->error));
     }
 
     if ($types !== '') {

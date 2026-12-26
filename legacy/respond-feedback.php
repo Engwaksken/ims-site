@@ -92,7 +92,7 @@ if (isset($_POST['action']) && $_POST['action'] == 'respond') {
         
         $_SESSION['success'] = "Response added successfully. Member has been notified.";
     } else {
-        $_SESSION['error'] = "Error adding response: " . $conn->error;
+        $_SESSION['error'] = "Error adding response: " . ims_db_error($conn->error);
     }
     
     header("Location: view-feedback?id=$feedback_id");
@@ -171,7 +171,7 @@ if (isset($_POST['action']) && $_POST['action'] == 'update_response') {
         
         $_SESSION['success'] = "Response updated successfully.";
     } else {
-        $_SESSION['error'] = "Error updating response: " . $conn->error;
+        $_SESSION['error'] = "Error updating response: " . ims_db_error($conn->error);
     }
     
     header("Location: view-feedback?id=$feedback_id");
@@ -243,7 +243,7 @@ if (isset($_POST['action']) && $_POST['action'] == 'assign') {
         
         $_SESSION['success'] = "Feedback assigned to {$staff['full_name']}.";
     } else {
-        $_SESSION['error'] = "Error assigning feedback: " . $conn->error;
+        $_SESSION['error'] = "Error assigning feedback: " . ims_db_error($conn->error);
     }
     
     header("Location: view-feedback?id=$feedback_id");
@@ -311,7 +311,7 @@ if (isset($_POST['action']) && $_POST['action'] == 'update_status') {
         
         $_SESSION['success'] = "Status updated to: $new_status";
     } else {
-        $_SESSION['error'] = "Error updating status: " . $conn->error;
+        $_SESSION['error'] = "Error updating status: " . ims_db_error($conn->error);
     }
     
     header("Location: view-feedback?id=$feedback_id");
@@ -348,7 +348,7 @@ if (isset($_POST['action']) && $_POST['action'] == 'update_priority') {
         
         $_SESSION['success'] = "Priority updated to: $new_priority";
     } else {
-        $_SESSION['error'] = "Error updating priority: " . $conn->error;
+        $_SESSION['error'] = "Error updating priority: " . ims_db_error($conn->error);
     }
     
     header("Location: view-feedback?id=$feedback_id");
@@ -397,7 +397,7 @@ if (isset($_GET['action']) && $_GET['action'] == 'delete_response') {
         
         $_SESSION['success'] = "Response deleted successfully.";
     } else {
-        $_SESSION['error'] = "Error deleting response: " . $conn->error;
+        $_SESSION['error'] = "Error deleting response: " . ims_db_error($conn->error);
     }
     
     header("Location: view-feedback?id=$feedback_id");
@@ -445,7 +445,7 @@ if (isset($_POST['action']) && $_POST['action'] == 'bulk_update_status') {
         
         $_SESSION['success'] = "Updated $count feedback items to: $new_status";
     } else {
-        $_SESSION['error'] = "Error updating feedback: " . $conn->error;
+        $_SESSION['error'] = "Error updating feedback: " . ims_db_error($conn->error);
     }
     
     header("Location: hub-operations?tab=feedback");

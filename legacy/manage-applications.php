@@ -133,7 +133,7 @@ $sql = "
 
 $applications = [];
 $stmt = $conn->prepare($sql);
-if (!$stmt) die('SQL prepare failed: ' . $conn->error);
+if (!$stmt) die('SQL prepare failed: ' . ims_db_error($conn->error));
 $stmt->bind_param($types, ...$params);
 $stmt->execute();
 $res = $stmt->get_result();

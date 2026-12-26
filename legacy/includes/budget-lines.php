@@ -69,14 +69,14 @@ function bva_ensure_schema(mysqli $conn): bool
         }
         if (!in_array('budget_code', $lines, true)
             && !$conn->query('ALTER TABLE project_program_budget_lines ADD COLUMN budget_code VARCHAR(40) NULL AFTER entity_id, ADD UNIQUE KEY uq_budget_code (budget_code)')) {
-            throw new RuntimeException($conn->error);
+            throw new RuntimeException(ims_db_error($conn->error));
         }
         // Purchasing may not be installed: the LPO column is then simply 0.
         $requests = $columns('procurement_requests');
         if ($requests !== null) {
             foreach (['budget_line_id', 'concept_request_id'] as $col) {
                 if (!in_array($col, $requests, true) && !$conn->query("ALTER TABLE procurement_requests ADD COLUMN $col BIGINT UNSIGNED NULL")) {
-                    throw new RuntimeException($conn->error);
+                    throw new RuntimeException(ims_db_error($conn->error));
                 }
             }
         }
@@ -99,7 +99,7 @@ function bva_ensure_schema(mysqli $conn): bool
                 PRIMARY KEY (kind, ref_id) $end",
         ] as $sql) {
             if (!$conn->query($sql)) {
-                throw new RuntimeException($conn->error);
+                throw new RuntimeException(ims_db_error($conn->error));
             }
         }
         // The two categories Finance has defined; the rest are added on the page.
@@ -200,7 +200,7 @@ function bva_compute(mysqli $conn, ?string $asOf = null): array
     $rows = static function (string $sql) use ($conn): array {
         $res = $conn->query($sql);
         if (!$res) {
-            throw new RuntimeException('Budget figures could not be read: ' . $conn->error);
+            throw new RuntimeException('Budget figures could not be read: ' . ims_db_error($conn->error));
         }
         return $res->fetch_all(MYSQLI_ASSOC);
     };

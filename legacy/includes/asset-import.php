@@ -321,7 +321,7 @@ function asset_import_insert(mysqli $conn, array $valid, int $currentUserId): vo
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Available', ?, ?, ?)
     ");
     if (!$stmt) {
-        throw new RuntimeException('Failed to prepare asset import: ' . $conn->error);
+        throw new RuntimeException('Failed to prepare asset import: ' . ims_db_error($conn->error));
     }
 
     $now = asset_now();
@@ -344,7 +344,7 @@ function asset_import_insert(mysqli $conn, array $valid, int $currentUserId): vo
                 $now
             );
             if (!$stmt->execute()) {
-                throw new RuntimeException("Could not import asset {$a['asset_code']}: " . $stmt->error);
+                throw new RuntimeException("Could not import asset {$a['asset_code']}: " . ims_db_error($stmt->error));
             }
         }
         $conn->commit();

@@ -164,7 +164,7 @@ function sd_rows(mysqli $conn, string $sql, int $id): array
 {
     $stmt = $conn->prepare($sql);
     if (!$stmt || !$stmt->bind_param('i', $id) || !$stmt->execute()) {
-        throw new RuntimeException($conn->error, $conn->errno);
+        throw new RuntimeException(ims_db_error($conn->error), $conn->errno);
     }
     $res = $stmt->get_result();
     $rows = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
@@ -244,7 +244,7 @@ function sd_delete(mysqli $conn, string $type, array $ids, int $userId): array
             sd_children($conn, $def, $id);
             sd_rows($conn, "DELETE FROM `{$def['table']}` WHERE `$key` = ?", $id);
             if (!$conn->commit()) {
-                throw new RuntimeException($conn->error, $conn->errno);
+                throw new RuntimeException(ims_db_error($conn->error), $conn->errno);
             }
         } catch (Throwable $e) {
             $conn->rollback();

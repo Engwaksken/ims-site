@@ -66,7 +66,7 @@ if (isset($_POST['add_indicator'])) {
         log_action($_SESSION['user_id'], 'Add Indicator', 'indicators', $new_indicator_id, "Added $context_name indicator: $indicator_name");
         send_notification($_SESSION['user_id'], 'Indicator added successfully', 'success');
     } else {
-        send_notification($_SESSION['user_id'], 'Error adding indicator: ' . $conn->error, 'danger');
+        send_notification($_SESSION['user_id'], 'Error adding indicator: ' . ims_db_error($conn->error), 'danger');
     }
     
     header("Location: ../indicators");
@@ -130,7 +130,7 @@ if (isset($_POST['edit_indicator'])) {
         log_action($_SESSION['user_id'], 'Edit Indicator', 'indicators', $indicator_id, "Updated $context_name indicator: $indicator_name");
         send_notification($_SESSION['user_id'], 'Indicator updated successfully', 'success');
     } else {
-        send_notification($_SESSION['user_id'], 'Error updating indicator: ' . $conn->error, 'danger');
+        send_notification($_SESSION['user_id'], 'Error updating indicator: ' . ims_db_error($conn->error), 'danger');
     }
     
     header("Location: ../indicators");
@@ -209,7 +209,7 @@ if (isset($_POST['delete_indicator']) && ims_allowed('indicators.delete', ['Admi
             log_action($_SESSION['user_id'], 'Delete Indicator', 'indicators', $indicator_id, "Deleted $context_type indicator: $indicator_name");
             send_notification($_SESSION['user_id'], 'Indicator deleted successfully', 'success');
         } else {
-            send_notification($_SESSION['user_id'], 'Error deleting indicator: ' . $conn->error, 'danger');
+            send_notification($_SESSION['user_id'], 'Error deleting indicator: ' . ims_db_error($conn->error), 'danger');
         }
     }
     

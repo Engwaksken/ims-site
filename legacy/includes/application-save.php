@@ -158,7 +158,7 @@ function aps_update_submitted(mysqli $conn, int $applicationId, array $fields): 
     $values[] = (string)$applicationId;
     $stmt = $conn->prepare("UPDATE applications SET {$set} WHERE application_id = ? AND status <> 'Draft' LIMIT 1");
     if (!$stmt || !$stmt->bind_param(str_repeat('s', count($values)), ...$values) || !$stmt->execute()) {
-        throw new RuntimeException('application update: ' . ($stmt ? $stmt->error : $conn->error));
+        throw new RuntimeException('application update: ' . ($stmt ? ims_db_error($stmt->error) : ims_db_error($conn->error)));
     }
     $stmt->close();
 }

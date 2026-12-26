@@ -104,13 +104,15 @@ $attempt = static function (array $data) use ($conn, $mac, $ip, &$error, &$pendi
     $tries = array_filter((array)($_SESSION['hotspot_tries'] ?? []), fn($t) => $t > time() - 600);
     $tries[] = time();
     $_SESSION['hotspot_tries'] = array_values($tries);
+    ims_rate_limit_hit('hotspot:' . ims_client_ip(), 600);
     $error = $result['message'];
 };
 
 if ($ready && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     // Simple brute-force guard on the hotspot password: 8 tries per 10 minutes per browser.
     $tries = array_filter((array)($_SESSION['hotspot_tries'] ?? []), fn($t) => $t > time() - 600);
-    if (count($tries) >= 8) {
+    // Clearing cookies resets that, so also 60 per network address (guests share the hub's).
+    if (count($tries) >= 8 || ims_rate_limit_too_many('hotspot:' . ims_client_ip(), 60, 600)) {
         $error = 'Too many attempts. Please wait a few minutes and try again, or ask at reception.';
     } elseif (!verify_csrf_token($_POST['csrf_token'] ?? null)) {
         $error = 'Your session expired. Please try again.';

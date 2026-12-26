@@ -293,7 +293,7 @@ if (isset($_POST['add_activity'])) {
     $stmt = $conn->prepare($sql);
 
     if (!$stmt) {
-        redirect_with_message('Failed to prepare insert query: ' . $conn->error);
+        redirect_with_message('Failed to prepare insert query: ' . ims_db_error($conn->error));
     }
 
     $stmt->bind_param(
@@ -315,7 +315,7 @@ if (isset($_POST['add_activity'])) {
     );
 
     if (!$stmt->execute()) {
-        $error = $stmt->error ?: $conn->error;
+        $error = ims_db_error($stmt->error ?: $conn->error);
         $stmt->close();
         redirect_with_message('Error adding activity: ' . $error);
     }
@@ -371,7 +371,7 @@ if (isset($_POST['edit_activity'])) {
     $stmt = $conn->prepare($sql);
 
     if (!$stmt) {
-        redirect_with_message('Failed to prepare update query: ' . $conn->error, 'danger', $editLocation);
+        redirect_with_message('Failed to prepare update query: ' . ims_db_error($conn->error), 'danger', $editLocation);
     }
 
     $stmt->bind_param(
@@ -393,7 +393,7 @@ if (isset($_POST['edit_activity'])) {
     );
 
     if (!$stmt->execute()) {
-        $error = $stmt->error ?: $conn->error;
+        $error = ims_db_error($stmt->error ?: $conn->error);
         $stmt->close();
         redirect_with_message('Error updating activity: ' . $error, 'danger', $editLocation);
     }
@@ -428,13 +428,13 @@ if (isset($_POST['delete_activity'])) {
     $stmt = $conn->prepare("DELETE FROM activities_calendar WHERE activity_id = ?");
 
     if (!$stmt) {
-        redirect_with_message('Failed to prepare delete query: ' . $conn->error);
+        redirect_with_message('Failed to prepare delete query: ' . ims_db_error($conn->error));
     }
 
     $stmt->bind_param('i', $activityId);
 
     if (!$stmt->execute()) {
-        $error = $stmt->error ?: $conn->error;
+        $error = ims_db_error($stmt->error ?: $conn->error);
         $stmt->close();
         redirect_with_message('Error deleting activity: ' . $error);
     }

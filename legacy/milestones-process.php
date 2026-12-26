@@ -282,7 +282,7 @@ if (isset($_POST['add_milestone'])) {
     $stmt = $conn->prepare($sql);
 
     if (!$stmt) {
-        redirect_with_message('Failed to prepare add milestone query: ' . $conn->error);
+        redirect_with_message('Failed to prepare add milestone query: ' . ims_db_error($conn->error));
     }
 
     $stmt->bind_param(
@@ -325,7 +325,7 @@ if (isset($_POST['add_milestone'])) {
         redirect_with_message('Milestone added successfully.', 'success');
     }
 
-    $error = $stmt->error ?: $conn->error;
+    $error = ims_db_error($stmt->error ?: $conn->error);
     $stmt->close();
 
     redirect_with_message('Error adding milestone: ' . $error);
@@ -438,7 +438,7 @@ if (isset($_POST['edit_milestone'])) {
 
     if (!$stmt) {
         redirect_with_message(
-            'Failed to prepare update milestone query: ' . $conn->error,
+            'Failed to prepare update milestone query: ' . ims_db_error($conn->error),
             'danger',
             "milestones?edit={$milestoneId}"
         );
@@ -482,7 +482,7 @@ if (isset($_POST['edit_milestone'])) {
         redirect_with_message('Milestone updated successfully.', 'success');
     }
 
-    $error = $stmt->error ?: $conn->error;
+    $error = ims_db_error($stmt->error ?: $conn->error);
     $stmt->close();
 
     redirect_with_message(
@@ -513,7 +513,7 @@ if (isset($_POST['delete_milestone'])) {
     $stmt = $conn->prepare("DELETE FROM milestones WHERE milestone_id = ?");
 
     if (!$stmt) {
-        redirect_with_message('Failed to prepare delete milestone query: ' . $conn->error);
+        redirect_with_message('Failed to prepare delete milestone query: ' . ims_db_error($conn->error));
     }
 
     $stmt->bind_param('i', $milestoneId);
@@ -533,7 +533,7 @@ if (isset($_POST['delete_milestone'])) {
         redirect_with_message('Milestone deleted successfully.', 'success');
     }
 
-    $error = $stmt->error ?: $conn->error;
+    $error = ims_db_error($stmt->error ?: $conn->error);
     $stmt->close();
 
     redirect_with_message('Error deleting milestone: ' . $error);

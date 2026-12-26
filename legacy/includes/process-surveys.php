@@ -57,10 +57,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             (project_id, program_id, survey_name, survey_type, survey_date, tool_used, respondents_count, file_path, summary, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
         ");
-        if (!$stmt) redirectWithMessage('survey_error', 'DB error: '.$conn->error);
+        if (!$stmt) redirectWithMessage('survey_error', 'DB error: '.ims_db_error($conn->error));
 
         $stmt->bind_param("iissssiss", $projectId, $programId, $surveyName, $surveyType, $surveyDate, $toolUsed, $respondents, $filePath, $summary);
-        if (!$stmt->execute()) redirectWithMessage('survey_error', 'Failed to create survey: '.$stmt->error);
+        if (!$stmt->execute()) redirectWithMessage('survey_error', 'Failed to create survey: '.ims_db_error($stmt->error));
 
         $stmt->close();
         redirectWithMessage('survey_success', 'Survey created successfully.');
@@ -86,10 +86,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             SET survey_name=?, survey_type=?, survey_date=?, tool_used=?, respondents_count=?, file_path=?, summary=?
             WHERE survey_id=?
         ");
-        if (!$stmt) redirectWithMessage('survey_error', 'DB error: '.$conn->error);
+        if (!$stmt) redirectWithMessage('survey_error', 'DB error: '.ims_db_error($conn->error));
 
         $stmt->bind_param("ssssissi", $surveyName, $surveyType, $surveyDate, $toolUsed, $respondents, $filePath, $summary, $surveyId);
-        if (!$stmt->execute()) redirectWithMessage('survey_error', 'Failed to update survey: '.$stmt->error);
+        if (!$stmt->execute()) redirectWithMessage('survey_error', 'Failed to update survey: '.ims_db_error($stmt->error));
 
         $stmt->close();
         redirectWithMessage('survey_success', 'Survey updated successfully.');

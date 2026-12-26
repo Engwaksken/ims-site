@@ -69,7 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $run = static function (string $sql, string $types, mixed ...$values) use ($conn): int {
         $stmt = $conn->prepare($sql);
         if (!$stmt || !$stmt->bind_param($types, ...$values) || !$stmt->execute()) {
-            throw new RuntimeException($conn->error ?: 'statement failed');
+            throw new RuntimeException(ims_db_error($conn->error) ?: 'statement failed');
         }
         $changed = $stmt->affected_rows;
         $stmt->close();

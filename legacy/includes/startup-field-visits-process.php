@@ -201,7 +201,7 @@ if (isset($_POST['generate_visit_form'])) {
     ");
 
     if (!$stmt) {
-        redirect_with_message('Failed to prepare field visit form query: ' . $conn->error, 'danger', '../startup-milestones');
+        redirect_with_message('Failed to prepare field visit form query: ' . ims_db_error($conn->error), 'danger', '../startup-milestones');
     }
 
     $applicationId = (int)$milestone['application_id'];
@@ -233,7 +233,7 @@ if (isset($_POST['generate_visit_form'])) {
         redirect_with_message('Field visit form generated successfully.', 'success', '../startup-field-visits?visit_id=' . $visitId);
     }
 
-    $error = $stmt->error ?: $conn->error;
+    $error = ims_db_error($stmt->error ?: $conn->error);
     $stmt->close();
 
     redirect_with_message('Error generating field visit form: ' . $error, 'danger', '../startup-milestones');
@@ -373,7 +373,7 @@ if (isset($_POST['submit_field_visit'])) {
     ");
 
     if (!$stmt) {
-        redirect_with_message('Failed to prepare field visit submission: ' . $conn->error, 'danger', '../startup-field-visits?visit_id=' . $visitId);
+        redirect_with_message('Failed to prepare field visit submission: ' . ims_db_error($conn->error), 'danger', '../startup-field-visits?visit_id=' . $visitId);
     }
 
     $stmt->bind_param(
@@ -418,7 +418,7 @@ if (isset($_POST['submit_field_visit'])) {
         redirect_with_message('Field visit report submitted successfully.', 'success', '../startup-field-visits?visit_id=' . $visitId);
     }
 
-    $error = $stmt->error ?: $conn->error;
+    $error = ims_db_error($stmt->error ?: $conn->error);
     $stmt->close();
 
     redirect_with_message('Error submitting field visit report: ' . $error, 'danger', '../startup-field-visits?visit_id=' . $visitId);

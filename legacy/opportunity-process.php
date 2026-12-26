@@ -113,7 +113,7 @@ if ($action == 'create') {
         
         header("Location: view-opportunity?id=$opportunity_id");
     } else {
-        $_SESSION['error'] = "Error creating opportunity: " . $conn->error;
+        $_SESSION['error'] = "Error creating opportunity: " . ims_db_error($conn->error);
         header("Location: application-opportunities");
     }
     exit();
@@ -179,7 +179,7 @@ if ($action == 'update') {
         $_SESSION['success'] = "Opportunity updated successfully!";
         header("Location: view-opportunity?id=$opportunity_id");
     } else {
-        $_SESSION['error'] = "Error updating opportunity: " . $conn->error;
+        $_SESSION['error'] = "Error updating opportunity: " . ims_db_error($conn->error);
         header("Location: edit-opportunity?id=$opportunity_id");
     }
     exit();
@@ -210,7 +210,7 @@ if ($action == 'publish') {
         log_activity($conn, $user_id, 'Publish Opportunity', "Published opportunity: {$opportunity['opportunity_title']} (ID: $opportunity_id)");
         $_SESSION['success'] = "Opportunity published successfully! It is now visible to applicants.";
     } else {
-        $_SESSION['error'] = "Error publishing opportunity: " . $conn->error;
+        $_SESSION['error'] = "Error publishing opportunity: " . ims_db_error($conn->error);
     }
     
     header("Location: application-opportunities");
@@ -238,7 +238,7 @@ if ($action == 'close') {
         log_activity($conn, $user_id, 'Close Opportunity', "Closed opportunity: {$opportunity['opportunity_title']} (ID: $opportunity_id)");
         $_SESSION['success'] = "Opportunity closed successfully. No new applications will be accepted.";
     } else {
-        $_SESSION['error'] = "Error closing opportunity: " . $conn->error;
+        $_SESSION['error'] = "Error closing opportunity: " . ims_db_error($conn->error);
     }
     
     header("Location: application-opportunities");
@@ -266,7 +266,7 @@ if ($action == 'reopen') {
         log_activity($conn, $user_id, 'Reopen Opportunity', "Reopened opportunity: {$opportunity['opportunity_title']} (ID: $opportunity_id)");
         $_SESSION['success'] = "Opportunity reopened successfully. Applications are now being accepted again.";
     } else {
-        $_SESSION['error'] = "Error reopening opportunity: " . $conn->error;
+        $_SESSION['error'] = "Error reopening opportunity: " . ims_db_error($conn->error);
     }
     
     header("Location: application-opportunities");
@@ -294,7 +294,7 @@ if ($action == 'complete') {
         log_activity($conn, $user_id, 'Complete Opportunity', "Marked opportunity as completed: {$opportunity['opportunity_title']} (ID: $opportunity_id)");
         $_SESSION['success'] = "Opportunity marked as completed.";
     } else {
-        $_SESSION['error'] = "Error updating opportunity: " . $conn->error;
+        $_SESSION['error'] = "Error updating opportunity: " . ims_db_error($conn->error);
     }
     
     header("Location: application-opportunities");
@@ -324,7 +324,7 @@ if ($action == 'toggle_featured') {
         log_activity($conn, $user_id, 'Toggle Featured', "$action_text opportunity: {$opportunity['opportunity_title']} (ID: $opportunity_id)");
         $_SESSION['success'] = "Opportunity " . strtolower($action_text) . " successfully!";
     } else {
-        $_SESSION['error'] = "Error updating opportunity: " . $conn->error;
+        $_SESSION['error'] = "Error updating opportunity: " . ims_db_error($conn->error);
     }
     
     header("Location: application-opportunities");
@@ -369,7 +369,7 @@ if ($action == 'delete') {
         log_activity($conn, $user_id, 'Delete Opportunity', "Deleted opportunity: {$opportunity['opportunity_title']} (ID: $opportunity_id)");
         $_SESSION['success'] = "Opportunity deleted successfully!";
     } else {
-        $_SESSION['error'] = "Error deleting opportunity: " . $conn->error;
+        $_SESSION['error'] = "Error deleting opportunity: " . ims_db_error($conn->error);
     }
     
     header("Location: application-opportunities");
@@ -405,7 +405,7 @@ if ($action == 'extend_deadline') {
         log_activity($conn, $user_id, 'Extend Deadline', "Extended deadline for: {$opportunity['opportunity_title']} to $new_deadline");
         $_SESSION['success'] = "Deadline extended successfully to " . date('d M Y', strtotime($new_deadline)) . "!";
     } else {
-        $_SESSION['error'] = "Error extending deadline: " . $conn->error;
+        $_SESSION['error'] = "Error extending deadline: " . ims_db_error($conn->error);
     }
     
     header("Location: view-opportunity?id=$opportunity_id");

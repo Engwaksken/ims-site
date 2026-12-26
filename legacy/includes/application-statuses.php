@@ -192,11 +192,11 @@ if (!function_exists('app_set_status')) {
         try {
             $stmt = $conn->prepare("UPDATE applications SET status = ?, reviewed_by = ?, reviewed_at = NOW() WHERE application_id = ?");
             if (!$stmt) {
-                return 'SQL error: ' . $conn->error;
+                return 'SQL error: ' . ims_db_error($conn->error);
             }
             $stmt->bind_param('sii', $status, $user_id, $application_id);
             $ok = $stmt->execute();
-            $err = $stmt->error;
+            $err = ims_db_error($stmt->error);
             $stmt->close();
             if (!$ok) {
                 return 'SQL error: ' . $err;
@@ -215,7 +215,7 @@ if (!function_exists('app_set_status')) {
             }
             return true;
         } catch (Throwable $e) {
-            return 'Database error: ' . $e->getMessage();
+            return 'Database error: ' . ims_db_error($e->getMessage());
         }
     }
 }

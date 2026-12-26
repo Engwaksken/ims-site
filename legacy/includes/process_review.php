@@ -79,7 +79,7 @@ function fetchAllAssoc(mysqli $conn, string $sql, string $types = '', array $par
 {
     $stmt = $conn->prepare($sql);
     if (!$stmt) {
-        throw new RuntimeException('Prepare failed: ' . $conn->error);
+        throw new RuntimeException('Prepare failed: ' . ims_db_error($conn->error));
     }
 
     if ($types !== '' && !empty($params)) {
@@ -87,7 +87,7 @@ function fetchAllAssoc(mysqli $conn, string $sql, string $types = '', array $par
     }
 
     if (!$stmt->execute()) {
-        $error = $stmt->error;
+        $error = ims_db_error($stmt->error);
         $stmt->close();
         throw new RuntimeException('Execute failed: ' . $error);
     }
@@ -330,7 +330,7 @@ try {
         );
 
         if (!$update_summary) {
-            throw new RuntimeException('Prepare failed (update review summary): ' . $conn->error);
+            throw new RuntimeException('Prepare failed (update review summary): ' . ims_db_error($conn->error));
         }
 
         $update_summary->bind_param(
@@ -351,7 +351,7 @@ try {
         );
 
         if (!$update_summary->execute()) {
-            $error = $update_summary->error;
+            $error = ims_db_error($update_summary->error);
             $update_summary->close();
             throw new RuntimeException('Execute failed (update review summary): ' . $error);
         }
@@ -388,7 +388,7 @@ try {
         );
 
         if (!$insert_summary) {
-            throw new RuntimeException('Prepare failed (insert review summary): ' . $conn->error);
+            throw new RuntimeException('Prepare failed (insert review summary): ' . ims_db_error($conn->error));
         }
 
         $insert_summary->bind_param(
@@ -410,7 +410,7 @@ try {
         );
 
         if (!$insert_summary->execute()) {
-            $error = $insert_summary->error;
+            $error = ims_db_error($insert_summary->error);
             $insert_summary->close();
             throw new RuntimeException('Execute failed (insert review summary): ' . $error);
         }
@@ -479,7 +479,7 @@ try {
             $update_score_stmt->bind_param('di', $score, $score_id);
 
             if (!$update_score_stmt->execute()) {
-                throw new RuntimeException('Execute failed (update review_scores): ' . $update_score_stmt->error);
+                throw new RuntimeException('Execute failed (update review_scores): ' . ims_db_error($update_score_stmt->error));
             }
         } else {
             $insert_score_stmt->bind_param(
@@ -492,7 +492,7 @@ try {
             );
 
             if (!$insert_score_stmt->execute()) {
-                throw new RuntimeException('Execute failed (insert review_scores): ' . $insert_score_stmt->error);
+                throw new RuntimeException('Execute failed (insert review_scores): ' . ims_db_error($insert_score_stmt->error));
             }
         }
     }

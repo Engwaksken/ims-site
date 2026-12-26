@@ -130,7 +130,7 @@ if (isset($_POST['update_permissions'])) {
         perm_back('User permissions updated successfully.', 'success');
     }
 
-    $error = $stmt->error;
+    $error = ims_db_error($stmt->error);
     $stmt->close();
     perm_back('Error updating permissions: ' . $error, 'danger', $back);
 }

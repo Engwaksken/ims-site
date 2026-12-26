@@ -847,7 +847,7 @@ function get_or_create_user(mysqli $conn, string $email, string $fullName): arra
     );
 
     if (!$stmt->execute()) {
-        $error = $stmt->error;
+        $error = ims_db_error($stmt->error);
         $stmt->close();
         throw new RuntimeException($error);
     }
@@ -1205,13 +1205,13 @@ function insert_application(
     $stmt = $conn->prepare($sql);
 
     if (!$stmt) {
-        throw new RuntimeException('Unable to prepare application insert: ' . $conn->error);
+        throw new RuntimeException('Unable to prepare application insert: ' . ims_db_error($conn->error));
     }
 
     bind_dynamic($stmt, $values);
 
     if (!$stmt->execute()) {
-        $error = $stmt->error;
+        $error = ims_db_error($stmt->error);
         $stmt->close();
         throw new RuntimeException($error);
     }
@@ -1271,13 +1271,13 @@ function update_application(
     $stmt = $conn->prepare($sql);
 
     if (!$stmt) {
-        throw new RuntimeException('Unable to prepare application update: ' . $conn->error);
+        throw new RuntimeException('Unable to prepare application update: ' . ims_db_error($conn->error));
     }
 
     bind_dynamic($stmt, $values);
 
     if (!$stmt->execute()) {
-        $error = $stmt->error;
+        $error = ims_db_error($stmt->error);
         $stmt->close();
         throw new RuntimeException($error);
     }
@@ -1304,7 +1304,7 @@ function set_reference_number(
     $stmt->bind_param('si', $referenceNumber, $applicationId);
 
     if (!$stmt->execute()) {
-        $error = $stmt->error;
+        $error = ims_db_error($stmt->error);
         $stmt->close();
         throw new RuntimeException($error);
     }

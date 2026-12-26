@@ -171,7 +171,7 @@ function fdb_folder(mysqli $conn, string $path, string $destination, array &$kno
         $label = mb_substr(mb_scrub($path, 'UTF-8'), 0, 700);
         $stmt->bind_param('sss', $hash, $label, $id);
         if (!$stmt->execute()) {
-            throw new RuntimeException('Could not record a Drive folder: ' . $stmt->error);
+            throw new RuntimeException('Could not record a Drive folder: ' . ims_db_error($stmt->error));
         }
         $stmt->close();
         $known['saved'][$path] = $id;
@@ -196,7 +196,7 @@ function fdb_save(mysqli $conn, string $path, ?string $driveId, int $size, int $
         $stmt->bind_param('sss', $hash, $label, $error);
     }
     if (!$stmt->execute() && $error === null) {
-        throw new RuntimeException('Copied, but could not be recorded: ' . $stmt->error);
+        throw new RuntimeException('Copied, but could not be recorded: ' . ims_db_error($stmt->error));
     }
     $stmt->close();
 }

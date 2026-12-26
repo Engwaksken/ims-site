@@ -76,7 +76,7 @@ $stmt = $conn->prepare("
     LIMIT 1
 ");
 if (!$stmt) {
-    die('Prepare failed: ' . h($conn->error));
+    die('Prepare failed: ' . h(ims_db_error($conn->error)));
 }
 
 $stmt->bind_param('iii', $plan_id, $uid, $uid);
@@ -104,7 +104,7 @@ $stmt = $conn->prepare("
     ORDER BY sort_order ASC, activity_id ASC
 ");
 if (!$stmt) {
-    die('Prepare failed: ' . h($conn->error));
+    die('Prepare failed: ' . h(ims_db_error($conn->error)));
 }
 
 $stmt->bind_param('i', $plan_id);
@@ -132,7 +132,7 @@ if (!empty($activity_ids)) {
 
     $stmt = $conn->prepare($sql);
     if (!$stmt) {
-        die('Prepare failed: ' . h($conn->error));
+        die('Prepare failed: ' . h(ims_db_error($conn->error)));
     }
 
     $types = 'i' . str_repeat('i', count($activity_ids));

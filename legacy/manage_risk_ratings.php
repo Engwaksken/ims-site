@@ -124,13 +124,13 @@ if (
         foreach ($deleteQueries as $sql) {
             $stmt = $conn->prepare($sql);
             if (!$stmt) {
-                throw new Exception('Prepare failed: ' . $conn->error);
+                throw new Exception('Prepare failed: ' . ims_db_error($conn->error));
             }
 
             $stmt->bind_param('i', $deleteId);
 
             if (!$stmt->execute()) {
-                $err = $stmt->error;
+                $err = ims_db_error($stmt->error);
                 $stmt->close();
                 throw new Exception('Execute failed: ' . $err);
             }

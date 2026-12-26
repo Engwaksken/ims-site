@@ -56,7 +56,7 @@ function dtk_today(mysqli $conn, int $uid): ?array
         $fetch = static function (string $sql, string $date) use ($conn, $types, $params): array {
             $stmt = $conn->prepare($sql);
             if (!$stmt) {
-                throw new RuntimeException($conn->error);
+                throw new RuntimeException(ims_db_error($conn->error));
             }
             $values = array_merge($params, [$date]);
             $stmt->bind_param($types . 's', ...$values);

@@ -182,7 +182,7 @@ if (isset($_POST['submit_feedback'])) {
         log_activity($conn, $user_id, "Submit Feedback", "$feedback_type feedback submitted: $subject (ID: $feedback_id)");
         $_SESSION['success'] = "Thank you for your feedback! Reference ID: #$feedback_id";
     } else {
-        $_SESSION['error'] = "Error submitting feedback: " . $conn->error;
+        $_SESSION['error'] = "Error submitting feedback: " . ims_db_error($conn->error);
     }
 
     header("Location: ../submit-feedback");
@@ -233,7 +233,7 @@ if (isset($_POST['update_feedback'])) {
         log_activity($conn, $user_id, "Update Feedback", "Updated feedback #$feedback_id");
         $_SESSION['success'] = "Feedback updated successfully!";
     } else {
-        $_SESSION['error'] = "Error updating feedback: " . $conn->error;
+        $_SESSION['error'] = "Error updating feedback: " . ims_db_error($conn->error);
     }
 
     header("Location: ../my-feedback");
@@ -284,7 +284,7 @@ if (isset($_GET['delete_feedback'])) {
         log_activity($conn, $user_id, "Delete Feedback", "Deleted feedback #$feedback_id");
         $_SESSION['success'] = "Feedback deleted successfully.";
     } else {
-        $_SESSION['error'] = "Error deleting feedback: " . $conn->error;
+        $_SESSION['error'] = "Error deleting feedback: " . ims_db_error($conn->error);
     }
 
     header("Location: ../my-feedback");

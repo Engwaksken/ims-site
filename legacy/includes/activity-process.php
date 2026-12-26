@@ -233,7 +233,7 @@ try {
                 CASE WHEN ? = 'submitted' THEN NOW() ELSE NULL END)
     ");
     if (!$stmt) {
-        throw new Exception("Plan insert prepare failed: " . $conn->error);
+        throw new Exception("Plan insert prepare failed: " . ims_db_error($conn->error));
     }
 
     $stmt->bind_param(
@@ -258,7 +258,7 @@ try {
         VALUES (?, ?, ?, ?, ?, ?, ?, NOW())
     ");
     if (!$act_stmt) {
-        throw new Exception("Activity insert prepare failed: " . $conn->error);
+        throw new Exception("Activity insert prepare failed: " . ims_db_error($conn->error));
     }
 
     /* -- 3. INSERT WEEKLY ENTRIES -- */
@@ -268,7 +268,7 @@ try {
         VALUES (?, ?, ?, ?, ?, ?, NOW())
     ");
     if (!$week_stmt) {
-        throw new Exception("Weekly entry insert prepare failed: " . $conn->error);
+        throw new Exception("Weekly entry insert prepare failed: " . ims_db_error($conn->error));
     }
 
     foreach ($activities as $sort => $act) {

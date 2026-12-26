@@ -187,7 +187,7 @@ if (!$stmt) {
         unlink($paths['disk_path']);
     }
 
-    redirect_with_message('Failed to prepare signature update. Run sql/startup_field_visit_signatures.sql first. Error: ' . $conn->error, 'danger', $location);
+    redirect_with_message('Failed to prepare signature update. Run sql/startup_field_visit_signatures.sql first. Error: ' . ims_db_error($conn->error), 'danger', $location);
 }
 
 $stmt->bind_param('sissi', $signaturePath, $userId, $approvalStatus, $approvalNotes, $visitId);
@@ -207,7 +207,7 @@ if ($stmt->execute()) {
     redirect_with_message('Signature uploaded successfully.', 'success', $location);
 }
 
-$error = $stmt->error ?: $conn->error;
+$error = ims_db_error($stmt->error ?: $conn->error);
 $stmt->close();
 
 if (is_file($paths['disk_path'])) {

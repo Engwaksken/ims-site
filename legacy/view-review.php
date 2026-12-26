@@ -47,7 +47,7 @@ $st = $conn->prepare("
     LIMIT 1
 ");
 if (!$st) {
-    $_SESSION['error'] = "Database error: " . $conn->error;
+    $_SESSION['error'] = "Database error: " . ims_db_error($conn->error);
     header("Location: dashboard");
     exit();
 }
@@ -89,7 +89,7 @@ $cr = $conn->prepare("
     ORDER  BY rc.category, rc.criteria_id
 ");
 if (!$cr) {
-    $_SESSION['error'] = "Database error: " . $conn->error;
+    $_SESSION['error'] = "Database error: " . ims_db_error($conn->error);
     header("Location: dashboard");
     exit();
 }

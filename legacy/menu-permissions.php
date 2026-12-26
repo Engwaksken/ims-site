@@ -131,7 +131,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($stmt->execute()) {
             $_SESSION['success'] = "Menu item \"$lbl\" added/updated.";
         } else {
-            $_SESSION['error'] = "Failed to add menu item: " . $stmt->error;
+            $_SESSION['error'] = "Failed to add menu item: " . ims_db_error($stmt->error);
         }
 
         $stmt->close();

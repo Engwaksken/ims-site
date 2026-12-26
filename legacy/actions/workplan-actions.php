@@ -149,7 +149,7 @@ function wp_persist_milestones(mysqli $conn, int $workplanId, array $milestones,
     );
 
     if (!$mStmt || !$dStmt || !$sStmt) {
-        throw new RuntimeException('Workplan insert prepare failed: ' . $conn->error);
+        throw new RuntimeException('Workplan insert prepare failed: ' . ims_db_error($conn->error));
     }
 
     foreach ($milestones as $mIndex => $m) {

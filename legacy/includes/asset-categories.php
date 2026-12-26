@@ -20,7 +20,7 @@ function category_flash(string $type, string $message): void
 
 function fail_prepare(mysqli $conn, string $context): never
 {
-    category_flash('error', $context . ': ' . $conn->error);
+    category_flash('error', $context . ': ' . ims_db_error($conn->error));
     redirect_categories();
 }
 
@@ -78,7 +78,7 @@ function addAssetCategory(mysqli $conn): never
     if ($stmt->execute()) {
         category_flash('success', 'Category added successfully.');
     } else {
-        category_flash('error', 'Failed to add category: ' . $stmt->error);
+        category_flash('error', 'Failed to add category: ' . ims_db_error($stmt->error));
     }
 
     $stmt->close();
@@ -128,7 +128,7 @@ function updateAssetCategory(mysqli $conn): never
     if ($stmt->execute()) {
         category_flash('success', 'Category updated successfully.');
     } else {
-        category_flash('error', 'Failed to update category: ' . $stmt->error);
+        category_flash('error', 'Failed to update category: ' . ims_db_error($stmt->error));
     }
 
     $stmt->close();
@@ -169,7 +169,7 @@ function deleteAssetCategory(mysqli $conn): never
     if ($stmt->execute()) {
         category_flash('success', 'Category deleted successfully.');
     } else {
-        category_flash('error', 'Failed to delete category: ' . $stmt->error);
+        category_flash('error', 'Failed to delete category: ' . ims_db_error($stmt->error));
     }
 
     $stmt->close();

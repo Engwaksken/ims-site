@@ -84,10 +84,10 @@ if (isset($_POST['update_progress'])) {
             log_action($_SESSION['user_id'], 'Update Indicator Progress', 'indicators', $indicator_id, "Updated progress to $current_value (Achievement: " . number_format($achievement_percentage, 1) . "%)");
             send_notification($_SESSION['user_id'], 'Progress updated successfully', 'success');
         } else {
-            send_notification($_SESSION['user_id'], 'Error adding progress record: ' . $conn->error, 'danger');
+            send_notification($_SESSION['user_id'], 'Error adding progress record: ' . ims_db_error($conn->error), 'danger');
         }
     } else {
-        send_notification($_SESSION['user_id'], 'Error updating progress: ' . $conn->error, 'danger');
+        send_notification($_SESSION['user_id'], 'Error updating progress: ' . ims_db_error($conn->error), 'danger');
     }
     
     header("Location: ../indicator-details?id=$indicator_id");
@@ -119,7 +119,7 @@ if (isset($_POST['edit_indicator'])) {
         log_action($_SESSION['user_id'], 'Edit Indicator', 'indicators', $indicator_id, "Updated indicator: $indicator_name");
         send_notification($_SESSION['user_id'], 'Indicator updated successfully', 'success');
     } else {
-        send_notification($_SESSION['user_id'], 'Error updating indicator: ' . $conn->error, 'danger');
+        send_notification($_SESSION['user_id'], 'Error updating indicator: ' . ims_db_error($conn->error), 'danger');
     }
     
     header("Location: ../indicator-details?id=$indicator_id");
@@ -182,7 +182,7 @@ if (isset($_POST['add_progress_update'])) {
         log_action($_SESSION['user_id'], 'Add Progress Update', 'indicator_progress', $stmt->insert_id, "Added progress update for indicator $indicator_id: $actual_value (Achievement: " . number_format($achievement_percentage, 1) . "%)");
         send_notification($_SESSION['user_id'], 'Progress update added successfully', 'success');
     } else {
-        send_notification($_SESSION['user_id'], 'Error adding progress update: ' . $conn->error, 'danger');
+        send_notification($_SESSION['user_id'], 'Error adding progress update: ' . ims_db_error($conn->error), 'danger');
     }
     
     header("Location: ../indicator-details?id=$indicator_id");

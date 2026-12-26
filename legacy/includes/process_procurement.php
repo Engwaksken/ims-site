@@ -297,7 +297,7 @@ function createProcurementRequest(mysqli $conn, int $userId): never
     ");
 
     if (!$stmt) {
-        procurement_flash('error', 'DB error: ' . $conn->error);
+        procurement_flash('error', 'DB error: ' . ims_db_error($conn->error));
         procurement_redirect();
     }
 
@@ -307,7 +307,7 @@ function createProcurementRequest(mysqli $conn, int $userId): never
         $link_project, $link_program, $userId);
 
     $ok  = $stmt->execute();
-    $err = $stmt->error;
+    $err = ims_db_error($stmt->error);
     $stmt->close();
 
     procurement_flash($ok ? 'success' : 'error',

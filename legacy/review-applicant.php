@@ -59,7 +59,7 @@ function fetch_all_assoc(
     $stmt = $conn->prepare($sql);
 
     if (!$stmt) {
-        throw new RuntimeException('Prepare failed: ' . $conn->error);
+        throw new RuntimeException('Prepare failed: ' . ims_db_error($conn->error));
     }
 
     if ($types !== '' && $params) {
@@ -67,7 +67,7 @@ function fetch_all_assoc(
     }
 
     if (!$stmt->execute()) {
-        $error = $stmt->error;
+        $error = ims_db_error($stmt->error);
         $stmt->close();
         throw new RuntimeException('Execute failed: ' . $error);
     }

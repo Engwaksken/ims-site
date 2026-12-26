@@ -1761,7 +1761,7 @@ if (!function_exists('apf_types')) {
         }
         $stmt->bind_param('ssss', $email, $email, $hash, $fullName);
         if (!$stmt->execute()) {
-            $error = $stmt->error;
+            $error = ims_db_error($stmt->error);
             $stmt->close();
             throw new RuntimeException($error);
         }
@@ -1794,7 +1794,7 @@ if (!function_exists('apf_types')) {
 
         $stmt = $conn->prepare($sql);
         if (!$stmt) {
-            throw new RuntimeException('prepare: ' . $conn->error);
+            throw new RuntimeException('prepare: ' . ims_db_error($conn->error));
         }
         $refs = [str_repeat('s', count($values))];
         foreach ($values as $i => $v) {
@@ -1803,7 +1803,7 @@ if (!function_exists('apf_types')) {
         }
         call_user_func_array([$stmt, 'bind_param'], $refs);
         if (!$stmt->execute()) {
-            $error = $stmt->error;
+            $error = ims_db_error($stmt->error);
             $stmt->close();
             throw new RuntimeException('write: ' . $error);
         }

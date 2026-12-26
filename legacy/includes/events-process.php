@@ -333,7 +333,7 @@ if (isset($_POST['add_event'])) {
             'success'
         );
     } else {
-        send_notification($_SESSION['user_id'] ?? 0, 'Error adding event: ' . $stmt->error, 'danger');
+        send_notification($_SESSION['user_id'] ?? 0, 'Error adding event: ' . ims_db_error($stmt->error), 'danger');
     }
 
     $stmt->close();
@@ -443,7 +443,7 @@ if (isset($_POST['edit_event'])) {
             'success'
         );
     } else {
-        send_notification($_SESSION['user_id'] ?? 0, 'Error updating event: ' . $stmt->error, 'danger');
+        send_notification($_SESSION['user_id'] ?? 0, 'Error updating event: ' . ims_db_error($stmt->error), 'danger');
     }
 
     $stmt->close();
@@ -544,7 +544,7 @@ if (isset($_POST['delete_event'])) {
 
         send_notification($_SESSION['user_id'] ?? 0, 'Event deleted successfully.', 'success');
     } else {
-        send_notification($_SESSION['user_id'] ?? 0, 'Error deleting event: ' . $stmt->error, 'danger');
+        send_notification($_SESSION['user_id'] ?? 0, 'Error deleting event: ' . ims_db_error($stmt->error), 'danger');
     }
 
     $stmt->close();

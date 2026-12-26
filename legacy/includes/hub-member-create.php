@@ -125,7 +125,7 @@ if (!function_exists('hubmem_create')) {
             $stmt = $conn->prepare("INSERT INTO users (username, full_name, email, password_hash, role, is_active) VALUES (?, ?, ?, ?, 'Member', 1)");
             $stmt->bind_param('ssss', $name, $name, $email, $hash);
             if (!$stmt || !$stmt->execute()) {
-                throw new RuntimeException($conn->error ?: 'insert failed');
+                throw new RuntimeException(ims_db_error($conn->error) ?: 'insert failed');
             }
             $userId = (int)$stmt->insert_id;
             $stmt->close();
@@ -141,7 +141,7 @@ if (!function_exists('hubmem_create')) {
                                     VALUES (?, ?, ?, NULLIF(?, ''), CURDATE(), 'Active', ?, 0, ?, ?, NULLIF(?, ''))");
             $stmt->bind_param('isssssss', $userId, $membershipNo, $type, $company, $plan, $start, $end, $phone);
             if (!$stmt || !$stmt->execute()) {
-                throw new RuntimeException($conn->error ?: 'insert failed');
+                throw new RuntimeException(ims_db_error($conn->error) ?: 'insert failed');
             }
             $memberId = (int)$stmt->insert_id;
             $stmt->close();
@@ -150,7 +150,7 @@ if (!function_exists('hubmem_create')) {
                 $stmt = $conn->prepare('UPDATE members SET space_package_id = ? WHERE member_id = ?');
                 $stmt->bind_param('ii', $packageId, $memberId);
                 if (!$stmt || !$stmt->execute()) {
-                throw new RuntimeException($conn->error ?: 'insert failed');
+                throw new RuntimeException(ims_db_error($conn->error) ?: 'insert failed');
             }
                 $stmt->close();
             }

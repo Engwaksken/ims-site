@@ -65,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         log_action($_SESSION['user_id'], 'Edit Project', 'projects', $project_id, 'Project updated');
     } else {
-        $response['message'] = 'Database error: ' . $stmt->error;
+        $response['message'] = 'Database error: ' . ims_db_error($stmt->error);
     }
 
     echo json_encode($response);

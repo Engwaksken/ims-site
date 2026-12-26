@@ -69,7 +69,7 @@ function addMaintenanceRecord(mysqli $conn, int $currentUserId): never
 
         maintenance_flash('success', 'Maintenance record created successfully.');
     } else {
-        maintenance_flash('error', 'Failed to create maintenance record. ' . $stmt->error);
+        maintenance_flash('error', 'Failed to create maintenance record. ' . ims_db_error($stmt->error));
     }
 
     $stmt->close();
@@ -139,7 +139,7 @@ function updateMaintenanceRecord(mysqli $conn, int $currentUserId): never
 
         maintenance_flash('success', 'Maintenance status updated successfully.');
     } else {
-        maintenance_flash('error', 'Failed to update maintenance record. ' . $stmt->error);
+        maintenance_flash('error', 'Failed to update maintenance record. ' . ims_db_error($stmt->error));
     }
 
     $stmt->close();

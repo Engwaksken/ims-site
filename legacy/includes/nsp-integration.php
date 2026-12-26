@@ -195,7 +195,7 @@ function nsp_schema_ready(mysqli $conn): bool
               WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('nsp_outbox','nsp_inbox')"
         );
         if (!$res) {
-            throw new RuntimeException('table check: ' . $conn->error);
+            throw new RuntimeException('table check: ' . ims_db_error($conn->error));
         }
         while ($row = $res->fetch_row()) {
             $tables[strtolower((string) $row[0])] = true;
@@ -204,7 +204,7 @@ function nsp_schema_ready(mysqli $conn): bool
         if (count($tables) < 2) {
             foreach ($schema['tables'] as $sql) {
                 if (!$conn->query($sql)) {
-                    throw new RuntimeException('create table: ' . $conn->error);
+                    throw new RuntimeException('create table: ' . ims_db_error($conn->error));
                 }
             }
         }
@@ -216,7 +216,7 @@ function nsp_schema_ready(mysqli $conn): bool
                 AND COLUMN_NAME IN ('registry_startup_uuid','nsp_snapshot','nsp_snapshot_at','nsp_consent_revoked_at')"
         );
         if (!$res) {
-            throw new RuntimeException('column check: ' . $conn->error);
+            throw new RuntimeException('column check: ' . ims_db_error($conn->error));
         }
         while ($row = $res->fetch_row()) {
             $have[(string) $row[0]] = true;
@@ -227,7 +227,7 @@ function nsp_schema_ready(mysqli $conn): bool
         foreach ($schema['columns'] as $column => $sql) {
             if (!isset($have[$column])) {
                 if (!$conn->query($sql)) {
-                    throw new RuntimeException('add column ' . $column . ': ' . $conn->error);
+                    throw new RuntimeException('add column ' . $column . ': ' . ims_db_error($conn->error));
                 }
                 $added = true;
             }
@@ -676,12 +676,12 @@ function nsp_queue_event(mysqli $conn, string $type, string $startupUuid, array 
              VALUES (?, ?, ?, ?, NOW(), 0, NOW())'
         );
         if (!$stmt) {
-            throw new RuntimeException($conn->error);
+            throw new RuntimeException(ims_db_error($conn->error));
         }
         $subject = strtolower($startupUuid);
         $stmt->bind_param('ssss', $eventId, $type, $payload, $subject);
         $ok = $stmt->execute();
-        $err = $stmt->error;
+        $err = ims_db_error($stmt->error);
         $stmt->close();
         if (!$ok) {
             throw new RuntimeException($err);
@@ -1051,11 +1051,11 @@ function nsp_handle_webhook(mysqli $conn, string $rawBody, array $headers, ?int 
     try {
         $ins = $conn->prepare("INSERT IGNORE INTO nsp_inbox (event_id, type, subject_uuid, received_at, status, note) VALUES (?, ?, ?, NOW(), 'processing', NULL)");
         if (!$ins) {
-            throw new RuntimeException('inbox prepare: ' . $conn->error);
+            throw new RuntimeException('inbox prepare: ' . ims_db_error($conn->error));
         }
         $ins->bind_param('sss', $eventId, $type, $subject);
         if (!$ins->execute()) {
-            throw new RuntimeException('inbox insert: ' . $ins->error);
+            throw new RuntimeException('inbox insert: ' . ims_db_error($ins->error));
         }
         $fresh = $ins->affected_rows === 1;
         $ins->close();
@@ -1113,7 +1113,7 @@ function nsp_apply_event(mysqli $conn, string $type, ?string $subject, array $da
             $stmt = $conn->prepare('UPDATE applications SET nsp_consent_revoked_at = NOW() WHERE registry_startup_uuid = ? AND nsp_consent_revoked_at IS NULL');
             $stmt->bind_param('s', $subject);
             if (!$stmt->execute()) {
-                throw new RuntimeException('revoke update: ' . $stmt->error);
+                throw new RuntimeException('revoke update: ' . ims_db_error($stmt->error));
             }
             $n = (int) $stmt->affected_rows;
             $stmt->close();
@@ -1135,7 +1135,7 @@ function nsp_apply_event(mysqli $conn, string $type, ?string $subject, array $da
             $stmt = $conn->prepare('UPDATE applications SET registry_startup_uuid = ? WHERE registry_startup_uuid = ?');
             $stmt->bind_param('ss', $target, $source);
             if (!$stmt->execute()) {
-                throw new RuntimeException('merge update: ' . $stmt->error);
+                throw new RuntimeException('merge update: ' . ims_db_error($stmt->error));
             }
             $n = (int) $stmt->affected_rows;
             $stmt->close();

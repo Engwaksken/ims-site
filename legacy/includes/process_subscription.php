@@ -83,7 +83,7 @@ try {
         ");
 
         if (!$stmt) {
-            throw new RuntimeException($conn->error);
+            throw new RuntimeException(ims_db_error($conn->error));
         }
 
         $stmt->bind_param('i', $subscriptionId);
@@ -128,7 +128,7 @@ try {
         ");
 
         if (!$update) {
-            throw new RuntimeException($conn->error);
+            throw new RuntimeException(ims_db_error($conn->error));
         }
 
         $update->bind_param('ssii', $start, $end, $adminId, $subscriptionId);
@@ -163,7 +163,7 @@ try {
         ");
 
         if (!$stmt) {
-            throw new RuntimeException($conn->error);
+            throw new RuntimeException(ims_db_error($conn->error));
         }
 
         $stmt->bind_param('sii', $reason, $adminId, $subscriptionId);
@@ -188,7 +188,7 @@ try {
         ");
 
         if (!$stmt) {
-            throw new RuntimeException($conn->error);
+            throw new RuntimeException(ims_db_error($conn->error));
         }
 
         $stmt->bind_param('i', $subscriptionId);

@@ -337,7 +337,7 @@ if (!function_exists('pvf_store')) {
         );
 
         if (!$insert) {
-            throw new RuntimeException('Could not save supporting files: ' . $conn->error);
+            throw new RuntimeException('Could not save supporting files: ' . ims_db_error($conn->error));
         }
 
         $stored = [];
@@ -355,7 +355,7 @@ if (!function_exists('pvf_store')) {
                 $insert->bind_param('isssii', $voucherId, $file['name'], $storedName, $file['mime'], $file['size'], $userId);
 
                 if (!$insert->execute()) {
-                    throw new RuntimeException('Could not save ' . $file['name'] . ': ' . $insert->error);
+                    throw new RuntimeException('Could not save ' . $file['name'] . ': ' . ims_db_error($insert->error));
                 }
             }
         } catch (Throwable $e) {
