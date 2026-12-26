@@ -91,6 +91,7 @@ final class ModuleRegistry
         'report-concern.php' => 'report-concern.php',
         'safeguarding.php' => 'safeguarding.php',
         'greetings' => 'greetings.php',
+        'office-file' => 'office-file.php',
         'greetings.php' => 'greetings.php',
         'communications-tracker' => 'communications-tracker.php',
         'communications-tracker.php' => 'communications-tracker.php',
@@ -639,6 +640,10 @@ final class ModuleRegistry
     public static function resolve(string $path): ?string
     {
         $path = trim(str_replace('\\', '/', $path), '/');
+        // Office opens documents at /office-file/<token>/<name>.
+        if (str_starts_with($path, 'office-file/')) {
+            return 'office-file.php';
+        }
         return self::MAP[$path] ?? null;
     }
     public static function all(): array { return self::MAP; }

@@ -143,6 +143,7 @@ function doc_preview_html_shell(
         .preview-title small{color:#64748b;font-size:10px}
         .preview-actions{display:flex;gap:8px;flex-wrap:wrap}
         .preview-btn{display:inline-flex;align-items:center;justify-content:center;padding:8px 11px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#334155;text-decoration:none;font-size:11px;font-weight:700}
+        .preview-btn[hidden]{display:none}
         .preview-btn.primary{border-color:#0f766e;background:#0f766e;color:#fff}
         .preview-stage{padding:18px}
         .preview-document{width:min(100%,1200px);margin:0 auto;overflow:auto;border:1px solid #e2e8f0;border-radius:10px;background:#fff;box-shadow:0 8px 24px rgba(15,23,42,.08)}
@@ -163,6 +164,11 @@ function doc_preview_html_shell(
     echo '</div>';
     echo '<div class="preview-actions">';
     echo '<a class="preview-btn" href="' . $safeBack . '">Back</a>';
+    $office = $GLOBALS['IMS_PREVIEW_OFFICE'] ?? null;
+    if ($office && $office['app'] !== '') {
+        echo '<button type="button" class="preview-btn" data-office-open="' . (int)$office['id'] . '" hidden>Open in ' . doc_preview_escape($office['app']) . '</button>';
+        echo '<script src="/js/office-open.js" defer></script>';
+    }
     echo '<a class="preview-btn primary" href="' . $safeDownload . '">Download</a>';
     echo '</div></header>';
     echo '<main class="preview-stage"><section class="preview-document">';

@@ -284,6 +284,7 @@
             canView: d.canView === '1',
             canEdit: d.canEdit === '1',
             canDownload: d.canDownload === '1',
+            office: d.office || '',
             favorite: d.favorite === '1',
             checkedOut: d.checkedOut || '',
             checkedOutMe: d.checkedOutMe === '1',
@@ -343,6 +344,7 @@
     var CMD = {
         'open': ['Open', 'fa-arrow-up-right-from-square'],
         'preview': ['Preview', 'fa-eye'],
+        'office': ['Open in Office', 'fa-desktop'],
         'share': ['Share', 'fa-share-nodes'],
         'copy-link': ['Copy link', 'fa-link'],
         'download': ['Download', 'fa-download'],
@@ -361,7 +363,7 @@
 
     var CONTEXT_CMDS = CFG.view === 'bin'
         ? ['restore', 'purge', '-', 'details']
-        : ['open', 'preview', '-', 'share', 'copy-link', 'download', 'favorite', '-', 'rename', 'move', 'delete', '-', 'versions', 'new-version', 'checkout', 'checkin', '-', 'details'];
+        : ['open', 'preview', 'office', '-', 'share', 'copy-link', 'download', 'favorite', '-', 'rename', 'move', 'delete', '-', 'versions', 'new-version', 'checkout', 'checkin', '-', 'details'];
 
     function blockedByCheckout(it) {
         return it.checkedOut !== '' && !it.checkedOutMe && !CFG.isAdmin;
@@ -380,6 +382,7 @@
             case 'upload-folder': return n === 0 && !!CFG.canUploadFolder;
             case 'open': return !!one && !bin && (one.type === 'folder' || one.canView);
             case 'preview': return !!isDoc && !bin && one.canView;
+            case 'office': return !!isDoc && !bin && one.canDownload && !!one.office && !!window.imsOffice && window.imsOffice.supported;
             case 'share': return !!one && !bin && one.canEdit;
             case 'copy-link': return !!one && !bin;
             case 'download': return n > 0 && !bin && items.every(function (it) { return it.type === 'document' && it.canDownload; });
@@ -445,6 +448,9 @@
             var allFav = n > 0 && items.every(function (it) { return it.favorite; });
             fav.innerHTML = '<i class="' + (allFav ? 'fas' : 'far') + ' fa-star" aria-hidden="true"></i><span>' + (allFav ? 'Remove from favorites' : 'Favorite') + '</span>';
         }
+
+        var officeLabel = $('[data-office-label]', bar);
+        if (officeLabel && n === 1 && items[0].office) officeLabel.textContent = 'Open in ' + items[0].office;
 
         var pill = document.getElementById('spSelectionPill');
         if (pill) {
@@ -688,6 +694,11 @@
                 break;
 
             case 'preview': window.open(HANDLER + '?action=view&id=' + it.id, '_blank', 'noopener'); break;
+            case 'office':
+                window.imsOffice.open(it.id)
+                    .then(function (app) { toast('Opening in ' + app + ', read only. If nothing opens, use Download.', 'fa-desktop'); })
+                    .catch(function (e) { toast(e.message, 'fa-triangle-exclamation'); });
+                break;
             case 'share': window.docOpenPermissions(it.type, it.id, it.name); break;
 
             case 'copy-link':
@@ -832,6 +843,7 @@
             var icon = 'fas ' + CMD[cmd][1];
             if (cmd === 'favorite' && items.every(function (x) { return x.favorite; })) label = 'Remove from favorites';
             if (cmd === 'details') label = 'Details';
+            if (cmd === 'office') label = 'Open in ' + items[0].office;
             html += '<button type="button" role="menuitem" data-cmd="' + cmd + '"><i class="' + icon + '" aria-hidden="true"></i>' + esc(label) + '</button>';
             lastSep = false;
         });
@@ -1242,9 +1254,9 @@
                 + '</div>';
 
             var quick = [];
-            ['open', 'share', 'copy-link', 'favorite'].forEach(function (cmd) {
+            ['open', 'office', 'share', 'copy-link', 'favorite'].forEach(function (cmd) {
                 if (!allowed(cmd, [it])) return;
-                var label = cmd === 'favorite' ? (it.favorite ? 'Unfavorite' : 'Favorite') : CMD[cmd][0];
+                var label = cmd === 'favorite' ? (it.favorite ? 'Unfavorite' : 'Favorite') : cmd === 'office' ? 'Open in ' + it.office : CMD[cmd][0];
                 var icon = cmd === 'favorite' ? (it.favorite ? 'fas fa-star' : 'far fa-star') : 'fas ' + CMD[cmd][1];
                 quick.push('<button type="button" class="sp-quick" data-cmd="' + cmd + '"><i class="' + icon + '" aria-hidden="true"></i><span>' + esc(label) + '</span></button>');
             });

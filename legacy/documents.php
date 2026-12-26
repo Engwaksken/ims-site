@@ -17,6 +17,7 @@ declare(strict_types=1);
 $page_title = 'Documents';
 require_once __DIR__ . '/includes/header.php';
 require_once __DIR__ . '/includes/documents-process.php';
+require_once __DIR__ . '/includes/office-open.php';
 require_once __DIR__ . '/includes/auth.php';
 check_role(IMS_ALL_ROLES);
 
@@ -198,6 +199,7 @@ $rowFor = static function (array $row, string $type) use ($conn, $userId, $userR
             'canView' => true,
             'canEdit' => $canEdit,
             'canDownload' => false,
+            'office' => '',
             'favorite' => isset($favorites['folder'][$id]),
             'checkedOut' => '',
             'checkedOutMe' => false,
@@ -245,6 +247,7 @@ $rowFor = static function (array $row, string $type) use ($conn, $userId, $userR
         'canView' => !$bin && doc_can($conn, 'document', $id, $userId, $userRole, 'view'),
         'canEdit' => $bin || $isAdmin || doc_can($conn, 'document', $id, $userId, $userRole, 'edit'),
         'canDownload' => !$bin && doc_can($conn, 'document', $id, $userId, $userRole, 'download'),
+        'office' => $bin ? '' : ofo_app($row),
         'favorite' => isset($favorites['document'][$id]),
         'checkedOut' => $checkedOutBy > 0 ? (string)($row['checked_out_name'] ?? 'someone') : '',
         'checkedOutMe' => $checkedOutBy > 0 && $checkedOutBy === $userId,
@@ -437,6 +440,7 @@ $jsVersion = @filemtime(dirname(__DIR__) . '/public/js/documents.js') ?: 1;
                         </button>
                         <div class="sp-menu" id="spMoreMenu" role="menu">
                             <button type="button" role="menuitem" data-cmd="preview"><i class="fas fa-eye" aria-hidden="true"></i>Preview</button>
+                            <button type="button" role="menuitem" data-cmd="office"><i class="fas fa-desktop" aria-hidden="true"></i><span data-office-label>Open in Office</span></button>
                             <button type="button" role="menuitem" data-cmd="versions" data-requires-lib><i class="fas fa-clock-rotate-left" aria-hidden="true"></i>Version history</button>
                             <button type="button" role="menuitem" data-cmd="new-version" data-requires-lib><i class="fas fa-file-arrow-up" aria-hidden="true"></i>Upload new version</button>
                             <button type="button" role="menuitem" data-cmd="checkout" data-requires-lib><i class="fas fa-lock" aria-hidden="true"></i>Check out</button>
@@ -696,6 +700,7 @@ $jsVersion = @filemtime(dirname(__DIR__) . '/public/js/documents.js') ?: 1;
                                         data-can-view="<?= $item['canView'] ? '1' : '0' ?>"
                                         data-can-edit="<?= $item['canEdit'] ? '1' : '0' ?>"
                                         data-can-download="<?= $item['canDownload'] ? '1' : '0' ?>"
+                                        data-office="<?= h($item['office']) ?>"
                                         data-favorite="<?= $item['favorite'] ? '1' : '0' ?>"
                                         data-checked-out="<?= h($item['checkedOut']) ?>"
                                         data-checked-out-me="<?= $item['checkedOutMe'] ? '1' : '0' ?>"
@@ -856,6 +861,7 @@ $jsVersion = @filemtime(dirname(__DIR__) . '/public/js/documents.js') ?: 1;
 <?php require __DIR__ . '/includes/documents-library-modals.php'; ?>
 
 <script>window.DOC_LIB = <?= json_encode($libConfig, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
+<script src="js/office-open.js"></script>
 <script src="js/documents.js?v=<?= (int)$jsVersion ?>"></script>
 
 <?php require_once __DIR__ . '/includes/footer.php'; ?>

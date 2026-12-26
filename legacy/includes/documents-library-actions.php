@@ -156,6 +156,25 @@ if ($action === 'thumb') {
     exit;
 }
 
+// Address for opening a document in Office on the computer (office-open.php).
+if ($action === 'office_link') {
+    require_once __DIR__ . '/office-open.php';
+    $documentId = (int)($_GET['id'] ?? 0);
+    $doc = $documentId > 0 ? doc_lib_document_row($conn, $documentId) : null;
+
+    if (!$doc || !empty($doc['deleted_at']) || !doc_can($conn, 'document', $documentId, $userId, $userRole, 'download')) {
+        doc_lib_json(['ok' => false, 'error' => 'You do not have permission to open this file in Office.'], 403);
+    }
+
+    $link = ofo_link($doc, $userId);
+    if ($link === null) {
+        doc_lib_json(['ok' => false, 'error' => 'This file cannot be opened in Office. Use Download.'], 422);
+    }
+
+    doc_lib_log($conn, 'document', $documentId, $userId, 'download', 'Opened in ' . $link['app']);
+    doc_lib_json(['ok' => true] + $link);
+}
+
 if ($action === 'download_version') {
     $version = doc_lib_version_row($conn, (int)($_GET['version_id'] ?? 0));
 
@@ -473,6 +492,12 @@ if (in_array($action, ['view', 'download'], true)) {
 
     if ($live && doc_can($conn, 'document', $documentId, $userId, $userRole, $action === 'download' ? 'download' : 'view')) {
         doc_lib_log($conn, 'document', $documentId, $userId, $action);
+    }
+
+    // "Open in Word" on the preview page (doc_preview_html_shell).
+    if ($live && $action === 'view' && doc_can($conn, 'document', $documentId, $userId, $userRole, 'download')) {
+        require_once __DIR__ . '/office-open.php';
+        $GLOBALS['IMS_PREVIEW_OFFICE'] = ['id' => $documentId, 'app' => ofo_app($live)];
     }
 }
 
