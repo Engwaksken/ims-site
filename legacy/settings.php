@@ -2230,6 +2230,9 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
             <?= evs_stat_card('fa-file-code', 'blue', 'Files watched', number_format((int)$fw_state['files'])) ?>
             <?= evs_stat_card('fa-clock', strtotime($fw_state['checked_at']) < time() - 86400 ? 'amber' : 'slate', 'Last check', date('H:i', (int)strtotime($fw_state['checked_at'])), date('d M Y', (int)strtotime($fw_state['checked_at']))) ?>
         </div>
+        <?php if (strtotime($fw_state['checked_at']) < time() - 86400): ?>
+            <div class="alert alert-warning" data-persist>No check has run for more than a day. Ask your developer or hosting company to add the cron job for legacy/cron/file-watch.php.</div>
+        <?php endif; ?>
         <?php if ($fw_urgent): ?>
             <div class="alert alert-danger" data-persist><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><div>
                 <?= $fw_urgent ?> <?= $fw_urgent === 1 ? 'file is' : 'files are' ?> in a folder that should never hold programs. Do not open <?= $fw_urgent === 1 ? 'it' : 'them' ?> in a browser. Ask your developer or hosting company to check now.</div></div>
