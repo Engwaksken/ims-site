@@ -6,7 +6,8 @@ declare(strict_types=1);
 | Birthday and public holiday messages (see includes/greetings.php)
 |--------------------------------------------------------------------------
 | view=messages  the messages, who gets them; write, edit, test, delete
-| view=upcoming  birthdays in the next 30 days, holidays in the next year
+| view=upcoming  tabs: birthdays in the next 30 days, holidays in the next year
+|                (add, edit, delete), each with this week, month and year
 | view=sent      what went out (?q=)
 | view=settings  on/off, daily email limit, people who asked not to get them
 | HR, Communications Lead and Administrator. Birthdays show day and month only.
@@ -34,6 +35,8 @@ if (!greet_ensure_schema($conn)) {
     include 'includes/footer.php';
     exit;
 }
+
+greet_add_yearly_holidays($conn);
 
 $uid = (int)$_SESSION['user_id'];
 $canHolidays = leave_can_manage();   // public holidays also change leave days, so only leave managers add them
@@ -90,6 +93,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 $result = $canHolidays ? greet_add_uganda_holidays($conn, (int)($_POST['year'] ?? 0))
                     : hr_result(false, 'Only people who manage leave can add public holidays.');
                 break;
+            case 'holiday_save':
+            case 'holiday_delete':
+                if (!$canHolidays) {
+                    $result = hr_result(false, 'Only people who manage leave can change public holidays.');
+                } elseif ($action === 'holiday_save') {
+                    $result = greet_save_holiday($conn, (string)($_POST['old_date'] ?? ''), (string)($_POST['date'] ?? ''), (string)($_POST['name'] ?? ''), $uid);
+                } else {
+                    $result = leave_delete_holiday($conn, (string)($_POST['date'] ?? ''));
+                }
+                break;
             case 'settings':
                 $result = greet_save_settings($conn, $_POST, $uid);
                 break;
@@ -121,6 +134,7 @@ $e = 'hr_h';
 $today = date('Y-m-d');
 $settings = greet_settings($conn);
 $messages = greet_messages($conn);
+$periods = greet_periods();
 $groupNames = static fn(array $keys): string => implode(', ', array_map(static fn(string $k): string => GREET_AUDIENCES[$k], $keys));
 $when = static fn(array $m): string => match ($m['kind']) {
     'birthday' => 'On their birthday',
@@ -149,6 +163,8 @@ if ($view === 'messages') {
     $optouts = greet_optouts($conn);
     $birthdays = greet_upcoming_birthdays($people, $today, 30);
     $holidays = greet_holidays($conn, $today, date('Y-m-d', strtotime('+1 year')));
+    $birthdayCounts = array_map(static fn(array $p): int => count(greet_upcoming_birthdays($people, $p[1], greet_period_days($p[1], $p[2]))), $periods);
+    $holidayCounts = array_map(static fn(array $p): int => count(greet_holidays($conn, $p[1], $p[2])), $periods);
     $known = array_fill_keys(array_keys(GREET_AUDIENCES), [0, 0]);
     foreach ($people as $p) {
         $known[$p['audience']][0]++;
@@ -158,11 +174,12 @@ if ($view === 'messages') {
     $q = is_string($_GET['q'] ?? null) ? mb_substr(trim($_GET['q']), 0, 100) : '';
     $like = '%' . addcslashes($q, '%_\\') . '%';
     $sent = hr_rows($conn, 'SELECT * FROM greeting_log WHERE recipient_name LIKE ? OR email LIKE ? OR subject LIKE ? ORDER BY log_id DESC LIMIT 300', 'sss', [$like, $like, $like]);
-    $totals = hr_row($conn, "SELECT COUNT(*) AS people, SUM(in_app) AS app, SUM(email_status = 'sent') AS emailed, SUM(email_status IN ('failed', 'limit')) AS missed
-        FROM greeting_log WHERE created_at >= ?", 's', [date('Y-m-01')]) ?? [];
+    $totals = array_map(static fn(array $p): array => hr_row($conn, "SELECT COUNT(*) AS messages, SUM(in_app) AS app, SUM(email_status = 'sent') AS emailed, SUM(email_status IN ('failed', 'limit')) AS missed
+        FROM greeting_log WHERE created_at >= ?", 's', [$p[1] . ' 00:00:00']) ?? [], $periods);
 } else {
     $stopped = array_filter(greet_optouts($conn), static fn(array $r): bool => $r['email'] !== null);
 }
+$periodIcons = ['week' => ['fa-calendar-week', 'blue'], 'month' => ['fa-calendar-days', 'green'], 'year' => ['fa-calendar', 'purple']];
 $emailStatus = ['none' => ['No email', 'badge-secondary'], 'pending' => ['Not confirmed', 'badge-warning'], 'sent' => ['Sent', 'badge-success'], 'failed' => ['Failed', 'badge-danger'], 'limit' => ['Over daily limit', 'badge-warning']];
 
 include 'includes/header.php';
@@ -271,15 +288,16 @@ include 'includes/header.php';
     </script>
 
 <?php elseif ($view === 'upcoming'): ?>
-    <div class="stats-grid reports-stats">
-        <?= evs_stat_card('fa-cake-candles', 'primary', 'Birthdays in 30 days', count($birthdays)) ?>
-        <?php foreach (['staff' => ['fa-id-badge', 'blue'], 'member' => ['fa-id-card', 'green'], 'applicant' => ['fa-user-graduate', 'purple']] as $k => [$icon, $tone]): ?>
-        <?= evs_stat_card($icon, $tone, GREET_AUDIENCES[$k] . ' with a date of birth', $known[$k][1] . ' of ' . $known[$k][0]) ?>
-        <?php endforeach; ?>
-    </div>
-    <div class="card">
-        <div class="card-header"><h3><i class="fas fa-cake-candles" aria-hidden="true"></i> Birthdays in the next 30 days</h3></div>
-        <div class="card-body">
+    <div class="tab-shell" data-page-tabs="greetings-upcoming">
+        <div class="tab-nav" role="tablist" aria-label="Coming up">
+            <button type="button" role="tab" class="tab-btn active" aria-controls="greetBirthdays" aria-selected="true"><i class="fas fa-cake-candles" aria-hidden="true"></i> Birthdays in the next 30 days <span class="badge"><?= count($birthdays) ?></span></button>
+            <button type="button" role="tab" class="tab-btn" aria-controls="greetHolidays" aria-selected="false"><i class="fas fa-flag" aria-hidden="true"></i> Public holidays in the next year <span class="badge"><?= count($holidays) ?></span></button>
+        </div>
+        <div class="tab-panels">
+        <section class="tab-panel active" id="greetBirthdays" role="tabpanel">
+        <div class="stats-grid reports-stats">
+            <?php foreach ($periods as $k => [$label]): ?><?= evs_stat_card($periodIcons[$k][0], $periodIcons[$k][1], 'Birthdays ' . lcfirst($label), number_format($birthdayCounts[$k])) ?><?php endforeach; ?>
+        </div>
         <?php if (!$birthdays): ?>
             <div class="empty-state"><i class="fas fa-cake-candles" aria-hidden="true"></i><p>No birthdays in the next 30 days.</p></div>
         <?php else: ?>
@@ -293,13 +311,14 @@ include 'includes/header.php';
                 </tbody>
             </table></div>
         <?php endif; ?>
-            <p class="cell-muted">Staff set their date of birth on My Employee Profile. Members and applicants set it on My Profile, and it is also taken from applications that ask for it.</p>
+            <p class="cell-muted">Staff set their date of birth on My Employee Profile. Members and applicants set it on My Profile, and it is also taken from applications that ask for it.
+                Dates of birth we have: <?php foreach ($known as $k => [$all, $have]): ?><?= $e(mb_strtolower(preg_replace('/ \(.*/', '', GREET_AUDIENCES[$k]))) ?> <?= number_format($have) ?> of <?= number_format($all) ?><?= $k === array_key_last($known) ? '.' : ', ' ?><?php endforeach; ?></p>
+        </section>
+        <section class="tab-panel" id="greetHolidays" role="tabpanel">
+        <div class="stats-grid reports-stats">
+            <?php foreach ($periods as $k => [$label]): ?><?= evs_stat_card($periodIcons[$k][0], $periodIcons[$k][1], 'Holidays ' . lcfirst($label), $holidayCounts[$k]) ?><?php endforeach; ?>
         </div>
-    </div>
-    <div class="card">
-        <div class="card-header"><h3><i class="fas fa-flag" aria-hidden="true"></i> Public holidays in the next year</h3>
-            <?php if ($canHolidays): ?><a class="btn btn-secondary btn-sm" href="leave?view=setup">Add or remove a holiday</a><?php endif; ?></div>
-        <div class="card-body">
+        <?php if ($canHolidays): ?><p><button type="button" class="btn btn-primary" data-holiday=""><i class="fas fa-plus" aria-hidden="true"></i> Add a holiday</button></p><?php endif; ?>
         <?php if (!$holidays): ?>
             <div class="empty-state"><i class="fas fa-flag" aria-hidden="true"></i><p>No public holidays have been added, so no holiday messages are sent.</p></div>
         <?php else: ?>
@@ -317,7 +336,11 @@ include 'includes/header.php';
                     } ?>
                     <tr><td><?= date('D j M Y', (int)strtotime($date)) ?></td><td><?= $e($name) ?></td>
                         <td><?= $skip ? '<span class="badge badge-secondary">Not sending</span>' : ($used ? $e(implode('; ', $used)) : '<span class="cell-muted">None</span>') ?></td>
-                        <td><form method="POST" action="greetings?view=upcoming"><?= csrf_field() ?><input type="hidden" name="action" value="<?= $skip ? 'unskip' : 'skip' ?>"><input type="hidden" name="date" value="<?= $e($date) ?>"><button class="btn btn-secondary btn-sm"><?= $skip ? 'Send on this day' : 'Do not send' ?></button></form></td></tr>
+                        <td><div class="table-actions">
+                            <?php if ($canHolidays): ?><button type="button" class="btn btn-info btn-sm" data-holiday="<?= $e($date) ?>" data-name="<?= $e($name) ?>"><i class="fas fa-pen" aria-hidden="true"></i> Edit</button><?php endif; ?>
+                            <form method="POST" action="greetings?view=upcoming"><?= csrf_field() ?><input type="hidden" name="action" value="<?= $skip ? 'unskip' : 'skip' ?>"><input type="hidden" name="date" value="<?= $e($date) ?>"><button class="btn btn-secondary btn-sm"><?= $skip ? 'Send on this day' : 'Do not send' ?></button></form>
+                            <?php if ($canHolidays): ?><form method="POST" action="greetings?view=upcoming" data-confirm="Delete <?= $e($name) ?>? It will count as a working day in new leave requests." data-confirm-danger><?= csrf_field() ?><input type="hidden" name="action" value="holiday_delete"><input type="hidden" name="date" value="<?= $e($date) ?>"><button class="btn btn-danger btn-sm" aria-label="Delete <?= $e($name) ?>"><i class="fas fa-trash" aria-hidden="true"></i></button></form><?php endif; ?>
+                        </div></td></tr>
                 <?php endforeach; ?>
                 </tbody>
             </table></div>
@@ -325,21 +348,50 @@ include 'includes/header.php';
         <?php if ($canHolidays): ?>
             <form method="POST" action="greetings?view=upcoming" class="filters-bar"><?= csrf_field() ?><input type="hidden" name="action" value="add_holidays">
                 <select name="year" class="form-control" aria-label="Year"><?php foreach ([(int)date('Y'), (int)date('Y') + 1] as $y): ?><option<?= $y > (int)date('Y') && date('n') === '12' ? ' selected' : '' ?>><?= $y ?></option><?php endforeach; ?></select>
-                <button class="btn btn-primary btn-sm">Add Uganda's public holidays</button>
+                <button class="btn btn-secondary btn-sm">Add any missing Uganda holidays</button>
             </form>
-            <p class="cell-muted">These are the same holidays Leave uses, so they are not counted as leave days. Eid al-Fitr and Eid al-Adha are added by hand when their dates are announced.</p>
+            <p class="cell-muted">Uganda's holidays are added by themselves each year. Leave uses the same list, so these days are not counted as leave. Eid al-Fitr and Eid al-Adha are added by hand when their dates are announced.</p>
         <?php else: ?>
-            <p class="cell-muted">HR adds public holidays under Leave, Setup.</p>
+            <p class="cell-muted">HR and administrators add and edit public holidays.</p>
         <?php endif; ?>
+        </section>
         </div>
     </div>
+    <?php if ($canHolidays): ?>
+    <div id="holidayModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="holidayTitle" aria-hidden="true">
+        <div class="modal-content">
+            <div class="modal-header"><h3 id="holidayTitle"><i class="fas fa-flag" aria-hidden="true"></i> <span>Add a holiday</span></h3><button type="button" class="modal-close" onclick="closeModal('holidayModal')" aria-label="Close">&times;</button></div>
+            <form method="POST" action="greetings?view=upcoming" id="holidayForm">
+                <div class="modal-body"><?= csrf_field() ?><input type="hidden" name="action" value="holiday_save"><input type="hidden" name="old_date" value="">
+                    <div class="form-grid">
+                        <div class="form-group"><label class="required" for="hDate">Date</label><input type="date" id="hDate" name="date" class="form-control" required></div>
+                        <div class="form-group"><label class="required" for="hName">Name</label><input id="hName" name="name" class="form-control" maxlength="120" required placeholder="e.g. Eid al-Fitr"></div>
+                    </div></div>
+                <div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="closeModal('holidayModal')">Cancel</button> <button type="submit" class="btn btn-primary"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save</button></div>
+            </form>
+        </div>
+    </div>
+    <script>
+    document.querySelectorAll('[data-holiday]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var form = document.getElementById('holidayForm');
+            form.elements.old_date.value = form.elements.date.value = btn.dataset.holiday;
+            form.elements.name.value = btn.dataset.name || '';
+            document.querySelector('#holidayTitle span').textContent = btn.dataset.holiday ? 'Edit holiday' : 'Add a holiday';
+            openModal('holidayModal');
+        });
+    });
+    </script>
+    <?php endif; ?>
+    <?php include 'includes/page-tabs.php'; ?>
 
 <?php elseif ($view === 'sent'): ?>
     <div class="stats-grid reports-stats">
-        <?= evs_stat_card('fa-users', 'primary', 'People this month', number_format((int)($totals['people'] ?? 0))) ?>
-        <?= evs_stat_card('fa-bell', 'blue', 'Notifications', number_format((int)($totals['app'] ?? 0))) ?>
-        <?= evs_stat_card('fa-envelope', 'green', 'Emails sent', number_format((int)($totals['emailed'] ?? 0))) ?>
-        <?= evs_stat_card('fa-triangle-exclamation', 'red', 'Emails not sent', number_format((int)($totals['missed'] ?? 0))) ?>
+        <?php foreach ($totals as $k => $t): ?>
+        <?= evs_stat_card($periodIcons[$k][0], $periodIcons[$k][1], 'Sent ' . lcfirst($periods[$k][0]), number_format((int)($t['messages'] ?? 0)),
+            number_format((int)($t['app'] ?? 0)) . ' notifications, ' . number_format((int)($t['emailed'] ?? 0)) . ' emails') ?>
+        <?php endforeach; ?>
+        <?= evs_stat_card('fa-triangle-exclamation', 'red', 'Emails not sent this month', number_format((int)($totals['month']['missed'] ?? 0))) ?>
     </div>
     <div class="card"><div class="card-body">
         <form method="GET" action="greetings" class="filters-bar"><input type="hidden" name="view" value="sent">

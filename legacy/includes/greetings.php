@@ -115,6 +115,7 @@ function greet_ensure_schema(mysqli $conn): bool
                 email_daily_limit INT UNSIGNED NOT NULL DEFAULT 300,
                 skip_dates TEXT NULL,
                 last_run_at DATETIME NULL,
+                holidays_added_to SMALLINT UNSIGNED NOT NULL DEFAULT 0,
                 updated_by INT NULL,
                 updated_at DATETIME NULL
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
@@ -152,6 +153,11 @@ function greet_ensure_schema(mysqli $conn): bool
             if (!$conn->query($sql)) {
                 throw new RuntimeException($conn->error);
             }
+        }
+        // Column added after the first version.
+        $col = $conn->query("SHOW COLUMNS FROM greeting_settings LIKE 'holidays_added_to'");
+        if ($col && $col->num_rows === 0 && !$conn->query('ALTER TABLE greeting_settings ADD COLUMN holidays_added_to SMALLINT UNSIGNED NOT NULL DEFAULT 0')) {
+            throw new RuntimeException($conn->error);
         }
         // The starting messages are added once, with the settings row: deleting them all sticks.
         $conn->begin_transaction();
@@ -586,6 +592,83 @@ function greet_add_uganda_holidays(mysqli $conn, int $year): array
     return hr_result(true, $added ? "$added public holidays added for $year. Add Eid al-Fitr and Eid al-Adha when their dates are announced." : "The public holidays for $year were already there.");
 }
 
+/**
+ * Add the coming holidays of this year and next, once a year. What HR changes
+ * or removes afterwards stays that way. Today is left out, so adding the list
+ * never sends a message by surprise.
+ */
+function greet_add_yearly_holidays(mysqli $conn): void
+{
+    $next = (int)date('Y') + 1;
+    $before = (int)(hr_row($conn, 'SELECT holidays_added_to AS y FROM greeting_settings WHERE id = 1')['y'] ?? $next);
+    if ($before >= $next) {
+        return;
+    }
+    $today = date('Y-m-d');
+    $have = greet_holidays($conn, $today, "$next-12-31");
+    if (hr_exec($conn, 'UPDATE greeting_settings SET holidays_added_to = ? WHERE id = 1 AND holidays_added_to < ?', 'ii', [$next, $next]) !== 1) {
+        return;   // another page is adding them
+    }
+    for ($year = max($next - 1, $before + 1); $year <= $next; $year++) {
+        foreach (array_diff_key(greet_uganda_holidays($year), $have) as $date => $name) {
+            if ($date > $today) {
+                leave_add_holiday($conn, $date, $name);
+            }
+        }
+    }
+}
+
+/** Add a holiday ($oldDate = '') or change the date or name of one. */
+function greet_save_holiday(mysqli $conn, string $oldDate, string $date, string $name, int $uid): array
+{
+    $date = greet_date($date);
+    $name = mb_substr(trim((string)preg_replace('/\s+/u', ' ', $name)), 0, 120);
+    if (!$date || $name === '') {
+        return hr_result(false, 'Enter a date and a name for the holiday.');
+    }
+    $there = greet_holidays($conn, $date, $date)[$date] ?? null;
+    if ($there !== null && $oldDate !== $date) {
+        return hr_result(false, date('j M Y', (int)strtotime($date)) . ' is already a holiday: ' . $there . '.');
+    }
+    if ($oldDate === '') {
+        return leave_add_holiday($conn, $date, $name);
+    }
+    $oldName = greet_date($oldDate) ? (greet_holidays($conn, $oldDate, $oldDate)[$oldDate] ?? null) : null;
+    if ($oldName === null) {
+        return hr_result(false, 'That holiday no longer exists.');
+    }
+    if (hr_exec($conn, 'UPDATE hr_leave_holidays SET holiday_date = ?, name = ? WHERE holiday_date = ?', 'sss', [$date, $name, $oldDate]) === false) {
+        return hr_result(false, 'The holiday could not be saved.');
+    }
+    // "Do not send" moves with the holiday.
+    if ($oldDate !== $date && in_array($oldDate, greet_settings($conn)['skip_dates'], true)) {
+        greet_skip_holiday($conn, $oldDate, false, $uid);
+        greet_skip_holiday($conn, $date, true, $uid);
+    }
+    // So does a message written for it, unless another year still uses the old name.
+    if ($oldName !== $name && !hr_row($conn, 'SELECT 1 FROM hr_leave_holidays WHERE name = ? LIMIT 1', 's', [$oldName])) {
+        hr_exec($conn, 'UPDATE greeting_messages SET holiday_name = ? WHERE holiday_name = ?', 'ss', [$name, $oldName]);
+    }
+    return hr_result(true, 'Holiday saved. Leave already requested over it keeps its original day count.');
+}
+
+/** This week (from Monday), month and year: key => [label, first day, last day]. */
+function greet_periods(?string $day = null): array
+{
+    $d = new DateTimeImmutable($day ?? 'today');
+    $monday = $d->modify('-' . ((int)$d->format('N') - 1) . ' days');
+    return [
+        'week' => ['This week', $monday->format('Y-m-d'), $monday->modify('+6 days')->format('Y-m-d')],
+        'month' => ['This month', $d->format('Y-m-01'), $d->format('Y-m-t')],
+        'year' => ['This year', $d->format('Y-01-01'), $d->format('Y-12-31')],
+    ];
+}
+
+function greet_period_days(string $from, string $to): int
+{
+    return (int)(new DateTimeImmutable($from))->diff(new DateTimeImmutable($to))->days + 1;
+}
+
 /* ======================================================================
  | Sending
  * ==================================================================== */
@@ -658,6 +741,7 @@ function greet_dispatch(mysqli $conn, int $limit = 0, bool $dryRun = false, ?str
         if (!$dryRun) {
             hr_exec($conn, 'UPDATE greeting_settings SET last_run_at = ? WHERE id = 1', 's', [date('Y-m-d H:i:s')]);
             greet_fill_applicant_dobs($conn);
+            greet_add_yearly_holidays($conn);
         }
         $messages = greet_messages($conn, true);
         $people = greet_people($conn);

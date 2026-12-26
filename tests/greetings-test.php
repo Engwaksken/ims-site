@@ -72,6 +72,13 @@ check(isset(greet_uganda_holidays(2026)['2026-04-06'], greet_uganda_holidays(203
 echo "Set up\n";
 check(greet_ensure_schema($conn), 'tables are created');
 check(count(greet_messages($conn)) === 3, 'three starting messages');
+greet_add_yearly_holidays($conn);
+$next = $year + 1;
+check(count(greet_holidays($conn, "$next-01-01", "$next-12-31")) === 12 && greet_holidays($conn, "$year-01-01", date('Y-m-d')) === [], 'coming holidays are added, not today or earlier');
+$conn->query("DELETE FROM hr_leave_holidays WHERE holiday_date = '$next-01-26'");
+greet_add_yearly_holidays($conn);
+check(greet_holidays($conn, "$next-01-26", "$next-01-26") === [], 'a deleted holiday is not added again');
+$conn->query('DELETE FROM hr_leave_holidays');
 $conn->query("INSERT INTO users (user_id, full_name, email, role, date_of_birth) VALUES (8,'Donor Eight','d8@example.test','Donor/Partner','{$born(50)}')");
 $conn->query("UPDATE users SET date_of_birth = '{$born(33)}' WHERE user_id IN (2, 5, 6)");
 require_once $root . 'notification-prefs.php';
@@ -117,6 +124,15 @@ check(greet_dispatch($conn, 2, false, $day, $mailer)['state'] === 'more' && coun
 greet_dispatch($conn, 0, false, $day, $mailer);
 check($mail[0][1] === "Heroes National Heroes' Day", 'the message for that holiday wins for staff');
 check($to() === ['a3@example.test', 'm2@example.test', 'n7@example.test', 's1@example.test'], 'the rest follow, nobody twice');
+greet_skip_holiday($conn, "$next-06-09", true, 1);
+greet_save_holiday($conn, '', "$next-06-09", 'Heroes', 1);
+check(!greet_save_holiday($conn, '', "$next-06-09", 'Other', 1)['ok'], 'two holidays cannot share a date');
+check(greet_save_holiday($conn, "$next-06-09", "$next-06-10", 'Heroes Two', 1)['ok'] && greet_holidays($conn, "$next-06-09", "$next-06-10") === ["$next-06-10" => 'Heroes Two']
+    && greet_settings($conn)['skip_dates'] === ["$next-06-10"], 'a holiday is moved and renamed, with its "do not send"');
+greet_save_holiday($conn, $day, $day, 'Heroes Day', 1);
+check(greet_pick(greet_messages($conn), 'holiday', 'staff', 'Heroes Day')['subject'] === 'Heroes {holiday}', 'its message follows a new name');
+$p = greet_periods('2027-01-01');
+check($p['week'][1] === '2026-12-28' && $p['week'][2] === '2027-01-03' && $p['month'][2] === '2027-01-31' && greet_period_days($p['year'][1], $p['year'][2]) === 365, 'week, month and year');
 $future = date('Y-m-d', strtotime('+10 days'));
 $id = $save(['kind' => 'custom', 'send_date' => $future, 'audiences' => ['staff', 'participant']])['id'];
 $works = false;

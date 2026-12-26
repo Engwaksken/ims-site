@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS greeting_settings (
     email_daily_limit INT UNSIGNED NOT NULL DEFAULT 300,
     skip_dates TEXT NULL,
     last_run_at DATETIME NULL,
+    holidays_added_to SMALLINT UNSIGNED NOT NULL DEFAULT 0,
     updated_by INT NULL,
     updated_at DATETIME NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
