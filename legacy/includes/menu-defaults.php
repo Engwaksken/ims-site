@@ -35,6 +35,7 @@ if (!function_exists('ims_default_menu_items')) {
             'report-concern' => ['icon' => 'fa-hand-holding-heart', 'label' => 'Report a Concern', 'category' => 'Safeguarding', 'sort_order' => 0],
             'safeguarding' => ['icon' => 'fa-shield-heart', 'label' => 'Safeguarding Cases & Trainings', 'category' => 'Safeguarding', 'sort_order' => 1, 'roles' => ['Administrator', 'Executive Director', 'Safeguarding Lead', 'Safeguarding Officer', 'Safeguarding Focal Person']],
             'communications-tracker' => ['icon' => 'fa-bullhorn', 'label' => 'Communications Tracker', 'category' => 'Communications', 'sort_order' => 1, 'roles' => ['Administrator', 'Executive Director', 'Programs Lead', 'Program Director', 'Communications Lead', 'Communications Officer', 'Social Media Officer', 'Media and Content Officer']],
+            'greetings' => ['icon' => 'fa-cake-candles', 'label' => 'Birthday & Holiday Messages', 'category' => 'Communications', 'sort_order' => 2, 'roles' => ['Administrator', 'HR', 'Communications Lead']],
             // HR section (see ims_menu_hr_group(), which also moves older entries here).
             'hr-directory' => ['icon' => 'fa-address-book', 'label' => 'HR Directory', 'category' => 'HR', 'sort_order' => 1],
             'my-profile' => ['icon' => 'fa-id-badge', 'label' => 'My Employee Profile', 'category' => 'HR', 'sort_order' => 2],

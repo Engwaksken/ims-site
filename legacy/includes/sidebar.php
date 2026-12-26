@@ -41,6 +41,10 @@ if (isset($conn) && $conn instanceof mysqli) {
     // Event attendance reminders when cron is not scheduled (throttled, runs after the page is sent).
     require_once __DIR__ . '/event-reminders.php';
     evr_dispatch_lazily();
+
+    // Birthday and holiday messages, the same way.
+    require_once __DIR__ . '/greetings-lazy.php';
+    greet_dispatch_lazily();
 }
 
 try {

@@ -56,14 +56,6 @@ if ($tenure->m > 0) {
 if (empty($tenure_text)) {
     $tenure_text = $tenure->d . ' day' . ($tenure->d > 1 ? 's' : '');
 }
-
-// Calculate age if DOB exists
-$age = null;
-if ($employee['date_of_birth']) {
-    $dob = new DateTime($employee['date_of_birth']);
-    $age_diff = $dob->diff($today);
-    $age = $age_diff->y . ' years';
-}
 ?>
 
 <style>
@@ -275,7 +267,7 @@ if ($employee['date_of_birth']) {
             <?php if ($employee['date_of_birth']): ?>
             <div class="pv-item">
                 <div class="pv-label">Date of Birth</div>
-                <div class="pv-value"><?php echo date('d M Y', strtotime($employee['date_of_birth'])); ?> (<?php echo $age; ?>)</div>
+                <div class="pv-value"><?php echo date('d M Y', strtotime($employee['date_of_birth'])); ?></div>
             </div>
             <?php endif; ?>
             <?php if ($employee['nationality']): ?>

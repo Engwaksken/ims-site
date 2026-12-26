@@ -29,6 +29,10 @@ emails and PDF/print views.
 7. Optional daily cron for automatic reminders to applicants with unsubmitted draft applications
    (days before the deadline set under Manage Applications > Draft reminders):
    `0 8 * * * php /path/to/legacy/cron/application-draft-reminders.php`
+8. Daily cron for birthday and public holiday messages (written under Communications >
+   Birthday & Holiday Messages; later runs retry failed emails):
+   `0 7,9,11 * * * php /path/to/legacy/cron/greetings.php`
+   Without it they still go out in small batches while people use the system.
 
 ## Notes
 

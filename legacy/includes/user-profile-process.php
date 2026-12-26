@@ -111,6 +111,16 @@ if (isset($_POST['update_profile'])) {
         profile_fail($user_id, 'Username contains unsupported characters.');
     }
 
+    // Optional; the field is only on the form for people without an employee profile.
+    $dob = null;
+    if (isset($_POST['date_of_birth'])) {
+        require_once __DIR__ . '/greetings.php';
+        $dob = greet_dob($_POST['date_of_birth']);
+        if ($dob === null && trim((string)$_POST['date_of_birth']) !== '') {
+            profile_fail($user_id, 'Please enter a valid date of birth.');
+        }
+    }
+
     /*
      * Email and username must remain unique, but the current user's own
      * values are allowed.
@@ -176,6 +186,10 @@ if (isset($_POST['update_profile'])) {
     }
 
     $stmt->close();
+
+    if (isset($_POST['date_of_birth']) && greet_ensure_dob_column($conn)) {
+        hr_exec($conn, 'UPDATE users SET date_of_birth = ? WHERE user_id = ?', 'si', [$dob, $user_id]);
+    }
 
     /*
      * Keep session identity in sync immediately.

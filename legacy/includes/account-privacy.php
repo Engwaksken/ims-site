@@ -398,17 +398,27 @@ function apv_table_exists(mysqli $conn, string $table): bool
 function apv_erase_user(mysqli $conn, int $userId): void
 {
     $gender = $conn->query("SHOW COLUMNS FROM users LIKE 'gender'")->num_rows > 0 ? ', gender = NULL' : '';
+    $dob = $conn->query("SHOW COLUMNS FROM users LIKE 'date_of_birth'")->num_rows > 0 ? ', date_of_birth = NULL' : '';
+    // Their participant record may still hold this address: no more birthday or holiday emails to it.
+    if (apv_table_exists($conn, 'greeting_optouts')) {
+        $stmt = $conn->prepare("INSERT INTO greeting_optouts (email_hash, email, created_at)
+            SELECT SHA2(LOWER(TRIM(email)), 256), NULL, NOW() FROM users WHERE user_id = ? AND is_active = 0
+            ON DUPLICATE KEY UPDATE email = NULL");
+        $stmt->bind_param('i', $userId);
+        $stmt->execute();
+        $stmt->close();
+    }
     $name = 'Deleted user #' . $userId;
     $username = 'deleted-' . $userId;
     $email = 'deleted-' . $userId . '@deleted.invalid';
     $hash = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
-    $stmt = $conn->prepare("UPDATE users SET full_name = ?, username = ?, email = ?, phone = NULL, password_hash = ?{$gender} WHERE user_id = ? AND is_active = 0");
+    $stmt = $conn->prepare("UPDATE users SET full_name = ?, username = ?, email = ?, phone = NULL, password_hash = ?{$gender}{$dob} WHERE user_id = ? AND is_active = 0");
     $stmt->bind_param('ssssi', $name, $username, $email, $hash, $userId);
     $stmt->execute();
     $stmt->close();
 
     foreach (['app_device_keys', 'app_notify_tokens', 'web_passkeys', 'push_subscriptions', 'push_queue',
-              'notification_prefs', 'password_resets', 'notifications'] as $table) {
+              'notification_prefs', 'password_resets', 'notifications', 'greeting_log'] as $table) {
         if (!apv_table_exists($conn, $table)
             || $conn->query("SHOW COLUMNS FROM `{$table}` LIKE 'user_id'")->num_rows === 0) {
             continue;

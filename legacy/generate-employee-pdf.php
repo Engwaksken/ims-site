@@ -62,14 +62,6 @@ if (empty($tenure_text)) {
     $tenure_text = $tenure->d . ' day' . ($tenure->d > 1 ? 's' : '');
 }
 
-// Calculate age if DOB exists
-$age = null;
-if ($employee['date_of_birth']) {
-    $dob = new DateTime($employee['date_of_birth']);
-    $age_diff = $dob->diff($today);
-    $age = $age_diff->y . ' years';
-}
-
 // Load DomPDF
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 
@@ -259,7 +251,7 @@ if ($employee['date_of_birth']) {
     $html .= '
             <div class="info-row">
                 <div class="info-label">Date of Birth</div>
-                <div class="info-value">' . date('d M Y', strtotime($employee['date_of_birth'])) . ' (' . $age . ')</div>
+                <div class="info-value">' . date('d M Y', strtotime($employee['date_of_birth'])) . '</div>
             </div>';
 }
 

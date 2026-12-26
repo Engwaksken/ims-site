@@ -90,6 +90,8 @@ final class ModuleRegistry
         'report-concern' => 'report-concern.php',
         'report-concern.php' => 'report-concern.php',
         'safeguarding.php' => 'safeguarding.php',
+        'greetings' => 'greetings.php',
+        'greetings.php' => 'greetings.php',
         'communications-tracker' => 'communications-tracker.php',
         'communications-tracker.php' => 'communications-tracker.php',
         'enterprise-data.php' => 'enterprise-data.php',

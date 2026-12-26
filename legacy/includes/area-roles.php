@@ -37,7 +37,7 @@ if (!function_exists('ims_area_module_grants')) {
             'Safeguarding Lead'         => ['safeguarding.view', 'safeguarding.view_all', 'safeguarding.manage', 'safeguarding.trainings'],
             'Safeguarding Officer'      => ['safeguarding.view', 'safeguarding.view_all', 'safeguarding.manage', 'safeguarding.trainings'],
             'Safeguarding Focal Person' => ['safeguarding.view'],
-            'Communications Lead'       => array_merge($commsTeam, ['comms_tracker.delete']),
+            'Communications Lead'       => array_merge($commsTeam, ['comms_tracker.delete', 'greetings.manage']),
             'Communications Officer'    => $commsTeam,
             'Social Media Officer'      => $commsTeam,
             'Media and Content Officer' => $commsTeam,
@@ -76,7 +76,7 @@ if (!function_exists('ims_area_roles')) {
                 'description' => 'Leads communications: approves applicant decision messages, event invitations and thank-you messages.',
                 'actions' => ['applications.comms_view', 'applications.comms_approve'],
                 'pages' => [$outreach],
-                'menu' => $commsMenu,
+                'menu' => array_merge($commsMenu, ['greetings']),
             ],
             'Communications Officer' => [
                 'description' => 'Prepares applicant decision messages, event invitations and thank-you messages.',

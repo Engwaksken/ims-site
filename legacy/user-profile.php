@@ -102,6 +102,15 @@ if (!$user) {
 }
 
 
+// Date of birth: staff keep it on My Employee Profile, everyone else here (includes/greetings.php).
+require_once __DIR__ . '/includes/greetings.php';
+$hasDob = greet_ensure_dob_column($conn);
+$employeeRow = hr_row($conn, 'SELECT date_of_birth FROM employee_directory WHERE user_id = ? ORDER BY employee_id DESC LIMIT 1', 'i', [$user_id]);
+$dob = $employeeRow['date_of_birth'] ?? null;
+if ($employeeRow === null && $hasDob) {
+    $dob = hr_row($conn, 'SELECT date_of_birth FROM users WHERE user_id = ?', 'i', [$user_id])['date_of_birth'] ?? null;
+}
+
 $stats = [
     'total_actions' => 0,
     'actions_this_month' => 0,
@@ -546,6 +555,16 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
 
                 <div class="up-field">
                     <div class="up-field-label">
+                        <i class="fas fa-cake-candles" aria-hidden="true"></i> Date of Birth
+                    </div>
+                    <div class="up-field-value">
+                        <?= $dob ? h(profile_date($dob)) : '<span class="none">Not provided</span>' ?>
+                        <?php if ($employeeRow !== null): ?><small>Change it on <a href="my-profile">My Employee Profile</a>.</small><?php endif; ?>
+                    </div>
+                </div>
+
+                <div class="up-field">
+                    <div class="up-field-label">
                         <i class="fas fa-user-tag" aria-hidden="true"></i> Role
                     </div>
                     <div class="up-field-value">
@@ -890,6 +909,15 @@ $profileInitial = trim((string)($user['full_name'] ?? '')) !== ''
                            value="<?= h($user['username'] ?? '') ?>" required>
                     <div class="cell-muted up-hint"><i class="fas fa-info-circle" aria-hidden="true"></i> Used for login</div>
                 </div>
+
+                <?php if ($employeeRow === null && $hasDob): ?>
+                <div class="form-group">
+                    <label class="form-label" for="m_dob">Date of Birth</label>
+                    <input class="form-control" type="date" id="m_dob" name="date_of_birth"
+                           value="<?= h($dob ?? '') ?>" max="<?= date('Y-m-d', strtotime('-5 years')) ?>">
+                    <div class="cell-muted up-hint"><i class="fas fa-info-circle" aria-hidden="true"></i> Optional. Used to wish you a happy birthday.</div>
+                </div>
+                <?php endif; ?>
 
                 <div class="up-role-note">
                     <i class="fas fa-user-tag" aria-hidden="true"></i>
