@@ -102,11 +102,21 @@ if (!function_exists('ims_custom_roles')) {
     }
 }
 
-/** Every assignable role name: built-in first, then added roles. */
+/** Role names A to Z, for dropdowns and lists. */
+if (!function_exists('ims_sort_roles')) {
+    function ims_sort_roles(array $roles): array
+    {
+        natcasesort($roles);
+
+        return array_values($roles);
+    }
+}
+
+/** Every assignable role name, built-in and added together, A to Z. */
 if (!function_exists('ims_all_roles')) {
     function ims_all_roles(mysqli $conn): array
     {
-        return array_values(array_unique(array_merge(IMS_ALL_ROLES, array_keys(ims_custom_roles($conn)))));
+        return ims_sort_roles(array_unique(array_merge(IMS_ALL_ROLES, array_keys(ims_custom_roles($conn)))));
     }
 }
 

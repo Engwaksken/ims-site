@@ -183,7 +183,7 @@ include 'includes/header.php';
                 <label for="rpRole" class="form-label">Role</label>
                 <select id="rpRole" name="role" class="form-control" onchange="this.form.submit()">
                     <optgroup label="Built-in roles">
-                        <?php foreach (IMS_ALL_ROLES as $r): ?>
+                        <?php foreach (ims_sort_roles(IMS_ALL_ROLES) as $r): ?>
                             <option value="<?= e($r) ?>" <?= $r === $selectedRole ? 'selected' : '' ?>><?= e($r) ?></option>
                         <?php endforeach; ?>
                     </optgroup>

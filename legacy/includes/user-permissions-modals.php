@@ -3,7 +3,7 @@
  * Modals for user-permissions.php. Expects from the page:
  *   $edit_user, $all_roles, $customRoles, $roleCounts, $conn
  */
-$builtInRoles = IMS_ALL_ROLES;
+$builtInRoles = ims_sort_roles(IMS_ALL_ROLES);
 $roleInfo = [];
 foreach ($all_roles as $r) {
     $roleInfo[$r] = [

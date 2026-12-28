@@ -53,8 +53,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         <div class="form-group">
             <label>Role</label>
             <select name="role" class="form-control" required>
-                <?php require_once __DIR__ . '/includes/auth.php'; ?>
-                <?php foreach (IMS_ALL_ROLES as $roleOption): ?>
+                <?php require_once __DIR__ . '/includes/roles.php'; ?>
+                <?php foreach (ims_sort_roles(IMS_ALL_ROLES) as $roleOption): ?>
                     <option value="<?= h($roleOption) ?>" <?= ($user['role'] ?? '') === $roleOption ? 'selected' : '' ?>><?= h($roleOption) ?></option>
                 <?php endforeach; ?>
             </select>
