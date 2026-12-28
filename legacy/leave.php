@@ -645,7 +645,7 @@ include 'includes/header.php';
                     <?php foreach ($holidays as $h): ?>
                         <li class="hr-inline" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">
                             <span><strong><?= $e(date('D j M', strtotime((string)$h['holiday_date']))) ?></strong> | <?= $e($h['name']) ?></span>
-                            <form method="POST" action="leave" data-confirm="Remove this holiday?" data-confirm-danger><?= csrf_field() ?><input type="hidden" name="action" value="delete_holiday"><input type="hidden" name="holiday_date" value="<?= $e($h['holiday_date']) ?>"><input type="hidden" name="return_view" value="setup"><input type="hidden" name="return_year" value="<?= $year ?>"><button class="btn btn-sm btn-secondary" aria-label="Remove <?= $e($h['name']) ?>">Remove</button></form>
+                            <div data-row-menu><form method="POST" action="leave" data-confirm="Remove this holiday?" data-confirm-danger><?= csrf_field() ?><input type="hidden" name="action" value="delete_holiday"><input type="hidden" name="holiday_date" value="<?= $e($h['holiday_date']) ?>"><input type="hidden" name="return_view" value="setup"><input type="hidden" name="return_year" value="<?= $year ?>"><button class="btn btn-sm btn-secondary" aria-label="Remove <?= $e($h['name']) ?>">Remove</button></form></div>
                         </li>
                     <?php endforeach; ?>
                     </ul>

@@ -359,7 +359,7 @@ $uganda_districts = ['Abim', 'Adjumani', 'Agago', 'Alebtong', 'Amolatar', 'Amuda
                     </div>
                 <?php endif; ?>
 
-                <div class="ptd-enrol-actions">
+                <div class="ptd-enrol-actions" data-row-menu>
                     <a href="program-details?id=<?php echo $program['id']; ?>" class="btn btn-soft btn-sm">
                         <i class="fas fa-eye"></i> View Program Details
                     </a>
@@ -441,7 +441,7 @@ $uganda_districts = ['Abim', 'Adjumani', 'Agago', 'Alebtong', 'Amolatar', 'Amuda
                     </div>
                 <?php endif; ?>
 
-                <div class="ptd-enrol-actions">
+                <div class="ptd-enrol-actions" data-row-menu>
                     <a href="project-details?id=<?php echo $project['project_id']; ?>" class="btn btn-soft btn-sm">
                         <i class="fas fa-eye"></i> View Project Details
                     </a>
@@ -991,14 +991,14 @@ $uganda_districts = ['Abim', 'Adjumani', 'Agago', 'Alebtong', 'Amolatar', 'Amuda
                                 <i class="fas fa-calendar"></i> Enrolled: <?php echo date('d M Y', strtotime($project['enrollment_date'])); ?>
                             </small>
                         </div>
-                        <form method="POST" action="includes/participant-link-process.php" class="ptd-inline-form">
+                        <div data-row-menu><form method="POST" action="includes/participant-link-process.php" class="ptd-inline-form">
                             <input type="hidden" name="beneficiary_id" value="<?php echo $beneficiary_id; ?>">
                             <input type="hidden" name="project_id" value="<?php echo $project['project_id']; ?>">
                             <button type="submit" name="remove_project_link" class="btn btn-danger btn-sm" 
                                     onclick="return confirm('Are you sure you want to remove this project linkage?');">
                                 <i class="fas fa-unlink"></i> Remove
                             </button>
-                        </form>
+                        </form></div>
                     </div>
                 <?php endforeach; ?>
             <?php endif; ?>
@@ -1020,14 +1020,14 @@ $uganda_districts = ['Abim', 'Adjumani', 'Agago', 'Alebtong', 'Amolatar', 'Amuda
                                 <i class="fas fa-calendar"></i> Enrolled: <?php echo date('d M Y', strtotime($program['enrollment_date'])); ?>
                             </small>
                         </div>
-                        <form method="POST" action="includes/participant-link-process.php" class="ptd-inline-form">
+                        <div data-row-menu><form method="POST" action="includes/participant-link-process.php" class="ptd-inline-form">
                             <input type="hidden" name="beneficiary_id" value="<?php echo $beneficiary_id; ?>">
                             <input type="hidden" name="program_id" value="<?php echo $program['id']; ?>">
                             <button type="submit" name="remove_program_link" class="btn btn-danger btn-sm" 
                                     onclick="return confirm('Are you sure you want to remove this program linkage?');">
                                 <i class="fas fa-unlink"></i> Remove
                             </button>
-                        </form>
+                        </form></div>
                     </div>
                 <?php endforeach; ?>
             <?php endif; ?>

@@ -527,7 +527,7 @@ foreach ($departments as $dept) {
                             </div>
                         <?php endif; ?>
                         
-                        <div class="km-item-actions">
+                        <div class="km-item-actions" data-row-menu>
                             <a href="view-kpi?id=<?php echo $kpi['kpi_id']; ?>" class="btn btn-info btn-sm">
                                 <i class="fas fa-eye"></i> View
                             </a>

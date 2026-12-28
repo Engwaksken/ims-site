@@ -786,7 +786,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
                                     </div>
                                 </div>
 
-                                <div class="vo-app-actions">
+                                <div class="vo-app-actions" data-row-menu>
                                     <span class="badge <?= h(app_status_badge($appStatus)) ?>">
                                         <?= h($appStatus ?: 'Unknown') ?>
                                     </span>

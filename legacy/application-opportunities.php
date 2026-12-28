@@ -302,7 +302,7 @@ function opp_link_label(array $opp, array $lists): string
                                 <?php else: ?>Standard form<?php endif; ?>
                             </dd></div>
                         </dl>
-                        <div class="ao-actions">
+                        <div class="ao-actions" data-row-menu>
                             <a href="view-opportunity?id=<?= $oid ?>" class="btn btn-secondary btn-sm"><i class="fas fa-eye" aria-hidden="true"></i> View</a>
                             <?php if ($canManage): ?><a href="opportunity-form-builder?id=<?= $oid ?>" class="btn btn-primary btn-sm"><i class="fas fa-list-check" aria-hidden="true"></i> <?= $formInfo ? 'Edit Form' : 'Create Form' ?></a><?php endif; ?>
                             <?php if ($formInfo): ?><a href="apply-form?opportunity_id=<?= $oid ?>&amp;preview=1" target="_blank" rel="noopener" class="btn btn-secondary btn-sm"><i class="fas fa-eye" aria-hidden="true"></i> Preview Form</a><?php endif; ?>

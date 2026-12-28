@@ -234,7 +234,7 @@ include 'includes/header.php';
                     <td>
                         <?php if ($a['member_id']): ?><span class="status-pill status-completed">Member <?= gb_e($a['membership_number'] ?? '') ?></span>
                         <?php elseif ($canMember): ?>
-                            <a class="btn btn-secondary btn-sm" href="guest-bookings?view=guests&amp;make=<?= $gid ?>"><i class="fas fa-user-check" aria-hidden="true"></i> Make member</a>
+                            <span data-row-menu><a class="btn btn-secondary btn-sm" href="guest-bookings?view=guests&amp;make=<?= $gid ?>"><i class="fas fa-user-check" aria-hidden="true"></i> Make member</a></span>
                         <?php else: ?>-<?php endif; ?>
                     </td>
                 </tr>

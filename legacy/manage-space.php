@@ -454,7 +454,7 @@ if (isset($_GET['edit'])) {
                     <span class="cell-muted">Available for booking</span>
                 </div>
 
-                <div class="ms-actions">
+                <div class="ms-actions" data-row-menu>
                     <a href="?edit=<?php echo $space_id; ?>" class="btn btn-warning btn-sm">
                         <i class="fas fa-edit"></i> Edit
                     </a>

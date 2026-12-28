@@ -226,7 +226,7 @@ $type_labels = [
                             </div>
 
                             <!-- delete -->
-                            <div class="question-item-actions">
+                            <div class="question-item-actions" data-row-menu>
                                 <a
                                     href="includes/process-survey-builder.php?id=<?= (int)$survey_id ?>&delete=<?= (int)$qid ?>&csrf_token=<?= h(csrf_token()) ?>"
                                     class="btn btn-sm btn-red"

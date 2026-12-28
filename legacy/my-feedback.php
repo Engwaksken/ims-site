@@ -375,7 +375,7 @@ $stats['resolved'] = $conn->query("SELECT COUNT(*) as count FROM member_feedback
             </div>
         </div>
 
-        <div class="mf-actions">
+        <div class="mf-actions" data-row-menu>
             <a href="view-feedback?id=<?php echo $feedback['feedback_id']; ?>" class="btn btn-info btn-sm">
                 <i class="fas fa-eye" aria-hidden="true"></i> View Details
             </a>

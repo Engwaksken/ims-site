@@ -887,7 +887,7 @@ include 'includes/header.php';
                                     <span class="cell-muted"><?= $s['rate'] ?>%</span>
                                 </td>
                                 <td data-label="Daily list">
-                                    <div class="table-actions er-daily">
+                                    <div class="table-actions er-daily" data-row-menu>
                                         <button type="button" class="btn btn-sm btn-soft" data-pdf-preview="<?= $h($dailyListUrl($day)) ?>" data-pdf-title="<?= $h('Attendance list | ' . date('D j M Y', strtotime($day))) ?>" title="Preview attendance list"><i class="fas fa-eye" aria-hidden="true"></i><span class="sr-only"> Preview attendance list</span></button>
                                         <a href="<?= $h($dailyListUrl($day)) ?>" class="btn btn-sm btn-primary" title="Attendance list (attended) as PDF"><i class="fas fa-file-pdf" aria-hidden="true"></i> Attended</a>
                                         <a href="<?= $h($dailyListUrl($day, 'attended', 'csv')) ?>" class="btn btn-sm btn-secondary" title="Attendance list (attended) as CSV"><i class="fas fa-file-csv" aria-hidden="true"></i></a>

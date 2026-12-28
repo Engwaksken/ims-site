@@ -297,7 +297,7 @@ require_once __DIR__ . '/includes/header.php';
                         </div>
                     </div>
                     <?php if ($isUnread): ?>
-                    <div class="nt-actions">
+                    <div class="nt-actions" data-row-menu>
                         <form method="post" action="notifications">
                             <?= csrf_field() ?>
                             <input type="hidden" name="action" value="mark_read">

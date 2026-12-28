@@ -8,9 +8,10 @@
  * permission checks do not change.
  *
  * Which columns: a heading called Action(s), Manage or Options, also when it
- * is only for screen readers; or a last column with no heading whose cell has
- * two or more actions. Left as they are: cells with a field to fill in,
- * tables marked data-no-row-menu, and browsers without the popover feature.
+ * is only for screen readers; or a last column with no heading that holds
+ * buttons. Cards and lists take part when the element around their buttons is
+ * marked data-row-menu. Left as they are: cells with a field to fill in, tables
+ * marked data-no-row-menu, and browsers without the popover feature.
  */
 (function () {
     'use strict';
@@ -79,10 +80,15 @@
         menu.style.left = Math.max(8, Math.min(b.right - w, vw - w - 8)) + 'px';
     }
 
-    function convert(cell, least) {
+    /** One plain link or a fold-out arrow under an empty heading is not an action menu. */
+    function lone(unit) {
+        return !unit.matches('.btn, button, form, input') || unit.hasAttribute('aria-expanded');
+    }
+
+    function convert(cell, named) {
         if (cell.querySelector('.ra-btn')) return true;
         var units = collect(cell, []);
-        if (units.length < least) return false;
+        if (!units.length || (!named && units.length === 1 && lone(units[0]))) return false;
         var field = Array.prototype.some.call(cell.querySelectorAll(FIELD), function (f) { return !f.closest('details, .modal, dialog'); });
         if (field) return false;
 
@@ -134,7 +140,7 @@
                 var done = false;
                 Array.prototype.forEach.call(table.tBodies, function (body) {
                     Array.prototype.forEach.call(body.rows, function (row) {
-                        if (row.cells.length === head.cells.length && row.cells[i].tagName === 'TD') done = convert(row.cells[i], named ? 1 : 2) || done;
+                        if (row.cells.length === head.cells.length && row.cells[i].tagName === 'TD') done = convert(row.cells[i], named) || done;
                     });
                 });
                 if (done) {
@@ -146,16 +152,19 @@
         });
     }
 
-    function runAll() { main.querySelectorAll('table').forEach(run); }
+    function runAll() {
+        main.querySelectorAll('table').forEach(run);
+        main.querySelectorAll('[data-row-menu]').forEach(function (box) { convert(box, true); });
+    }
     runAll();
 
-    // Rows a page adds or redraws later.
+    // Rows and cards a page adds or redraws later.
     if ('MutationObserver' in window) {
         var queued = false;
         new MutationObserver(function (changes) {
             if (queued || !changes.some(function (c) {
                 return Array.prototype.some.call(c.addedNodes, function (n) {
-                    return n.nodeType === 1 && !n.matches('.ra-btn, .ra-menu') && (n.closest('table') || n.querySelector('table'));
+                    return n.nodeType === 1 && !n.matches('.ra-btn, .ra-menu') && (n.closest('table, [data-row-menu]') || n.querySelector('table, [data-row-menu]'));
                 });
             })) return;
             queued = true;

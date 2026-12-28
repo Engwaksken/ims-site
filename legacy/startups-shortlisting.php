@@ -964,7 +964,7 @@ $slRecBadge = [
                             <?php endif; ?>
                         </div>
 
-                        <div class="card-actions">
+                        <div class="card-actions" data-row-menu>
                             <div class="card-actions-main">
                                 <?php if ($rtid > 0): ?>
                                     <a href="review-applicant?id=<?= $aid ?>&rt=<?= $rtid ?>" class="btn btn-primary btn-sm">

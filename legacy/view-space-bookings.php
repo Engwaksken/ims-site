@@ -668,7 +668,7 @@ function loadListView() {
                                 UGX ${parseFloat(booking.booking_amount || 0).toLocaleString()}
                             </div>
                         </div>
-                        <div class="vsb-booking-actions">
+                        <div class="vsb-booking-actions" data-row-menu>
                             <a href="view-booking?id=${booking.booking_id}" class="btn btn-info btn-sm">
                                 <i class="fas fa-eye"></i> View Details
                             </a>

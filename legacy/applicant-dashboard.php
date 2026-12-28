@@ -535,7 +535,7 @@ if ($stmt) {
                     <?php endif; ?>
                 </div>
 
-                <div class="ad-card-actions">
+                <div class="ad-card-actions" data-row-menu>
                     <a href="view-my-application?id=<?php echo $app['application_id']; ?>" class="btn btn-info btn-sm">
                         <i class="fas fa-eye" aria-hidden="true"></i> View Details
                     </a>

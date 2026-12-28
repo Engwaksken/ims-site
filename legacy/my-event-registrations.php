@@ -500,7 +500,7 @@ $stats['pending_payment'] = $conn->query("SELECT COUNT(*) as count FROM event_re
         </div>
 
         <!-- Actions -->
-        <div class="mer-actions">
+        <div class="mer-actions" data-row-menu>
             <a href="event-register?token=<?php echo rawurlencode(base64_encode('eid=' . (int)$reg['event_id'])); ?>" class="btn btn-info btn-sm">
                 <i class="fas fa-eye"></i> View Event Details
             </a>

@@ -638,7 +638,7 @@ $ma_badge_class = [
                                         </div>
                                     </div>
 
-                                    <div class="ma-card-actions">
+                                    <div class="ma-card-actions" data-row-menu>
                                         <?php if ($open): ?>
                                             <a
                                                 href="submit-application?opportunity_id=<?= (int)($draft['opportunity_id'] ?? 0) ?>&draft_id=<?= $draftId ?>"
@@ -753,7 +753,7 @@ $ma_badge_class = [
                                         </div>
                                     </div>
 
-                                    <div class="ma-card-actions">
+                                    <div class="ma-card-actions" data-row-menu>
                                         <a
                                             href="view-my-application?id=<?= $applicationId ?>"
                                             class="btn btn-primary btn-sm"

@@ -360,7 +360,7 @@ include 'includes/header.php';
                                 <div class="appt-meta"><i class="fas fa-comment-slash" aria-hidden="true"></i> <strong><?= $escape((int)$p['user_id'] === $uid ? 'You' : $p['full_name']) ?> declined:</strong> <?= $escape($p['response_note']) ?></div>
                             <?php endforeach; ?>
                         </div>
-                        <div class="appt-actions">
+                        <div class="appt-actions" data-row-menu>
                             <span class="badge <?= $statusClass ?>"><?= $escape($statusLabel) ?></span>
                             <?php if ($view === 'requests'): ?>
                                 <button type="button" class="btn btn-primary btn-sm" data-respond="accept" <?= $data ?>><i class="fas fa-check" aria-hidden="true"></i> Accept</button>

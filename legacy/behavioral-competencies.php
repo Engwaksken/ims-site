@@ -233,14 +233,14 @@ include 'includes/header.php';
         <span class="badge <?php echo $g['is_active'] ? 'badge-success' : 'badge-secondary'; ?>">
             <?php echo $g['is_active'] ? 'Active' : 'Inactive'; ?>
         </span>
-        <button type="button" class="btn btn-secondary btn-sm" onclick="openEditGroupModal(<?php echo htmlspecialchars(json_encode(array_diff_key($g, ['indicators' => 1])), ENT_QUOTES); ?>)">
+        <div class="ind-actions" data-row-menu><button type="button" class="btn btn-secondary btn-sm" onclick="openEditGroupModal(<?php echo htmlspecialchars(json_encode(array_diff_key($g, ['indicators' => 1])), ENT_QUOTES); ?>)">
             <i class="fas fa-edit" aria-hidden="true"></i> Edit
         </button>
         <form method="POST" data-confirm="Delete this group and all its indicators?" data-confirm-title="Delete competency group" data-confirm-ok="Delete" data-confirm-danger>
             <input type="hidden" name="action" value="delete_group">
             <input type="hidden" name="group_id" value="<?php echo $gid; ?>">
             <button class="btn btn-danger btn-sm" type="submit" title="Delete group" aria-label="Delete <?php echo htmlspecialchars($g['group_name']); ?>"><i class="fas fa-trash" aria-hidden="true"></i></button>
-        </form>
+        </form></div>
     </div>
 
     <div class="group-body" id="groupBody-<?php echo $gid; ?>" hidden>
@@ -260,7 +260,7 @@ include 'includes/header.php';
             <span class="badge <?php echo $ind['is_active'] ? 'badge-success' : 'badge-secondary'; ?>">
                 <?php echo $ind['is_active'] ? 'Active' : 'Off'; ?>
             </span>
-            <div class="ind-actions">
+            <div class="ind-actions" data-row-menu>
                 <button type="button" class="btn btn-secondary btn-sm" title="Edit indicator" aria-label="Edit indicator <?php echo $ii+1; ?>" onclick="openEditIndicatorModal(<?php echo htmlspecialchars(json_encode($ind), ENT_QUOTES); ?>)">
                     <i class="fas fa-edit" aria-hidden="true"></i>
                 </button>

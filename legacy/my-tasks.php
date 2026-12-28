@@ -982,7 +982,7 @@ if (!$schemaReady): ?>
                         <span class="badge <?= ['Completed' => 'badge-success', 'In Progress' => 'badge-info'][$task['status']] ?? 'badge-secondary' ?>"><?= $escape($task['status']) ?></span>
                     <?php endif; ?>
                     <?php if ($editable): ?>
-                        <div class="task-actions">
+                        <div class="task-actions" data-row-menu>
                             <button type="button" class="task-icon-btn task-edit" data-task="<?= $taskJson($editSource) ?>" title="<?= $upcomingTask ? 'Edit the repeating task' : 'Edit task' ?>" aria-label="<?= $upcomingTask ? 'Edit the repeating task' : 'Edit task' ?>: <?= $escape($task['title']) ?>"><i class="fas fa-pen"></i></button>
                             <?php if (!$upcomingTask && $task['status'] !== 'Completed'): ?>
                                 <button type="button" class="task-icon-btn task-move" data-move="<?= $jsonAttr(['task_id' => (int)$task['task_id'], 'title' => $task['title'], 'date' => $task['task_date'], 'time' => !empty($task['task_due_at']) ? substr((string)$task['task_due_at'], 11, 5) : '', 'repeating' => !empty($task['recurrence_parent_id'])]) ?>" title="Move to another day" aria-label="Move to another day: <?= $escape($task['title']) ?>"><i class="fas fa-calendar-days"></i></button>
@@ -1009,7 +1009,7 @@ if (!$schemaReady): ?>
                         </form>
                     <?php endif; ?>
                     <?php if ($invitedHere && !$upcomingTask): ?>
-                        <button type="button" class="task-icon-btn task-confirm" data-mode="leave" data-id="<?= (int)$task['task_id'] ?>" data-title="<?= $escape($task['title']) ?>" title="Leave this task" aria-label="Leave task: <?= $escape($task['title']) ?>"><i class="fas fa-right-from-bracket"></i></button>
+                        <div class="task-actions" data-row-menu><button type="button" class="task-icon-btn task-confirm" data-mode="leave" data-id="<?= (int)$task['task_id'] ?>" data-title="<?= $escape($task['title']) ?>" title="Leave this task" aria-label="Leave task: <?= $escape($task['title']) ?>"><i class="fas fa-right-from-bracket"></i></button></div>
                     <?php endif; ?>
                 </div>
             </article>
@@ -1038,7 +1038,7 @@ if (!$schemaReady): ?>
                 ]))) ?></div>
             </div>
             <?php if ($canManage($rule)): ?>
-            <div class="task-actions">
+            <div class="task-actions" data-row-menu>
                 <button type="button" class="task-icon-btn task-edit" data-task="<?= $taskJson($rule) ?>" title="Edit repeating task" aria-label="Edit repeating task: <?= $escape($rule['title']) ?>"><i class="fas fa-pen"></i></button>
                 <button type="button" class="task-icon-btn task-share" data-share="<?= $shareData($rule, $peopleFor($rule)) ?>" title="Assign &amp; invite staff" aria-label="Assign and invite staff: <?= $escape($rule['title']) ?>"><i class="fas fa-user-plus"></i></button>
                 <button type="button" class="task-icon-btn task-confirm" data-mode="delete-rule" data-id="<?= (int)$rule['task_id'] ?>" data-title="<?= $escape($rule['title']) ?>" title="Stop repeating" aria-label="Stop repeating: <?= $escape($rule['title']) ?>"><i class="fas fa-trash"></i></button>
