@@ -14,6 +14,7 @@ import 'file_types.dart';
 import 'fingerprint.dart';
 import 'load_failure.dart';
 import 'popups.dart';
+import 'startup.dart';
 
 /// The IMS website in a branded native shell.
 /// Pages, sign-in and permissions all stay on the server; the shell adds a
@@ -95,16 +96,16 @@ class _WebShellState extends State<WebShell> {
       await _files.invokeMethod<void>('attach', platform.webViewIdentifier);
     }
 
-    try {
-      await Popups.init(_openFromPopup);
-      _popups = await Popups.enabled();
-      _pendingUrl = await Popups.launchUrl();
-    } catch (_) {
-      _popups = false; // notifications unavailable on this phone: the rest still works
+    // Each step has a time limit: without its answer that feature is off for this run,
+    // and the sign-in page still opens.
+    if (await withLimit(Popups.init(_openFromPopup).then((_) => true), false)) {
+      _popups = await withLimit(Popups.enabled(), false);
+      _pendingUrl = await withLimit<String?>(Popups.launchUrl(), null);
     }
 
-    _fingerprintReady = await Fingerprint.available();
-    _hasKey = _fingerprintReady && await Fingerprint.hasKey();
+    _fingerprintReady = await withLimit(Fingerprint.available(), false);
+    _hasKey = _fingerprintReady && await withLimit(Fingerprint.hasKey(), false, const Duration(seconds: 5));
+    if (!mounted) return;
     if (_hasKey) {
       setState(() => _locked = true);
       await _fingerprintSignIn();

@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'startup.dart';
+
 /// App settings. The server address can be changed without a new build:
 /// a Super Admin sets "App API URL" on Settings > Mobile App, the website serves
 /// it at /app-config, and the app moves there once the new address answers.
@@ -45,10 +47,8 @@ class AppConfig {
   /// holds up opening the app (a late answer is saved for the next start).
   static Future<void> load({Duration wait = const Duration(seconds: 3)}) async {
     if (baseUrlPinned) return;
-    try {
-      final saved = cleanBaseUrl(await _storage.read(key: _baseKey) ?? '');
-      if (saved != null) baseUrl = saved;
-    } catch (_) {}
+    final saved = cleanBaseUrl(await withLimit<String?>(_storage.read(key: _baseKey), null) ?? '');
+    if (saved != null) baseUrl = saved;
     final refresh = _refresh();
     try {
       await refresh.timeout(wait);
