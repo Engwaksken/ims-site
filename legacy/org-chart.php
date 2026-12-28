@@ -23,16 +23,16 @@ $card = static function (int $id) use ($people, $chart, $me, $e): string {
     $n = count($chart['children'][$id] ?? []);
     return '<div class="oc-card' . ($p['top'] ? ' is-top' : '') . ($id === $me ? ' is-me' : '') . '" data-oc="' . $e(mb_strtolower($p['name'] . ' ' . $p['title'] . ' ' . $p['department'])) . '">'
         . '<span class="oc-face" aria-hidden="true">' . $e($initials) . '</span>'
-        . '<span class="oc-text"><strong>' . $e($p['name']) . ($id === $me ? ' (you)' : '') . '</strong><span>' . $e($p['title']) . '</span>'
+        . '<span class="oc-text"><strong>' . $e($p['name']) . ($id === $me ? ' <span class="oc-you">(you)</span>' : '') . '</strong><span>' . $e($p['title']) . '</span>'
         . ($p['department'] !== '' ? '<small>' . $e($p['department']) . '</small>' : '') . '</span>'
-        . ($n ? '<button type="button" class="oc-toggle" aria-expanded="true" title="Show or hide the team" aria-label="Team of ' . $e($p['name']) . ', ' . $n . '">' . $n . ' <i class="fas fa-chevron-up" aria-hidden="true"></i></button>' : '')
+        . ($n ? '<button type="button" class="oc-toggle" aria-expanded="true" title="Show or hide the team" aria-label="Team of ' . $e($p['name']) . ', ' . $n . '">' . $n . ' <i class="fas fa-chevron-left" aria-hidden="true"></i></button>' : '')
         . '</div>';
 };
-// The top of the chart and its direct reports run across; teams below run down.
-$tree = static function (array $ids, bool $across) use (&$tree, $card, $people, $chart): string {
-    $html = '<ul class="' . ($across ? 'oc-row' : 'oc-col') . '">';
+// Runs from left to right: each team is listed beside the person it reports to.
+$tree = static function (array $ids) use (&$tree, $card, $chart): string {
+    $html = '<ul>';
     foreach ($ids as $id) {
-        $html .= '<li>' . $card($id) . (isset($chart['children'][$id]) ? $tree($chart['children'][$id], $people[$id]['top'] > 0) : '') . '</li>';
+        $html .= '<li>' . $card($id) . (isset($chart['children'][$id]) ? $tree($chart['children'][$id]) : '') . '</li>';
     }
     return $html . '</ul>';
 };
@@ -42,63 +42,53 @@ include 'includes/header.php';
 <style>
 .oc-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .oc-tools input { flex: 1 1 220px; max-width: 360px; }
-.oc-scroll { overflow-x: auto; padding-bottom: 12px; }
-.oc { width: max-content; min-width: 100%; }
-.oc + .oc { margin-top: 28px; }
-.oc ul { list-style: none; margin: 0; padding: 0; }
+.oc-scroll { overflow-x: auto; padding: 4px 4px 12px; }
+
+/* Sizes are in em so that printing can scale the whole chart with one font size. */
+.oc { width: max-content; font-size: 16px; }
+.oc + .oc { margin-top: 1.75em; }
+.oc ul { display: flex; flex-direction: column; list-style: none; margin: 0; padding: 0; }
 .oc ul[hidden] { display: none; }
-.oc li { position: relative; }
-.oc-card { position: relative; display: flex; align-items: center; gap: 10px; width: 230px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-card); box-shadow: var(--shadow-sm); text-align: left; }
+.oc li { position: relative; display: flex; align-items: flex-start; padding: .35em 0; }
+.oc-card { position: relative; flex: none; box-sizing: border-box; display: flex; align-items: center; gap: .6em; width: 14.5em; padding: .6em .7em; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-card); box-shadow: var(--shadow-sm); text-align: left; }
 .oc-card.is-top { border-color: var(--brand-500); background: var(--brand-50); }
 .oc-card.is-me { outline: 2px solid var(--brand-500); }
 .oc-card.is-hit { outline: 3px solid var(--blue-fg); }
-.oc-face { flex: 0 0 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: var(--slate-bg); color: var(--slate-fg); font-size: 13px; font-weight: 700; }
-.oc-text { flex: 1; min-width: 0; font-size: 12px; line-height: 1.35; color: var(--ink-400); overflow-wrap: anywhere; }
+.oc-face { flex: none; width: 2.75em; height: 2.75em; display: grid; place-items: center; border-radius: 50%; background: var(--slate-bg); color: var(--slate-fg); font-size: .8em; font-weight: 700; }
+.oc-text { flex: 1; min-width: 0; font-size: .75em; line-height: 1.35; color: var(--ink-400); overflow-wrap: anywhere; }
 .oc-text > * { display: block; }
-.oc-text strong { font-size: 13.5px; color: var(--ink-900); }
-.oc-text small { color: var(--ink-300); }
+.oc-text strong { font-size: 1.125em; color: var(--ink-900); }
+.oc-text .oc-you { display: inline; }
+.oc-text small { font-size: .9em; color: var(--ink-300); }
 .oc-toggle { flex: none; min-height: 28px; padding: 2px 7px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface-card); color: var(--ink-500); font: inherit; font-size: 12px; cursor: pointer; }
 .oc-toggle[aria-expanded="false"] i { transform: rotate(180deg); }
 
-/* Across: a line down from the card, then one along the top of the team. */
-.oc-row { display: flex; justify-content: center; }
-.oc-row > li { display: flex; flex-direction: column; align-items: center; padding: 0 8px; }
-.oc-row .oc-row { position: relative; padding-top: 20px; }
-.oc-row .oc-row::before { content: ''; position: absolute; top: 0; left: 50%; height: 20px; border-left: 2px solid var(--ink-100); }
-.oc-row .oc-row > li { padding-top: 20px; }
-.oc-row .oc-row > li::before, .oc-row .oc-row > li::after { content: ''; position: absolute; top: 0; width: 50%; height: 20px; border-top: 2px solid var(--ink-100); }
-.oc-row .oc-row > li::before { right: 50%; }
-.oc-row .oc-row > li::after { left: 50%; border-left: 2px solid var(--ink-100); }
-.oc-row .oc-row > li:first-child::before, .oc-row .oc-row > li:last-child::after { border-top-color: transparent; }
-
-/* Down: a line beside the team with a tick to each person. */
-.oc-col { align-self: flex-start; }
-.oc ul.oc-col { margin-left: 20px; padding-top: 10px; }
-.oc-col > li { padding: 0 0 10px 18px; }
-.oc-col > li::before { content: ''; position: absolute; left: 0; top: -10px; bottom: 0; border-left: 2px solid var(--ink-100); }
-.oc-col > li:last-child::before { bottom: auto; height: 40px; }
-.oc-col > li::after { content: ''; position: absolute; left: 0; top: 30px; width: 18px; border-top: 2px solid var(--ink-100); }
-.oc-unplaced { display: flex; flex-wrap: wrap; gap: 10px; }
+/* Lines: out of the manager, down the side of the team, then in to each person.
+   A manager sits level with the first person of the team, 2.05em being the middle of a card. */
+.oc ul ul { position: relative; margin-top: -.35em; padding-left: 1.25em; }
+.oc ul ul::before, .oc ul ul > li::before { content: ''; position: absolute; left: 0; top: 2.05em; width: 1.25em; border-top: 2px solid var(--ink-100); }
+.oc ul ul > li { padding-left: 1.25em; }
+.oc ul ul > li::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; border-left: 2px solid var(--ink-100); }
+.oc ul ul > li:first-child::after { top: 2.05em; }
+.oc ul ul > li:last-child::after { bottom: auto; height: calc(2.05em + 2px); }
+.oc ul ul > li:only-child::after { display: none; }
+.oc-unplaced { display: flex; flex-wrap: wrap; gap: 10px; font-size: 16px; }
 
 @media screen and (max-width: 768px) {
-    .oc { width: 100%; }
-    .oc ul.oc-row { display: block; }
-    .oc-row > li { display: block; padding: 0; }
-    .oc-row .oc-row { margin-left: 10px !important; padding-top: 10px; }
-    .oc-row .oc-row > li { padding: 0 0 10px 12px; }
-    .oc-row .oc-row::before { display: none; }
-    .oc-row .oc-row > li::before { left: 0; right: auto; top: -10px; width: 0; height: auto; bottom: 0; border-top: 0; border-left: 2px solid var(--ink-100); }
-    .oc-row .oc-row > li:last-child::before { bottom: auto; height: 40px; }
-    .oc-row .oc-row > li::after { left: 0; top: 30px; width: 12px; height: 0; border-left: 0; border-top: 2px solid var(--ink-100) !important; }
-    .oc ul.oc-col { margin-left: 10px; }
-    .oc-col > li { padding-left: 12px; }
-    .oc-col > li::after { width: 12px; }
-    .oc-card { width: 100%; }
+    .oc, .oc-unplaced { font-size: 14px; }
 }
+
+/* Printing: only the copy of the chart in #ocPrint, scaled to the paper. */
+#ocPrint { display: none; }
 @media print {
-    @page { size: A3 landscape; }
-    .oc-tools, .oc-toggle, .hero-actions { display: none !important; }
-    .oc-scroll { overflow: visible; }
+    @page { size: A4 landscape; margin: 10mm; }
+    html:has(> .oc-printing), .oc-printing { height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; background: #fff !important; overflow: visible !important; }
+    .oc-printing > *:not(#ocPrint) { display: none !important; }
+    .oc-printing > #ocPrint { display: block; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    #ocPrint .oc { font-size: min(16px, calc(100vw * var(--oc-w))); }
+    #ocPrint.is-one-page .oc { font-size: min(16px, calc(100vw * var(--oc-w)), calc(100vh * var(--oc-h))); }
+    #ocPrint .oc-you { display: none; }
+    #ocPrint .oc-card { box-shadow: none; break-inside: avoid; }
 }
 </style>
 
@@ -109,7 +99,7 @@ include 'includes/header.php';
             <p>Who reports to whom, taken from the supervisor on each employee profile.</p>
         </div>
         <div class="hero-actions">
-            <button type="button" class="btn" onclick="window.print()"><i class="fas fa-print" aria-hidden="true"></i> Print</button>
+            <?php if ($chart['roots']): ?><button type="button" class="btn" id="ocPrintBtn"><i class="fas fa-print" aria-hidden="true"></i> Print chart</button><?php endif; ?>
         </div>
     </div>
 
@@ -130,7 +120,7 @@ include 'includes/header.php';
                 <span class="sr-only" id="ocCount" aria-live="polite"></span>
             </div>
             <div class="oc-scroll" tabindex="0" role="region" aria-label="Org chart">
-                <?php foreach ($chart['roots'] as $root): ?><div class="oc"><?= $tree([$root], true) ?></div><?php endforeach; ?>
+                <?php foreach ($chart['roots'] as $root): ?><div class="oc"><?= $tree([$root]) ?></div><?php endforeach; ?>
             </div>
             <?php endif; ?>
         </div>
@@ -149,13 +139,15 @@ include 'includes/header.php';
 
 <script>
 (function () {
+    var box = document.querySelector('.oc-scroll');
+    if (!box) return;
     function set(button, open) {
         var team = button.closest('li').querySelector(':scope > ul');
         if (!team) return;
         team.hidden = !open;
         button.setAttribute('aria-expanded', String(open));
     }
-    var toggles = Array.from(document.querySelectorAll('.oc-toggle'));
+    var toggles = Array.from(box.querySelectorAll('.oc-toggle'));
     toggles.forEach(function (b) {
         b.addEventListener('click', function () { set(b, b.getAttribute('aria-expanded') !== 'true'); });
     });
@@ -167,9 +159,9 @@ include 'includes/header.php';
         });
     });
     var find = document.getElementById('ocFind');
-    if (find) find.addEventListener('input', function () {
+    find.addEventListener('input', function () {
         var q = find.value.trim().toLowerCase(), hits = [];
-        document.querySelectorAll('.oc-card').forEach(function (c) {
+        box.querySelectorAll('.oc-card').forEach(function (c) {
             var hit = q.length > 1 && c.dataset.oc.indexOf(q) > -1;
             c.classList.toggle('is-hit', hit);
             if (hit) hits.push(c);
@@ -184,9 +176,32 @@ include 'includes/header.php';
         if (hits[0]) hits[0].scrollIntoView({ block: 'nearest', inline: 'center' });
         document.getElementById('ocCount').textContent = q.length > 1 ? hits.length + ' found' : '';
     });
-    // A wide chart opens on its top person, not on the left edge.
-    var box = document.querySelector('.oc-scroll');
-    if (box) box.scrollLeft = (box.scrollWidth - box.clientWidth) / 2;
+
+    // Print the chart as it is on screen (closed teams stay closed) and nothing else of the page.
+    var sheet = document.createElement('div');
+    sheet.id = 'ocPrint';
+    document.body.appendChild(sheet);
+    document.body.classList.add('oc-printing');
+    function prepare() {
+        var wide = 0, tall = 0;
+        sheet.textContent = '';
+        box.querySelectorAll('.oc').forEach(function (chart) {
+            var em = parseFloat(getComputedStyle(chart).fontSize), size = chart.getBoundingClientRect();
+            wide = Math.max(wide, size.width / em);
+            tall += size.height / em + 1.75;
+            sheet.appendChild(chart.cloneNode(true));
+        });
+        sheet.querySelectorAll('.oc-toggle').forEach(function (b) { b.remove(); });
+        sheet.querySelectorAll('.oc-card').forEach(function (c) { c.classList.remove('is-hit', 'is-me'); });
+        // Font size at which the chart fills the paper: page width / width in em (2% spare).
+        sheet.style.setProperty('--oc-w', String(.98 / wide));
+        sheet.style.setProperty('--oc-h', String(.98 / tall));
+        // One page while the text stays readable (A4 landscape is about 718px high); otherwise it runs on.
+        sheet.classList.toggle('is-one-page', 718 / tall >= 8);
+    }
+    prepare(); // ready also where the print event is not sent
+    window.addEventListener('beforeprint', prepare);
+    document.getElementById('ocPrintBtn').addEventListener('click', function () { prepare(); window.print(); });
 })();
 </script>
 <?php include 'includes/footer.php'; ?>
