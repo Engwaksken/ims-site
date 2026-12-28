@@ -31,20 +31,10 @@ while ($row = $result->fetch_assoc()) {
 }
 
 // Get unique actions and modules
-[$al_source] = als_source($conn, $see_usage);
-$actions = array_column(als_run($conn, "SELECT DISTINCT action FROM ($al_source) al WHERE action <> '' ORDER BY action") ?: [], 'action');
-$modules = array_column(als_run($conn, "SELECT DISTINCT module FROM ($al_source) al WHERE module <> '' ORDER BY module") ?: [], 'module');
+['actions' => $actions, 'modules' => $modules] = als_choices($conn, $see_usage);
 
 // Calculate statistics
-$stats = als_run($conn, "SELECT
-    COUNT(*) as total_actions,
-    COUNT(DISTINCT user_id) as unique_users,
-    COUNT(DISTINCT DATE(action_time)) as active_days,
-    COUNT(CASE WHEN action_time >= CURDATE() THEN 1 END) as today_actions,
-    COUNT(CASE WHEN action_time >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN 1 END) as week_actions,
-    COUNT(CASE WHEN action_time >= DATE_SUB(NOW(), INTERVAL 30 DAY) THEN 1 END) as month_actions
-    FROM ($al_source) al")[0]
-    ?? ['total_actions' => 0, 'unique_users' => 0, 'active_days' => 0, 'today_actions' => 0, 'week_actions' => 0, 'month_actions' => 0];
+$stats = als_stats($conn, $see_usage);
 ?>
 
 <style>
