@@ -3,6 +3,10 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/pwa.php';
 require_once __DIR__ . '/super-delete.php';   // sd_list(), sd_row()
 check_login();
+require_once __DIR__ . '/usage-log.php';
+if (isset($conn) && $conn instanceof mysqli) {
+    ul_track($conn); // Activity Log > Web users, Mobile app
+}
 
 $user_name = $_SESSION['full_name'] ?? $_SESSION['username'] ?? 'User';
 $role = $_SESSION['role_name'] ?? $_SESSION['role'] ?? ''; // role_name: an admin-added role's own name

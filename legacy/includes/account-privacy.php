@@ -418,7 +418,7 @@ function apv_erase_user(mysqli $conn, int $userId): void
     $stmt->close();
 
     foreach (['app_device_keys', 'app_notify_tokens', 'web_passkeys', 'push_subscriptions', 'push_queue',
-              'notification_prefs', 'password_resets', 'notifications', 'greeting_log'] as $table) {
+              'notification_prefs', 'password_resets', 'notifications', 'greeting_log', 'usage_visits'] as $table) {
         if (!apv_table_exists($conn, $table)
             || $conn->query("SHOW COLUMNS FROM `{$table}` LIKE 'user_id'")->num_rows === 0) {
             continue;

@@ -5,86 +5,23 @@ include 'includes/header.php';
 
 check_role(['Administrator', 'Programs Lead', 'MEAL Lead']);
 
-// Get filter parameters
-$filter_user = isset($_GET['user']) ? intval($_GET['user']) : 0;
-$filter_action = isset($_GET['action']) ? sanitize_input($_GET['action']) : '';
-$filter_module = isset($_GET['module']) ? sanitize_input($_GET['module']) : '';
-$filter_date_from = isset($_GET['date_from']) ? sanitize_input($_GET['date_from']) : '';
-$filter_date_to = isset($_GET['date_to']) ? sanitize_input($_GET['date_to']) : '';
-$search = isset($_GET['search']) ? sanitize_input($_GET['search']) : '';
+require_once __DIR__ . '/includes/activity-log-source.php';
+
+// Web users, mobile app and sign-ins tabs, and the audit_log actions in the Activity tab
+$see_usage = ims_allowed('activity_log.usage', ['Administrator'], 'See web users, mobile app use and sign-ins');
+
+$filters = als_filters($_GET);
+['user' => $filter_user, 'action' => $filter_action, 'module' => $filter_module,
+    'date_from' => $filter_date_from, 'date_to' => $filter_date_to, 'search' => $search] = $filters;
 
 // Pagination
 $page = isset($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
 $per_page = 50;
 $offset = ($page - 1) * $per_page;
 
-// Build WHERE clause (parameterised)
-$where = "1=1";
-$where_types = '';
-$where_params = [];
-if ($filter_user) {
-    $where .= " AND al.user_id = ?";
-    $where_types .= 'i';
-    $where_params[] = $filter_user;
-}
-if ($filter_action) {
-    $where .= " AND al.action = ?";
-    $where_types .= 's';
-    $where_params[] = $filter_action;
-}
-if ($filter_module) {
-    $where .= " AND al.module = ?";
-    $where_types .= 's';
-    $where_params[] = $filter_module;
-}
-if ($filter_date_from && preg_match('/^\d{4}-\d{2}-\d{2}$/', $filter_date_from)) {
-    $where .= " AND DATE(al.action_time) >= ?";
-    $where_types .= 's';
-    $where_params[] = $filter_date_from;
-}
-if ($filter_date_to && preg_match('/^\d{4}-\d{2}-\d{2}$/', $filter_date_to)) {
-    $where .= " AND DATE(al.action_time) <= ?";
-    $where_types .= 's';
-    $where_params[] = $filter_date_to;
-}
-if ($search) {
-    $where .= " AND (al.description LIKE ? OR u.full_name LIKE ? OR u.username LIKE ?)";
-    $like = '%' . $search . '%';
-    $where_types .= 'sss';
-    array_push($where_params, $like, $like, $like);
-}
-
-$run_log_query = static function (mysqli $conn, string $sql, string $types, array $params) {
-    $stmt = $conn->prepare($sql);
-    if (!$stmt) {
-        error_log('activity log query failed: ' . $conn->error);
-        return false;
-    }
-    if ($types !== '') {
-        $stmt->bind_param($types, ...$params);
-    }
-    $stmt->execute();
-    return $stmt->get_result();
-};
-
-// Count total records
-$count_query = "SELECT COUNT(*) as total FROM activity_log al LEFT JOIN users u ON al.user_id = u.user_id WHERE $where";
-$count_result = $run_log_query($conn, $count_query, $where_types, $where_params);
-$total_records = $count_result ? (int)$count_result->fetch_assoc()['total'] : 0;
+$total_records = als_count($conn, $see_usage, $filters);
 $total_pages = ceil($total_records / $per_page);
-
-// Fetch activity logs
-$logs = [];
-$query = "SELECT al.*, u.full_name, u.username, u.role
-    FROM activity_log al
-    LEFT JOIN users u ON al.user_id = u.user_id
-    WHERE $where
-    ORDER BY al.action_time DESC
-    LIMIT " . (int)$per_page . " OFFSET " . (int)$offset;
-$result = $run_log_query($conn, $query, $where_types, $where_params);
-while ($result && ($row = $result->fetch_assoc())) {
-    $logs[] = $row;
-}
+$logs = als_rows($conn, $see_usage, $filters, $per_page, $offset) ?: [];
 
 // Fetch users for filter
 $users = [];
@@ -94,29 +31,20 @@ while ($row = $result->fetch_assoc()) {
 }
 
 // Get unique actions and modules
-$actions = [];
-$result = $conn->query("SELECT DISTINCT action FROM activity_log WHERE action IS NOT NULL ORDER BY action");
-while ($row = $result->fetch_assoc()) {
-    $actions[] = $row['action'];
-}
-
-$modules = [];
-$result = $conn->query("SELECT DISTINCT module FROM activity_log WHERE module IS NOT NULL ORDER BY module");
-while ($row = $result->fetch_assoc()) {
-    $modules[] = $row['module'];
-}
+[$al_source] = als_source($conn, $see_usage);
+$actions = array_column(als_run($conn, "SELECT DISTINCT action FROM ($al_source) al WHERE action <> '' ORDER BY action") ?: [], 'action');
+$modules = array_column(als_run($conn, "SELECT DISTINCT module FROM ($al_source) al WHERE module <> '' ORDER BY module") ?: [], 'module');
 
 // Calculate statistics
-$stats_query = "SELECT 
+$stats = als_run($conn, "SELECT
     COUNT(*) as total_actions,
     COUNT(DISTINCT user_id) as unique_users,
     COUNT(DISTINCT DATE(action_time)) as active_days,
-    COUNT(CASE WHEN DATE(action_time) = CURDATE() THEN 1 END) as today_actions,
+    COUNT(CASE WHEN action_time >= CURDATE() THEN 1 END) as today_actions,
     COUNT(CASE WHEN action_time >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN 1 END) as week_actions,
     COUNT(CASE WHEN action_time >= DATE_SUB(NOW(), INTERVAL 30 DAY) THEN 1 END) as month_actions
-    FROM activity_log";
-$stats_result = $conn->query($stats_query);
-$stats = $stats_result->fetch_assoc();
+    FROM ($al_source) al")[0]
+    ?? ['total_actions' => 0, 'unique_users' => 0, 'active_days' => 0, 'today_actions' => 0, 'week_actions' => 0, 'month_actions' => 0];
 ?>
 
 <style>
@@ -137,6 +65,18 @@ $stats = $stats_result->fetch_assoc();
         <p>Review who did what across the system, filter by user, action or module, and export the results.</p>
     </div>
 </div>
+
+<?php if ($see_usage): ?>
+<div class="tab-shell" data-page-tabs="activity-log">
+    <div class="tab-nav" role="tablist" aria-label="Activity log views">
+        <button type="button" role="tab" id="alTabActivity-btn" class="tab-btn active" aria-controls="alTabActivity" aria-selected="true"><i class="fas fa-history" aria-hidden="true"></i> Activity</button>
+        <button type="button" role="tab" id="alTabWeb-btn" class="tab-btn" aria-controls="alTabWeb" aria-selected="false"><i class="fas fa-globe" aria-hidden="true"></i> Web users</button>
+        <button type="button" role="tab" id="alTabApp-btn" class="tab-btn" aria-controls="alTabApp" aria-selected="false"><i class="fas fa-mobile-alt" aria-hidden="true"></i> Mobile app</button>
+        <button type="button" role="tab" id="alTabSignins-btn" class="tab-btn" aria-controls="alTabSignins" aria-selected="false"><i class="fas fa-sign-in-alt" aria-hidden="true"></i> Sign-ins</button>
+    </div>
+    <div class="tab-panels">
+    <section class="tab-panel active" id="alTabActivity" role="tabpanel" aria-labelledby="alTabActivity-btn">
+<?php endif; ?>
 
 <!-- Statistics -->
 <div class="stats-grid reports-stats">
@@ -287,7 +227,7 @@ $stats = $stats_result->fetch_assoc();
                         </tr>
                     <?php else: ?>
                         <?php foreach ($logs as $log): ?>
-                            <tr<?= sd_row('activity_log', $log) ?>>
+                            <tr<?= sd_row('activity_log', (int)$log['log_key']) ?>>
                                 <td>
                                     <small>
                                         <?php echo date('d M Y', strtotime($log['action_time'])); ?><br>
@@ -382,6 +322,13 @@ $stats = $stats_result->fetch_assoc();
         <?php endif; ?>
     </div>
 </div>
+<?php if ($see_usage): ?>
+    </section>
+    <?php include 'includes/usage-log-view.php'; ?>
+    </div>
+</div>
+<?php include 'includes/page-tabs.php'; ?>
+<?php endif; ?>
 </div><!-- /.page-stack -->
 
 <!-- Clear Logs Modal -->
@@ -394,7 +341,7 @@ $stats = $stats_result->fetch_assoc();
         <div class="modal-body">
             <form method="POST" action="activity-log-process">
                 <p class="al-modal-intro">
-                    Delete activity logs older than a specified number of days to keep the database clean.
+                    Delete activity logs, and web and mobile app visits, older than a specified number of days to keep the database clean. Sign-ins and other audit records are always kept.
                 </p>
                 
                 <div class="form-group">
