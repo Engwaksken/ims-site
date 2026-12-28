@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
+import 'back_script.dart';
 import 'config.dart';
 import 'file_types.dart';
 import 'fingerprint.dart';
@@ -387,6 +388,18 @@ class _WebShellState extends State<WebShell> {
     return params.mode == FileSelectorMode.openMultiple ? uris : uris.take(1).toList();
   }
 
+  /// Back closes an open menu or pop-up window before it leaves the page.
+  Future<bool> _closeOpenLayer() async {
+    try {
+      final closed = await _controller
+          .runJavaScriptReturningResult(closeOpenLayerScript)
+          .timeout(const Duration(milliseconds: 500));
+      return '$closed' == 'true';
+    } catch (_) {
+      return false; // page still loading or not answering: go back as usual
+    }
+  }
+
   Future<void> _retry() async {
     _loadFailure.clear();
     final current = await _controller.currentUrl();
@@ -407,6 +420,7 @@ class _WebShellState extends State<WebShell> {
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
+        if (!_locked && !_offline && await _closeOpenLayer()) return;
         if (!_locked && await _controller.canGoBack()) {
           await _controller.goBack();
         } else if (Platform.isAndroid) {
