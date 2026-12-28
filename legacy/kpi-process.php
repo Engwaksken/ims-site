@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/config.php';
+require_once __DIR__ . '/includes/kpi-privacy.php';
 
 // Check if user is logged in
 if (empty($_SESSION['user_id'])) {
@@ -78,8 +79,15 @@ function kpi_owned_or_redirect(mysqli $conn, int $kpi_id, int $user_id, string $
 
 function kpi_review_back(int $kpi_id): string
 {
+    $list = kpi_is_board_chair() ? 'board-kpis' : 'kpi-management';
     $referer = (string) ($_SERVER['HTTP_REFERER'] ?? '');
-    return str_contains($referer, 'view-kpi') ? "view-kpi?id=$kpi_id" : 'kpi-management';
+    return str_contains($referer, 'view-kpi') ? "view-kpi?id=$kpi_id" : $list;
+}
+
+/** KPI name for the activity log, which administrators read: the Executive Director's is not written there. */
+function kpi_log_title(mysqli $conn, int $owner_id, string $title): string
+{
+    return kpi_is_private($conn, $owner_id) ? '(private to the Board Chair)' : $title;
 }
 
 function calculate_overall_achievement(mysqli $conn, int $kpi_id): void
@@ -112,6 +120,12 @@ function calculate_overall_achievement(mysqli $conn, int $kpi_id): void
 /** Tell the person's supervisor that a KPI is waiting for review. */
 function kpi_notify_supervisor(mysqli $conn, int $user_id, int $kpi_id, string $title): void
 {
+    if (kpi_is_private($conn, $user_id)) {
+        foreach (board_chairs($conn) as $chair) {
+            notify_user((int) $chair['user_id'], 'KPI to review', "The Executive Director submitted the KPI '$title' for your approval.", 'info', $kpi_id, 'kpi');
+        }
+        return;
+    }
     $stmt = $conn->prepare("SELECT ed.supervisor_id, u.full_name FROM employee_directory ed JOIN users u ON u.user_id = ed.user_id WHERE ed.user_id = ? ORDER BY ed.employee_id DESC LIMIT 1");
     if (!$stmt) {
         return;
@@ -278,7 +292,7 @@ if ($action === 'create' || $action === 'update') {
             );
             $stmt->execute();
             $stmt->close();
-            log_action($current_user_id, 'Update KPI', 'kpis', $kpi_id, "Updated KPI: $kpi_title");
+            log_action($current_user_id, 'Update KPI', 'kpis', $kpi_id, 'Updated KPI: ' . kpi_log_title($conn, $current_user_id, $kpi_title));
         } else {
             $submitted_at = $submitting ? date('Y-m-d H:i:s') : null;
             $stmt = $conn->prepare("INSERT INTO kpis (
@@ -298,7 +312,7 @@ if ($action === 'create' || $action === 'update') {
             $stmt->execute();
             $kpi_id = (int) $conn->insert_id;
             $stmt->close();
-            log_action($current_user_id, 'Create KPI', 'kpis', $kpi_id, ($submitting ? 'Created and submitted KPI: ' : 'Created draft KPI: ') . "$kpi_title for $fiscal_year");
+            log_action($current_user_id, 'Create KPI', 'kpis', $kpi_id, ($submitting ? 'Created and submitted KPI: ' : 'Created draft KPI: ') . kpi_log_title($conn, $current_user_id, $kpi_title) . " for $fiscal_year");
         }
     } catch (Throwable $e) {
         error_log(($is_update ? 'Update' : 'Create') . ' KPI failed: ' . $e->getMessage());
@@ -384,7 +398,7 @@ if ($action === 'update_progress') {
         calculate_overall_achievement($conn, $kpi_id);
 
         log_action($current_user_id, 'Update KPI Progress', 'kpis', $kpi_id,
-                   "Updated $quarter progress for: {$kpi_data['kpi_title']}");
+                   "Updated $quarter progress for: " . kpi_log_title($conn, $current_user_id, (string) $kpi_data['kpi_title']));
         send_notification($current_user_id, "$quarter progress updated successfully", 'success');
     } else {
         error_log('Update KPI progress failed: ' . $stmt->error);
@@ -422,7 +436,7 @@ if ($action === 'submit') {
     if ($stmt->execute()) {
         kpi_add_history($conn, $kpi_id, $current_user_id, 'Submitted', 'KPI submitted for review');
         kpi_notify_supervisor($conn, $current_user_id, $kpi_id, (string) $kpi_data['kpi_title']);
-        log_action($current_user_id, 'Submit KPI', 'kpis', $kpi_id, "Submitted KPI: {$kpi_data['kpi_title']}");
+        log_action($current_user_id, 'Submit KPI', 'kpis', $kpi_id, 'Submitted KPI: ' . kpi_log_title($conn, $current_user_id, (string) $kpi_data['kpi_title']));
         send_notification($current_user_id, 'KPI submitted for review successfully', 'success');
     } else {
         error_log('Submit KPI failed: ' . $stmt->error);
@@ -449,7 +463,7 @@ if ($action === 'delete') {
     $stmt->bind_param("ii", $kpi_id, $current_user_id);
 
     if ($stmt->execute()) {
-        log_action($current_user_id, 'Delete KPI', 'kpis', $kpi_id, "Deleted KPI: {$kpi_data['kpi_title']}");
+        log_action($current_user_id, 'Delete KPI', 'kpis', $kpi_id, 'Deleted KPI: ' . kpi_log_title($conn, $current_user_id, (string) $kpi_data['kpi_title']));
         send_notification($current_user_id, 'KPI deleted successfully', 'success');
     } else {
         error_log('Delete KPI failed: ' . $stmt->error);
@@ -466,13 +480,16 @@ if ($action === 'delete') {
 if ($action === 'approve' || $action === 'reject') {
     // Same role list as kpi-management.php (previously HR and Operations/Admin
     // could open the review screen but every approve/reject was denied).
-    if (!ims_allowed('kpis.approve', KPI_REVIEWER_ROLES, 'Approve or reject KPIs')) {
-        kpi_redirect('kpi-management', 'You do not have permission to review KPIs', 'danger');
-    }
-
+    // The Executive Director's KPIs are reviewed by the Board Chair only.
     $kpi_id = (int) ($_POST['kpi_id'] ?? 0);
     $back = kpi_review_back($kpi_id);
     $kpi_data = kpi_fetch($conn, $kpi_id);
+    $may_review = $kpi_data && kpi_is_private($conn, (int) $kpi_data['user_id'])
+        ? kpi_is_board_chair()
+        : ims_allowed('kpis.approve', KPI_REVIEWER_ROLES, 'Approve or reject KPIs');
+    if (!$may_review) {
+        kpi_redirect('my-kpis', 'You do not have permission to review this KPI', 'danger');
+    }
 
     if (!$kpi_data) {
         kpi_redirect('kpi-management', 'KPI not found', 'danger');
@@ -498,7 +515,7 @@ if ($action === 'approve' || $action === 'reject') {
         if ($ok) {
             kpi_add_history($conn, $kpi_id, $current_user_id, 'Approved', $review_comments);
             notify_user((int) $kpi_data['user_id'], 'KPI approved', "Your KPI '{$kpi_data['kpi_title']}' has been approved", 'success', $kpi_id, 'kpi');
-            log_action($current_user_id, 'Approve KPI', 'kpis', $kpi_id, "Approved KPI: {$kpi_data['kpi_title']}");
+            log_action($current_user_id, 'Approve KPI', 'kpis', $kpi_id, 'Approved KPI: ' . kpi_log_title($conn, (int) $kpi_data['user_id'], (string) $kpi_data['kpi_title']));
             kpi_redirect($back, 'KPI approved successfully', 'success');
         }
 
@@ -520,7 +537,7 @@ if ($action === 'approve' || $action === 'reject') {
     if ($ok) {
         kpi_add_history($conn, $kpi_id, $current_user_id, 'Rejected', $rejection_reason);
         notify_user((int) $kpi_data['user_id'], 'KPI needs changes', "Your KPI '{$kpi_data['kpi_title']}' has been rejected. Please review feedback and resubmit.", 'warning', $kpi_id, 'kpi');
-        log_action($current_user_id, 'Reject KPI', 'kpis', $kpi_id, "Rejected KPI: {$kpi_data['kpi_title']}");
+        log_action($current_user_id, 'Reject KPI', 'kpis', $kpi_id, 'Rejected KPI: ' . kpi_log_title($conn, (int) $kpi_data['user_id'], (string) $kpi_data['kpi_title']));
         kpi_redirect($back, 'KPI rejected successfully', 'success');
     }
 
@@ -542,7 +559,7 @@ if ($action === 'add_comment') {
     }
 
     // IDOR fix: only the owner or a KPI reviewer may comment.
-    if ((int) $kpi_data['user_id'] !== $current_user_id && !$is_kpi_reviewer) {
+    if ((int) $kpi_data['user_id'] !== $current_user_id && !(kpi_is_private($conn, (int) $kpi_data['user_id']) ? kpi_is_board_chair() && $kpi_data['status'] !== 'Draft' : $is_kpi_reviewer)) {
         kpi_redirect('my-kpis', 'You do not have permission to comment on this KPI', 'danger');
     }
 

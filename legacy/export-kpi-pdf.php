@@ -37,6 +37,11 @@ $kpi = $result->fetch_assoc();
 $is_owner = $kpi['user_id'] == $_SESSION['user_id'];
 $is_hr = ims_allowed('kpis.export_all', ['Administrator', 'Programs Lead', 'MEAL Lead', 'Operations/Admin'], "Export any staff member's KPI to PDF");
 
+require_once __DIR__ . '/includes/kpi-privacy.php';
+if (kpi_is_private($conn, (int)$kpi['user_id'])) {
+    $is_hr = kpi_is_board_chair() && $kpi['status'] !== 'Draft';
+}
+
 if (!$is_owner && !$is_hr) {
     die('You do not have permission to export this KPI');
 }

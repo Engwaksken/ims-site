@@ -35,6 +35,10 @@ if ($stmt) {
     $profile = $stmt->get_result()->fetch_assoc();
     $stmt->close();
 }
+require_once __DIR__ . '/includes/kpi-privacy.php';
+if ($profile && kpi_is_private($conn, $current_user_id)) {
+    $profile['supervisor_name'] = '';
+}
 $has_department = $profile && !empty($profile['department_id']) && !empty($profile['department_name']);
 
 // Edit mode: the owner's own Draft / Rejected KPI only.
@@ -344,7 +348,7 @@ $json = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                 <strong><i class="fas fa-route" aria-hidden="true"></i> What happens next</strong>
                 <ol class="kpi-tips">
                     <li>Submit each KPI for review<?php echo !empty($profile['supervisor_name']) ? ' - <strong>' . h($profile['supervisor_name']) . '</strong> (your supervisor) is notified' : ''; ?>.</li>
-                    <li>Your reviewer approves it or sends it back with comments.</li>
+                    <li><?php echo kpi_is_private($conn, $current_user_id) ? 'The Board Chair, the only other person who can see it,' : 'Your reviewer'; ?> approves it or sends it back with comments.</li>
                     <li>Each quarter, record your actual result on the KPI.</li>
                 </ol>
                 <strong style="display:block;margin-top:12px"><i class="fas fa-lightbulb" aria-hidden="true"></i> Tips</strong>

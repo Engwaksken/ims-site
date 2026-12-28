@@ -2888,3 +2888,40 @@ button.btn-icon[data-pwa-install] { display: inline-flex; align-items: center; j
    and no default browser box where a page does not style the button itself. */
 :where(button.close, button.modal-close) { background: none; border: 0; cursor: pointer; }
 .close > .fa-times { font-size: .7em; }
+
+/* Row actions behind three dots (js/row-actions.js) */
+th.ra-col { width: 64px !important; min-width: 0 !important; }
+.ra-empty { display: none !important; }
+.ra-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 36px; height: 36px; padding: 0;
+    border: 1px solid transparent; border-radius: var(--radius-sm);
+    background: transparent; color: var(--ink-500); font-size: 16px; cursor: pointer;
+}
+.ra-btn:hover, .ra-btn[aria-expanded="true"], .ra-btn:has(+ .ra-menu:popover-open) { border-color: var(--border); background: var(--ink-50); color: var(--ink-900); }
+.ra-btn:focus-visible { outline: var(--focus-outline); outline-offset: 2px; }
+.ra-menu {
+    position: fixed; inset: auto; margin: 0; padding: 6px;
+    min-width: 170px; max-width: min(300px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto;
+    border: 1px solid var(--border); border-radius: var(--radius-md);
+    background: var(--surface-card); color: var(--ink-700); box-shadow: var(--shadow-lg);
+    font-size: 14px; text-align: left; white-space: normal;
+}
+.ra-menu:popover-open { display: flex; flex-direction: column; gap: 2px; }
+.ra-menu > form { display: block !important; width: 100%; margin: 0 !important; }
+.ra-menu > details { padding: 8px 10px; }
+.ra-menu :is(a, button, input[type="submit"], input[type="button"], [role="button"]):not([hidden]) {
+    display: flex !important; align-items: center; justify-content: flex-start; gap: 10px;
+    width: 100% !important; height: auto !important; min-width: 0; min-height: 38px; margin: 0 !important; padding: 8px 10px !important;
+    border: 0 !important; border-radius: var(--radius-sm) !important;
+    background: transparent !important; box-shadow: none !important; transform: none !important;
+    color: var(--ink-700) !important; font-size: 14px !important; font-weight: 500 !important; line-height: 1.3; text-align: left; text-decoration: none; white-space: normal;
+}
+.ra-menu :is(a, button, input[type="submit"], input[type="button"], [role="button"])[style*="display: none"],
+.ra-menu :is(a, button)[style*="display:none"] { display: none !important; }
+.ra-menu :is(a, button, input[type="submit"], input[type="button"], [role="button"]):is(:hover, :focus-visible) { background: var(--ink-50) !important; }
+.ra-menu :is(a, button):focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
+.ra-menu :is(a, button) > i:first-child { flex: 0 0 18px; margin: 0 !important; text-align: center; }
+.ra-menu .ra-danger.ra-danger.ra-danger { color: var(--red-fg) !important; }
+.ra-menu :disabled { opacity: .5; cursor: not-allowed; }
+@media print { .ra-btn, .ra-menu, th.ra-col { display: none !important; } }

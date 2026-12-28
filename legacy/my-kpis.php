@@ -3,6 +3,8 @@
 $page_title = 'My KPIs';
 include 'includes/header.php';
 
+require_once __DIR__ . '/includes/kpi-privacy.php';
+
 $current_user_id = (int) ($_SESSION['user_id'] ?? 0);
 
 // Get current user's department
@@ -219,6 +221,9 @@ foreach ($kpis as $k) {
     </div>
 </div>
 
+<?php if (kpi_is_private($conn, $current_user_id)): $chairs = board_chairs($conn); ?>
+<div class="alert <?php echo $chairs ? 'alert-info' : 'alert-warning'; ?>" data-persist><i class="fas fa-user-shield" aria-hidden="true"></i> <span>Your KPIs are private. Only you and the Board Chair<?php echo $chairs ? ' (' . h(implode(', ', array_column($chairs, 'full_name'))) . ')' : ''; ?> can see them, and only the Board Chair approves them.<?php if (!$chairs): ?> Nobody has the Board Chair role yet: ask an administrator to add the Board Chair on the Users page.<?php endif; ?></span></div>
+<?php endif; ?>
 <?php if ($no_department): ?>
 <div class="alert alert-info"><i class="fas fa-circle-info" aria-hidden="true"></i> <span>Your employee profile does not have a department yet. You can still create KPIs: you will be asked to choose your department on the form. <a href="my-profile">Update my profile</a></span></div>
 <?php endif; ?>
@@ -349,6 +354,12 @@ foreach ($kpis as $k) {
                                         <a href="edit-kpi?id=<?php echo $kid; ?>" class="btn btn-secondary btn-sm" title="Edit" aria-label="Edit <?php echo h($kpi['kpi_title']); ?>"><i class="fas fa-edit" aria-hidden="true"></i></a>
                                     <?php endif; ?>
                                     <button type="button" class="btn btn-secondary btn-sm" title="View details" aria-label="View details of <?php echo h($kpi['kpi_title']); ?>" onclick="openModal('kpiModal<?php echo $kid; ?>')"><i class="fas fa-eye" aria-hidden="true"></i></button>
+                                    <?php if (in_array($kpi['status'], ['Draft', 'Rejected'], true)): ?>
+                                        <form method="POST" action="kpi-process" data-confirm="Delete &quot;<?php echo h($kpi['kpi_title']); ?>&quot;? This cannot be undone." data-confirm-title="Delete KPI" data-confirm-ok="Delete" data-confirm-danger>
+                                            <?php echo csrf_field(); ?><input type="hidden" name="action" value="delete"><input type="hidden" name="kpi_id" value="<?php echo $kid; ?>">
+                                            <button type="submit" class="btn btn-secondary btn-sm" title="Delete" aria-label="Delete <?php echo h($kpi['kpi_title']); ?>"><i class="fas fa-trash" aria-hidden="true"></i></button>
+                                        </form>
+                                    <?php endif; ?>
                                 </div>
                             </td>
                         </tr>

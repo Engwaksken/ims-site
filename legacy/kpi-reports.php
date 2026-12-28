@@ -19,7 +19,8 @@ if (!$is_hr) {
 }
 
 // Build WHERE clause
-$where = "k.fiscal_year = $filter_year";
+require_once __DIR__ . '/includes/kpi-privacy.php';
+$where = "k.fiscal_year = $filter_year AND " . kpi_private_sql($conn);
 if ($filter_department) {
     $where .= " AND k.department_id = $filter_department";
 }

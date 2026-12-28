@@ -86,7 +86,9 @@ $upcoming_events = $conn->query("SELECT * FROM hub_events WHERE event_date >= CU
 
 // -- KPI data --------------------------------------------------
 $kpi_status_dist = ['Draft'=>0,'Submitted'=>0,'Approved'=>0,'Rejected'=>0,'Completed'=>0];
-$result = $conn->query("SELECT status, COUNT(*) as c FROM kpis WHERE fiscal_year=YEAR(CURDATE()) GROUP BY status");
+require_once __DIR__ . '/includes/kpi-privacy.php';
+$kpi_visible = kpi_private_sql($conn); // the Executive Director's KPIs are not counted for others
+$result = $conn->query("SELECT status, COUNT(*) as c FROM kpis k WHERE fiscal_year=YEAR(CURDATE()) AND $kpi_visible GROUP BY status");
 while ($r = $result->fetch_assoc()) { if (isset($kpi_status_dist[$r['status']])) $kpi_status_dist[$r['status']] = (int)$r['c']; }
 
 $kpi_submission_labels = [];
@@ -94,13 +96,13 @@ $kpi_submission_trend  = [];
 for ($i = 5; $i >= 0; $i--) {
     $m  = date('Y-m', strtotime("-$i months"));
     $ml = date('M Y', strtotime("-$i months"));
-    $c  = $conn->query("SELECT COUNT(*) as c FROM kpis WHERE DATE_FORMAT(submitted_at,'%Y-%m')='$m' AND status!='Draft'")->fetch_assoc()['c'];
+    $c  = $conn->query("SELECT COUNT(*) as c FROM kpis k WHERE DATE_FORMAT(submitted_at,'%Y-%m')='$m' AND status!='Draft' AND $kpi_visible")->fetch_assoc()['c'];
     $kpi_submission_labels[] = $ml;
     $kpi_submission_trend[]  = (int)$c;
 }
 
 $dept_kpi_stats = [];
-$dq = $conn->query("SELECT d.department_id, d.department_name, COUNT(k.kpi_id) AS total_kpis, SUM(CASE WHEN k.status='Approved' THEN 1 ELSE 0 END) AS approved_kpis, AVG(k.overall_achievement) AS avg_achievement FROM departments d LEFT JOIN employee_directory e ON d.department_id=e.department_id LEFT JOIN kpis k ON e.user_id=k.user_id AND k.fiscal_year=YEAR(CURDATE()) GROUP BY d.department_id, d.department_name HAVING COUNT(k.kpi_id)>0 ORDER BY avg_achievement DESC LIMIT 5");
+$dq = $conn->query("SELECT d.department_id, d.department_name, COUNT(k.kpi_id) AS total_kpis, SUM(CASE WHEN k.status='Approved' THEN 1 ELSE 0 END) AS approved_kpis, AVG(k.overall_achievement) AS avg_achievement FROM departments d LEFT JOIN employee_directory e ON d.department_id=e.department_id LEFT JOIN kpis k ON e.user_id=k.user_id AND k.fiscal_year=YEAR(CURDATE()) AND $kpi_visible GROUP BY d.department_id, d.department_name HAVING COUNT(k.kpi_id)>0 ORDER BY avg_achievement DESC LIMIT 5");
 if ($dq) { $dept_kpi_stats = $dq->fetch_all(MYSQLI_ASSOC); }
 
 $profile_stats = ['Approved'=>0,'Submitted'=>0,'Draft'=>0,'Rejected'=>0];

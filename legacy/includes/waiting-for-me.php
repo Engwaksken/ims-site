@@ -209,11 +209,22 @@ function wfm_items(mysqli $conn, int $uid): array
         }
     }
 
+    // The Executive Director's KPIs go to the Board Chair and nobody else.
+    require_once __DIR__ . '/kpi-privacy.php';
+    if (isset($tables['kpis']) && kpi_is_board_chair()) {
+        $edRoles = kpi_ed_roles($conn);
+        foreach (wfm_rows($conn, "SELECT k.kpi_id, k.kpi_title, k.submitted_at, u.full_name
+               FROM kpis k JOIN users u ON u.user_id = k.user_id
+              WHERE k.status IN ('Submitted', 'Under Review') AND u.role IN (" . implode(',', array_fill(0, count($edRoles), '?')) . ") ORDER BY k.submitted_at", str_repeat('s', count($edRoles)), $edRoles) as $r) {
+            $add('KPI', 'fa-bullseye', (string)$r['kpi_title'], [$from($r['full_name'])], $r['submitted_at'], null, 'view-kpi?id=' . (int)$r['kpi_id'], 'Review');
+        }
+    }
+
     // KPIs to approve (own ones only with the extra permission).
     if (isset($tables['kpis']) && ims_allowed('kpis.approve', ['Administrator', 'Programs Lead', 'MEAL Lead', 'Operations/Admin', 'HR'], 'Approve or reject KPIs')) {
         foreach (wfm_rows($conn, "SELECT k.kpi_id, k.kpi_title, k.submitted_at, u.full_name
                FROM kpis k LEFT JOIN users u ON u.user_id = k.user_id
-              WHERE k.status IN ('Submitted', 'Under Review') AND k.user_id <> ? ORDER BY k.submitted_at", 'i', [$uid]) as $r) {
+              WHERE k.status IN ('Submitted', 'Under Review') AND k.user_id <> ? AND " . kpi_private_sql($conn) . ' ORDER BY k.submitted_at', 'i', [$uid]) as $r) {
             $add('KPI', 'fa-bullseye', (string)$r['kpi_title'], [$from($r['full_name'])], $r['submitted_at'], null, 'view-kpi?id=' . (int)$r['kpi_id'], 'Review');
         }
     }

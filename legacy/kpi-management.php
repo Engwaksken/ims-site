@@ -21,7 +21,8 @@ if (!in_array($filter_status, ['Draft', 'Submitted', 'Under Review', 'Approved',
 }
 
 // Build WHERE clause (prepared - status/search were SQL injectable)
-$where = "k.fiscal_year = ?";
+require_once __DIR__ . '/includes/kpi-privacy.php';
+$where = 'k.fiscal_year = ? AND ' . kpi_private_sql($conn); // the Executive Director's go to the Board Chair
 $types = 'i';
 $params = [$filter_year];
 if ($filter_department > 0) {

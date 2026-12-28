@@ -38,6 +38,9 @@ if (!function_exists('ims_default_menu_items')) {
             'greetings' => ['icon' => 'fa-cake-candles', 'label' => 'Birthday & Holiday Messages', 'category' => 'Communications', 'sort_order' => 2, 'roles' => ['Administrator', 'HR', 'Communications Lead']],
             // HR section (see ims_menu_hr_group(), which also moves older entries here).
             'hr-directory' => ['icon' => 'fa-address-book', 'label' => 'HR Directory', 'category' => 'HR', 'sort_order' => 1],
+            'org-chart' => ['icon' => 'fa-sitemap', 'label' => 'Org Chart', 'category' => 'HR', 'sort_order' => 1, 'roles' => array_values(array_diff(IMS_STAFF_ROLES, ['Reviewer']))],
+            // Granted by board_chair_seed() (kpi-privacy.php).
+            'board-kpis' => ['icon' => 'fa-user-shield', 'label' => 'Executive Director KPIs', 'category' => 'HR', 'sort_order' => 5, 'roles' => ['Board Chair']],
             'my-profile' => ['icon' => 'fa-id-badge', 'label' => 'My Employee Profile', 'category' => 'HR', 'sort_order' => 2],
             'my-hr' => ['icon' => 'fa-id-card-clip', 'label' => 'My HR Docs', 'category' => 'HR', 'sort_order' => 3],
             'leave' => ['icon' => 'fa-umbrella-beach', 'label' => 'Leave', 'category' => 'HR', 'sort_order' => 4],

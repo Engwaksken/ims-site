@@ -33,7 +33,8 @@ $filter_user = $is_hr
     ? (isset($_GET['user']) ? max(0, (int)$_GET['user']) : 0)
     : $session_user_id;
 
-$where = ['k.fiscal_year = ?'];
+require_once __DIR__ . '/includes/kpi-privacy.php';
+$where = ['k.fiscal_year = ?', kpi_private_sql($conn)];
 $types = 'i';
 $params = [$filter_year];
 

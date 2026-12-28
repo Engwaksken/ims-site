@@ -39,6 +39,13 @@ $is_owner = $kpi['user_id'] == $_SESSION['user_id'];
 $is_hr = ims_allowed('kpis.view_all', ['Administrator', 'Programs Lead', 'MEAL Lead', 'Operations/Admin', 'HR'], "View any staff member's KPI (not just their own)");
 $can_review_kpi = ims_allowed('kpis.approve', ['Administrator', 'Programs Lead', 'MEAL Lead', 'Operations/Admin', 'HR'], 'Approve or reject KPIs');
 
+require_once __DIR__ . '/includes/kpi-privacy.php';
+$is_private = kpi_is_private($conn, (int)$kpi['user_id']);
+if ($is_private) {
+    // The Executive Director's KPIs: the Board Chair replaces the usual reviewers.
+    $is_hr = $can_review_kpi = kpi_is_board_chair() && $kpi['status'] !== 'Draft';
+}
+
 if (!$is_owner && !$is_hr) {
     send_notification($_SESSION['user_id'], 'You do not have permission to view this KPI', 'danger');
     header("Location: my-kpis");
@@ -354,7 +361,7 @@ $avg_achievement = $quarters_completed > 0 ? round($total_achievement / $quarter
         <p><?php echo $kpi['kpi_description'] !== null && $kpi['kpi_description'] !== '' ? htmlspecialchars($kpi['kpi_description']) : 'KPI details, quarterly progress and review history.'; ?></p>
     </div>
     <div class="hero-actions">
-        <a href="<?php echo $is_owner ? 'my-kpis' : 'kpi-management'; ?>" class="btn">
+        <a href="<?php echo $is_owner ? 'my-kpis' : ($is_private ? 'board-kpis' : 'kpi-management'); ?>" class="btn">
             <i class="fas fa-arrow-left" aria-hidden="true"></i> Back
         </a>
         <?php if ($is_owner && in_array($kpi['status'], ['Draft', 'Rejected'])): ?>

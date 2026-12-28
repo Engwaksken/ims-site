@@ -647,8 +647,10 @@ $fetchAll = static function (mysqli $conn, string $sql, string $types, array $pa
     $stmt->close();
     return $rows;
 };
+require_once __DIR__ . '/includes/kpi-privacy.php';
+$kpiVisible = kpi_private_sql($conn, 'ek'); // the Executive Director's KPI titles stay hidden from others
 $taskColumns = "t.*, assignee.full_name assignee_name, creator.full_name creator_name,
-        CASE WHEN t.kpi_source='employee' THEN ek.kpi_title ELSE ak.title END AS kpi_title,
+        CASE WHEN t.kpi_source='employee' THEN IF($kpiVisible, ek.kpi_title, NULL) ELSE ak.title END AS kpi_title,
         CASE WHEN t.kpi_source='appraisal' THEN kr.title ELSE NULL END AS kra_title
         FROM employee_tasks t JOIN users assignee ON assignee.user_id=t.assigned_to
         JOIN users creator ON creator.user_id=t.created_by
@@ -724,9 +726,9 @@ $shareData = static fn(array $task, array $people): string => $jsonAttr([
 ]);
 
 $kpis = [];
-$sql = 'SELECT CONCAT("employee:",k.kpi_id) ref,k.kpi_title title,NULL kra_title,u.full_name owner_name FROM kpis k JOIN users u ON u.user_id=k.user_id';
+$sql = 'SELECT CONCAT("employee:",k.kpi_id) ref,k.kpi_title title,NULL kra_title,u.full_name owner_name FROM kpis k JOIN users u ON u.user_id=k.user_id WHERE ' . kpi_private_sql($conn);
 $res = $isAdmin ? $conn->query($sql) : null;
-$kpis = $isAdmin ? ($res ? $res->fetch_all(MYSQLI_ASSOC) : []) : $fetchAll($conn, $sql . ' WHERE k.user_id=?', 'i', [$uid]);
+$kpis = $isAdmin ? ($res ? $res->fetch_all(MYSQLI_ASSOC) : []) : $fetchAll($conn, $sql . ' AND k.user_id=?', 'i', [$uid]);
 $appraisalSql = 'SELECT CONCAT("appraisal:",ak.kpi_id,":",ak.kra_id) ref,ak.title,kr.title kra_title,pa.full_name owner_name FROM appraisal_kpis ak JOIN appraisal_kras kr ON kr.kra_id=ak.kra_id JOIN performance_appraisals pa ON pa.appraisal_id=ak.appraisal_id WHERE pa.status IN ("draft","submitted","pending_review","under_review","reviewed","completed")';
 $kpis = array_merge($kpis, $isAdmin ? $fetchAll($conn, $appraisalSql, '', []) : $fetchAll($conn, $appraisalSql . ' AND pa.user_id=?', 'i', [$uid]));
 $users = $fetchAll($conn, "SELECT user_id,full_name FROM users WHERE is_active=1 AND role NOT IN ('Member','Applicant','Donor/Partner') ORDER BY full_name", '', []);
