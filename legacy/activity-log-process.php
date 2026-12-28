@@ -59,10 +59,10 @@ if (isset($_GET['usage_export']) && ims_allowed('activity_log.usage', ['Administ
                 $r['action'], $r['details'] ?? '', $r['ip_address'] ?? '']));
         }
     } else {
-        fputcsv($output, ['Started', 'Last active', 'Person', 'Username', 'Role', 'Device type', 'Device model', 'System', 'Browser', 'Pages opened', 'IP Address']);
+        fputcsv($output, ['Started', 'Last active', 'Person', 'Username', 'Role', 'Device type', 'Device model', 'System', 'Browser', 'App version', 'Pages opened', 'IP Address']);
         foreach (ul_visits($conn, $what, ul_since($days), $person, 10000) as $r) {
             fputcsv($output, array_map('ims_csv_safe', [$r['started_at'], $r['last_seen_at'], $r['full_name'] ?? 'Unknown', $r['username'] ?? '', $r['role'] ?? '',
-                $r['device_type'], $r['device_model'], $r['os'], $r['browser'], $r['page_views'], $r['ip_address']]));
+                $r['device_type'], $r['device_model'], $r['os'], $r['browser'], $what === 'app' ? ul_version_label((string)($r['app_version'] ?? '')) : '', $r['page_views'], $r['ip_address']]));
         }
     }
     fclose($output);

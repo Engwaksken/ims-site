@@ -32,9 +32,13 @@ class AppConfig {
   /// Login sends a signed-in person on to the home page for their role.
   static Uri get startUri => Uri.parse('$baseUrl/login?source=app');
 
+  /// Same as "version" in pubspec.yaml (without the build number); test/widget_test.dart checks it.
+  static const String version = '1.0.9';
+
   /// Added to the WebView user agent so the site can tell it is inside the app
-  /// (public/js/pwa.js hides its "Install app" buttons there).
-  static const String userAgentTag = 'IMSApp/1.0';
+  /// (public/js/pwa.js hides its "Install app" buttons there) and which version it is
+  /// (Activity Log > Mobile app). Apps before 1.0.9 always sent 1.0.
+  static const String userAgentTag = 'IMSApp/$version';
 
   /// Settings > General default primary colour (IMS_THEME_DEFAULTS in site-theme.php).
   static const Color brand = Color(0xFFEA580C);

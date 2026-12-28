@@ -12,7 +12,7 @@ What the app adds on top of the website:
 - File uploads (`<input type="file">`) on Android
 - PDF, Excel and other files open in the phone's own app, and Print buttons open Android's print
   screen, which can also save as PDF (`FileOpener.kt`)
-- `IMSApp/1.0` in the user agent: the website hides its "Install app" buttons inside the app
+- `IMSApp/<version>` in the user agent (`AppConfig.version`; change it together with `pubspec.yaml`): the website hides its "Install app" buttons inside the app
 - Fingerprint sign-in (`lib/fingerprint.dart`, server `legacy/app-device.php`): offered once after a
   password sign-in; the device key stays in the phone's secure storage and is released only after a
   fingerprint. Phones are listed and turned off on My Profile > Account Status; a password change,

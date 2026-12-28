@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS usage_visits (
     device_model VARCHAR(80) NOT NULL DEFAULT '',
     os VARCHAR(40) NOT NULL DEFAULT '',
     browser VARCHAR(40) NOT NULL DEFAULT '',
+    app_version VARCHAR(20) NOT NULL DEFAULT '',
     ip_address VARCHAR(45) NOT NULL DEFAULT '',
     started_at DATETIME NOT NULL,
     last_seen_at DATETIME NOT NULL,

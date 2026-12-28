@@ -26,6 +26,7 @@ function ul_ensure_table(mysqli $conn): void
         device_model VARCHAR(80) NOT NULL DEFAULT '',
         os VARCHAR(40) NOT NULL DEFAULT '',
         browser VARCHAR(40) NOT NULL DEFAULT '',
+        app_version VARCHAR(20) NOT NULL DEFAULT '',
         ip_address VARCHAR(45) NOT NULL DEFAULT '',
         started_at DATETIME NOT NULL,
         last_seen_at DATETIME NOT NULL,
@@ -34,12 +35,17 @@ function ul_ensure_table(mysqli $conn): void
         KEY idx_usage_user (user_id),
         KEY idx_usage_started (started_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $has = $conn->query("SHOW COLUMNS FROM usage_visits LIKE 'app_version'"); // tables made before 1.0.9
+    if ($has && $has->num_rows === 0) {
+        $conn->query("ALTER TABLE usage_visits ADD COLUMN app_version VARCHAR(20) NOT NULL DEFAULT '' AFTER browser");
+    }
 }
 
 /** What a browser name (User-Agent) says about the device. */
 function ul_parse_agent(string $ua): array
 {
     $app = str_contains($ua, 'IMSApp/');
+    $version = preg_match('/IMSApp\/(\d[\d.]{0,19})/', $ua, $m) ? rtrim($m[1], '.') : '';
     $model = '';
     if (preg_match('/Android(?: ([\d.]+))?(?:; ([^;)]+))?/', $ua, $m)) {
         $os = trim('Android ' . ($m[1] ?? ''));
@@ -83,6 +89,7 @@ function ul_parse_agent(string $ua): array
         'device_model' => $cut($model, 80),
         'os' => $cut($os, 40),
         'browser' => $browser,
+        'app_version' => $version,
     ];
 }
 
@@ -114,7 +121,7 @@ function ul_track(mysqli $conn): void
         try {
             $id = ul_start_visit($conn, $uid, $a);
         } catch (Throwable $e) {
-            ul_ensure_table($conn); // first visit ever: the table is not there yet
+            ul_ensure_table($conn); // the table or its newest column is not there yet
             $id = ul_start_visit($conn, $uid, $a);
         }
         $_SESSION['usage_visit'] = ['id' => $id, 'user' => $uid, 'channel' => $a['channel'], 'seen' => time()];
@@ -126,12 +133,12 @@ function ul_track(mysqli $conn): void
 function ul_start_visit(mysqli $conn, int $uid, array $a): int
 {
     $ip = function_exists('ims_client_ip') ? ims_client_ip() : substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
-    $stmt = $conn->prepare('INSERT INTO usage_visits (user_id, channel, device_type, device_model, os, browser, ip_address, started_at, last_seen_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), NOW())');
+    $stmt = $conn->prepare('INSERT INTO usage_visits (user_id, channel, device_type, device_model, os, browser, app_version, ip_address, started_at, last_seen_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())');
     if (!$stmt) {
         throw new RuntimeException($conn->error);
     }
-    $stmt->bind_param('issssss', $uid, $a['channel'], $a['device_type'], $a['device_model'], $a['os'], $a['browser'], $ip);
+    $stmt->bind_param('isssssss', $uid, $a['channel'], $a['device_type'], $a['device_model'], $a['os'], $a['browser'], $a['app_version'], $ip);
     if (!$stmt->execute()) {
         throw new RuntimeException($stmt->error);
     }
@@ -199,6 +206,26 @@ function ul_app_models(mysqli $conn, string $since, int $userId = 0): array
     return ul_rows($conn, "SELECT device_model, os, COUNT(DISTINCT user_id) AS people, COUNT(*) AS visits, MAX(last_seen_at) AS last_seen
         FROM usage_visits WHERE channel = 'app' AND last_seen_at >= ? AND (? = 0 OR user_id = ?)
         GROUP BY device_model, os ORDER BY people DESC, visits DESC LIMIT 100", 'sii', [$since, $userId, $userId]);
+}
+
+/** People by the app version on their newest visit, newest version first. */
+function ul_app_versions(mysqli $conn, string $since, int $userId = 0): array
+{
+    $rows = ul_rows($conn, "SELECT v.app_version, COUNT(*) AS people, MAX(v.last_seen_at) AS last_seen
+        FROM usage_visits v JOIN (SELECT MAX(id) AS id FROM usage_visits WHERE channel = 'app' AND last_seen_at >= ? AND (? = 0 OR user_id = ?) GROUP BY user_id) n ON n.id = v.id
+        GROUP BY v.app_version", 'sii', [$since, $userId, $userId]);
+    usort($rows, static fn(array $a, array $b): int => version_compare((string)$b['app_version'], (string)$a['app_version']));
+    return $rows;
+}
+
+/** Apps before 1.0.9 always sent 1.0, whatever version they were. */
+function ul_version_label(string $version): string
+{
+    return match ($version) {
+        '' => 'Unknown',
+        '1.0' => '1.0.8 or older',
+        default => $version,
+    };
 }
 
 /** Phones with fingerprint sign-in or pop-ups turned on now, one row per person and phone. */

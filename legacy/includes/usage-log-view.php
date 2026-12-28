@@ -11,6 +11,11 @@ $ul_days = ul_period($_GET['days'] ?? 30);
 $ul_person = max(0, (int)($_GET['person'] ?? 0));
 $ul_since = ul_since($ul_days);
 $ul_label = UL_PERIODS[$ul_days];
+try {
+    ul_ensure_table($conn);
+} catch (Throwable $e) {
+    error_log('usage log: ' . $e->getMessage());
+}
 $ul_first = ul_first_visit($conn);
 $ul_web = ul_totals($conn, 'web', $ul_since, $ul_person);
 $ul_app = ul_totals($conn, 'app', $ul_since, $ul_person);
@@ -61,9 +66,9 @@ $ul_visit_table = static function (string $channel, array $rows) use ($ul_e, $ul
     $web = $channel === 'web'; ?>
     <div class="table-responsive">
         <table class="table">
-            <thead><tr><th>Person</th><th>Last active</th><th>Started</th><th>Time spent</th><th>Pages</th><th>Device</th><?php if ($web): ?><th>Browser</th><?php endif; ?><th>IP Address</th></tr></thead>
+            <thead><tr><th>Person</th><th>Last active</th><th>Started</th><th>Time spent</th><th>Pages</th><th>Device</th><th><?= $web ? 'Browser' : 'App version' ?></th><th>IP Address</th></tr></thead>
             <tbody>
-            <?php if (!$rows): echo $ul_empty($web ? 8 : 7, $web ? 'No web visits in this period' : 'No mobile app visits in this period'); endif; ?>
+            <?php if (!$rows): echo $ul_empty(8, $web ? 'No web visits in this period' : 'No mobile app visits in this period'); endif; ?>
             <?php foreach ($rows as $r): ?>
                 <tr>
                     <td><?= $ul_who($r) ?></td>
@@ -72,7 +77,7 @@ $ul_visit_table = static function (string $channel, array $rows) use ($ul_e, $ul
                     <td><?= $ul_e(ul_minutes($r)) ?></td>
                     <td><?= number_format((int)$r['page_views']) ?></td>
                     <td><?= $ul_e(ul_device_label($r)) ?></td>
-                    <?php if ($web): ?><td><?= $ul_e($r['browser']) ?></td><?php endif; ?>
+                    <td><?= $ul_e($web ? $r['browser'] : ul_version_label((string)($r['app_version'] ?? ''))) ?></td>
                     <td><code class="al-ip"><?= $ul_e($r['ip_address'] ?: '-') ?></code></td>
                 </tr>
             <?php endforeach; ?>
@@ -120,6 +125,27 @@ $ul_visit_table = static function (string $channel, array $rows) use ($ul_e, $ul
         </div>
     </div>
     <div class="card">
+        <div class="card-header"><h3><i class="fas fa-code-branch" aria-hidden="true"></i> App versions in use</h3></div>
+        <div class="card-body">
+            <p class="cell-muted">Each person is counted once, on the version they used last.</p>
+            <div class="table-responsive">
+                <table class="table">
+                    <thead><tr><th>App version</th><th>People</th><th>Last active</th></tr></thead>
+                    <tbody>
+                    <?php $ul_versions = ul_app_versions($conn, $ul_since, $ul_person); if (!$ul_versions): echo $ul_empty(3, 'No mobile app visits in this period'); endif; ?>
+                    <?php foreach ($ul_versions as $v): ?>
+                        <tr>
+                            <td><?= $ul_e(ul_version_label((string)$v['app_version'])) ?></td>
+                            <td><?= number_format((int)$v['people']) ?></td>
+                            <td><?= $ul_time($v['last_seen']) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="card">
         <div class="card-header"><h3><i class="fas fa-fingerprint" aria-hidden="true"></i> Phones set up for fingerprint or pop-ups</h3></div>
         <div class="card-body">
             <div class="table-responsive">
@@ -143,7 +169,7 @@ $ul_visit_table = static function (string $channel, array $rows) use ($ul_e, $ul
         </div>
     </div>
     <div class="card">
-        <div class="card-header"><h3><i class="fas fa-list" aria-hidden="true"></i> Phone models and versions</h3></div>
+        <div class="card-header"><h3><i class="fas fa-list" aria-hidden="true"></i> Phone models and Android versions</h3></div>
         <div class="card-body">
             <div class="table-responsive">
                 <table class="table">
