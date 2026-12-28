@@ -369,7 +369,7 @@ if ($can_open_folder && ($fstmt = $conn->prepare('SELECT COUNT(*) FROM member_do
     </div>
 <?php endif; ?>
 
-<div class="quick-actions">
+<div class="quick-actions" data-row-menu>
     <a href="hub-operations?tab=subscriptions" class="btn btn-success">
         <i class="fas fa-plus" aria-hidden="true"></i> Add Payment
     </a>

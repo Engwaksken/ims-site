@@ -626,7 +626,7 @@ try {
                 </button>
             <?php endif; ?>
 
-            <?php if ($canShortlist): ?>
+            <div data-row-menu><?php if ($canShortlist): ?>
                 <button type="button" onclick="changeStatus('Shortlisted')" class="btn btn-warning btn-sm">
                     <i class="fas fa-star" aria-hidden="true"></i> Shortlist
                 </button>
@@ -648,7 +648,7 @@ try {
                 <button type="button" onclick="openModal('rejectModal')" class="btn btn-danger btn-sm" title="Internal recommendation only: the applicant is not notified">
                     <i class="fas fa-times-circle" aria-hidden="true"></i> Not recommended
                 </button>
-            <?php endif; ?>
+            <?php endif; ?></div>
         </div>
     </div>
 </div>
@@ -840,7 +840,7 @@ try {
                                 </button>
                             <?php endif; ?>
 
-                            <?php if ($canShortlist): ?>
+                            <div data-row-menu><?php if ($canShortlist): ?>
                                 <button type="button" onclick="changeStatus('Shortlisted')" class="btn btn-warning">
                                     <i class="fas fa-star" aria-hidden="true"></i> Shortlist
                                 </button>
@@ -862,7 +862,7 @@ try {
                                 <button type="button" onclick="openModal('rejectModal')" class="btn btn-danger" title="Internal recommendation only: the applicant is not notified">
                                     <i class="fas fa-times-circle" aria-hidden="true"></i> Not recommended
                                 </button>
-                            <?php endif; ?>
+                            <?php endif; ?></div>
                         </div>
                     </div>
                 </div>

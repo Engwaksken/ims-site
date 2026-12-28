@@ -337,7 +337,7 @@ if (!isset($visible_tabs[$active_tab])) $active_tab = $first_tab;
                         <?php endif; ?>
                     </div>
                 </div>
-                <form method="post" action="my-tasks" class="dash-task-actions">
+                <form method="post" action="my-tasks" class="dash-task-actions" data-row-menu>
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="status">
                     <input type="hidden" name="return_to" value="dashboard">

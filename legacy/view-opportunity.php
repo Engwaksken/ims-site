@@ -417,7 +417,7 @@ $titleJs = h(addslashes((string)($opportunity['opportunity_title'] ?? '')));
     </div>
 </div>
 
-<div class="controls-bar vo-actionbar">
+<div class="controls-bar vo-actionbar" data-row-menu>
     <?php if ($status === 'Draft'): ?>
         <button type="button" onclick="publishOpportunity(<?= $opportunity_id ?>)" class="btn btn-primary btn-sm">
             <i class="fas fa-check" aria-hidden="true"></i> Publish

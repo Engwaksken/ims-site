@@ -329,13 +329,13 @@ include 'includes/header.php';
                     <?php if ($canResubmit): ?>
                         <button type="button" class="btn btn-primary" onclick="openModal('aerFormModal')"><i class="fas fa-pen" aria-hidden="true"></i> Edit &amp; resubmit</button>
                     <?php endif; ?>
-                    <?php if ($status === 'Approved'): ?>
+                    <div data-row-menu><?php if ($status === 'Approved'): ?>
                         <a class="btn btn-secondary" href="activity-event-requests?concept_pdf=<?= $id ?>"><i class="fas fa-file-pdf" aria-hidden="true"></i> Concept note PDF</a>
                     <?php endif; ?>
                     <?php if (aer_stage($r) && ($isRequester || $seeAll)): ?>
                         <form method="POST" action="activity-event-requests"><?= csrf_field() ?><input type="hidden" name="action" value="remind"><input type="hidden" name="request_id" value="<?= $id ?>">
                             <button type="submit" class="btn btn-secondary"><i class="fas fa-bell" aria-hidden="true"></i> Remind</button></form>
-                    <?php endif; ?>
+                    <?php endif; ?></div>
                 </div>
             </div>
             <div style="margin-top:18px"><?= $tracker($r, false) ?></div>

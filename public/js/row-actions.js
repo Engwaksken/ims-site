@@ -9,7 +9,8 @@
  *
  * Which columns: a heading called Action(s), Manage or Options, also when it
  * is only for screen readers; or a last column with no heading that holds
- * buttons. Cards and lists take part when the element around their buttons is
+ * buttons. In any other column only small buttons (btn-sm) move, for example
+ * View and Download under "Files". Cards and lists take part when the element around their buttons is
  * marked data-row-menu. Left as they are: cells with a field to fill in, tables
  * marked data-no-row-menu, and browsers without the popover feature.
  */
@@ -129,6 +130,18 @@
         return true;
     }
 
+    /** A cell outside the Actions column whose actions are all small buttons. */
+    function buttonsOnly(cell) {
+        if (cell.querySelector('.ra-btn, [data-row-menu]')) return false;
+        var units = collect(cell, []);
+        return units.length > 0 && units.every(function (u) {
+            var items = u.matches(ACTION) ? [u] : Array.prototype.slice.call(u.querySelectorAll(ACTION));
+            return !u.matches('details') && items.length > 0 && items.every(function (el) {
+                return el.classList.contains('btn-sm') && !el.hasAttribute('aria-expanded') && !el.hasAttribute('aria-pressed');
+            });
+        });
+    }
+
     function run(table) {
         if (table.closest('[data-no-row-menu], .fc') || !table.tHead) return;
         Array.prototype.forEach.call(table.tHead.rows, function (head) {
@@ -148,6 +161,14 @@
                     var col = table.querySelectorAll(':scope > colgroup > col')[i];
                     if (col) col.style.width = '64px';
                 }
+            });
+            Array.prototype.forEach.call(table.tBodies, function (body) {
+                Array.prototype.forEach.call(body.rows, function (row) {
+                    if (row.cells.length !== head.cells.length) return;
+                    Array.prototype.forEach.call(row.cells, function (cell) {
+                        if (cell.tagName === 'TD' && buttonsOnly(cell)) convert(cell, true);
+                    });
+                });
             });
         });
     }

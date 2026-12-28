@@ -531,7 +531,7 @@ include 'includes/header.php';
                 <?php endif; ?>
             </div>
             <?php if ($isSender): ?>
-                <div class="esg-actions">
+                <div class="esg-actions" data-row-menu>
                     <?php if ($status === 'Draft'): ?>
                         <a href="esign?edit=<?= $eid ?>" class="btn btn-soft btn-sm"><i class="fas fa-pen" aria-hidden="true"></i> Edit details &amp; people</a>
                     <?php endif; ?>

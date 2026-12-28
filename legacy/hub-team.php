@@ -785,7 +785,7 @@ elseif ($memberId > 0):
                             <?php else: ?>
                             <div class="ht-devices">
                                 <?php foreach ($devices as $device): ?>
-                                <div class="ht-device">
+                                <div class="ht-device" data-row-menu>
                                     <code><?= ht_e($device['mac_address']) ?></code>
                                     <?= !empty($device['label']) ? '<span>' . ht_e($device['label']) . '</span>' : '' ?>
                                     <?= ht_state_badge($device) ?>

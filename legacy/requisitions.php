@@ -322,7 +322,7 @@ include 'includes/header.php';
                     <?php if ($canEdit): ?>
                         <button type="button" class="btn btn-primary" onclick="openModal('rqnFormModal')"><i class="fas fa-pen" aria-hidden="true"></i> <?= $status === 'Returned' ? 'Edit &amp; resend' : 'Edit &amp; send' ?></button>
                     <?php endif; ?>
-                    <a class="btn btn-secondary" href="requisitions?pdf=<?= $id ?>&amp;download=1"><i class="fas fa-download" aria-hidden="true"></i> PDF</a>
+                    <div data-row-menu><a class="btn btn-secondary" href="requisitions?pdf=<?= $id ?>&amp;download=1"><i class="fas fa-download" aria-hidden="true"></i> PDF</a>
                     <?php if ($isRequester && in_array($status, ['Pending Review', 'Pending Approval'], true)): ?>
                         <form method="POST" action="requisitions"><?= csrf_field() ?><input type="hidden" name="action" value="remind"><input type="hidden" name="requisition_id" value="<?= $id ?>">
                             <button type="submit" class="btn btn-secondary"><i class="fas fa-bell" aria-hidden="true"></i> Remind</button></form>
@@ -333,7 +333,7 @@ include 'includes/header.php';
                     <?php elseif ($isRequester && in_array($status, ['Pending Review', 'Pending Approval', 'Returned'], true)): ?>
                         <form method="POST" action="requisitions" data-confirm="Cancel this petty cash request? The reviewer and approver will no longer be able to act on it." data-confirm-title="Cancel petty cash request" data-confirm-ok="Yes, cancel it" data-confirm-danger><?= csrf_field() ?><input type="hidden" name="action" value="cancel"><input type="hidden" name="requisition_id" value="<?= $id ?>">
                             <button type="submit" class="btn btn-soft"><i class="fas fa-ban" aria-hidden="true"></i> Cancel</button></form>
-                    <?php endif; ?>
+                    <?php endif; ?></div>
                 </div>
             </div>
             <div style="margin-top:18px"><?= $tracker($r, false) ?></div>
