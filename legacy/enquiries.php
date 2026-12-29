@@ -204,7 +204,7 @@ include 'includes/header.php';
             <div>
                 <header><strong><?= gb_e($by) ?></strong><?php if ($isReply && !(int)$m['emailed']): ?> <span class="status-pill status-rejected">Not sent</span><?php endif; ?><time><?= date('j M Y, g:i A', strtotime($m['created_at'])) ?></time></header>
                 <p class="enq-to"><?= $isReply ? 'to ' . gb_e($e['full_name']) : '<i class="fas fa-lock" aria-hidden="true"></i> Staff note, not emailed' ?></p>
-                <div class="enq-text"><?= gb_e($m['body']) ?></div>
+                <div class="enq-text"><?= $isReply ? enr_links($m['body']) : gb_e($m['body']) ?></div>
             </div>
         </article>
         <?php endforeach; ?>

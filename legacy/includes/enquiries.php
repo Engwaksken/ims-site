@@ -149,7 +149,7 @@ if (!function_exists('enq_can_manage')) {
             }
             // Their own words are left out: the address is not checked, so this must not carry a message to a stranger.
             if ($auto !== null) {
-                $sent = sendEmail($e['email'], 'We have your question (' . $id . ')', enr_email($e['full_name'], $auto), "Dear {$e['full_name']},\n\n$auto") === true;
+                $sent = sendEmail($e['email'], 'We have your question (' . $id . ')', enr_email($e['full_name'], $auto), "Dear {$e['full_name']},\n\n" . enr_plain($auto)) === true;
                 gb_run($conn, "INSERT INTO enquiry_messages (enquiry_id, kind, body, emailed, created_at) VALUES (?, 'auto', ?, ?, ?)", 'isis', [$id, $auto, $sent ? 1 : 0, date('Y-m-d H:i:s')]);
             } else {
                 sendEmail($e['email'], 'We have your question (' . $id . ')', email_wrapper('<h3>Thank you</h3><p>Dear ' . gb_e($e['full_name']) . ',</p><p>We have your question about <strong>'
@@ -200,9 +200,9 @@ if (!function_exists('enq_can_manage')) {
         }
         require_once __DIR__ . '/mail-function.php';
         $topic = ENQ_TOPICS[$e['topic']] ?? 'your question';
-        $sent = sendEmail($e['email'], 'Your question: ' . $topic, email_wrapper('<p>Dear ' . gb_e($e['full_name']) . ',</p><p>' . nl2br(gb_e($body)) . '</p><p>'
+        $sent = sendEmail($e['email'], 'Your question: ' . $topic, email_wrapper('<p>Dear ' . gb_e($e['full_name']) . ',</p><p>' . enr_html($body) . '</p><p>'
             . gb_e($staffName) . "</p><div class='info-box'><strong>You asked</strong><br>" . nl2br(gb_e($e['message'])) . '</div>' . email_questions_line() . email_signoff()),
-            "Dear {$e['full_name']},\n\n$body\n\n$staffName\n\nYou asked:\n{$e['message']}") === true;
+            "Dear {$e['full_name']},\n\n" . enr_plain($body) . "\n\n$staffName\n\nYou asked:\n{$e['message']}") === true;
         $now = date('Y-m-d H:i:s');
         $saved = gb_run($conn, "INSERT INTO enquiry_messages (enquiry_id, kind, body, emailed, user_id, created_at) VALUES (?, 'reply', ?, ?, ?, ?)", 'isiis',
             [(int)$e['enquiry_id'], $body, $sent ? 1 : 0, $uid, $now]) > 0;

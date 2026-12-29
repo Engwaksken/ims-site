@@ -78,7 +78,7 @@ $closed = enr_reply_now($conn, 'tour', $at('2026-12-28 20:00'));
 $holiday = enr_reply_now($conn, 'tour', $at('2026-12-25 10:00'));
 check(!str_contains((string)$open, 'closed') && str_starts_with((string)$closed, 'Our office is closed at the moment. We open again on Tuesday 29 December at 8:00 AM.') && str_starts_with((string)$holiday, 'Our office is closed today for Christmas Day. We open again on Monday 28 December'), 'by the time it arrives', [$open, $closed, $holiday]);
 check(!preg_match('/\{\w+\}/', implode('', array_map(fn($t) => enr_reply_now($conn, $t, $at('2026-12-25 10:00')), array_keys(ENQ_TOPICS)))), 'no field is left unfilled');
-check(enr_html('See https://a.test/x?y=1&z=2. <b>') === 'See <a href="https://a.test/x?y=1&amp;z=2">https://a.test/x?y=1&amp;z=2</a>. &lt;b&gt;', 'links are clickable and the rest is plain text', enr_html('See https://a.test/x?y=1&z=2. <b>'));
+check(enr_html('See https://a.test/x?y=1&z=2. <b>') === 'See <a href="https://a.test/x?y=1&amp;z=2" target="_blank" rel="noopener">Click Here</a>. &lt;b&gt;' && enr_plain('See https://a.test/x.') === 'See Click Here (https://a.test/x).', 'links are shown as Click Here and the rest is plain text', enr_html('See https://a.test/x?y=1&z=2. <b>'));
 
 echo "Saving\n";
 $post = ['closed_text' => $s['closed_text'], 'holiday_text' => $s['holiday_text'], 'reply' => array_map(fn($r) => ['enabled' => '1', 'body' => $r['body'], 'assign_to' => $r['assign_to']], $replies)];
@@ -132,7 +132,8 @@ check($r['late'] === 3 && $r['remind'] === 0 && count($mails) === 3 && str_start
 
 echo "Response times\n";
 $e = enq_get($conn, 1);
-check(enq_reply($conn, $e, 'Here is the answer', 3, 'Comms Three')[0], 'a person answers');
+$mails = [];
+check(enq_reply($conn, $e, 'Here is the answer https://a.test/p', 3, 'Comms Three')[0] && str_contains($mails[0]['body'], '>Click Here</a>'), 'a person answers, with the link hidden');
 $conn->query("UPDATE enquiry_messages SET created_at = '2026-12-28 09:30:00' WHERE kind = 'reply'");
 $f = enr_figures($conn, '2026-12-28', '2026-12-28', $at('2026-12-29 10:00'));
 check($f['all'] === ['received' => 3, 'answered' => 1, 'average' => 90, 'in_time' => 100] && $f['waiting'] === 3 && $f['late'] === 3 && isset($f['staff']['Comms Three']), 'automatic replies are not counted as answers', $f);
