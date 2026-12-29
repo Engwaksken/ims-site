@@ -43,7 +43,9 @@ function dtk_today(mysqli $conn, int $uid): ?array
         // so they show before My Tasks is opened.
         task_generate_recurring_occurrences($conn, $today);
 
-        $mine = 't.is_recurring = 0 AND (t.assigned_to = ?';
+        $mine = 't.is_recurring = 0' . task_listed_sql($conn) . ' AND (t.assigned_to = ?';
+        $start = task_start_sql($conn);
+        $dates = task_dates_ready($conn) ? 't.start_date' : 'NULL AS start_date';
         $types = 'i';
         $params = [$uid];
         if (task_collab_ready($conn)) {
@@ -66,15 +68,15 @@ function dtk_today(mysqli $conn, int $uid): ?array
             return $rows;
         };
 
-        $select = 'SELECT t.task_id, t.title, t.details, t.status, t.task_date, t.task_due_at, t.task_frequency,
+        $select = 'SELECT t.task_id, t.title, t.details, t.status, ' . $dates . ', t.task_date, t.task_due_at, t.task_frequency,
                           t.assigned_to, t.created_by, creator.full_name AS creator_name, assignee.full_name AS assignee_name
                      FROM employee_tasks t
                      LEFT JOIN users creator ON creator.user_id = t.created_by
                      LEFT JOIN users assignee ON assignee.user_id = t.assigned_to';
 
-        $rows = $fetch("$select WHERE $mine AND t.status <> 'Cancelled' AND t.task_date = ?
+        $rows = $fetch("$select WHERE $mine AND t.status <> 'Cancelled' AND ? BETWEEN $start AND t.task_date
             ORDER BY FIELD(t.status, 'In Progress', 'Pending', 'Completed'), t.task_due_at IS NULL, t.task_due_at, t.created_at LIMIT " . DTK_LIMIT, $today);
-        $overdueWhere = "$mine AND t.status IN ('Pending', 'In Progress') AND t.task_date < ?";
+        $overdueWhere = "$mine AND t.status IN ('Pending', 'In Progress') AND t.task_date < ?" . task_unreported_sql($conn);
         $overdue = $fetch("$select WHERE $overdueWhere ORDER BY t.task_date DESC, t.task_due_at LIMIT 10", $today);
         $total = count($overdue) < 10 ? count($overdue)
             : (int)$fetch("SELECT COUNT(*) AS n FROM employee_tasks t WHERE $overdueWhere", $today)[0]['n'];

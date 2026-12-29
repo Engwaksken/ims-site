@@ -109,7 +109,7 @@ if ($view === 'read') {
         // What was typed before the mistake; locked plan rows keep their own text.
         $byId = array_column($tasks, null, 'task_id');
         $tasks = array_map(function ($a) use ($byId) {
-            $typed = array_intersect_key($a, array_flip(['title', 'kpi_id', 'planned_hours', 'expected_deliverable', 'actual_hours', 'result_value', 'result_note', 'evidence_link', 'status'])) + ['task_id' => (int)($a['task_id'] ?? 0), 'task_date' => $a['day'] ?? null];
+            $typed = array_intersect_key($a, array_flip(['title', 'kpi_id', 'planned_hours', 'expected_deliverable', 'actual_hours', 'result_value', 'result_note', 'evidence_link', 'status'])) + ['task_id' => (int)($a['task_id'] ?? 0), 'start_date' => $a['start'] ?? null, 'task_date' => $a['day'] ?? null];
             return array_filter($typed, fn($v) => $v !== null) + ($byId[(int)($a['task_id'] ?? 0)] ?? []);
         }, array_values(array_filter((array)($old['post']['activity'] ?? []), 'is_array')));
         $w = array_merge($w ?? [], array_intersect_key($old['post'], array_flip(['challenges', 'solutions', 'support_needed'])));
@@ -147,14 +147,16 @@ function wp_activity(array $t, string $n, string $mode, bool $planLocked, array 
             <?php if (!$locked): ?><button type="button" class="btn btn-sm" data-act-remove><i class="fas fa-xmark" aria-hidden="true"></i> Take off</button><?php endif; ?>
         </div>
         <?php if ($locked): ?>
-            <p class="hr-muted"><?= $e(date('l j M', (int)strtotime((string)$t['task_date']))) ?>. Planned <?= $e(pm_num($t['planned_hours'])) ?> hours. Expected: <?= $e($t['expected_deliverable'] ?: '-') ?><?= !empty($t['kpi_title']) ? '. KPI: ' . $e($t['kpi_title']) : '' ?></p>
+            <p class="hr-muted"><?= $e(task_dates_label($t) . pm_repeat_note($t)) ?>. Planned <?= $e(pm_num($t['planned_hours'])) ?> hours. Expected: <?= $e($t['expected_deliverable'] ?: '-') ?><?= !empty($t['kpi_title']) ? '. KPI: ' . $e($t['kpi_title']) : '' ?></p>
         <?php endif; ?>
         <div class="pm-act-grid">
             <?php if (!$locked): ?>
+            <?php if (pm_repeat_note($t) !== ''): ?><p class="hr-muted is-wide">Repeating task<?= $e(pm_repeat_note($t)) ?>.</p><?php endif; ?>
             <div class="form-group is-wide"><label for="<?= $i ?>t">What you will do</label><input id="<?= $i ?>t" name="<?= $name ?>[title]" class="form-control" maxlength="240" value="<?= $e($t['title'] ?? '') ?>"></div>
             <div class="form-group span-2"><label for="<?= $i ?>k">KPI it contributes to</label><select id="<?= $i ?>k" name="<?= $name ?>[kpi_id]" class="form-control" data-kpi><option value="" data-unit="">Not part of a KPI</option>
                 <?php foreach ($kpis as $k): ?><option value="<?= (int)$k['kpi_id'] ?>" data-unit="<?= $e($k['unit_of_measure']) ?>"<?= (int)($t['kpi_id'] ?? 0) === (int)$k['kpi_id'] ? ' selected' : '' ?>><?= $e($k['kpi_title']) ?></option><?php endforeach; ?></select></div>
-            <div class="form-group"><label for="<?= $i ?>d">Day</label><select id="<?= $i ?>d" name="<?= $name ?>[day]" class="form-control"><?php for ($x = 0; $x < 7; $x++): $d = date('Y-m-d', (int)strtotime("$monday +$x days")); ?><option value="<?= $d ?>"<?= ($t['task_date'] ?? $monday) === $d ? ' selected' : '' ?>><?= date('l j M', (int)strtotime($d)) ?></option><?php endfor; ?></select></div>
+            <?php $end = (string)($t['task_date'] ?? date('Y-m-d', (int)strtotime("$monday +4 days"))); $start = (string)(($t['start_date'] ?? '') ?: ($t['task_date'] ?? $monday)); ?>
+            <?php foreach (['s' => ['start', 'Start date', $start], 'd' => ['day', 'End date', $end]] as $suffix => [$field, $label, $chosen]): ?><div class="form-group"><label for="<?= $i . $suffix ?>"><?= $label ?></label><select id="<?= $i . $suffix ?>" name="<?= $name ?>[<?= $field ?>]" class="form-control"><?php for ($x = 0; $x < 7; $x++): $d = date('Y-m-d', (int)strtotime("$monday +$x days")); ?><option value="<?= $d ?>"<?= $chosen === $d ? ' selected' : '' ?>><?= date('l j M', (int)strtotime($d)) ?></option><?php endfor; ?></select></div><?php endforeach; ?>
             <div class="form-group"><label for="<?= $i ?>h">Estimated hours</label><input id="<?= $i ?>h" name="<?= $name ?>[planned_hours]" class="form-control" inputmode="decimal" value="<?= $e($t['planned_hours'] ?? '') ?>"></div>
             <div class="form-group is-wide"><label for="<?= $i ?>e">Expected deliverable</label><input id="<?= $i ?>e" name="<?= $name ?>[expected_deliverable]" class="form-control" maxlength="500" value="<?= $e($t['expected_deliverable'] ?? '') ?>"></div>
             <?php endif; ?>
@@ -180,7 +182,7 @@ function wp_activity(array $t, string $n, string $mode, bool $planLocked, array 
     <div class="page-hero">
         <div>
             <h1><i class="fas fa-calendar-week" aria-hidden="true"></i> Weekly Plans and Reports</h1>
-            <p>Plan the week by Monday 10:00 and report by Friday 17:00. Approved results are added to your KPIs for you.</p>
+            <p>Plan the week by Monday 10:00 and report by Friday 17:00. Approved results are added to your KPIs for you. Activities also show on <a href="my-tasks?view=week">My Tasks</a>.</p>
         </div>
     </div>
     <div class="card hr-tabbar"><nav class="tab-nav" aria-label="Weekly plans">
@@ -208,8 +210,8 @@ function wp_activity(array $t, string $n, string $mode, bool $planLocked, array 
                 <p><button type="button" class="btn btn-sm" id="addActivity"><i class="fas fa-plus" aria-hidden="true"></i> <?= $planLocked ? 'Add unplanned activity' : 'Add activity' ?></button></p>
 
                 <?php if ($loose): ?><details><summary>Add from My Tasks (<?= count($loose) ?>)</summary>
-                    <p class="form-hint">Tick tasks already on your list for this week, then save. They are not typed again.</p>
-                    <?php foreach ($loose as $t): ?><label class="hr-check" style="display:flex"><input type="checkbox" name="include[]" value="<?= (int)$t['task_id'] ?>"> <?= $e($t['title']) ?> <span class="hr-muted"><?= $e(date('D j M', (int)strtotime((string)$t['task_date']))) ?></span></label><?php endforeach; ?>
+                    <p class="form-hint">Tick the tasks you will work on this week, then save. They are not typed again. Longer tasks and repeating tasks come in as one activity for this week.</p>
+                    <?php foreach ($loose as $t): ?><label class="hr-check" style="display:flex"><input type="checkbox" name="include[]" value="<?= (int)$t['task_id'] ?>"> <?= $e($t['title']) ?> <span class="hr-muted"><?= $e($t['note']) ?></span></label><?php endforeach; ?>
                 </details><?php endif; ?>
                 </div>
 
@@ -268,7 +270,7 @@ function wp_activity(array $t, string $n, string $mode, bool $planLocked, array 
             <div class="table-responsive"><table class="table table-stack">
                 <thead><tr><th>Activity</th><th>KPI</th><th>Hours</th><th>Expected deliverable</th><?php if ($reported): ?><th>Achieved</th><th>KPI result</th><th>Status</th><?php endif; ?></tr></thead><tbody>
                 <?php foreach ($tasks as $t): ?><tr>
-                    <td data-label="Activity"><div><strong><?= $e($t['title']) ?></strong><?php if ($t['unplanned']): ?> <span class="badge badge-secondary">Unplanned</span><?php endif; ?><div class="hr-muted"><?= $e(date('l j M', (int)strtotime((string)$t['task_date']))) ?></div></div></td>
+                    <td data-label="Activity"><div><strong><?= $e($t['title']) ?></strong><?php if ($t['unplanned']): ?> <span class="badge badge-secondary">Unplanned</span><?php endif; ?><div class="hr-muted"><?= $e(task_dates_label($t) . pm_repeat_note($t)) ?></div></div></td>
                     <td data-label="KPI"><?= $t['kpi_title'] ? $e($t['kpi_title']) : '-' ?></td>
                     <td data-label="Hours"><div><?= $e(pm_num($t['planned_hours'])) ?> planned<?php if ($reported): ?><div><?= $e(pm_num($t['actual_hours'])) ?> spent</div><?php endif; ?></div></td>
                     <td data-label="Expected"><?= $e($t['expected_deliverable'] ?: '-') ?></td>

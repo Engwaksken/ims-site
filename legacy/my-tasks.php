@@ -32,7 +32,7 @@ $inspectTaskSchema = static function () use ($conn, $requiredTaskColumns, $requi
     }
     return true;
 };
-$schemaReady = $inspectTaskSchema();
+$schemaReady = $inspectTaskSchema() && task_dates_ready($conn);
 $collabReady = $schemaReady && task_collab_ready($conn);
 $schemaRepairError = '';
 
@@ -122,7 +122,7 @@ if ((!$schemaReady || !$collabReady) && $_SERVER['REQUEST_METHOD'] === 'POST' &&
             }
         }
 
-        $schemaReady = $inspectTaskSchema();
+        $schemaReady = $inspectTaskSchema() && task_dates_ready($conn);
         if ($schemaReady && $schemaRepairError === '' && !task_collab_create_table($conn)) {
             $schemaRepairError = 'Could not create employee_task_collaborators: ' . ims_db_error($conn->error);
         }
@@ -286,8 +286,8 @@ if ($schemaReady && $_SERVER['REQUEST_METHOD'] === 'POST') {
         // Assignment order matters: moved_from and reminder_at read the old task_date before it changes.
         $move = $conn->prepare('UPDATE employee_tasks SET moved_from=IF(task_date<>?,task_date,moved_from),
             reminder_at=IF(reminder_at IS NULL,NULL,DATE_ADD(reminder_at, INTERVAL DATEDIFF(?,task_date) DAY)),
-            task_date=?,task_due_at=?,reminder_sent_at=NULL WHERE task_id=?');
-        $move->bind_param('ssssi', $newDate, $newDate, $newDate, $newDueAt, $taskId);
+            start_date=IF(start_date>=?,NULL,start_date),task_date=?,task_due_at=?,reminder_sent_at=NULL WHERE task_id=?');
+        $move->bind_param('sssssi', $newDate, $newDate, $newDate, $newDate, $newDueAt, $taskId);
         $move->execute(); $move->close();
 
         if ($parentId > 0 && $oldDate === $today && $newDate !== $today) {
@@ -510,15 +510,14 @@ if ($schemaReady && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'update') $items = array_slice($items, 0, 1);
 
         $frequency = in_array($_POST['frequency'] ?? '', ['Daily', 'Weekly'], true) ? (string)$_POST['frequency'] : 'Daily';
-        $dueDate = trim((string)($_POST['due_date'] ?? ''));
+        // Every task has a start and an end date. A repeating task starts on the first and stops on the second.
+        $startDate = trim((string)($_POST['start_date'] ?? ''));
+        $lastDate = trim((string)($_POST['end_date'] ?? ''));
+        $isDate = static fn(string $d): bool => ($o = DateTime::createFromFormat('!Y-m-d', $d)) !== false && $o->format('Y-m-d') === $d;
+        $validEnd = $isDate($startDate) && $isDate($lastDate) && $lastDate >= $startDate;
         $dueTime = trim((string)($_POST['due_time'] ?? ''));
-        $dueDateObject = DateTime::createFromFormat('!Y-m-d', $dueDate);
-        $validDate = $dueDateObject !== false && $dueDateObject->format('Y-m-d') === $dueDate;
         $dueClock = $dueTime !== '' ? DateTime::createFromFormat('!H:i', $dueTime) : null;
         $validTime = $dueTime === '' || ($dueClock !== false && $dueClock->format('H:i') === $dueTime);
-        $taskDate = $validDate ? $dueDate : '';
-        $taskDueAt = $validDate && $dueTime !== '' && $validTime ? $dueDate . ' ' . $dueTime . ':00' : null;
-
         $assignedTo = (int)($_POST['assigned_to'] ?? $uid);
 
         $isOccurrence = $action === 'update' && !empty($scopeTask['recurrence_parent_id']);
@@ -526,8 +525,10 @@ if ($schemaReady && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $days = task_repeat_days_from_input($repeat, (array)($_POST['recurrence_days'] ?? []));
         $isRecurring = $days ? 1 : 0;
         $recurrenceDays = $isRecurring ? implode(',', $days) : null;
-        $endDate = $isRecurring ? (trim((string)($_POST['recurrence_end_date'] ?? '')) ?: null) : null;
-        $validEnd = !$endDate || (DateTime::createFromFormat('!Y-m-d', $endDate) !== false && date('Y-m-d', strtotime($endDate)) === $endDate && $endDate >= $taskDate);
+        $endDate = $isRecurring ? $lastDate : null;
+        $taskDate = $isRecurring ? $startDate : $lastDate;
+        $spanStart = !$isRecurring && $startDate < $lastDate ? $startDate : null; // only for more than one day
+        $taskDueAt = $validEnd && $dueTime !== '' && $validTime ? $taskDate . ' ' . $dueTime . ':00' : null;
 
         $reminderAt = null; $reminderTime = null; $validReminder = true;
         if ($isRecurring) {
@@ -570,10 +571,11 @@ if ($schemaReady && $_SERVER['REQUEST_METHOD'] === 'POST') {
         foreach ($items as $item) {
             if ((function_exists('mb_strlen') ? mb_strlen($item['title'], 'UTF-8') : strlen($item['title'])) > 240) { $problems[] = 'keep each task under 240 characters'; break; }
         }
-        if (!$validDate) $problems[] = 'choose a valid date';
+        if (!$isDate($startDate)) $problems[] = 'choose a start date';
+        if (!$isDate($lastDate)) $problems[] = 'choose an end date';
+        elseif ($isDate($startDate) && !$validEnd) $problems[] = 'the end date must be on or after the start date';
         if (!$validTime) $problems[] = 'choose a valid time';
         if ($repeat === 'custom' && !$days) $problems[] = 'choose at least one day to repeat on';
-        if (!$validEnd) $problems[] = 'the repeat end date must be on or after the start date';
         if (!$validReminder) $problems[] = 'check the reminder';
         if (!$assigneeExists) $problems[] = 'choose an active staff member';
         if (!$kpiValid) $problems[] = 'the linked KPI/KRA does not belong to the assignee';
@@ -581,12 +583,12 @@ if ($schemaReady && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($problems) {
             $notice = 'Task not saved: ' . implode(', ', $problems) . '.';
         } elseif ($action === 'create') {
-            $insert = $conn->prepare('INSERT INTO employee_tasks (title,details,assigned_to,created_by,kpi_source,kpi_id,kra_id,task_frequency,task_date,task_due_at,status,is_recurring,recurrence_days,recurrence_end_date,reminder_at,reminder_time) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+            $insert = $conn->prepare('INSERT INTO employee_tasks (title,details,assigned_to,created_by,kpi_source,kpi_id,kra_id,task_frequency,task_date,task_due_at,status,is_recurring,recurrence_days,recurrence_end_date,reminder_at,reminder_time,start_date) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
             $created = 0; $firstId = 0;
             $conn->begin_transaction();
             foreach ($items as $item) {
                 $title = $item['title']; $details = $item['details'];
-                $insert->bind_param('ssiisiissssissss', $title, $details, $assignedTo, $uid, $kpiSource, $kpiId, $kraId, $frequency, $taskDate, $taskDueAt, $status, $isRecurring, $recurrenceDays, $endDate, $reminderAt, $reminderTime);
+                $insert->bind_param('ssiisiissssisssss', $title, $details, $assignedTo, $uid, $kpiSource, $kpiId, $kraId, $frequency, $taskDate, $taskDueAt, $status, $isRecurring, $recurrenceDays, $endDate, $reminderAt, $reminderTime, $spanStart);
                 if (!$insert->execute()) { $created = -1; break; }
                 $firstId = $firstId ?: (int)$conn->insert_id;
                 $created++;
@@ -617,8 +619,8 @@ if ($schemaReady && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     $detach->bind_param('i', $taskId); $detach->execute(); $detach->close();
                 }
             }
-            $update = $conn->prepare('UPDATE employee_tasks SET title=?,details=?,assigned_to=?,kpi_source=?,kpi_id=?,kra_id=?,task_frequency=?,task_date=?,task_due_at=?,status=?,is_recurring=?,recurrence_days=?,recurrence_end_date=?,reminder_at=?,reminder_time=?,recurrence_parent_id=IF(?=1,NULL,recurrence_parent_id),reminder_sent_at=NULL,completed_at=IF(?="Completed",COALESCE(completed_at,NOW()),NULL) WHERE task_id=?');
-            $update->bind_param('ssisiissssissssisi', $title, $details, $assignedTo, $kpiSource, $kpiId, $kraId, $frequency, $taskDate, $taskDueAt, $status, $isRecurring, $recurrenceDays, $endDate, $reminderAt, $reminderTime, $isRecurring, $status, $taskId);
+            $update = $conn->prepare('UPDATE employee_tasks SET title=?,details=?,assigned_to=?,kpi_source=?,kpi_id=?,kra_id=?,task_frequency=?,task_date=?,task_due_at=?,status=?,is_recurring=?,recurrence_days=?,recurrence_end_date=?,reminder_at=?,reminder_time=?,start_date=?,recurrence_parent_id=IF(?=1,NULL,recurrence_parent_id),reminder_sent_at=NULL,completed_at=IF(?="Completed",COALESCE(completed_at,NOW()),NULL) WHERE task_id=?');
+            $update->bind_param('ssisiissssisssssisi', $title, $details, $assignedTo, $kpiSource, $kpiId, $kraId, $frequency, $taskDate, $taskDueAt, $status, $isRecurring, $recurrenceDays, $endDate, $reminderAt, $reminderTime, $spanStart, $isRecurring, $status, $taskId);
             $ok = $update->execute(); $update->close();
             if ($ok) {
                 $conn->commit();
@@ -662,7 +664,18 @@ $fetchAll = static function (mysqli $conn, string $sql, string $types, array $pa
 };
 require_once __DIR__ . '/includes/kpi-privacy.php';
 $kpiVisible = kpi_private_sql($conn, 'ek'); // the Executive Director's KPI titles stay hidden from others
-$taskColumns = "t.*, assignee.full_name assignee_name, creator.full_name creator_name,
+require_once __DIR__ . '/includes/performance.php';
+// The week a task is planned or reported in, directly or through its weekly share.
+$weekColumns = pm_ensure_schema($conn) ? "COALESCE(
+        (SELECT CONCAT(pw.week_start, '|', pw.status) FROM pm_weeks pw WHERE pw.week_id=t.pm_week_id),
+        (SELECT CONCAT(pw.week_start, '|', pw.status) FROM employee_tasks wt JOIN pm_weeks pw ON pw.week_id=wt.pm_week_id
+            WHERE wt.part_of=COALESCE(t.recurrence_parent_id,t.task_id)
+              AND (t.recurrence_parent_id IS NULL OR t.task_date BETWEEN pw.week_start AND DATE_ADD(pw.week_start, INTERVAL 6 DAY))
+            ORDER BY pw.week_start DESC LIMIT 1))" : 'NULL';
+$taskStart = task_start_sql($conn);
+$listed = task_listed_sql($conn);
+$unreported = task_unreported_sql($conn);
+$taskColumns = "t.*, $weekColumns AS week_info, assignee.full_name assignee_name, creator.full_name creator_name,
         CASE WHEN t.kpi_source='employee' THEN IF($kpiVisible, ek.kpi_title, NULL) ELSE ak.title END AS kpi_title,
         CASE WHEN t.kpi_source='appraisal' THEN kr.title ELSE NULL END AS kra_title
         FROM employee_tasks t JOIN users assignee ON assignee.user_id=t.assigned_to
@@ -683,12 +696,12 @@ if ($personId > 0 && $collabReady) {
 }
 
 if ($view === 'overdue') {
-    $tasks = $fetchAll($conn, "SELECT $taskColumns WHERE t.is_recurring=0 AND t.status IN ('Pending','In Progress') AND t.task_date<?$personSql ORDER BY t.task_date ASC, t.task_due_at ASC LIMIT 2000",
+    $tasks = $fetchAll($conn, "SELECT $taskColumns WHERE t.is_recurring=0 AND t.status IN ('Pending','In Progress')$listed$unreported AND t.task_date<?$personSql ORDER BY t.task_date ASC, t.task_due_at ASC LIMIT 2000",
         's' . $personTypes, array_merge([$today], $personParams));
 } else {
-    $tasks = $fetchAll($conn, "SELECT $taskColumns WHERE t.is_recurring=0 AND t.status<>'Cancelled' AND t.task_date BETWEEN ? AND ?$personSql
+    $tasks = $fetchAll($conn, "SELECT $taskColumns WHERE t.is_recurring=0 AND t.status<>'Cancelled'$listed AND $taskStart<=? AND t.task_date>=?$personSql
         ORDER BY t.task_date ASC, FIELD(t.status,'In Progress','Pending','Completed'), t.task_due_at IS NULL, t.task_due_at ASC, t.created_at ASC LIMIT 2000",
-        'ss' . $personTypes, array_merge([$period['start'], $period['end']], $personParams));
+        'ss' . $personTypes, array_merge([$period['end'], $period['start']], $personParams));
 }
 
 // Repeating tasks: the rules list, and their upcoming days in this period.
@@ -718,7 +731,14 @@ if ($view !== 'overdue' && $period['end'] > $today) {
 
 // Group by day for multi-day periods.
 $byDay = [];
-foreach (array_merge($tasks, $upcoming) as $task) $byDay[$task['task_date']][] = $task;
+// A task is listed on its end date; one that ends after this period, on today or the first day it runs in it.
+foreach (array_merge($tasks, $upcoming) as $task) {
+    $day = (string)$task['task_date'];
+    if ($view !== 'overdue' && $day > $period['end']) {
+        $day = max($period['start'], (string)($task['start_date'] ?: $day), min($today, $period['end']));
+    }
+    $byDay[$day][] = $task;
+}
 ksort($byDay);
 foreach ($byDay as &$dayTasks) {
     usort($dayTasks, static function (array $a, array $b): int {
@@ -747,10 +767,10 @@ $kpis = array_merge($kpis, $isAdmin ? $fetchAll($conn, $appraisalSql, '', []) : 
 $users = $fetchAll($conn, "SELECT user_id,full_name FROM users WHERE is_active=1 AND role NOT IN ('Member','Applicant','Donor/Partner') ORDER BY full_name", '', []);
 
 $counts = ['Pending' => 0, 'In Progress' => 0, 'Completed' => 0];
-foreach ($fetchAll($conn, "SELECT status,COUNT(*) total FROM employee_tasks t WHERE t.is_recurring=0 AND t.task_date=?$personSql GROUP BY status", 's' . $personTypes, array_merge([$today], $personParams)) as $row) {
+foreach ($fetchAll($conn, "SELECT status,COUNT(*) total FROM employee_tasks t WHERE t.is_recurring=0$listed AND ? BETWEEN $taskStart AND t.task_date$personSql GROUP BY status", 's' . $personTypes, array_merge([$today], $personParams)) as $row) {
     $counts[$row['status']] = (int)$row['total'];
 }
-$overdueCount = (int)($fetchAll($conn, "SELECT COUNT(*) total FROM employee_tasks t WHERE t.is_recurring=0 AND t.status IN ('Pending','In Progress') AND t.task_date<?$personSql", 's' . $personTypes, array_merge([$today], $personParams))[0]['total'] ?? 0);
+$overdueCount = (int)($fetchAll($conn, "SELECT COUNT(*) total FROM employee_tasks t WHERE t.is_recurring=0 AND t.status IN ('Pending','In Progress')$listed$unreported AND t.task_date<?$personSql", 's' . $personTypes, array_merge([$today], $personParams))[0]['total'] ?? 0);
 
 $canManage = static fn(array $task): bool => $canManageAllTasks || (int)$task['assigned_to'] === $uid || (int)$task['created_by'] === $uid;
 $link = static function (array $changes) use ($currentQuery): string {
@@ -759,7 +779,9 @@ $link = static function (array $changes) use ($currentQuery): string {
 };
 $taskJson = static fn(array $task): string => htmlspecialchars(json_encode([
     'task_id' => (int)$task['task_id'], 'title' => $task['title'], 'details' => (string)$task['details'],
-    'task_frequency' => $task['task_frequency'], 'task_date' => $task['task_date'],
+    'task_frequency' => $task['task_frequency'],
+    'start_date' => (int)$task['is_recurring'] ? $task['task_date'] : ((string)($task['start_date'] ?? '') ?: $task['task_date']),
+    'end_date' => (int)$task['is_recurring'] ? (string)$task['recurrence_end_date'] : $task['task_date'],
     'due_time' => !empty($task['task_due_at']) ? substr((string)$task['task_due_at'], 11, 5) : '',
     'assigned_to' => (int)$task['assigned_to'], 'status' => $task['status'],
     'kpi_ref' => $task['kpi_source'] ? $task['kpi_source'] . ':' . $task['kpi_id'] . ($task['kra_id'] ? ':' . $task['kra_id'] : '') : '',
@@ -767,7 +789,6 @@ $taskJson = static fn(array $task): string => htmlspecialchars(json_encode([
     'is_recurring' => (int)$task['is_recurring'], 'is_occurrence' => !empty($task['recurrence_parent_id']) ? 1 : 0,
     'repeat' => task_repeat_preset_for($task['recurrence_days'] ?? null),
     'recurrence_days' => array_map('intval', array_filter(explode(',', (string)($task['recurrence_days'] ?? '')))),
-    'recurrence_end_date' => (string)($task['recurrence_end_date'] ?? ''),
     'reminder_at' => !empty($task['reminder_at']) ? str_replace(' ', 'T', substr((string)$task['reminder_at'], 0, 16)) : '',
     'reminder_time' => !empty($task['reminder_time']) ? substr((string)$task['reminder_time'], 0, 5) : '',
 ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?: '{}', ENT_QUOTES, 'UTF-8');
@@ -936,7 +957,7 @@ if (!$schemaReady): ?>
                 </optgroup>
             </select>
         </div>
-        <div class="form-group task-hidden" data-bulk-for="move"><label for="bulkDate">New date</label><input id="bulkDate" type="date" name="bulk_date" class="form-control" value="<?= $escape($today) ?>"></div>
+        <div class="form-group task-hidden" data-bulk-for="move"><label for="bulkDate">New end date</label><input id="bulkDate" type="date" name="bulk_date" class="form-control" value="<?= $escape($today) ?>"></div>
         <div class="form-group task-hidden" data-bulk-for="move"><label for="bulkTime">Time (optional)</label><input id="bulkTime" type="time" name="bulk_time" class="form-control"></div>
         <div class="form-group task-hidden" data-bulk-for="assign"><label for="bulkAssignee">Assign to</label>
             <select id="bulkAssignee" name="bulk_assignee" class="form-control">
@@ -971,11 +992,16 @@ if (!$schemaReady): ?>
                 <div>
                     <div class="task-title"><?php if (!$upcomingTask && ($editable || $invitedHere)): ?><input type="checkbox" class="task-select task-select-one" name="task_ids[]" value="<?= (int)$task['task_id'] ?>" form="bulkForm" data-owner="<?= $editable ? '1' : '0' ?>" aria-label="Select <?= $escape($task['title']) ?>"><?php endif; ?><?= $escape($task['title']) ?>
                         <?php if (!empty($task['recurrence_parent_id'])): ?> <span class="badge badge-purple"><i class="fas fa-repeat"></i> Repeating</span><?php endif; ?>
+                        <?php if (!$upcomingTask && !empty($task['week_info'])): [$weekStart, $weekStatus] = explode('|', (string)$task['week_info']);
+                            $weekText = in_array($weekStatus, ['Submitted', 'Approved'], true) ? 'Weekly report' : 'Weekly plan'; ?>
+                            <?php if ((int)$task['assigned_to'] === $uid): ?><a class="badge badge-info" href="weekly-plans?week=<?= $escape($weekStart) ?>"><i class="fas fa-calendar-week" aria-hidden="true"></i> <?= $weekText ?></a><?php else: ?><span class="badge badge-info"><?= $weekText ?></span><?php endif; ?>
+                        <?php endif; ?>
                         <?php if (!empty($task['moved_from'])): ?> <span class="badge badge-secondary">Moved from <?= $escape(date('j M', strtotime((string)$task['moved_from']))) ?></span><?php endif; ?>
                         <?php if ($invitedHere): ?> <span class="badge badge-info"><i class="fas fa-user-group"></i> Shared with you</span><?php endif; ?>
                     </div>
                     <div class="task-meta"><?php
                         $meta = [];
+                        if (!$upcomingTask) $meta[] = !empty($task['start_date']) && $task['start_date'] < $task['task_date'] ? task_dates_label($task) : 'Ends ' . task_dates_label($task);
                         if (!empty($task['task_due_at'])) $meta[] = 'Due ' . substr((string)$task['task_due_at'], 11, 5);
                         $meta[] = $task['task_frequency'] === 'Weekly' ? 'Weekly priority' : 'Daily action';
                         if ($personId !== $uid || (int)$task['assigned_to'] !== $uid) $meta[] = 'Assigned to ' . $task['assignee_name'];
@@ -1039,7 +1065,7 @@ if (!$schemaReady): ?>
     <?php foreach ($rules as $rule): $ended = !empty($rule['recurrence_end_date']) && $rule['recurrence_end_date'] < $today; ?>
         <div class="task-rule-row">
             <div>
-                <strong><?= $escape($rule['title']) ?></strong> <?php if ($ended): ?><span class="badge badge-secondary">Ended</span><?php endif; ?>
+                <strong><?= $escape($rule['title']) ?></strong> <?php if ($ended): ?><span class="badge badge-secondary">Ended</span><?php elseif (empty($rule['recurrence_end_date'])): ?><span class="badge badge-warning">Add an end date</span><?php endif; ?>
                 <div class="task-meta"><?= $escape(implode(' | ', array_filter([
                     $personId !== $uid ? 'Assigned to ' . $rule['assignee_name'] : null,
                     task_repeat_label($rule['recurrence_days']),
@@ -1082,7 +1108,8 @@ if (!$schemaReady): ?>
         <hr>
         <p id="sharedNote" style="margin:0 0 10px;color:var(--ink-400)">These settings apply to every task above.</p>
         <div class="task-form-grid">
-            <div class="form-group"><label for="taskDueDate" class="required" id="taskDueDateLabel">Date</label><input id="taskDueDate" type="date" name="due_date" class="form-control" required></div>
+            <div class="form-group"><label for="taskStart" class="required">Start date</label><input id="taskStart" type="date" name="start_date" class="form-control" required></div>
+            <div class="form-group"><label for="taskEnd" class="required" id="taskEndLabel">End date</label><input id="taskEnd" type="date" name="end_date" class="form-control" required></div>
             <div class="form-group"><label for="taskDueTime">Due time (optional)</label><input id="taskDueTime" type="time" name="due_time" class="form-control"></div>
             <div class="form-group"><label for="assignedTo">Assign to</label>
                 <select id="assignedTo" name="assigned_to" class="form-control" required>
@@ -1117,11 +1144,10 @@ if (!$schemaReady): ?>
                     <?php endforeach; ?>
                 </div>
             </fieldset>
-            <div class="form-group task-repeat-on task-hidden"><label for="recurrenceEnd">Repeat until (optional)</label><input id="recurrenceEnd" type="date" name="recurrence_end_date" class="form-control"></div>
             <div class="form-group task-repeat-on task-hidden"><label for="reminderTime">Daily reminder time (optional)</label><input id="reminderTime" type="time" name="reminder_time" class="form-control"></div>
             <div class="form-group task-repeat-off"><label for="reminderAt">Reminder (optional)</label><input id="reminderAt" type="datetime-local" name="reminder_at" class="form-control"></div>
         </div>
-        <p class="task-repeat-on task-hidden" style="margin:6px 0 0;color:var(--ink-400)">A repeating task is added to each matching day automatically, starting on the date above.</p>
+        <p class="task-repeat-on task-hidden" style="margin:6px 0 0;color:var(--ink-400)">A repeating task is added to each matching day from the start date until the end date. In the weekly plan it counts as one activity.</p>
     </div>
     <div class="task-modal-foot"><button type="button" class="btn btn-secondary" data-close-modal>Cancel</button><button type="submit" class="btn btn-primary" id="taskSubmit"><i class="fas fa-check"></i> Save</button></div>
     </form>
@@ -1149,7 +1175,7 @@ if (!$schemaReady): ?>
         <input type="hidden" name="return_query" value="<?= $escape($returnQueryString) ?>">
         <p id="moveTaskName" style="margin:0 0 12px;font-weight:700;color:var(--task-ink)"></p>
         <div class="task-form-grid">
-            <div class="form-group"><label for="moveDate" class="required">New date</label><input id="moveDate" type="date" name="new_date" class="form-control" required></div>
+            <div class="form-group"><label for="moveDate" class="required">New end date</label><input id="moveDate" type="date" name="new_date" class="form-control" required></div>
             <div class="form-group"><label for="moveTime">Time (optional)</label><input id="moveTime" type="time" name="new_time" class="form-control"></div>
         </div>
         <div class="task-repeat-days" style="margin-top:4px">
@@ -1241,8 +1267,8 @@ if (!$schemaReady): ?>
         <input type="hidden" name="action" value="import_monday">
         <p>Upload a Monday.com board export or any Excel/CSV task list (<strong>.xlsx, .xls or .csv</strong>, up to 15 MB). Upload the Monday.com export as it is.</p>
         <div class="alert alert-info">
-            <strong>All imported tasks are added for today.</strong> Dates in the sheet are not used for scheduling; each task keeps its sheet date in its details for reference.<br>
-            Tasks go to the matching staff member in the Person column, or to you if nobody matches. Rows marked as repeating repeat on the weekdays given, or every day.
+            <strong>All imported tasks are added for today.</strong> They start and end today; each task keeps its sheet date in its details for reference.<br>
+            Tasks go to the matching staff member in the Person column, or to you if nobody matches. Rows marked as repeating repeat on the weekdays given, or every day, until the Repeat Until date. Without that date, edit the task to add an end date.
         </div>
         <div class="form-group"><label for="mondayFile" class="required">File</label><input id="mondayFile" type="file" name="monday_file" class="form-control" accept=".xlsx,.xls,.csv" required></div>
         <small>Recognised columns: Task/Name, Person/Owner, Status, Notes/Description, KPI, KRA, Frequency, Recurring, Repeat On/Weekdays, Reminder Time. Board names, group titles and headings are skipped; subitems are imported as tasks.</small>
@@ -1261,10 +1287,10 @@ if (!$schemaReady): ?>
     const itemTemplate = document.getElementById('taskItemTemplate');
     const f = {
         action: document.getElementById('taskAction'), id: document.getElementById('taskId'),
-        date: document.getElementById('taskDueDate'), time: document.getElementById('taskDueTime'),
+        start: document.getElementById('taskStart'), end: document.getElementById('taskEnd'), time: document.getElementById('taskDueTime'),
         assignee: document.getElementById('assignedTo'), frequency: document.getElementById('taskFrequency'),
         kpi: document.getElementById('kpiRef'), status: document.getElementById('taskStatus'),
-        repeat: document.getElementById('taskRepeat'), end: document.getElementById('recurrenceEnd'),
+        repeat: document.getElementById('taskRepeat'),
         reminderAt: document.getElementById('reminderAt'), reminderTime: document.getElementById('reminderTime'),
     };
     const dayBoxes = Array.from(form.querySelectorAll('[name="recurrence_days[]"]'));
@@ -1326,16 +1352,25 @@ if (!$schemaReady): ?>
         form.querySelectorAll('.task-repeat-off').forEach(el => el.classList.toggle('task-hidden', repeating));
         form.querySelector('.task-repeat-days-field').classList.toggle('task-hidden', f.repeat.value !== 'custom');
         form.querySelector('.task-status-field').classList.toggle('task-hidden', repeating || f.action.value === 'create');
-        document.getElementById('taskDueDateLabel').textContent = repeating ? 'Starts on' : 'Date';
+        document.getElementById('taskEndLabel').textContent = repeating ? 'Repeats until' : 'End date';
     }
-    f.repeat.addEventListener('change', updateRepeat);
+    f.repeat.addEventListener('change', () => {
+        updateRepeat();
+        // Ask when the repeating stops; one day would not repeat.
+        if (f.repeat.value !== 'none' && f.end.value === f.start.value) f.end.value = '';
+        if (f.repeat.value === 'none' && !f.end.value) f.end.value = f.start.value;
+    });
+    f.start.addEventListener('change', () => {
+        f.end.min = f.start.value;
+        if (f.end.value && f.end.value < f.start.value) f.end.value = f.start.value;
+    });
 
     function openNew() {
         form.reset();
         items.innerHTML = '';
         addItem();
         f.action.value = 'create'; f.id.value = '';
-        f.date.value = today; f.assignee.value = me; f.repeat.value = 'none';
+        f.start.value = f.end.value = f.end.min = today; f.assignee.value = me; f.repeat.value = 'none';
         document.getElementById('taskModalTitle').textContent = 'Add tasks';
         document.getElementById('addTaskItem').hidden = false;
         document.getElementById('sharedNote').hidden = false;
@@ -1349,7 +1384,7 @@ if (!$schemaReady): ?>
         items.innerHTML = '';
         addItem(task.title, task.details);
         f.action.value = 'update'; f.id.value = task.task_id;
-        f.date.value = task.task_date || today; f.time.value = task.due_time || '';
+        f.start.value = f.end.min = task.start_date || today; f.end.value = task.end_date || ''; f.time.value = task.due_time || '';
         f.assignee.value = String(task.assigned_to || me);
         f.frequency.value = task.task_frequency || 'Daily';
         if (task.kpi_ref && !Array.from(f.kpi.options).some(o => o.value === task.kpi_ref)) f.kpi.add(new Option(task.kpi_label || 'Linked KPI', task.kpi_ref));
@@ -1357,7 +1392,6 @@ if (!$schemaReady): ?>
         f.status.value = task.status || 'Pending';
         f.repeat.value = task.is_recurring ? task.repeat : 'none';
         dayBoxes.forEach(box => box.checked = (task.recurrence_days || []).includes(Number(box.value)));
-        f.end.value = task.recurrence_end_date || '';
         f.reminderAt.value = task.reminder_at || '';
         f.reminderTime.value = task.reminder_time || '';
         document.getElementById('taskModalTitle').textContent = task.is_recurring ? 'Edit repeating task' : 'Edit task';

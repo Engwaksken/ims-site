@@ -455,9 +455,11 @@ if (!function_exists('task_import_monday_spreadsheet')) {
                     $note('Imported without a KPI link because "' . mb_substr($text('kpi'), 0, 60) . '" was not found for the assignee', $rowNumber);
                 }
 
-                // Sheet dates (Repeat Until, Reminder dates) are not used either; only a
-                // reminder time of day is kept, applied to today's task.
-                $endParsed = null;
+                // Repeat Until is used when it is a date from today on. Reminder dates are
+                // not used; only a reminder time of day is kept, applied to today's task.
+                $endParsed = $isRecurring ? task_import_parse_datetime($cell('end')) : null;
+                if ($endParsed && $endParsed[0]->format('Y-m-d') < $today->format('Y-m-d')) $endParsed = null;
+                if ($isRecurring && !$endParsed) $note('Repeats without an end date: edit the task to add one', $rowNumber);
                 $reminderClock = task_import_parse_time($cell('reminderTime'));
                 $reminderDateTime = $reminderClock !== null ? $due->setTime($reminderClock[0], $reminderClock[1]) : null;
 

@@ -1,6 +1,73 @@
 <?php
 declare(strict_types=1);
 
+/*
+| Task dates: task_date is the END date (one-day tasks have only that);
+| start_date is set when a task runs over several days. A repeating rule starts
+| on task_date and ends on recurrence_end_date. part_of marks the weekly plan's
+| share of a longer or repeating task (performance.php): it holds the week's
+| hours and results, and is not listed on My Tasks beside the task itself.
+*/
+
+/** Adds the columns above on first use; false when they are not there. */
+function task_dates_ready(mysqli $conn): bool
+{
+    static $ready = null;
+    if ($ready !== null) {
+        return $ready;
+    }
+    try {
+        foreach (['start_date' => 'DATE NULL', 'part_of' => 'INT UNSIGNED NULL'] as $column => $definition) {
+            $found = $conn->query("SHOW COLUMNS FROM employee_tasks LIKE '$column'");
+            if (!$found || ($found->num_rows === 0 && !$conn->query("ALTER TABLE employee_tasks ADD COLUMN $column $definition"))) {
+                return $ready = false;
+            }
+            if ($column === 'part_of' && $found->num_rows === 0) {
+                $conn->query('CREATE INDEX idx_employee_tasks_part_of ON employee_tasks (part_of)');
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('task_dates_ready: ' . $e->getMessage());
+        return $ready = false;
+    }
+    return $ready = true;
+}
+
+/** SQL for the first day of task t. */
+function task_start_sql(mysqli $conn): string
+{
+    return task_dates_ready($conn) ? 'COALESCE(t.start_date, t.task_date)' : 't.task_date';
+}
+
+/** SQL that leaves out the weekly shares of tasks that are listed themselves. */
+function task_listed_sql(mysqli $conn): string
+{
+    return task_dates_ready($conn) ? ' AND t.part_of IS NULL' : '';
+}
+
+/**
+ * SQL for "still to be done": work in a weekly report that was sent is reported,
+ * so it is not overdue. It can be carried over into the next weekly plan.
+ */
+function task_unreported_sql(mysqli $conn): string
+{
+    static $sql = null;
+    if ($sql === null) {
+        $column = $conn->query("SHOW COLUMNS FROM employee_tasks LIKE 'pm_week_id'");
+        $table = $conn->query("SHOW TABLES LIKE 'pm_weeks'");
+        $sql = $column && $column->num_rows && $table && $table->num_rows
+            ? " AND NOT EXISTS (SELECT 1 FROM pm_weeks rw WHERE rw.week_id = t.pm_week_id AND rw.status IN ('Submitted', 'Approved'))" : '';
+    }
+    return $sql;
+}
+
+/** "Mon 4 Jan" or "Mon 4 Jan to Fri 8 Jan". */
+function task_dates_label(array $task): string
+{
+    $end = date('D j M', (int)strtotime((string)$task['task_date']));
+    return !empty($task['start_date']) && $task['start_date'] < $task['task_date'] ? date('D j M', (int)strtotime((string)$task['start_date'])) . ' to ' . $end : $end;
+}
+
 if (!function_exists('task_generate_recurring_occurrences')) {
     /** Create today's occurrences for every matching recurring rule, exactly once. */
     function task_generate_recurring_occurrences(mysqli $conn, ?string $date = null): int
