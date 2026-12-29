@@ -319,6 +319,18 @@ function wfm_items(mysqli $conn, int $uid): array
         }
     }
 
+    // Organization figures that need a second person.
+    if (isset($tables['pm_figure_checks']) && wfm_rows($conn, "SELECT 1 FROM pm_figure_checks WHERE state = 'Waiting'")) {
+        require_once __DIR__ . '/org-dashboards.php';
+        foreach (OD_TABS as $tab => [$label, $icon]) {
+            foreach (od_can_check($tab) ? array_slice(od_waiting($conn, $tab), 0, WFM_LIMIT) : [] as $r) {
+                if ((int)$r['entered_by'] !== $uid) {
+                    $add('Organization figures', $icon, "$label entry to check", [$from($r['entered_name'])], $r['entered_at'], null, "organization-figures?tab=$tab", 'Check');
+                }
+            }
+        }
+    }
+
     // Applicant decision communications: approvals, release, returned drafts.
     if (isset($tables['app_comm_batches'])) {
         try {

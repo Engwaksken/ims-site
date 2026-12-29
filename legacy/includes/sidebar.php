@@ -39,6 +39,7 @@ if (isset($conn) && $conn instanceof mysqli) {
     require_once __DIR__ . '/area-roles.php';
     ims_apply_area_roles($conn);
     ims_apply_enquiries_access($conn);
+    ims_apply_figure_owners($conn);
     require_once __DIR__ . '/kpi-privacy.php';
     board_chair_seed($conn);
     board_chair_seed_planning($conn);

@@ -265,3 +265,38 @@ function ims_apply_enquiries_access(mysqli $conn): void
         error_log('ims_apply_enquiries_access: ' . $x->getMessage());
     }
 }
+
+/**
+ * Organization figures (org-dashboards.php): the people who own a figure enter it, and
+ * the Administrator (IT) and Executive Director roles no longer do. Applied once;
+ * Role Permissions stays in control afterwards.
+ */
+function ims_apply_figure_owners(mysqli $conn): void
+{
+    $key = 'organization-figure-owners@2026-12-29';
+    try {
+        $check = $conn->query("SELECT 1 FROM menu_relocations_applied WHERE relocation_key = '$key'");
+        if (!$check || $check->fetch_row()) {
+            return;
+        }
+        require_once __DIR__ . '/roles.php';
+        require_once __DIR__ . '/permissions.php';
+        if (!ims_perm_ensure_tables($conn)) {
+            return;
+        }
+        $take = $conn->prepare('DELETE FROM ims_role_permissions WHERE perm_key = ? AND role_name = ?');
+        $defaults = $conn->prepare('UPDATE ims_permissions SET default_roles = ? WHERE perm_key = ?'); // used by "reset to defaults"
+        foreach (['performance.funding_edit' => ['Program Director'], 'performance.risks_edit' => ['Operations/Admin'], 'performance.finance_edit' => ['Finance', 'Accountant']] as $permission => $owners) {
+            [$json, $perm] = [json_encode($owners, JSON_UNESCAPED_SLASHES), ims_action_key($permission)];
+            $defaults->bind_param('ss', $json, $perm);
+            $defaults->execute();
+            foreach (ims_perm_default_grantees($conn, ['Administrator', 'Executive Director']) as $role) {
+                $take->bind_param('ss', $perm, $role);
+                $take->execute();
+            }
+        }
+        $conn->query("INSERT IGNORE INTO menu_relocations_applied (relocation_key) VALUES ('$key')");
+    } catch (Throwable $x) {
+        error_log('ims_apply_figure_owners: ' . $x->getMessage());
+    }
+}
