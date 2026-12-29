@@ -185,7 +185,7 @@ if (empty($tenure_text)) {
 }
 </style>
 
-<div class="page-stack">
+<div class="page-stack" data-tab-group="employee-<?php echo (int)$employee['employee_id']; ?>">
 <div class="page-hero">
     <div>
         <h1><i class="fas fa-id-badge" aria-hidden="true"></i> <?php echo htmlspecialchars($employee['full_name']); ?></h1>
@@ -252,7 +252,7 @@ if (empty($tenure_text)) {
 </div>
 
 <!-- Personal Information -->
-<div class="card">
+<div class="card" data-tab-name="Personal Information">
     <div class="card-header"><h3><i class="fas fa-user" aria-hidden="true"></i> Personal Information</h3></div>
     <div class="card-body">
         <div class="pv-grid">
@@ -310,7 +310,7 @@ if (empty($tenure_text)) {
 </div>
 
 <!-- Supervisor/Manager -->
-<div class="card">
+<div class="card" data-tab-name="Reporting To">
     <div class="card-header"><h3><i class="fas fa-user-tie" aria-hidden="true"></i> Reporting To</h3></div>
     <div class="card-body">
         <div class="pv-grid">
@@ -335,7 +335,7 @@ if (empty($tenure_text)) {
 </div>
 
 <!-- Contact Information -->
-<div class="card">
+<div class="card" data-tab-name="Contact Information">
     <div class="card-header"><h3><i class="fas fa-address-book" aria-hidden="true"></i> Contact Information</h3></div>
     <div class="card-body">
         <div class="pv-grid">
@@ -371,7 +371,7 @@ if (empty($tenure_text)) {
 </div>
 
 <!-- Emergency Contact -->
-<div class="card">
+<div class="card" data-tab-name="Emergency Contact">
     <div class="card-header"><h3><i class="fas fa-phone-alt" aria-hidden="true"></i> Emergency Contact</h3></div>
     <div class="card-body">
         <div class="pv-grid">
@@ -404,7 +404,7 @@ if (empty($tenure_text)) {
 </div>
 
 <!-- Official Details -->
-<div class="card">
+<div class="card" data-tab-name="Official Details">
     <div class="card-header"><h3><i class="fas fa-id-card" aria-hidden="true"></i> Official Details</h3></div>
     <div class="card-body">
         <div class="pv-grid">
@@ -428,6 +428,9 @@ if (empty($tenure_text)) {
             <?php endif; ?>
         </div>
 
+        <?php if (!$employee['nin'] && !$employee['ura_tin_number'] && !$employee['nssf_number'] && !$employee['bank_details']): ?>
+        <div class="empty-state"><i class="fas fa-id-card" aria-hidden="true"></i><p>No official details added yet.</p></div>
+        <?php endif; ?>
         <?php if ($employee['bank_details']): ?>
         <div class="pv-item">
             <div class="pv-label">Bank Details</div>
@@ -438,7 +441,7 @@ if (empty($tenure_text)) {
 </div>
 
 <!-- Documents -->
-<div class="card">
+<div class="card" data-tab-name="Documents">
     <div class="card-header"><h3><i class="fas fa-folder-open" aria-hidden="true"></i> Documents</h3></div>
     <div class="card-body">
         <div class="pv-docs">
@@ -474,11 +477,14 @@ if (empty($tenure_text)) {
             endforeach;
             ?>
         </div>
+        <?php if (!array_filter(array_column($documents, 'path'))): ?>
+        <div class="empty-state"><i class="fas fa-folder-open" aria-hidden="true"></i><p>No documents uploaded yet.</p></div>
+        <?php endif; ?>
     </div>
 </div>
 
 <!-- Certification -->
-<div class="card">
+<div class="card" data-tab-name="Certification">
     <div class="card-header"><h3><i class="fas fa-signature" aria-hidden="true"></i> Certification</h3></div>
     <div class="card-body">
         <div class="alert alert-info">
@@ -583,4 +589,5 @@ function shareProfile() {
 }
 </script>
 
+<?php include 'includes/page-tabs.php'; ?>
 <?php include 'includes/footer.php'; ?>
