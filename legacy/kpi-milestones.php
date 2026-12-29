@@ -68,17 +68,17 @@ include 'includes/header.php';
 ?>
 <link rel="stylesheet" href="css/hr.css">
 <link rel="stylesheet" href="css/performance.css">
-<div class="page-stack">
+<div class="page-stack" data-tab-group="milestones-<?= $id ?>"<?= $oldChange ? ' data-tab-open="Ask for a change"' : ($oldMonths ? ' data-tab-open="Milestones"' : '') ?>>
     <div class="page-hero"><div><h1><i class="fas fa-bullseye" aria-hidden="true"></i> <?= $e($kpi['kpi_title']) ?></h1><p><?= $e($kpi['owner_name']) ?>, <?= (int)$kpi['fiscal_year'] ?>. Target <?= $e(pm_num($kpi['target_value']) . ' ' . $kpi['unit_of_measure']) ?>, weight <?= $e(pm_num($kpi['weight_percentage'])) ?>%.</p></div>
         <div class="hero-actions"><a class="btn" href="view-kpi?id=<?= $id ?>">KPI details</a><a class="btn" href="<?= $own ? 'my-kpis' : (kpi_is_private($conn, (int)$kpi['user_id']) ? 'board-kpis' : 'team-performance') ?>"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back</a></div></div>
 
     <?php if ($pending): ?><div class="alert alert-info" data-persist>A change to this KPI is waiting for a decision.&nbsp;<a href="plans?view=changes#change-<?= (int)$pending['change_id'] ?>">Open it</a></div><?php endif; ?>
 
-    <div class="hr-grid-2">
+    <div class="hr-grid-2" data-tab-name="Milestones">
         <div class="card"><div class="card-header"><h3><i class="fas fa-calendar-days" aria-hidden="true"></i> Monthly milestones</h3></div><div class="card-body">
             <?php if ($editMonths): ?><p class="hr-muted"><?= $mode === 'sum' ? 'Split each quarter target over its months.' : 'This KPI aims for the same rate all year, so each month has its own rate.' ?><?= $kpi['status'] === 'Approved' ? ' Months you set for the first time are saved at once. Changing a month already set goes to your supervisor.' : '' ?></p><?php endif; ?>
             <form method="POST" action="kpi-milestones"><?= csrf_field() ?><input type="hidden" name="action" value="milestones"><input type="hidden" name="kpi_id" value="<?= $id ?>">
-                <div class="pm-months"><?php foreach ([1, 2, 3, 4] as $q): ?><fieldset><legend>Q<?= $q ?>, target <?= $e(pm_num($kpi["q{$q}_target"])) ?></legend>
+                <div class="pm-months" data-tab-group="milestone-quarters-<?= $id ?>" data-tab-default="Quarter <?= (int)$kpi['fiscal_year'] === (int)date('Y') ? (int)ceil((int)date('n') / 3) : 1 ?>"><?php foreach ([1, 2, 3, 4] as $q): ?><fieldset data-tab-name="Quarter <?= $q ?>"><legend>Q<?= $q ?>, target <?= $e(pm_num($kpi["q{$q}_target"])) ?></legend>
                     <?php for ($m = $q * 3 - 2; $m <= $q * 3; $m++): $t = $oldMonths['target'][$m] ?? $months[$m]['target'] ?? ''; $d = $oldMonths['deliverable'][$m] ?? $months[$m]['deliverable'] ?? ''; ?>
                         <div class="form-group"><label for="m<?= $m ?>"><?= PM_MONTHS[$m] ?><?php if (isset($byMonth[$m])): ?>: <?= $e(pm_num($byMonth[$m])) ?> reached<?php endif; ?></label>
                         <?php if ($editMonths): ?><input id="m<?= $m ?>" name="target[<?= $m ?>]" class="form-control" inputmode="decimal" placeholder="Target" value="<?= $e($t) ?>"><input name="deliverable[<?= $m ?>]" class="form-control" maxlength="500" placeholder="Deliverable" aria-label="<?= PM_MONTHS[$m] ?> deliverable" value="<?= $e($d) ?>" style="margin-top:6px">
@@ -97,7 +97,7 @@ include 'includes/header.php';
         </div>
     </div>
 
-    <div class="card"><div class="card-header"><h3><i class="fas fa-list-check" aria-hidden="true"></i> Approved results</h3></div><div class="card-body">
+    <div class="card" data-tab-name="Results"><div class="card-header"><h3><i class="fas fa-list-check" aria-hidden="true"></i> Approved results</h3></div><div class="card-body">
         <?php if (!$results): ?><div class="empty-state"><i class="fas fa-list-check" aria-hidden="true"></i><p>Results appear here when weekly reports are approved.</p></div><?php else: ?>
         <div class="table-responsive"><table class="table table-stack"><thead><tr><th>Date</th><th>Activity</th><th>Result</th><th>Note</th><th>Approved by</th></tr></thead><tbody><?php foreach (array_reverse($results) as $r): ?><tr>
             <td data-label="Date"><?= $e(pm_date($r['result_date'])) ?></td><td data-label="Activity"><?php if ($r['week_id']): ?><a href="weekly-plans?view=read&id=<?= (int)$r['week_id'] ?>"><?= $e($r['activity']) ?></a><?php else: ?><?= $e($r['activity']) ?><?php endif; ?></td>
@@ -105,7 +105,7 @@ include 'includes/header.php';
             <td data-label="Note"><?= $e($r['note'] ?: '-') ?></td><td data-label="Approved by"><?= $e($r['approver_name'] ?: '-') ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></div></div>
 
     <?php if ($own && $kpi['status'] === 'Approved' && !$pending): ?>
-    <details class="card pm-history"<?= $oldChange ? ' open' : '' ?>><summary>Ask for a change to this KPI</summary><div class="card-body"><form method="POST" action="kpi-milestones"><?= csrf_field() ?><input type="hidden" name="action" value="change"><input type="hidden" name="kpi_id" value="<?= $id ?>">
+    <div class="card" data-tab-name="Ask for a change"><div class="card-header"><h3><i class="fas fa-code-compare" aria-hidden="true"></i> Ask for a change to this KPI</h3></div><div class="card-body"><form method="POST" action="kpi-milestones"><?= csrf_field() ?><input type="hidden" name="action" value="change"><input type="hidden" name="kpi_id" value="<?= $id ?>">
         <div class="hr-form-grid">
             <div class="form-group is-wide"><label for="cT">KPI</label><input id="cT" name="kpi_title" class="form-control" maxlength="200" value="<?= $e($value('kpi_title')) ?>" required></div>
             <div class="form-group is-wide"><label for="cS">Supports</label><select id="cS" name="plan_item_id" class="form-control"><option value="">Not linked</option><?php foreach ($options as $o): ?><option value="<?= (int)$o['item_id'] ?>"<?= (int)$value('plan_item_id') === (int)$o['item_id'] ? ' selected' : '' ?>><?= $e(($o['kind'] === 'Objective' ? 'Strategic objective: ' : '') . pm_item_label($o) . ($o['unit'] !== '' ? ' (' . $o['unit'] . ')' : '')) ?></option><?php endforeach; ?></select></div>
@@ -113,9 +113,10 @@ include 'includes/header.php';
             <div class="form-group"><label for="cU">Measured in</label><input id="cU" name="unit_of_measure" class="form-control" maxlength="50" value="<?= $e($value('unit_of_measure')) ?>" required></div>
             <?php foreach (['target_value', 'weight_percentage', 'q1_target', 'q2_target', 'q3_target', 'q4_target'] as $f): ?><div class="form-group"><label for="c<?= $f ?>"><?= $e(PM_KPI_FIELDS[$f]) ?></label><input id="c<?= $f ?>" name="<?= $f ?>" class="form-control" inputmode="decimal" value="<?= $e($value($f)) ?>" required></div><?php endforeach; ?>
             <div class="form-group is-wide"><label for="cR" class="required">Why</label><textarea id="cR" name="reason" class="form-control" rows="2" maxlength="2000" required><?= $e($oldChange['reason'] ?? '') ?></textarea></div>
-        </div><button class="btn btn-primary">Send for approval</button></form></div></details>
+        </div><button class="btn btn-primary">Send for approval</button></form></div></div>
     <?php endif; ?>
 
-    <?php $log = pm_history($conn, 'kpi', $id); if ($log): ?><details class="card pm-history"><summary>Changes made</summary><div class="card-body"><ul class="pm-log"><?php foreach ($log as $l): ?><li><strong><?= $e($l['action']) ?></strong> by <?= $e($l['actor_name']) ?> <span class="hr-muted"><?= $e(pm_date($l['created_at'])) ?></span><div><?= $e($l['note']) ?></div></li><?php endforeach; ?></ul></div></details><?php endif; ?>
+    <?php $log = pm_history($conn, 'kpi', $id); if ($log): ?><div class="card" data-tab-name="History"><div class="card-header"><h3><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> Changes made</h3></div><div class="card-body"><ul class="pm-log"><?php foreach ($log as $l): ?><li><strong><?= $e($l['action']) ?></strong> by <?= $e($l['actor_name']) ?> <span class="hr-muted"><?= $e(pm_date($l['created_at'])) ?></span><div><?= $e($l['note']) ?></div></li><?php endforeach; ?></ul></div></div><?php endif; ?>
 </div>
+<?php include 'includes/page-tabs.php'; ?>
 <?php include 'includes/footer.php'; ?>

@@ -153,7 +153,6 @@ $json = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 .kpi-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
 .kpi-side { position: sticky; top: 84px; display: grid; gap: 16px; }
 .kpi-step { background: var(--surface-card); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 22px; }
-.kpi-step + .kpi-step { margin-top: 16px; }
 .kpi-step h3 { display: flex; align-items: center; gap: 10px; font-size: 17px; margin: 0 0 4px; }
 .kpi-step .step-num { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--brand-600); color: #fff; font-size: 14px; font-weight: 700; flex: none; }
 .kpi-step .step-lead { color: var(--ink-500, #64748b); margin: 0 0 16px 38px; font-size: 14px; }
@@ -173,6 +172,7 @@ $json = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 .kpi-quarters input[readonly] { background: var(--surface-hover); }
 .kpi-qcheck { margin-top: 12px; padding: 10px 12px; border-radius: var(--radius-sm); font-size: 14px; background: var(--surface-hover); }
 .kpi-qcheck.is-off { background: var(--amber-bg); border: 1px solid var(--amber-border); }
+#kpiFormError[hidden] { display: none; }
 .kpi-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 16px; }
 .kpi-budget-bar { height: 10px; border-radius: 999px; background: var(--surface-hover); overflow: hidden; display: flex; margin: 8px 0; }
 .kpi-budget-bar span { display: block; height: 100%; }
@@ -183,7 +183,7 @@ $json = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 .kpi-budget-list li { display: flex; justify-content: space-between; gap: 8px; }
 .kpi-budget-list li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kpi-tips { font-size: 13px; padding-left: 18px; margin: 6px 0 0; display: grid; gap: 4px; }
-@media (max-width: 980px) { .kpi-layout { grid-template-columns: 1fr; } .kpi-side { position: static; order: -1; } }
+@media (max-width: 980px) { .kpi-layout { grid-template-columns: 1fr; } .kpi-side { position: static; } }
 @media (max-width: 560px) { .kpi-quarters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kpi-step .step-lead { margin-left: 0; } }
 </style>
 
@@ -208,8 +208,9 @@ $json = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 
     <div class="kpi-layout">
     <div>
+        <div data-tab-group="kpi-form" data-tab-open="1. The result">
         <!-- Step 1 -->
-        <section class="kpi-step" aria-labelledby="step1">
+        <section class="kpi-step" data-tab-name="1. The result" aria-labelledby="step1">
             <h3 id="step1"><span class="step-num">1</span> What will you achieve?</h3>
             <p class="step-lead">One clear result you are responsible for this year. Start from an example if you like, then make it yours.</p>
 
@@ -292,10 +293,11 @@ $json = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                 <label for="kpi_description">Why it matters <span class="kpi-hint">(optional)</span></label>
                 <textarea id="kpi_description" name="kpi_description" class="form-control" rows="2" placeholder="Which project, programme or goal does this support?"><?php echo h($val('kpi_description')); ?></textarea>
             </div>
+            <div class="kpi-actions"><button type="button" class="btn btn-secondary" data-next="step2">Next step <i class="fas fa-arrow-right" aria-hidden="true"></i></button></div>
         </section>
 
         <!-- Step 2 -->
-        <section class="kpi-step" aria-labelledby="step2">
+        <section class="kpi-step" data-tab-name="2. How it is measured" aria-labelledby="step2">
             <h3 id="step2"><span class="step-num">2</span> How will it be measured?</h3>
             <p class="step-lead">Your reviewer needs to be able to check the result at the end of each quarter.</p>
 
@@ -325,10 +327,11 @@ $json = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                     <div class="kpi-hint" id="weightHint">How much this KPI counts towards your year. All your KPIs together make 100%.</div>
                 </div>
             </div>
+            <div class="kpi-actions"><button type="button" class="btn btn-secondary" data-next="step3">Next step <i class="fas fa-arrow-right" aria-hidden="true"></i></button></div>
         </section>
 
         <!-- Step 3 -->
-        <section class="kpi-step" aria-labelledby="step3">
+        <section class="kpi-step" data-tab-name="3. Quarterly targets" aria-labelledby="step3">
             <h3 id="step3"><span class="step-num">3</span> Quarterly targets</h3>
             <p class="step-lead">What you expect to reach each quarter. Choose how to split the year; we fill the numbers in for you.</p>
 
@@ -350,17 +353,17 @@ $json = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                 <?php endforeach; ?>
             </div>
             <div class="kpi-qcheck" id="qCheck" aria-live="polite"></div>
-
-            <div id="kpiFormError" class="alert alert-danger" role="alert" hidden style="margin-top:14px"></div>
-            <div class="kpi-actions">
-                <a href="my-kpis" class="btn btn-secondary">Cancel</a>
-                <button type="submit" name="save_draft" value="1" class="btn btn-secondary" formnovalidate><i class="fas fa-save" aria-hidden="true"></i> Save draft</button>
-                <?php if (!$editing_kpi): ?>
-                <button type="submit" name="save_and_new" value="1" class="btn btn-secondary" formnovalidate><i class="fas fa-plus" aria-hidden="true"></i> Save draft &amp; add another</button>
-                <?php endif; ?>
-                <button type="submit" name="submit_kpi" value="1" class="btn btn-primary"><i class="fas fa-paper-plane" aria-hidden="true"></i> Submit for review</button>
-            </div>
         </section>
+        </div>
+        <div id="kpiFormError" class="alert alert-danger" role="alert" data-persist hidden style="margin-top:14px"></div>
+        <div class="kpi-actions">
+            <a href="my-kpis" class="btn btn-secondary">Cancel</a>
+            <button type="submit" name="save_draft" value="1" class="btn btn-secondary" formnovalidate><i class="fas fa-save" aria-hidden="true"></i> Save draft</button>
+            <?php if (!$editing_kpi): ?>
+            <button type="submit" name="save_and_new" value="1" class="btn btn-secondary" formnovalidate><i class="fas fa-plus" aria-hidden="true"></i> Save draft &amp; add another</button>
+            <?php endif; ?>
+            <button type="submit" name="submit_kpi" value="1" class="btn btn-primary"><i class="fas fa-paper-plane" aria-hidden="true"></i> Submit for review</button>
+        </div>
     </div>
 
     <aside class="kpi-side" aria-label="Your KPI plan">
@@ -475,6 +478,12 @@ $json = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         box.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
+    // The field may be on another step.
+    function go(el) { imsRevealTab(el); el.focus({ preventScroll: true }); }
+
+    form.querySelectorAll('[data-next]').forEach(function (btn) {
+        btn.addEventListener('click', function () { imsRevealTab($(btn.dataset.next)); form.scrollIntoView({ block: 'start' }); });
+    });
     form.querySelectorAll('[data-example]').forEach(function (btn) {
         btn.addEventListener('click', function () {
             var ex = examples[btn.dataset.example];
@@ -511,20 +520,21 @@ $json = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         $('kpiFormError').hidden = true;
         var submitter = e.submitter || {};
         if (submitter.formNoValidate) {
-            if (!$('kpi_title').value.trim()) { e.preventDefault(); showError('Give the KPI a name before saving the draft.'); $('kpi_title').focus(); }
-            else if (!$('category_id').value) { e.preventDefault(); showError('Choose a category before saving the draft.'); $('category_id').focus(); }
+            if (!$('kpi_title').value.trim()) { e.preventDefault(); showError('Give the KPI a name before saving the draft.'); go($('kpi_title')); }
+            else if (!$('category_id').value) { e.preventDefault(); showError('Choose a category before saving the draft.'); go($('category_id')); }
             return;
         }
         var invalid = Array.prototype.find.call(form.elements, function (f) { return f.willValidate && !f.checkValidity(); });
         if (invalid) { e.preventDefault(); invalid.reportValidity(); invalid.focus(); return; }
-        if (num($('target_value')) <= 0) { e.preventDefault(); showError('The target for the year must be more than 0.'); $('target_value').focus(); return; }
+        if (num($('target_value')) <= 0) { e.preventDefault(); showError('The target for the year must be more than 0.'); go($('target_value')); return; }
         var list = others[$('fiscal_year').value] || [];
         var after = list.reduce(function (s, k) { return s + k.weight; }, 0) + num($('weight_percentage'));
-        if (after > 100.01) { e.preventDefault(); showError('Your KPI weights for ' + $('fiscal_year').value + ' would add up to ' + fmt(after) + '%. Lower this weight (or another KPI\'s) so the total is not more than 100%.'); $('weight_percentage').focus(); }
+        if (after > 100.01) { e.preventDefault(); showError('Your KPI weights for ' + $('fiscal_year').value + ' would add up to ' + fmt(after) + '%. Lower this weight (or another KPI\'s) so the total is not more than 100%.'); go($('weight_percentage')); }
     });
 
     splitQuarters(); checkQuarters(); budget(); showCategoryHelp();
 })();
 </script>
 
+<?php include 'includes/page-tabs.php'; ?>
 <?php include 'includes/footer.php'; ?>

@@ -176,7 +176,7 @@ function wp_activity(array $t, string $n, string $mode, bool $planLocked, array 
 <link rel="stylesheet" href="css/performance.css">
 <script src="js/hr-ui.js"></script>
 
-<div class="page-stack">
+<div class="page-stack" data-tab-group="week-<?= $view ?><?= $view === 'read' ? '-' . (int)$w['week_id'] : '' ?>">
     <div class="page-hero">
         <div>
             <h1><i class="fas fa-calendar-week" aria-hidden="true"></i> Weekly Plans and Reports</h1>
@@ -201,8 +201,9 @@ function wp_activity(array $t, string $n, string $mode, bool $planLocked, array 
                 <?php if ($targets): ?><div class="alert alert-info" data-persist><div><strong>Your milestones for <?= PM_MONTHS[$month] ?></strong><?php foreach ($targets as $t): ?><div><?= $e($t) ?></div><?php endforeach; ?></div></div><?php endif; ?>
             <?php endif; ?>
 
-            <form method="POST" action="weekly-plans" enctype="multipart/form-data" id="weekForm">
+            <form method="POST" action="weekly-plans" enctype="multipart/form-data" id="weekForm" data-tab-group="week-form"<?= $old ? ' data-tab-open="Activities"' : '' ?>>
                 <?= csrf_field() ?><input type="hidden" name="action" value="save"><input type="hidden" name="mode" value="<?= $mode ?>"><input type="hidden" name="week" value="<?= $monday ?>">
+                <div data-tab-name="Activities">
                 <div id="activities"><?php foreach ($tasks as $n => $t) { wp_activity($t, (string)$n, $mode, $planLocked, $kpis, $monday); } ?></div>
                 <p><button type="button" class="btn btn-sm" id="addActivity"><i class="fas fa-plus" aria-hidden="true"></i> <?= $planLocked ? 'Add unplanned activity' : 'Add activity' ?></button></p>
 
@@ -210,14 +211,17 @@ function wp_activity(array $t, string $n, string $mode, bool $planLocked, array 
                     <p class="form-hint">Tick tasks already on your list for this week, then save. They are not typed again.</p>
                     <?php foreach ($loose as $t): ?><label class="hr-check" style="display:flex"><input type="checkbox" name="include[]" value="<?= (int)$t['task_id'] ?>"> <?= $e($t['title']) ?> <span class="hr-muted"><?= $e(date('D j M', (int)strtotime((string)$t['task_date']))) ?></span></label><?php endforeach; ?>
                 </details><?php endif; ?>
+                </div>
 
                 <?php if ($mode === 'report'): ?>
+                <div data-tab-name="Challenges and evidence">
                 <div class="form-group"><label for="wCh">Challenges</label><textarea id="wCh" name="challenges" class="form-control" rows="2" maxlength="5000"><?= $e($w['challenges'] ?? '') ?></textarea></div>
                 <div class="form-group"><label for="wSo">Proposed solutions</label><textarea id="wSo" name="solutions" class="form-control" rows="2" maxlength="5000"><?= $e($w['solutions'] ?? '') ?></textarea></div>
                 <div class="form-group"><label for="wSu">Support needed</label><textarea id="wSu" name="support_needed" class="form-control" rows="2" maxlength="5000"><?= $e($w['support_needed'] ?? '') ?></textarea></div>
                 <div class="form-group"><label for="wEv">Evidence files</label>
                     <?php if ($files): ?><ul class="pm-files"><?php foreach ($files as $f): ?><li><a href="performance-evidence?id=<?= (int)$f['evidence_id'] ?>" target="_blank" rel="noopener"><?= $e($f['original_name']) ?></a> <button class="btn btn-sm" form="rmFile<?= (int)$f['evidence_id'] ?>">Remove</button></li><?php endforeach; ?></ul><?php endif; ?>
                     <input type="file" id="wEv" name="evidence[]" class="form-control" multiple><p class="form-hint">Photos, PDF or Office files, up to 20 MB each.</p></div>
+                </div>
                 <?php endif; ?>
 
                 <p class="hr-muted"><?= $supervisors ? 'Goes to ' . $e(implode(', ', $supervisors)) . '.' : 'You have no supervisor yet. You can save, and send once HR assigns one.' ?></p>
@@ -256,7 +260,7 @@ function wp_activity(array $t, string $n, string $mode, bool $planLocked, array 
     </script>
 
 <?php elseif ($view === 'read'): $own = (int)$w['user_id'] === $uid; $reported = in_array($w['status'], ['Submitted', 'Approved', 'Returned'], true); ?>
-    <div class="card">
+    <div class="card" data-tab-name="Report">
         <div class="card-header"><h3><?= $e($w['user_name']) ?>: <?= $e(pm_week_label((string)$w['week_start'])) ?></h3><?= pm_badge((string)$w['status']) ?></div>
         <div class="card-body">
             <p class="hr-muted"><?= $e(implode(' | ', array_filter([$w['department_name'], $w['supervisor_name'] ? 'Supervisor: ' . $w['supervisor_name'] : '', $w['planned_at'] ? 'Plan sent ' . date('j M, H:i', (int)strtotime((string)$w['planned_at'])) : 'No plan was sent', $w['submitted_at'] ? 'Report sent ' . date('j M, H:i', (int)strtotime((string)$w['submitted_at'])) : '']))) ?></p>
@@ -282,14 +286,14 @@ function wp_activity(array $t, string $n, string $mode, bool $planLocked, array 
         </div>
     </div>
     <?php if (pm_can_review_week($conn, $w, $uid) && in_array($w['status'], ['Submitted', 'Approved'], true)): $isReview = $w['status'] === 'Submitted'; ?>
-    <div class="card"><div class="card-header"><h3><i class="fas fa-clipboard-check" aria-hidden="true"></i> <?= $isReview ? 'Your review' : 'Correct an approved report' ?></h3></div><div class="card-body">
+    <div class="card" data-tab-name="<?= $isReview ? 'Your review' : 'Correct it' ?>"><div class="card-header"><h3><i class="fas fa-clipboard-check" aria-hidden="true"></i> <?= $isReview ? 'Your review' : 'Correct an approved report' ?></h3></div><div class="card-body">
         <form method="POST" action="weekly-plans"><?= csrf_field() ?><input type="hidden" name="action" value="<?= $isReview ? 'review' : 'reopen' ?>"><input type="hidden" name="week_id" value="<?= (int)$w['week_id'] ?>">
             <div class="form-group"><label for="rvC"><?= $isReview ? 'Comments (needed when you return it)' : 'Why it is reopened' ?></label><textarea id="rvC" name="comment" class="form-control" rows="3" maxlength="5000"<?= $isReview ? '' : ' required' ?>></textarea></div>
             <?php if ($isReview): ?><p class="form-hint">Approving adds the KPI results to <?= $e($w['user_name']) ?>'s KPIs.</p><div class="hr-inline"><button class="btn btn-primary" name="decision" value="Approved">Approve</button><button class="btn btn-danger" name="decision" value="Returned">Return for changes</button></div>
             <?php else: ?><p class="form-hint">Its results stop counting until the corrected report is approved. The earlier figures are kept in the record.</p><button class="btn">Reopen report</button><?php endif; ?>
         </form></div></div>
     <?php endif; ?>
-    <div class="card"><div class="card-header"><h3><i class="fas fa-comments" aria-hidden="true"></i> Comments and history</h3></div><div class="card-body">
+    <div class="card" data-tab-name="Comments and history"><div class="card-header"><h3><i class="fas fa-comments" aria-hidden="true"></i> Comments and history</h3></div><div class="card-body">
         <ul class="pm-log"><?php foreach (pm_history($conn, 'week', (int)$w['week_id']) as $l): ?><li><strong><?= $e($l['action']) ?></strong> by <?= $e($l['actor_name']) ?> <span class="hr-muted"><?= $e(date('j M Y, H:i', (int)strtotime((string)$l['created_at']))) ?></span><?php if ($l['note']): ?><div class="pm-text"><?= $e($l['note']) ?></div><?php endif; ?></li><?php endforeach; ?></ul>
         <form method="POST" action="weekly-plans" class="pm-decide"><?= csrf_field() ?><input type="hidden" name="action" value="comment"><input type="hidden" name="week_id" value="<?= (int)$w['week_id'] ?>"><input name="comment" class="form-control" maxlength="2000" required placeholder="Write a comment" aria-label="Comment"><button class="btn">Add comment</button></form>
     </div></div>
@@ -305,7 +309,7 @@ function wp_activity(array $t, string $n, string $mode, bool $planLocked, array 
     </div></div>
 
 <?php else: ?>
-    <div class="card"><div class="card-header"><h3><i class="fas fa-inbox" aria-hidden="true"></i> Waiting for your review</h3></div><div class="card-body">
+    <div class="card" data-tab-name="Waiting for your review"><div class="card-header"><h3><i class="fas fa-inbox" aria-hidden="true"></i> Waiting for your review</h3></div><div class="card-body">
         <?php if (!$waiting): ?><div class="empty-state"><i class="fas fa-inbox" aria-hidden="true"></i><p>No weekly reports are waiting for you.</p></div><?php else: ?>
         <div class="table-responsive"><table class="table table-stack"><thead><tr><th>Staff</th><th>Week</th><th>Sent</th><th>Actions</th></tr></thead><tbody><?php foreach ($waiting as $r): ?><tr>
             <td data-label="Staff"><strong><?= $e($r['user_name']) ?></strong></td><td data-label="Week"><?= $e(pm_week_label((string)$r['week_start'])) ?></td>
@@ -313,7 +317,7 @@ function wp_activity(array $t, string $n, string $mode, bool $planLocked, array 
             <td data-label="Actions"><a class="btn btn-sm btn-primary" href="weekly-plans?view=read&id=<?= (int)$r['week_id'] ?>">Review</a></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
     </div></div>
     <?php if (!kpi_is_board_chair()): ?>
-    <div class="card"><div class="card-header"><h3><i class="fas fa-users" aria-hidden="true"></i> Who has reported: <?= $e(pm_week_label($teamWeek)) ?></h3>
+    <div class="card" data-tab-name="Who has reported"><div class="card-header"><h3><i class="fas fa-users" aria-hidden="true"></i> Who has reported: <?= $e(pm_week_label($teamWeek)) ?></h3>
         <div class="pm-weeknav"><?php $scope = ($_GET['scope'] ?? '') === 'all' && pm_can_manage() ? '&scope=all' : ''; foreach (['-7 days' => 'Previous week', '+7 days' => 'Next week'] as $step => $label): ?><a class="btn btn-sm" href="weekly-plans?view=team<?= $scope ?>&week=<?= date('Y-m-d', (int)strtotime("$teamWeek $step")) ?>"><?= $label ?></a><?php endforeach; ?>
         <?php if (pm_can_manage()): ?><a class="btn btn-sm" href="weekly-plans?view=team&week=<?= $teamWeek ?><?= $scope ? '' : '&scope=all' ?>"><?= $scope ? 'My direct reports' : 'All staff who report weekly' ?></a><?php endif; ?></div></div>
         <div class="card-body"><?php if (!$people): ?><div class="empty-state"><i class="fas fa-users" aria-hidden="true"></i><p><?= $scope ? 'Weekly reporting has not started in any department. Choose departments under Team Performance, Setup.' : 'Nobody has you as supervisor yet.' ?></p></div><?php else: ?>
@@ -327,4 +331,5 @@ function wp_activity(array $t, string $n, string $mode, bool $planLocked, array 
     <?php endif; ?>
 <?php endif; ?>
 </div>
+<?php include 'includes/page-tabs.php'; ?>
 <?php include 'includes/footer.php'; ?>

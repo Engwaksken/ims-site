@@ -142,7 +142,7 @@ require_once __DIR__ . '/includes/event-summary.php'; // evs_stat_card()
 <link rel="stylesheet" href="css/performance.css">
 <script src="js/hr-ui.js"></script>
 
-<div class="page-stack">
+<div class="page-stack" data-tab-group="plans-<?= $plan ? (int)$plan['plan_id'] : $view ?>">
     <div class="page-hero">
         <div>
             <h1><i class="fas <?= $views[$view][1] ?>" aria-hidden="true"></i> <?= $e($plan ? $plan['title'] : $views[$view][0]) ?></h1>
@@ -173,22 +173,6 @@ require_once __DIR__ . '/includes/event-summary.php'; // evs_stat_card()
         <div class="alert alert-info">This plan is approved. A change you make here is sent to the approver first, and the old version is kept under Changes.</div>
     <?php endif; ?>
 
-    <?php if ($plan['status'] === 'Submitted' && pm_can_approve_plan((string)$plan['plan_type'])): ?>
-    <div class="card">
-        <div class="card-header"><h3><i class="fas fa-clipboard-check" aria-hidden="true"></i> Your decision</h3></div>
-        <div class="card-body">
-            <form method="POST" action="plans">
-                <?= csrf_field() ?><input type="hidden" name="action" value="decide"><input type="hidden" name="plan_id" value="<?= (int)$plan['plan_id'] ?>">
-                <div class="form-group"><label for="pmDecision">Comments (needed when you return the plan)</label><textarea id="pmDecision" name="comment" class="form-control" rows="3" maxlength="5000"></textarea></div>
-                <div class="hr-inline">
-                    <button class="btn btn-primary" name="decision" value="Approved"><i class="fas fa-check" aria-hidden="true"></i> Approve plan</button>
-                    <button class="btn btn-danger" name="decision" value="Returned"><i class="fas fa-rotate-left" aria-hidden="true"></i> Return for changes</button>
-                </div>
-            </form>
-        </div>
-    </div>
-    <?php endif; ?>
-
     <?php
     $overdue = count(array_filter($items, fn($i) => pm_is_overdue($i, $figures[(int)$i['item_id']]['pct'] ?? null)));
     $budgets = [];
@@ -207,7 +191,7 @@ require_once __DIR__ . '/includes/event-summary.php'; // evs_stat_card()
         <?php foreach ($budgets as $cur => $sum): ?><?= evs_stat_card('fa-coins', 'purple', 'Budget', number_format($sum), '', $cur) ?><?php endforeach; ?>
     </div>
 
-    <div class="card">
+    <div class="card" data-tab-name="Plan">
         <div class="card-header">
             <h3><i class="fas fa-list" aria-hidden="true"></i> <?= $strategic ? 'Goals, objectives and indicators' : 'Deliverables' ?></h3>
             <div class="hr-inline">
@@ -271,10 +255,26 @@ require_once __DIR__ . '/includes/event-summary.php'; // evs_stat_card()
         </div>
     </div>
 
+    <?php if ($plan['status'] === 'Submitted' && pm_can_approve_plan((string)$plan['plan_type'])): ?>
+    <div class="card" data-tab-name="Your decision">
+        <div class="card-header"><h3><i class="fas fa-clipboard-check" aria-hidden="true"></i> Your decision</h3></div>
+        <div class="card-body">
+            <form method="POST" action="plans">
+                <?= csrf_field() ?><input type="hidden" name="action" value="decide"><input type="hidden" name="plan_id" value="<?= (int)$plan['plan_id'] ?>">
+                <div class="form-group"><label for="pmDecision">Comments (needed when you return the plan)</label><textarea id="pmDecision" name="comment" class="form-control" rows="3" maxlength="5000"></textarea></div>
+                <div class="hr-inline">
+                    <button class="btn btn-primary" name="decision" value="Approved"><i class="fas fa-check" aria-hidden="true"></i> Approve plan</button>
+                    <button class="btn btn-danger" name="decision" value="Returned"><i class="fas fa-rotate-left" aria-hidden="true"></i> Return for changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <?php endif; ?>
+
     <?php $log = pm_history($conn, 'plan', (int)$plan['plan_id']); if ($log): ?>
-    <details class="card pm-history"><summary>History</summary><div class="card-body"><ul class="pm-log">
+    <div class="card" data-tab-name="History"><div class="card-header"><h3><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> History</h3></div><div class="card-body"><ul class="pm-log">
         <?php foreach ($log as $l): ?><li><strong><?= $e($l['action']) ?></strong> by <?= $e($l['actor_name'] ?: 'the system') ?> <span class="hr-muted"><?= $e(date('j M Y, H:i', (int)strtotime((string)$l['created_at']))) ?></span><?php if ($l['note']): ?><div><?= nl2br($e($l['note'])) ?></div><?php endif; ?></li><?php endforeach; ?>
-    </ul></div></details>
+    </ul></div></div>
     <?php endif; ?>
 
     <?php if ($editable): $staff = hr_staff_users($conn); ?>
@@ -361,7 +361,10 @@ require_once __DIR__ . '/includes/event-summary.php'; // evs_stat_card()
         <?php if (!$changes): ?>
             <div class="empty-state"><i class="fas fa-code-compare" aria-hidden="true"></i><p>No changes have been asked for.</p></div>
         <?php endif; ?>
-        <?php foreach ($changes as $c): $lines = pm_change_lines($conn, $c); ?>
+        <div data-tab-group="plan-changes">
+        <?php foreach (['Waiting' => true, 'Decided' => false] as $tab => $isPending): $some = array_filter($changes, fn($c) => ($c['status'] === 'Pending') === $isPending); if (!$some) { continue; } ?>
+        <div data-tab-name="<?= $tab ?>">
+        <?php foreach ($some as $c): $lines = pm_change_lines($conn, $c); ?>
             <article class="pm-change" id="change-<?= (int)$c['change_id'] ?>">
                 <header><div><strong><?= $e($c['subject_title']) ?></strong> <?= pm_badge((string)$c['status']) ?>
                     <div class="hr-muted"><?= $e(['edit' => 'Change', 'add' => 'New line', 'remove' => 'Removal'][$c['action']] ?? 'Change') ?> in <?= $e($c['plan_title'] ?: 'KPI') ?>, asked by <?= $e($c['requester_name']) ?> on <?= $e(pm_date($c['requested_at'])) ?></div></div></header>
@@ -379,10 +382,13 @@ require_once __DIR__ . '/includes/event-summary.php'; // evs_stat_card()
             </article>
         <?php endforeach; ?>
         </div>
+        <?php endforeach; ?>
+        </div>
+        </div>
     </div>
 
 <?php else: ?>
-    <div class="card">
+    <div class="card" data-tab-name="Plans">
         <div class="card-header"><h3><i class="fas <?= $views[$view][1] ?>" aria-hidden="true"></i> <?= $e($views[$view][0]) ?></h3>
             <form method="GET" action="plans" class="hr-inline"><input type="hidden" name="view" value="<?= $view ?>">
                 <select name="year" class="form-control" aria-label="Year" onchange="this.form.submit()"><?php for ($y = (int)date('Y') + 2; $y >= 2024; $y--): ?><option<?= $y === $year ? ' selected' : '' ?>><?= $y ?></option><?php endfor; ?></select></form>
@@ -406,7 +412,7 @@ require_once __DIR__ . '/includes/event-summary.php'; // evs_stat_card()
         </div>
     </div>
     <?php if ($creatable): ?>
-    <div class="card">
+    <div class="card" data-tab-name="Start a plan">
         <div class="card-header"><h3><i class="fas fa-plus" aria-hidden="true"></i> Start a plan</h3></div>
         <div class="card-body"><form method="POST" action="plans" class="pm-start"><?= csrf_field() ?><input type="hidden" name="action" value="create"><input type="hidden" name="plan_type" value="<?= $e($type) ?>">
             <?php if ($view === 'departmental'): ?><div class="form-group"><label for="nDept">Department</label><select id="nDept" name="department_id" class="form-control" required><?php foreach ($creatable as $d): ?><option value="<?= (int)$d['department_id'] ?>"><?= $e($d['department_name']) ?></option><?php endforeach; ?></select></div><?php endif; ?>
@@ -419,4 +425,5 @@ require_once __DIR__ . '/includes/event-summary.php'; // evs_stat_card()
     <?php endif; ?>
 <?php endif; ?>
 </div>
+<?php include 'includes/page-tabs.php'; ?>
 <?php include 'includes/footer.php'; ?>

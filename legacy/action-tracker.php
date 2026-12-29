@@ -89,7 +89,7 @@ $badge = fn(array $a) => ma_is_overdue($a) ? '<span class="badge badge-danger">O
 ?>
 <link rel="stylesheet" href="css/hr.css">
 <link rel="stylesheet" href="css/performance.css">
-<div class="page-stack">
+<div class="page-stack" data-tab-group="action-<?= (int)($one['action_id'] ?? 0) ?>">
     <div class="page-hero"><div><h1><i class="fas fa-list-check" aria-hidden="true"></i> Management Action Tracker</h1><p>Decisions, who carries them out, and by when.</p></div>
         <div class="hero-actions">
         <?php if ($one): ?><a class="btn" href="action-tracker"><i class="fas fa-arrow-left" aria-hidden="true"></i> All actions</a><?php else: ?>
@@ -99,7 +99,7 @@ $badge = fn(array $a) => ma_is_overdue($a) ? '<span class="badge badge-danger">O
         </div></div>
 
 <?php if ($one): ?>
-    <div class="card"><div class="card-header"><h3><?= $e($one['title']) ?></h3><?= $badge($one) ?></div><div class="card-body">
+    <div class="card" data-tab-name="Action"><div class="card-header"><h3><?= $e($one['title']) ?></h3><?= $badge($one) ?></div><div class="card-body">
         <p class="hr-muted">Owner: <?= $e($one['owner_name']) ?> | Due <?= $e(pm_date($one['due_date'])) ?><?= $one['due_date'] !== $one['first_due_date'] ? ' (first deadline ' . $e(pm_date($one['first_due_date'])) . ')' : '' ?> | Priority: <?= $e($one['priority']) ?> | Recorded by <?= $e($one['creator_name']) ?></p>
         <?php if ($one['meeting'] || $one['decided_on']): ?><p><strong>Decided:</strong> <?= $e(trim($one['meeting'] . ($one['decided_on'] ? ', ' . pm_date($one['decided_on']) : ''), ', ')) ?></p><?php endif; ?>
         <?php if ($one['plan_item_id']): ?><p><strong>Supports:</strong> <?= $e(trim($one['item_code'] . ' ' . $one['item_title'])) ?></p><?php endif; ?>
@@ -110,7 +110,7 @@ $badge = fn(array $a) => ma_is_overdue($a) ? '<span class="badge badge-danger">O
             <div class="form-group pm-grow"><label for="maNote" class="required">What has been done</label><input id="maNote" name="note" class="form-control" maxlength="2000" required></div>
             <button class="btn btn-primary">Save</button></form>
         <?php endif; ?></div></div>
-    <div class="card"><div class="card-header"><h3><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> History</h3></div><div class="card-body"><ul class="pm-log">
+    <div class="card" data-tab-name="History"><div class="card-header"><h3><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> History</h3></div><div class="card-body"><ul class="pm-log">
         <?php foreach (pm_history($conn, 'action', (int)$one['action_id']) as $h): ?><li><strong><?= $e($h['action']) ?></strong> by <?= $e($h['actor_name']) ?> <span class="hr-muted"><?= $e(date('j M Y, H:i', (int)strtotime($h['created_at']))) ?></span><?= $h['note'] ? '<div class="pm-text">' . $e($h['note']) . '</div>' : '' ?></li><?php endforeach; ?></ul></div></div>
 <?php else: ?>
     <div class="stats-grid"><?= evs_stat_card('fa-list-check', 'blue', 'Open', count($all)) ?><?= evs_stat_card('fa-clock', 'red', 'Overdue', count(array_filter($all, 'ma_is_overdue'))) ?><?= evs_stat_card('fa-calendar-day', 'amber', 'Due in 7 days', count(array_filter($all, fn($a) => !ma_is_overdue($a) && $a['due_date'] <= date('Y-m-d', strtotime('+7 days'))))) ?><?= evs_stat_card('fa-user', 'primary', 'Mine', count(array_filter($all, fn($a) => (int)$a['owner_id'] === $uid))) ?></div>
@@ -142,4 +142,5 @@ $badge = fn(array $a) => ma_is_overdue($a) ? '<span class="badge badge-danger">O
     <?php if ($reopenForm): ?><script>window.addEventListener('load', () => openModal('maForm'));</script><?php endif; ?>
 <?php endif; ?>
 </div>
+<?php include 'includes/page-tabs.php'; ?>
 <?php include 'includes/footer.php'; ?>
