@@ -216,8 +216,12 @@
 
         var href = card.getAttribute('data-stat-href');
         if (href) {
-            makeClickable(card, function () { window.location.href = href; }, 'Show ' + norm(labelEl ? labelEl.textContent : '') );
+            makeClickable(card, function () {
+                if (href.charAt(0) === '#' && window.location.hash === href) window.dispatchEvent(new Event('hashchange')); // same place again
+                else window.location.href = href;
+            }, 'Show ' + norm(labelEl ? labelEl.textContent : '') );
             try {
+                if (href.charAt(0) === '#') return;
                 var target = new URL(href, window.location.href);
                 if (target.pathname === window.location.pathname && target.search === window.location.search) setActive(card);
             } catch (e) { /* ignore */ }

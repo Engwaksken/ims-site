@@ -394,6 +394,11 @@ $pie = ch_pie([['A', 1, CH_GOOD], ['B', 299, CH_BAD]], 'x', true);
 check(str_contains($pie, '>1%<') && str_contains($pie, '>99%<') && str_contains(ch_pie([['A', 3, CH_GOOD], ['B', 0, CH_BAD]], 'x'), '<circle') && ch_pie([['A', 0, CH_GOOD]], 'x') === '', 'pies with a tiny, a whole and no share');
 $names = array_filter(['Head Three', 'Staff Four', 'Staff Five', 'Hr Six', 'Manager Eight', 'Ed Two', 'Programs Work Plan'], fn($n) => str_contains($text, $n));
 check(!isset($board['executive']) && !$names && $board['goals'] !== [], 'the Board gets the goals, but no staff names or departments', $names);
+check(!array_filter(od_links($board), fn($l) => $l[0] !== '#') && !str_contains(implode('', array_column(od_charts($board, true), 1)), 'href'), 'Board figures stay on the dashboard, and the PDF has no links');
+$links = od_links($f);
+check($links['project.Needs attention'] === 'portfolio?health=Needs+attention' && $links['risk.High'] === 'organization-figures?tab=risks&level=High' && str_starts_with($links['kpi.waiting'], 'team-performance?scope=all'), 'figures lead to their lists', $links);
+as_user(2);
+check(od_links($f)['kpi.waiting'] === '#od-staff' && od_links($f)['actions.overdue'] === 'action-tracker?show=overdue', 'a page the reader cannot open is not linked');
 as_user(4);
 check(!od_can_see_executive() && !od_can_see_board(), 'staff open neither dashboard');
 

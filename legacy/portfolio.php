@@ -56,7 +56,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 | Data
 |--------------------------------------------------------------------------
 */
-$all = pf_portfolio($conn);
+$year = max(2024, min((int)date('Y') + 1, (int)($_GET['year'] ?? date('Y'))));
+$all = pf_portfolio($conn, $year);
 if (!$viewAll) {
     $all = array_filter($all, fn($it) => $it['lead_user_id'] === $uid);
 }
@@ -66,9 +67,10 @@ $filters = [
     'type' => in_array($_GET['type'] ?? '', ['Project', 'Program'], true) ? (string)$_GET['type'] : '',
     'health' => array_key_exists((string)($_GET['health'] ?? ''), PF_HEALTH) ? (string)$_GET['health'] : '',
     'lead' => (string)($_GET['lead'] ?? ''),
-    'show' => in_array($_GET['show'] ?? '', ['active', 'all'], true) ? (string)$_GET['show'] : 'active',
+    'show' => in_array($_GET['show'] ?? '', ['active', 'all', 'followups'], true) ? (string)$_GET['show'] : 'active',
 ];
 $items = array_filter($all, function ($it) use ($filters) {
+    if ($filters['show'] === 'followups' && ($it['health'] === 'Closed' || !$it['followups_open'])) return false;
     if ($filters['show'] === 'active' && $it['health'] === 'Closed' && $filters['health'] !== 'Closed') return false;
     if ($filters['type'] !== '' && $it['type'] !== $filters['type']) return false;
     if ($filters['health'] !== '' && $it['health'] !== $filters['health']) return false;
@@ -116,7 +118,7 @@ foreach ($all as $it) {
     }
 }
 asort($leadOptions);
-$returnQs = http_build_query(array_filter($filters, fn($v) => $v !== '' && $v !== 'active'));
+$returnQs = http_build_query(array_filter($filters, fn($v) => $v !== '' && $v !== 'active') + ($year === (int)date('Y') ? [] : ['year' => $year]));
 $today = date('Y-m-d');
 
 $bar = function (?float $pct, string $cls = ''): string {
@@ -201,7 +203,7 @@ include 'includes/header.php';
         <div class="stat-card" data-stat-href="portfolio?health=At+risk"><div class="stat-icon bg-red"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">At risk</span><span class="stat-value"><?= $stats['risk'] ?></span></div></div>
         <div class="stat-card" data-stat-href="portfolio?health=Needs+attention"><div class="stat-icon bg-amber"><i class="fas fa-eye" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Needs attention</span><span class="stat-value"><?= $stats['attention'] ?></span></div></div>
         <div class="stat-card" data-stat-href="portfolio?health=On+track"><div class="stat-icon bg-green"><i class="fas fa-circle-check" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">On track</span><span class="stat-value"><?= $stats['ontrack'] ?></span></div></div>
-        <div class="stat-card"><div class="stat-icon bg-blue"><i class="fas fa-list-check" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Open follow-ups</span><span class="stat-value"><?= $stats['followups'] ?></span></div></div>
+        <div class="stat-card" data-stat-href="portfolio?show=followups"><div class="stat-icon bg-blue"><i class="fas fa-list-check" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Open follow-ups</span><span class="stat-value"><?= $stats['followups'] ?></span></div></div>
         <?php if ($viewAll): ?><div class="stat-card" data-stat-href="portfolio?lead=none"><div class="stat-icon bg-slate"><i class="fas fa-user-slash" aria-hidden="true"></i></div><div class="stat-info"><span class="stat-label">Without a lead</span><span class="stat-value"><?= $stats['nolead'] ?></span></div></div><?php endif; ?>
     </div>
 
@@ -219,7 +221,8 @@ include 'includes/header.php';
                     <select id="pfLead" name="lead" class="form-control"><option value="">Any lead</option><option value="none"<?= $filters['lead'] === 'none' ? ' selected' : '' ?>>No lead yet</option><?php foreach ($leadOptions as $lid => $lname): ?><option value="<?= (int)$lid ?>"<?= $filters['lead'] === (string)$lid ? ' selected' : '' ?>><?= $e($lname) ?></option><?php endforeach; ?></select>
                     <?php endif; ?>
                     <label class="sr-only" for="pfShow">Show</label>
-                    <select id="pfShow" name="show" class="form-control"><option value="active">Active only</option><option value="all"<?= $filters['show'] === 'all' ? ' selected' : '' ?>>Include completed</option></select>
+                    <select id="pfShow" name="show" class="form-control"><option value="active">Active only</option><option value="all"<?= $filters['show'] === 'all' ? ' selected' : '' ?>>Include completed</option><option value="followups"<?= $filters['show'] === 'followups' ? ' selected' : '' ?>>With open follow-ups</option></select>
+                    <?php if ($year !== (int)date('Y')): ?><input type="hidden" name="year" value="<?= $year ?>"><span class="hr-muted">Against the workplans of <?= $year ?></span><?php endif; ?>
                     <button class="btn btn-secondary">Filter</button>
                     <?php if ($returnQs !== ''): ?><a href="portfolio" class="btn btn-link">Clear</a><?php endif; ?>
                 </div>

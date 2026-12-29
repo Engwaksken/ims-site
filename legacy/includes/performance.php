@@ -976,6 +976,12 @@ function pm_plan_pct(array $items, array $figures): ?float
     return $weights > 0 ? round(array_sum(array_map(fn($i) => min(100.0, (float)($figures[(int)$i['item_id']]['pct'] ?? 0)) * (float)$i['weight'], $top)) / $weights, 1) : null;
 }
 
+/** Above a list that shows only part of what it holds. */
+function pm_showing(string $what, int $n, string $all): string
+{
+    return '<p class="pm-showing"><span>Showing ' . hr_h($what) . ': <strong>' . $n . '</strong></span><a href="' . hr_h($all) . '">Show all</a></p>';
+}
+
 function pm_is_overdue(array $item, ?float $pct): bool
 {
     return $item['due_date'] && $item['due_date'] < date('Y-m-d') && ($pct ?? 0) < 100;

@@ -175,7 +175,7 @@ function wp_activity(array $t, string $n, string $mode, bool $planLocked, array 
 }
 ?>
 <link rel="stylesheet" href="css/hr.css">
-<link rel="stylesheet" href="css/performance.css">
+<link rel="stylesheet" href="css/performance.css?v=2">
 <script src="js/hr-ui.js"></script>
 
 <div class="page-stack" data-tab-group="week-<?= $view ?><?= $view === 'read' ? '-' . (int)$w['week_id'] : '' ?>">
@@ -319,7 +319,7 @@ function wp_activity(array $t, string $n, string $mode, bool $planLocked, array 
             <td data-label="Actions"><a class="btn btn-sm btn-primary" href="weekly-plans?view=read&id=<?= (int)$r['week_id'] ?>">Review</a></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
     </div></div>
     <?php if (!kpi_is_board_chair()): ?>
-    <div class="card" data-tab-name="Who has reported"><div class="card-header"><h3><i class="fas fa-users" aria-hidden="true"></i> Who has reported: <?= $e(pm_week_label($teamWeek)) ?></h3>
+    <div class="card" data-tab-name="Who has reported"><div class="card-header"><h3 id="who-reported"><i class="fas fa-users" aria-hidden="true"></i> Who has reported: <?= $e(pm_week_label($teamWeek)) ?></h3>
         <div class="pm-weeknav"><?php $scope = ($_GET['scope'] ?? '') === 'all' && pm_can_manage() ? '&scope=all' : ''; foreach (['-7 days' => 'Previous week', '+7 days' => 'Next week'] as $step => $label): ?><a class="btn btn-sm" href="weekly-plans?view=team<?= $scope ?>&week=<?= date('Y-m-d', (int)strtotime("$teamWeek $step")) ?>"><?= $label ?></a><?php endforeach; ?>
         <?php if (pm_can_manage()): ?><a class="btn btn-sm" href="weekly-plans?view=team&week=<?= $teamWeek ?><?= $scope ? '' : '&scope=all' ?>"><?= $scope ? 'My direct reports' : 'All staff who report weekly' ?></a><?php endif; ?></div></div>
         <div class="card-body"><?php if (!$people): ?><div class="empty-state"><i class="fas fa-users" aria-hidden="true"></i><p><?= $scope ? 'Weekly reporting has not started in any department. Choose departments under Team Performance, Setup.' : 'Nobody has you as supervisor yet.' ?></p></div><?php else: ?>

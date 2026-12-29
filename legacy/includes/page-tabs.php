@@ -117,6 +117,12 @@ document.querySelectorAll('[data-page-tabs]').forEach(function (shell) {
     // The browser cannot point at a field on a hidden tab.
     document.addEventListener('invalid', function (ev) { reveal(ev.target); }, true);
     window.addEventListener('hashchange', fromHash);
+    // Links inside the page are scrolled to by main.js: open the tab before that.
+    document.addEventListener('click', function (ev) {
+        const link = ev.target.closest('a[href^="#"]');
+        const el = link && document.getElementById(link.getAttribute('href').slice(1));
+        if (el && el.closest('.tab-group')) reveal(el);
+    }, true);
     fromHash();
 })();
 </script>

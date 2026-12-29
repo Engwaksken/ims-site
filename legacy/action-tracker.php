@@ -45,9 +45,17 @@ if (isset($_GET['id']) && (!$one || !ma_can_read($conn, $one, $uid))) {
     exit;
 }
 $manage = ma_can_manage();
-$shows = ['open' => 'Open', 'overdue' => 'Overdue', 'done' => 'Closed', 'all' => 'All'];
+$shows = ['open' => 'Open', 'overdue' => 'Overdue', 'soon' => 'Due in 7 days', 'mine' => 'Mine', 'done' => 'Closed', 'all' => 'All'];
 $show = isset($shows[$_GET['show'] ?? '']) ? (string)$_GET['show'] : 'open';
 $list = $one ? [] : ma_list($conn, $uid, $show);
+$soon = fn($a) => !ma_is_overdue($a) && $a['due_date'] <= date('Y-m-d', strtotime('+7 days'));
+if ($show === 'soon' || $show === 'mine') {
+    $list = array_filter($list, $show === 'soon' ? $soon : fn($a) => (int)$a['owner_id'] === $uid);
+}
+$doneIn = $show === 'done' ? (int)($_GET['year'] ?? 0) : 0; // only what was done in that year
+if ($doneIn) {
+    $list = array_filter($list, fn($a) => $a['status'] === 'Done' && (int)substr((string)$a['closed_at'], 0, 4) === $doneIn);
+}
 
 if (!$one && ($_GET['export'] ?? '') !== '') {
     $rows = array_map(fn($a) => [(string)$a['title'], (string)$a['meeting'], pm_date($a['decided_on']), (string)$a['owner_name'], pm_date($a['due_date']) . ($a['due_date'] !== $a['first_due_date'] ? "\nFirst: " . pm_date($a['first_due_date']) : ''), ma_is_overdue($a) ? 'Overdue' : (string)$a['status'], (string)$a['latest_note']], $list);
@@ -88,12 +96,12 @@ require_once __DIR__ . '/includes/event-summary.php'; // evs_stat_card()
 $badge = fn(array $a) => ma_is_overdue($a) ? '<span class="badge badge-danger">Overdue</span>' : '<span class="badge ' . MA_STATUSES[$a['status']] . '">' . $e($a['status']) . '</span>';
 ?>
 <link rel="stylesheet" href="css/hr.css">
-<link rel="stylesheet" href="css/performance.css">
+<link rel="stylesheet" href="css/performance.css?v=2">
 <div class="page-stack" data-tab-group="action-<?= (int)($one['action_id'] ?? 0) ?>">
     <div class="page-hero"><div><h1><i class="fas fa-list-check" aria-hidden="true"></i> Management Action Tracker</h1><p>Decisions, who carries them out, and by when.</p></div>
         <div class="hero-actions">
         <?php if ($one): ?><a class="btn" href="action-tracker"><i class="fas fa-arrow-left" aria-hidden="true"></i> All actions</a><?php else: ?>
-            <a class="btn" href="action-tracker?show=<?= $show ?>&export=csv"><i class="fas fa-file-csv" aria-hidden="true"></i> CSV</a><a class="btn" href="action-tracker?show=<?= $show ?>&export=pdf"><i class="fas fa-file-pdf" aria-hidden="true"></i> PDF</a>
+            <a class="btn" href="action-tracker?show=<?= $show . ($doneIn ? "&year=$doneIn" : '') ?>&export=csv"><i class="fas fa-file-csv" aria-hidden="true"></i> CSV</a><a class="btn" href="action-tracker?show=<?= $show . ($doneIn ? "&year=$doneIn" : '') ?>&export=pdf"><i class="fas fa-file-pdf" aria-hidden="true"></i> PDF</a>
         <?php endif; ?>
         <?php if ($mayAssign && (!$one || ma_is_open($one))): ?><button type="button" class="btn" onclick="openModal('maForm')"><i class="fas <?= $one ? 'fa-pen' : 'fa-plus' ?>" aria-hidden="true"></i> <?= $one ? 'Edit' : 'New action' ?></button><?php endif; ?>
         </div></div>
@@ -113,9 +121,9 @@ $badge = fn(array $a) => ma_is_overdue($a) ? '<span class="badge badge-danger">O
     <div class="card" data-tab-name="History"><div class="card-header"><h3><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> History</h3></div><div class="card-body"><ul class="pm-log">
         <?php foreach (pm_history($conn, 'action', (int)$one['action_id']) as $h): ?><li><strong><?= $e($h['action']) ?></strong> by <?= $e($h['actor_name']) ?> <span class="hr-muted"><?= $e(date('j M Y, H:i', (int)strtotime($h['created_at']))) ?></span><?= $h['note'] ? '<div class="pm-text">' . $e($h['note']) . '</div>' : '' ?></li><?php endforeach; ?></ul></div></div>
 <?php else: ?>
-    <div class="stats-grid"><?= evs_stat_card('fa-list-check', 'blue', 'Open', count($all)) ?><?= evs_stat_card('fa-clock', 'red', 'Overdue', count(array_filter($all, 'ma_is_overdue'))) ?><?= evs_stat_card('fa-calendar-day', 'amber', 'Due in 7 days', count(array_filter($all, fn($a) => !ma_is_overdue($a) && $a['due_date'] <= date('Y-m-d', strtotime('+7 days'))))) ?><?= evs_stat_card('fa-user', 'primary', 'Mine', count(array_filter($all, fn($a) => (int)$a['owner_id'] === $uid))) ?></div>
+    <div class="stats-grid"><?= evs_stat_card('fa-list-check', 'blue', 'Open', count($all), '', '', 'action-tracker?show=open') ?><?= evs_stat_card('fa-clock', 'red', 'Overdue', count(array_filter($all, 'ma_is_overdue')), '', '', 'action-tracker?show=overdue') ?><?= evs_stat_card('fa-calendar-day', 'amber', 'Due in 7 days', count(array_filter($all, $soon)), '', '', 'action-tracker?show=soon') ?><?= evs_stat_card('fa-user', 'primary', 'Mine', count(array_filter($all, fn($a) => (int)$a['owner_id'] === $uid)), '', '', 'action-tracker?show=mine') ?></div>
     <div class="card hr-tabbar"><nav class="tab-nav" aria-label="Show"><?php foreach ($shows as $k => $label): ?><a class="tab-btn<?= $k === $show ? ' active' : '' ?>" href="action-tracker?show=<?= $k ?>"><?= $label ?></a><?php endforeach; ?></nav></div>
-    <div class="card"><div class="card-body"><?php if (!$list): ?><div class="empty-state"><i class="fas fa-list-check" aria-hidden="true"></i><p>No actions here.</p></div><?php else: ?>
+    <div class="card"><div class="card-body"><?= $doneIn ? pm_showing("actions done in $doneIn", count($list), 'action-tracker?show=done') : '' ?><?php if (!$list): ?><div class="empty-state"><i class="fas fa-list-check" aria-hidden="true"></i><p>No actions here.</p></div><?php else: ?>
         <div class="table-responsive"><table class="table table-stack"><thead><tr><th>Action</th><th>Decided in</th><th>Owner</th><th>Deadline</th><th>Status</th><th>Actions</th></tr></thead><tbody>
         <?php foreach ($list as $a): ?><tr>
             <td data-label="Action"><div><a href="action-tracker?id=<?= (int)$a['action_id'] ?>"><strong><?= $e($a['title']) ?></strong></a><?php if ($a['priority'] === 'High'): ?> <span class="badge badge-warning">High priority</span><?php endif; ?><?= $a['latest_note'] ? '<div class="hr-muted">' . $e(mb_strimwidth($a['latest_note'], 0, 140, '...')) . '</div>' : '' ?></div></td>

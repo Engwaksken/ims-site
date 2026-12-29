@@ -103,13 +103,17 @@ if ($people && ($_GET['export'] ?? '') === 'csv') {
     exit;
 }
 $states = array_count_values(array_column($people, 'state'));
+$only = isset($_GET['state']) && isset($states[$_GET['state']]) ? (string)$_GET['state'] : '';
+if ($only !== '') {
+    $people = array_filter($people, fn($p) => $p['state'] === $only);
+}
 $tone = ['Reviewed' => 'badge-success', 'With supervisor' => 'badge-warning', 'Being written' => 'badge-info', 'Not started' => 'badge-danger', 'No approved KPIs' => 'badge-secondary'];
 
 include 'includes/header.php';
 require_once __DIR__ . '/includes/event-summary.php'; // evs_stat_card()
 ?>
 <link rel="stylesheet" href="css/hr.css">
-<link rel="stylesheet" href="css/performance.css">
+<link rel="stylesheet" href="css/performance.css?v=2">
 <div class="page-stack" data-tab-group="appraisals-<?= $view ?>" data-tab-open="Progress">
     <div class="page-hero"><div><h1><i class="fas fa-clipboard-check" aria-hidden="true"></i> Quarterly Appraisals</h1><p>Built from your approved KPIs and the results in your weekly reports.</p></div>
         <?php if ($people): ?><div class="hero-actions"><a class="btn" href="quarterly-appraisals?view=<?= $view ?>&round=<?= (int)$round['round_id'] ?>&export=csv"><i class="fas fa-file-csv" aria-hidden="true"></i> Export</a></div><?php endif; ?></div>
@@ -144,11 +148,11 @@ require_once __DIR__ . '/includes/event-summary.php'; // evs_stat_card()
 
 <?php else: ?>
     <?php if (!$round): ?><div class="card" data-tab-name="Progress"><div class="card-body"><div class="empty-state"><i class="fas fa-clipboard-check" aria-hidden="true"></i><p>No round has been opened yet.</p></div></div></div><?php else: ?>
-    <div class="stats-grid"><?php foreach (['Not started' => ['fa-hourglass-start', 'red'], 'Being written' => ['fa-pen', 'blue'], 'With supervisor' => ['fa-user-check', 'amber'], 'Reviewed' => ['fa-check', 'green']] as $s => [$icon, $color]): ?><?= evs_stat_card($icon, $color, $s, $states[$s] ?? 0) ?><?php endforeach; ?></div>
+    <div class="stats-grid"><?php foreach (['Not started' => ['fa-hourglass-start', 'red'], 'Being written' => ['fa-pen', 'blue'], 'With supervisor' => ['fa-user-check', 'amber'], 'Reviewed' => ['fa-check', 'green']] as $s => [$icon, $color]): ?><?= evs_stat_card($icon, $color, $s, $states[$s] ?? 0, '', '', "quarterly-appraisals?view=$view&round=" . (int)$round['round_id'] . '&state=' . rawurlencode($s)) ?><?php endforeach; ?></div>
     <div class="card" data-tab-name="Progress"><div class="card-header"><h3><?= $e(qa_label($round)) ?>, <?= $round['status'] === 'Open' ? 'due ' . $e(pm_date($round['due_date'])) : 'closed' ?></h3>
         <div class="hr-inline"><form method="GET" action="quarterly-appraisals"><input type="hidden" name="view" value="<?= $view ?>"><select name="round" class="form-control" aria-label="Round" onchange="this.form.submit()"><?php foreach ($rounds as $r): ?><option value="<?= (int)$r['round_id'] ?>"<?= $r['round_id'] === $round['round_id'] ? ' selected' : '' ?>><?= $e(qa_label($r)) ?></option><?php endforeach; ?></select></form>
         <?php if ($view === 'rounds'): ?><form method="POST" action="quarterly-appraisals" class="hr-inline"><?= csrf_field() ?><input type="hidden" name="round_id" value="<?= (int)$round['round_id'] ?>"><?php if ($round['status'] === 'Open'): ?><button class="btn btn-sm" name="action" value="close">Close round</button><?php else: ?><input type="date" name="due_date" class="form-control" aria-label="New deadline" min="<?= date('Y-m-d') ?>" required><button class="btn btn-sm" name="action" value="reopen">Open again</button><?php endif; ?></form><?php endif; ?></div></div>
-        <div class="card-body"><?php if (!$people): ?><div class="empty-state"><i class="fas fa-users" aria-hidden="true"></i><p>Nobody to show.</p></div><?php else: ?><div class="table-responsive"><table class="table table-stack"><thead><tr><th>Staff</th><th>Department</th><th>State</th><th>Agreed score</th><th>Actions</th></tr></thead><tbody>
+        <div class="card-body"><?= $only !== '' ? pm_showing(lcfirst($only), count($people), "quarterly-appraisals?view=$view&round=" . (int)$round['round_id']) : '' ?><?php if (!$people): ?><div class="empty-state"><i class="fas fa-users" aria-hidden="true"></i><p>Nobody to show.</p></div><?php else: ?><div class="table-responsive"><table class="table table-stack"><thead><tr><th>Staff</th><th>Department</th><th>State</th><th>Agreed score</th><th>Actions</th></tr></thead><tbody>
         <?php foreach ($people as $p): ?><tr><td data-label="Staff"><strong><?= $e($p['name']) ?></strong></td><td data-label="Department"><?= $e($p['department'] ?: '-') ?></td><td data-label="State"><span class="badge <?= $tone[$p['state']] ?>"><?= $e($p['state']) ?></span></td><td data-label="Agreed score"><?= $p['score'] === null ? '-' : $e(pm_num($p['score'])) . ' of 5' ?></td>
             <td data-label="Actions"><?php if (in_array($p['state'], ['With supervisor', 'Reviewed'], true)): ?><a class="btn btn-sm" href="view-appraisal?id=<?= $p['appraisal_id'] ?>"><?= $p['state'] === 'With supervisor' && $p['supervisor_id'] === $uid ? 'Review' : 'Open' ?></a><?php else: ?>-<?php endif; ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></div></div>
     <?php endif; ?>
