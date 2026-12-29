@@ -43,3 +43,38 @@
     .pm-act-grid .span-2 { grid-column: 1 / -1; }
     .pm-depth-1, .pm-depth-2 { padding-left: 0; }
 }
+
+/* Summary tab of the dashboards (includes/charts.php) */
+.od-summary { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+.od-presenting { overflow: hidden; }
+.od-summary.is-presenting { position: fixed; inset: 0; z-index: 2900; overflow: auto; padding: 28px; background: #f3f4f6; align-content: start; grid-auto-rows: max-content; }
+.od-summary.is-presenting .od-words { font-size: 18px; }
+.od-words { display: grid; grid-template-columns: 3fr 2fr; gap: 28px; }
+.od-words h4 { margin: 0 0 8px; }
+.od-words ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.od-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.od-charts > .card { margin: 0; }
+.od-charts table { width: 100%; border-collapse: collapse; }
+.od-charts td { padding: 5px 6px; border: 0; vertical-align: middle; }
+.ch-pie-pic { width: 190px; }
+.ch-pie-pic svg { display: block; width: 180px; max-width: 100%; height: auto; }
+.ch-key { width: 22px; }
+.ch-key span, .ch-box { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; overflow: hidden; }
+.ch-bars .ch-n { width: 1%; }
+.ch-bars .ch-name { width: 38%; }
+.ch-n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
+.ch-name { overflow-wrap: anywhere; }
+.ch-track > div { height: 12px; background: var(--ink-50, #f3f4f6); border-radius: 0 4px 4px 0; }
+.ch-track > div > div { height: 12px; background: #2a78d6; border-radius: 0 4px 4px 0; }
+.ch-keys { margin: 0 0 8px; }
+.ch-item { margin-right: 16px; }
+.ch-scroll { overflow-x: auto; }
+.ch-scroll svg { display: block; width: 100%; min-width: 440px; height: auto; }
+.ch-none { color: var(--ink-300); margin: 0; }
+.od-summary [data-tip] { outline-offset: 2px; }
+.od-summary [data-tip]:hover, .od-summary [data-tip]:focus-visible { opacity: .82; }
+.ch-tip { position: fixed; z-index: 3000; max-width: 280px; padding: 8px 12px; border-radius: 8px; background: #1e2530; color: #fff; font-size: 13px; pointer-events: none; }
+.ch-tip[hidden] { display: none; }
+@media (max-width: 600px) { .od-summary.is-presenting { padding: 12px; } }
+@media (max-width: 1100px) { .od-charts, .od-words { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) { .ch-pie, .ch-pie > tbody, .ch-pie > tbody > tr, .ch-pie > tbody > tr > td { display: block; width: 100%; } .ch-pie-pic svg { margin: 0 auto; } }

@@ -213,13 +213,13 @@ function pmx_import(mysqli $conn, array $plan, int $uid): array
 }
 
 /** A branded PDF of a table. $rows: lists of cells (text). */
-function pmx_pdf(string $title, string $sub, array $head, array $rows, string $file): never
+function pmx_pdf(string $title, string $sub, array $head, array $rows, string $file, string $intro = ''): never
 {
     require_once __DIR__ . '/pdf-branding.php';
     $e = 'hr_h';
     $html = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:DejaVu Sans,sans-serif;font-size:9px;color:#222}h1{font-size:16px;margin:0 0 4px}p{margin:0 0 10px;color:#555}'
         . 'table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:4px 5px;text-align:left;vertical-align:top}th{background:#eee}tr{page-break-inside:avoid}</style></head><body>'
-        . '<h1>' . $e($title) . '</h1><p>' . $e($sub) . '</p><table><thead><tr>' . implode('', array_map(fn($h) => '<th>' . $e($h) . '</th>', $head)) . '</tr></thead><tbody>';
+        . '<h1>' . $e($title) . '</h1><p>' . $e($sub) . '</p>' . $intro . '<table><thead><tr>' . implode('', array_map(fn($h) => '<th>' . $e($h) . '</th>', $head)) . '</tr></thead><tbody>';
     foreach ($rows as $r) {
         $html .= '<tr>' . implode('', array_map(fn($c) => '<td>' . nl2br($e($c)) . '</td>', $r)) . '</tr>';
     }
