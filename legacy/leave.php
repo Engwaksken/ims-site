@@ -6,6 +6,7 @@ declare(strict_types=1);
 | Leave (see includes/leave.php)
 |--------------------------------------------------------------------------
 | view=mine       balances, request leave, my requests (every staff member)
+| view=calendar   month calendar of approved leave (all staff)
 | view=approvals  requests waiting for me (supervisors, HR)
 | view=dashboard  who is on leave, returns, upcoming, balances (HR, Admin, ED)
 | view=setup      leave types, holidays, adjustments, record leave (HR)
@@ -54,6 +55,9 @@ if (isset($_GET['doc'])) {
 
 $canDelete = ims_allowed('leave.delete', ['Administrator'], 'Delete upcoming leave');
 $views = ['mine' => 'My leave'];
+if (leave_can_see_calendar()) {
+    $views['calendar'] = 'Leave calendar';
+}
 if ($covering) {
     $views['covering'] = 'Covering';
 }
@@ -162,6 +166,23 @@ if ($view === 'dashboard') {
     $canOpenFiles = ims_allowed('employees.view_all', ['Administrator', 'Programs Lead', 'MEAL Lead', 'Operations/Admin', 'HR', 'Executive Director'], "View any employee's profile (not just their own)");
     $contractReminded = hr_contract_reminded($conn);
 }
+if ($view === 'calendar') {
+    $month = DateTimeImmutable::createFromFormat('!Y-m', (string)($_GET['month'] ?? '')) ?: new DateTimeImmutable('first day of this month midnight');
+    if ((int)$month->format('Y') < 2000 || (int)$month->format('Y') > 2100) {
+        $month = new DateTimeImmutable('first day of this month midnight');
+    }
+    $monthEnd = $month->modify('last day of this month');
+    $calStart = $month->modify('-' . ((int)$month->format('N') - 1) . ' days');
+    $calEnd = $monthEnd->modify('+' . (7 - (int)$monthEnd->format('N')) . ' days');
+    $calDept = max(0, (int)($_GET['department'] ?? 0));
+    $calRows = leave_calendar($conn, $calStart->format('Y-m-d'), $calEnd->format('Y-m-d'), $uid, $calDept);
+    $calList = array_filter($calRows, fn($r) => $r['start_date'] <= $monthEnd->format('Y-m-d') && $r['end_date'] >= $month->format('Y-m-d'));
+    $calHolidays = leave_holidays_between($conn, $calStart->format('Y-m-d'), $calEnd->format('Y-m-d'));
+    $awayToday = leave_calendar($conn, $today, $today, $uid, $calDept);
+    $showType = (bool)array_filter($calList, fn($r) => $r['type_name'] !== '');
+    $departments = hr_departments($conn);
+    $calLink = fn(string $m) => 'leave?view=calendar&month=' . $m . ($calDept ? '&department=' . $calDept : '');
+}
 if ($view === 'setup') {
     $allTypes = leave_types($conn, false);
     $holidays = leave_holidays($conn, $year);
@@ -216,6 +237,26 @@ include 'includes/header.php';
 .lv-cover-item { display: flex; align-items: center; gap: 6px; padding: 4px 2px; margin: 0; font-weight: 400; cursor: pointer; }
 .lv-cover-item small { margin-left: auto; }
 .lv-cover-item[hidden] { display: none !important; }
+.lv-cal { margin: 12px 0; border: 1px solid var(--border); border-radius: var(--radius-md, 10px); overflow: hidden; }
+.lv-cal-head, .lv-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.lv-cal-head span { padding: 8px 4px; text-align: center; font-size: 12px; font-weight: 800; color: var(--ink-500); background: var(--surface-hover); }
+.lv-week { border-top: 1px solid var(--border); min-height: 96px; }
+.lv-day { border-right: 1px solid var(--border); padding: 5px 6px; font-size: 12px; font-weight: 700; color: var(--ink-700); min-width: 0; }
+.lv-day:nth-child(7) { border-right: 0; }
+.lv-day.is-off { background: var(--surface-hover); }
+.lv-day.is-other { color: var(--ink-300); font-weight: 500; }
+.lv-day.is-today b { background: var(--brand-600); color: #fff; border-radius: 999px; padding: 2px 7px; }
+.lv-day small { font-weight: 600; color: var(--red-fg); margin-left: 4px; }
+.lv-bar { z-index: 1; margin: 0 3px 3px; padding: 3px 7px; border-radius: 6px; font-size: 12px; font-weight: 700; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; border: 1px solid currentColor; }
+.lv-bar.from-before { margin-left: 0; border-left: 0; border-radius: 0 6px 6px 0; }
+.lv-bar.goes-on { margin-right: 0; border-right: 0; border-radius: 6px 0 0 6px; }
+.lv-bar.from-before.goes-on { border-radius: 0; }
+.lv-bar:hover, .lv-bar:focus-visible { text-decoration: underline; }
+.lv-c0 { background: var(--blue-bg); color: var(--blue-fg); } .lv-c1 { background: var(--green-bg); color: var(--green-fg); }
+.lv-c2 { background: var(--purple-bg); color: var(--purple-fg); } .lv-c3 { background: var(--amber-bg); color: var(--amber-fg); }
+.lv-c4 { background: var(--teal-bg); color: var(--teal-fg); } .lv-c5 { background: var(--brand-50); color: var(--brand-700); }
+.lv-cal-row:target td { background: var(--brand-50); }
+@media (max-width: 640px) { .lv-week { min-height: 72px; } .lv-day { padding: 4px; } .lv-day small { display: none; } .lv-bar { font-size: 10px; padding: 2px 3px; margin: 0 1px 2px; } }
 </style>
 
 <div class="page-stack">
@@ -234,7 +275,7 @@ include 'includes/header.php';
     <div class="card hr-tabbar">
         <nav class="tab-nav" aria-label="Leave views">
             <?php foreach ($views as $key => $label):
-                $icon = ['mine' => 'fa-user', 'covering' => 'fa-people-arrows', 'approvals' => 'fa-inbox', 'dashboard' => 'fa-gauge', 'setup' => 'fa-gear'][$key];
+                $icon = ['mine' => 'fa-user', 'calendar' => 'fa-calendar-days', 'covering' => 'fa-people-arrows', 'approvals' => 'fa-inbox', 'dashboard' => 'fa-gauge', 'setup' => 'fa-gear'][$key];
                 $n = $key === 'approvals' ? count(leave_pending_for($conn, $uid, $isManager)) : ($key === 'covering' ? count($covering) : 0); ?>
                 <a class="tab-btn<?= $view === $key ? ' active' : '' ?>" href="leave?view=<?= $key ?>"<?= $view === $key ? ' aria-current="page"' : '' ?>><i class="fas <?= $icon ?>" aria-hidden="true"></i> <?= $e($label) ?><?php if ($n): ?> <span class="badge"><?= $n ?></span><?php endif; ?></a>
             <?php endforeach; ?>
@@ -298,6 +339,68 @@ include 'includes/header.php';
                         </tbody>
                     </table>
                 </div>
+            <?php endif; ?>
+        </div>
+    </div>
+
+<?php elseif ($view === 'calendar'): ?>
+    <div class="card">
+        <div class="card-header">
+            <h3><i class="fas fa-calendar-days" aria-hidden="true"></i> <?= $e($month->format('F Y')) ?></h3>
+            <div class="hr-inline">
+                <a class="btn btn-sm btn-secondary" href="<?= $e($calLink($month->modify('-1 month')->format('Y-m'))) ?>" aria-label="Previous month"><i class="fas fa-chevron-left" aria-hidden="true"></i></a>
+                <a class="btn btn-sm btn-secondary" href="<?= $e($calLink(date('Y-m'))) ?>">Today</a>
+                <a class="btn btn-sm btn-secondary" href="<?= $e($calLink($month->modify('+1 month')->format('Y-m'))) ?>" aria-label="Next month"><i class="fas fa-chevron-right" aria-hidden="true"></i></a>
+                <form method="GET" action="leave" class="hr-inline"><input type="hidden" name="view" value="calendar">
+                    <input type="month" name="month" class="form-control" value="<?= $month->format('Y-m') ?>" aria-label="Month" onchange="this.value && this.form.submit()">
+                    <select name="department" class="form-control" aria-label="Department" onchange="this.form.submit()"><option value="0">All departments</option>
+                        <?php foreach ($departments as $d): ?><option value="<?= (int)$d['department_id'] ?>"<?= (int)$d['department_id'] === $calDept ? ' selected' : '' ?>><?= $e($d['department_name']) ?></option><?php endforeach; ?></select>
+                    <noscript><button class="btn btn-sm">Show</button></noscript>
+                </form>
+            </div>
+        </div>
+        <div class="card-body">
+            <p><strong>On leave today:</strong> <?= $awayToday ? $e(implode(', ', array_unique(array_column($awayToday, 'user_name')))) : 'nobody' ?></p>
+            <div class="lv-cal">
+                <div class="lv-cal-head" aria-hidden="true"><?php foreach (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as $n): ?><span><?= $n ?></span><?php endforeach; ?></div>
+                <?php for ($week = $calStart; $week <= $calEnd; $week = $week->modify('+7 days')): ?>
+                <?php $bars = leave_calendar_bars($calRows, $week->format('Y-m-d')); $lanes = $bars ? max(array_column($bars, 3)) + 1 : 0; ?>
+                <div class="lv-week" style="grid-template-rows:28px <?= str_repeat('min-content ', $lanes) ?>1fr">
+                    <?php for ($i = 0; $i < 7; $i++): $day = $week->modify("+$i days"); $key = $day->format('Y-m-d'); $holiday = $calHolidays[$key] ?? ''; ?>
+                        <div class="lv-day<?= $i > 4 || $holiday !== '' ? ' is-off' : '' ?><?= $day->format('m') !== $month->format('m') ? ' is-other' : '' ?><?= $key === $today ? ' is-today' : '' ?>" style="grid-column:<?= $i + 1 ?>;grid-row:1 / span <?= $lanes + 2 ?>"<?= $holiday !== '' ? ' title="' . $e($holiday) . '"' : '' ?>><b><?= $day->format('j') ?></b><?php if ($holiday !== ''): ?><small><?= $e($holiday) ?></small><?php endif; ?></div>
+                    <?php endfor; ?>
+                    <?php foreach ($bars as [$r, $col, $span, $lane, $starts, $ends]):
+                        $text = $r['user_name'] . ', ' . $r['days_text'];
+                        $dates = leave_fmt_date($r['start_date']) . ($r['end_date'] !== $r['start_date'] ? ' to ' . leave_fmt_date($r['end_date']) : ''); ?>
+                        <a class="lv-bar lv-c<?= (int)$r['user_id'] % 6 ?><?= $starts ? '' : ' from-before' ?><?= $ends ? '' : ' goes-on' ?>" href="#leave-<?= (int)$r['request_id'] ?>" style="grid-column:<?= $col ?> / span <?= $span ?>;grid-row:<?= $lane + 2 ?>" title="<?= $e($text . ': ' . $dates) ?>"><?= $e($text) ?></a>
+                    <?php endforeach; ?>
+                </div>
+                <?php endfor; ?>
+            </div>
+            <p class="hr-muted">Only approved leave is shown. The number of days leaves out weekends and public holidays.</p>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-header"><h3><i class="fas fa-list" aria-hidden="true"></i> On leave in <?= $e($month->format('F Y')) ?></h3><span class="badge"><?= count($calList) ?></span></div>
+        <div class="card-body">
+            <?php if (!$calList): ?>
+                <div class="empty-state"><i class="fas fa-umbrella-beach" aria-hidden="true"></i><p>Nobody has approved leave in this month.</p></div>
+            <?php else: ?>
+            <div class="table-responsive"><table class="table table-stack hr-table">
+                <thead><tr><th>Staff</th><th>Department</th><th>Dates</th><th>Days</th><th>Back at work</th><?php if ($showType): ?><th>Type</th><?php endif; ?></tr></thead>
+                <tbody>
+                <?php foreach ($calList as $r): ?>
+                    <tr class="lv-cal-row" id="leave-<?= (int)$r['request_id'] ?>">
+                        <td data-label="Staff"><strong><?= $e($r['user_name']) ?></strong></td>
+                        <td data-label="Department"><?= $e($r['department_name'] ?: '-') ?></td>
+                        <td data-label="Dates"><?= $e(leave_fmt_date($r['start_date'])) ?><?= $r['end_date'] !== $r['start_date'] ? ' to ' . $e(leave_fmt_date($r['end_date'])) : '' ?></td>
+                        <td data-label="Days"><?= $e($r['days_text']) ?></td>
+                        <td data-label="Back at work"><?= $e(leave_fmt_date(leave_return_date($conn, (string)$r['end_date']))) ?></td>
+                        <?php if ($showType): ?><td data-label="Type"><?= $e($r['type_name'] ?: '-') ?></td><?php endif; ?>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table></div>
             <?php endif; ?>
         </div>
     </div>

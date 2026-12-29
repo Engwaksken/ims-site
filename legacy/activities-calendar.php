@@ -6,6 +6,7 @@ include 'includes/header.php';
 
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/google-calendar-service.php';
+require_once __DIR__ . '/includes/leave.php';
 check_role(IMS_ALL_ROLES);
 
 $googleCalendarConfigured =
@@ -1384,6 +1385,9 @@ function ac_list_page_url(
         </div>
 
         <div class="hero-actions">
+            <?php if (leave_can_see_calendar()): ?>
+                <a href="leave?view=calendar" class="btn"><i class="fas fa-umbrella-beach" aria-hidden="true"></i> Leave calendar</a>
+            <?php endif; ?>
             <span
                 class="badge <?= $googleCalendarConnected ? 'badge-completed' : 'badge-pending' ?>"
                 title="Google Calendar connection"

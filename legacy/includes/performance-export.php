@@ -12,6 +12,7 @@ require_once dirname(__DIR__, 2) . '/vendor/autoload.php';
 
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\Date as SheetDate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -88,15 +89,94 @@ function pmx_excel(mysqli $conn, array $plan, array $items, array $figures, bool
     foreach (range(1, count($head)) as $c) {
         $sheet->getColumnDimensionByColumn($c)->setWidth(in_array($head[$c - 1], ['Title', 'Description'], true) ? 45 : 17);
     }
+    if ($template) {
+        pmx_template_help($conn, $book, $plan, $head);
+    }
     $notes = $book->createSheet()->setTitle('How to fill this in');
     $lines = $plan['plan_type'] === 'Strategic'
-        ? ['Type is Goal, Objective or Indicator.', 'Give every line a code. An objective names its goal in "Belongs to code", an indicator names its objective.', 'Yearly targets are for indicators.']
-        : ['"Supports code" is the code of the ' . ($plan['plan_type'] === 'Organizational' ? 'strategic objective or indicator' : 'organizational deliverable') . ' this work supports.', '"How it counts" is add (same unit, added to its number), percent (by percentage achieved) or support (not counted).', 'Leave Target empty when the work is only reported as a percentage.'];
+        ? ['Type is Goal, Objective or Indicator.', 'Fill in the sheet called Plan. The Example sheet is only a guide and is not uploaded.', 'Give every line a code. An objective names its goal in "Belongs to code", an indicator names its objective.', 'Yearly targets are for indicators.']
+        : ['Fill in the sheet called Plan. The Example sheet is only a guide and is not uploaded.', '"Supports code" is the code of the ' . ($plan['plan_type'] === 'Organizational' ? 'strategic objective or indicator' : 'organizational deliverable') . ' this work supports. The Lists sheet shows what each code means.', '"How it counts" is add (same unit, added to its number), percent (by percentage achieved) or support (not counted).', 'Leave Target empty when the work is only reported as a percentage.'];
     foreach (array_merge($lines, ['Dates are written as 2027-03-31.', 'The responsible person is named by their work email in the IMS.', 'Upload the file on the plan while the plan is a draft. Uploading adds lines, it does not replace them.']) as $r => $line) {
         $notes->setCellValue('A' . ($r + 1), $line);
     }
     $notes->getColumnDimension('A')->setWidth(110);
     pmx_send($book, $plan['title'] . ($template ? ' template' : ''));
+}
+
+/** Dropdown lists, date and text columns, and an example sheet for the template. */
+function pmx_template_help(mysqli $conn, Spreadsheet $book, array $plan, array $head): void
+{
+    $sheet = $book->getSheet(0);
+    $end = PMX_MAX_ROWS + 1;
+    $column = static function (string $name) use ($head): ?string {
+        $at = array_search($name, $head, true);
+        return $at === false ? null : Coordinate::stringFromColumnIndex($at + 1);
+    };
+    $example = $book->createSheet()->setTitle('Example');
+    $y = (int)$plan['start_year'];
+    $rows = match ($plan['plan_type']) {
+        'Strategic' => [
+            ['Type' => 'Goal', 'Code' => '1', 'Title' => 'Young women build digital careers', 'Weight' => '1'],
+            ['Type' => 'Objective', 'Code' => '1.1', 'Belongs to code' => '1', 'Title' => 'Train young women in digital skills', 'Deadline' => $plan['end_year'] . '-12-31', 'Weight' => '1'],
+            ['Type' => 'Indicator', 'Code' => '1.1.1', 'Belongs to code' => '1.1', 'Title' => 'Young women who complete training', 'Measured in' => 'people', 'Baseline' => '200', "Target $y" => '500', 'Deadline' => $plan['end_year'] . '-12-31', 'Responsible email' => 'name@example.org', 'Weight' => '1'],
+        ],
+        'Organizational' => [
+            ['Code' => 'OP-01', 'Supports code' => '1.1.1', 'Title' => 'Run the digital skills training', 'Measured in' => 'people', 'Baseline' => '0', 'Target' => '500', 'How it counts' => 'add', 'Start' => "$y-01-15", 'Deadline' => "$y-11-30", 'Budget' => '50000000', 'Currency' => 'UGX', 'Responsible email' => 'name@example.org', 'Department' => 'Programs', 'Weight' => '1'],
+            ['Code' => 'OP-02', 'Supports code' => '1.1', 'Title' => 'Publish the training report', 'How it counts' => 'support', 'Start' => "$y-11-01", 'Deadline' => "$y-12-15", 'Weight' => '1'],
+        ],
+        default => [
+            ['Code' => 'D-01', 'Supports code' => 'OP-01', 'Title' => 'Hold four training groups', 'Measured in' => 'people', 'Baseline' => '0', 'Target' => '200', 'How it counts' => 'add', 'Start' => "$y-02-01", 'Deadline' => "$y-06-30", 'Budget' => '20000000', 'Currency' => 'UGX', 'Responsible email' => 'name@example.org', 'Weight' => '1'],
+            ['Code' => 'D-02', 'Supports code' => 'OP-01', 'Title' => 'Follow up with trained participants', 'How it counts' => 'support', 'Start' => "$y-07-01", 'Deadline' => "$y-09-30", 'Weight' => '1'],
+        ],
+    };
+    foreach ($head as $c => $name) {
+        $col = Coordinate::stringFromColumnIndex($c + 1);
+        $example->setCellValueExplicit($col . '1', $name, DataType::TYPE_STRING);
+        $example->getColumnDimension($col)->setWidth($name === 'Title' ? 45 : 17);
+        foreach ($rows as $r => $row) {
+            $example->setCellValueExplicit($col . ($r + 2), (string)($row[$name] ?? ''), DataType::TYPE_STRING);
+        }
+    }
+    $example->getStyle('A1:' . Coordinate::stringFromColumnIndex(count($head)) . '1')->getFont()->setBold(true);
+
+    // The Lists sheet: what the dropdowns offer, with the meaning beside it.
+    $lists = $book->createSheet()->setTitle('Lists');
+    $options = [
+        'Type' => [['Goal', ''], ['Objective', ''], ['Indicator', '']],
+        'Supports code' => array_values(array_filter(array_map(fn($p) => [(string)$p['code'], (string)$p['title']], pm_parent_options($conn, $plan)), fn($p) => $p[0] !== '')),
+        'How it counts' => array_map(fn($k, $v) => [$k, $v], array_keys(PM_LINK_MODES), PM_LINK_MODES),
+        'Currency' => array_map(fn($c) => [$c, ''], ['UGX', 'USD', 'EUR', 'GBP', 'KES']),
+        'Responsible email' => array_values(array_filter(array_map(fn($s) => [(string)$s['email'], (string)$s['full_name']], hr_staff_users($conn)), fn($s) => $s[0] !== '')),
+        'Department' => array_map(fn($d) => [(string)$d['department_name'], ''], dept_list($conn)),
+    ];
+    $at = 1;
+    foreach ($options as $name => $values) {
+        $target = $column($name);
+        if ($target === null || !$values) {
+            continue;
+        }
+        [$c1, $c2] = [Coordinate::stringFromColumnIndex($at), Coordinate::stringFromColumnIndex($at + 1)];
+        $lists->setCellValue($c1 . '1', $name);
+        foreach ($values as $r => [$value, $meaning]) {
+            $lists->setCellValueExplicit($c1 . ($r + 2), $value, DataType::TYPE_STRING);
+            $lists->setCellValueExplicit($c2 . ($r + 2), $meaning, DataType::TYPE_STRING);
+        }
+        $lists->getColumnDimension($c1)->setWidth(26);
+        $lists->getColumnDimension($c2)->setWidth($values[0][1] === '' ? 4 : 40);
+        $rule = (new DataValidation())->setType(DataValidation::TYPE_LIST)->setAllowBlank(true)->setShowDropDown(true)->setShowErrorMessage(true)
+            ->setErrorTitle($name)->setError('Choose from the list. The Lists sheet shows what each one means.')
+            ->setFormula1("Lists!\$$c1\$2:\$$c1\$" . (count($values) + 1));
+        $sheet->setDataValidation("{$target}2:{$target}$end", $rule);
+        $at += 2;
+    }
+    $lists->getStyle('A1:L1')->getFont()->setBold(true);
+    // Codes stay text, so 1.10 does not become 1.1; dates look like dates.
+    foreach (['Code' => '@', 'Belongs to code' => '@', 'Supports code' => '@', 'Start' => 'yyyy-mm-dd', 'Deadline' => 'yyyy-mm-dd'] as $name => $format) {
+        if ($col = $column($name)) {
+            $sheet->getStyle("{$col}2:{$col}$end")->getNumberFormat()->setFormatCode($format);
+        }
+    }
+    $book->setActiveSheetIndex(0);
 }
 
 /** Adds the lines of an uploaded file to a draft plan. Nothing is saved when any line has a mistake. */

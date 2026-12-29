@@ -39,6 +39,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     switch ((string)($_POST['action'] ?? '')) {
         case 'create':
             $result = pm_create_plan($conn, $_POST, $uid);
+            // A completed template can be sent along with a new plan.
+            if (!empty($result['id']) && ($_FILES['plan_file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                require_once __DIR__ . '/includes/performance-export.php';
+                if (pm_items($conn, (int)$result['id'])) {
+                    $result = ['message' => 'This plan already exists and has content, so the file was not added. Use Upload Excel here if you want to add its lines.', 'ok' => false] + $result;
+                } else {
+                    $added = pmx_import($conn, pm_plan($conn, (int)$result['id']), $uid);
+                    $result = ['message' => ($added['ok'] ? 'Plan created. ' : 'The plan was created without the file. ') . $added['message'], 'ok' => $added['ok']] + $result;
+                }
+            }
             $back = !empty($result['id']) ? 'plans?plan=' . (int)$result['id'] : 'plans?view=' . rawurlencode(strtolower((string)($_POST['plan_type'] ?? '')));
             break;
         case 'save_item':
@@ -100,7 +110,7 @@ if ($plan) {
     $approved = $plan['status'] === 'Approved';
     $editable = $canEdit && $plan['status'] !== 'Submitted';
     $export = (string)($_GET['export'] ?? '');
-    if (in_array($export, ['xlsx', 'template'], true)) {
+    if ($export === 'xlsx' || ($export === 'template' && $canEdit)) {
         require_once __DIR__ . '/includes/performance-export.php';
         pmx_excel($conn, $plan, $items, $figures, $export === 'template');
     }
@@ -120,6 +130,16 @@ if ($plan) {
     unset($_SESSION['pm_item_old']);
 } elseif ($view !== 'changes') {
     $type = $views[$view][2];
+    $departments = dept_list($conn);
+    $creatable = $view === 'departmental'
+        ? array_values(array_filter($departments, fn($d) => pm_can_edit_plan($conn, ['plan_type' => $type, 'department_id' => $d['department_id']], $uid)))
+        : (pm_can_edit_plan($conn, ['plan_type' => $type, 'department_id' => 0], $uid) ? [true] : []);
+    // The template before there is a plan.
+    if (($_GET['export'] ?? '') === 'template' && $creatable) {
+        require_once __DIR__ . '/includes/performance-export.php';
+        $endYear = $view === 'strategic' ? max($year, min($year + 9, (int)($_GET['end_year'] ?? $year + 2))) : $year;
+        pmx_excel($conn, ['plan_type' => $type, 'start_year' => $year, 'end_year' => $endYear, 'title' => PM_PLAN_TYPES[$type] . ' ' . $year], [], [], true);
+    }
     $list = array_values(array_filter(pm_plans($conn, $type, $year), fn($p) => pm_can_view_plan($conn, $p, $uid)));
     // One plan a year: open it straight away.
     if ($view !== 'departmental' && count($list) === 1 && !isset($_GET['list'])) {
@@ -127,10 +147,6 @@ if ($plan) {
         exit;
     }
     $figures = pm_figures($conn, $year);
-    $departments = dept_list($conn);
-    $creatable = $view === 'departmental'
-        ? array_values(array_filter($departments, fn($d) => pm_can_edit_plan($conn, ['plan_type' => $type, 'department_id' => $d['department_id']], $uid)))
-        : (pm_can_edit_plan($conn, ['plan_type' => $type, 'department_id' => 0], $uid) ? [true] : []);
 } else {
     $changes = pm_changes($conn, $uid);
 }
@@ -150,6 +166,7 @@ require_once __DIR__ . '/includes/event-summary.php'; // evs_stat_card()
         </div>
         <?php if ($plan): ?>
         <div class="hero-actions">
+            <a class="btn" href="plans?view=<?= $view ?>&year=<?= $year ?>&list=1"><i class="fas fa-folder-open" aria-hidden="true"></i> Other years</a>
             <a class="btn" href="plans?plan=<?= (int)$plan['plan_id'] ?>&year=<?= $year ?>&export=xlsx"><i class="fas fa-file-excel" aria-hidden="true"></i> Excel</a>
             <a class="btn" href="plans?plan=<?= (int)$plan['plan_id'] ?>&year=<?= $year ?>&export=pdf"><i class="fas fa-file-pdf" aria-hidden="true"></i> PDF</a>
         </div>
@@ -202,6 +219,7 @@ require_once __DIR__ . '/includes/event-summary.php'; // evs_stat_card()
                 <?php if ($editable): ?>
                     <button type="button" class="btn btn-primary btn-sm" data-item-new><i class="fas fa-plus" aria-hidden="true"></i> <?= $strategic ? 'Add' : 'Add deliverable' ?></button>
                     <?php if (!$approved): ?>
+                        <a class="btn btn-sm" href="plans?plan=<?= (int)$plan['plan_id'] ?>&export=template"><i class="fas fa-download" aria-hidden="true"></i> Download template</a>
                         <button type="button" class="btn btn-sm" onclick="openModal('pmImport')"><i class="fas fa-file-import" aria-hidden="true"></i> Upload Excel</button>
                         <?php if ($items): ?>
                         <form method="POST" action="plans" data-confirm="Send this plan for approval? You cannot change it until it is decided." data-confirm-title="Submit plan" data-confirm-ok="Submit">
@@ -414,13 +432,23 @@ require_once __DIR__ . '/includes/event-summary.php'; // evs_stat_card()
     <?php if ($creatable): ?>
     <div class="card" data-tab-name="Start a plan">
         <div class="card-header"><h3><i class="fas fa-plus" aria-hidden="true"></i> Start a plan</h3></div>
-        <div class="card-body"><form method="POST" action="plans" class="pm-start"><?= csrf_field() ?><input type="hidden" name="action" value="create"><input type="hidden" name="plan_type" value="<?= $e($type) ?>">
+        <div class="card-body"><form method="POST" action="plans" class="pm-start" enctype="multipart/form-data"><?= csrf_field() ?><input type="hidden" name="action" value="create"><input type="hidden" name="plan_type" value="<?= $e($type) ?>">
             <?php if ($view === 'departmental'): ?><div class="form-group"><label for="nDept">Department</label><select id="nDept" name="department_id" class="form-control" required><?php foreach ($creatable as $d): ?><option value="<?= (int)$d['department_id'] ?>"><?= $e($d['department_name']) ?></option><?php endforeach; ?></select></div><?php endif; ?>
             <div class="form-group"><label for="nStart"><?= $view === 'strategic' ? 'First year' : 'Year' ?></label><input type="number" id="nStart" name="start_year" class="form-control" min="2020" max="<?= (int)date('Y') + 5 ?>" value="<?= max($year, 2027) ?>" required></div>
             <?php if ($view === 'strategic'): ?><div class="form-group"><label for="nEnd">Last year</label><input type="number" id="nEnd" name="end_year" class="form-control" min="2020" max="<?= (int)date('Y') + 14 ?>" value="<?= max($year, 2027) + 2 ?>" required></div><?php endif; ?>
             <div class="form-group pm-grow"><label for="nTitle">Title</label><input id="nTitle" name="title" class="form-control" maxlength="200" placeholder="Filled in for you when empty"></div>
+            <div class="form-group pm-grow"><label for="nFile">Completed template (optional)</label><input type="file" id="nFile" name="plan_file" class="form-control" accept=".xlsx,.xls,.csv"></div>
             <button class="btn btn-primary">Create</button>
-        </form></div>
+            <?php $first = max($year, 2027); ?><a class="btn" id="nTemplate" href="plans?view=<?= $view ?>&year=<?= $first ?>&end_year=<?= $first + 2 ?>&export=template"><i class="fas fa-download" aria-hidden="true"></i> Download template</a>
+        </form>
+        <p class="form-hint">Create the plan and type its lines, or download the template, fill it in and choose it here. The template has an example, and lists to choose from.</p>
+        <script>
+        // The template follows the years chosen in the form.
+        document.getElementById('nTemplate').addEventListener('click', function () {
+            const end = document.getElementById('nEnd');
+            this.href = 'plans?view=<?= $view ?>&export=template&year=' + encodeURIComponent(document.getElementById('nStart').value) + (end ? '&end_year=' + encodeURIComponent(end.value) : '');
+        });
+        </script></div>
     </div>
     <?php endif; ?>
 <?php endif; ?>
