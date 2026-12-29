@@ -25,9 +25,9 @@ const ENR_DEFAULTS = [
 const ENR_FIELDS = [
     '{org}' => ['The name of the organization', 'reply closed holiday'],
     '{hours}' => ['Office hours', 'reply closed holiday'],
-    '{visit_link}' => ['Link to ask for a visit', 'reply'],
-    '{programmes_link}' => ['Link to the open programmes', 'reply'],
-    '{services_link}' => ['Link to book a space', 'reply'],
+    '{visit_link}' => ['"Click Here" link to ask for a visit', 'reply'],
+    '{programmes_link}' => ['"Click Here" link to the open programmes', 'reply'],
+    '{services_link}' => ['"Click Here" link to book a space', 'reply'],
     '{back}' => ['When the office opens again', 'closed holiday'],
     '{holiday}' => ['The name of the public holiday', 'holiday'],
 ];
@@ -36,10 +36,10 @@ const ENR_FIELDS = [
 function enr_first_replies(): array
 {
     return [
-        'space' => ["Thank you for asking about our space. We have desk space, offices for teams, meeting rooms and event space.\n\nWe will send you the options, availability and prices within 1 working day.\n\nWould you like to see the space first? Ask for a visit here: {visit_link}", 'role:Operations/Admin'],
+        'space' => ["Thank you for asking about our space. We have desk space, offices for teams, meeting rooms and event space.\n\nWe will send you the options, availability and prices within 1 working day.\n\nWould you like to see the space first? {visit_link} to ask for a visit.", 'role:Operations/Admin'],
         'tour' => ["Thank you for asking to visit us. Tours run Monday to Friday.\n\nYour visit is not confirmed yet. We will confirm the day and time by email within 1 working day.", 'role:Operations/Admin'],
         'partnership' => ["Thank you for your interest in working with us.\n\nWe will read your message and answer within 1 working day.", 'role:Communications Lead'],
-        'programme' => ["Thank you for asking about our programmes. The ones open for applications now are listed here: {programmes_link}\n\nWe will answer your question within 1 working day.", ''],
+        'programme' => ["Thank you for asking about our programmes. {programmes_link} to see the ones open for applications now.\n\nWe will answer your question within 1 working day.", ''],
         'other' => ["Thank you for writing to us. We have your question and will answer within 1 working day.\n\nOffice hours: {hours}.", ''],
     ];
 }
@@ -342,10 +342,23 @@ function enr_thanks(mysqli $conn): string
         . (enr_state($now, $s, $holidays) === 'open' ? '' : ' We are closed now and open again on ' . enr_next_open($now, $s, $holidays)->format('l j F \a\t g:i A') . '.');
 }
 
-/** Text as safe HTML with its web links clickable. */
+const ENR_LINK = '~https?://[^\s<]+[^\s<.,;:!?)]~';
+
+/** Our own text as safe HTML; web addresses are shown as "Click Here". Not for text from the public: there the address must stay visible. */
+function enr_links(string $text): string
+{
+    return (string)preg_replace(ENR_LINK, '<a href="$0" target="_blank" rel="noopener">Click Here</a>', gb_e($text));
+}
+
 function enr_html(string $text): string
 {
-    return nl2br((string)preg_replace('~https?://[^\s<]+[^\s<.,;:!?)]~', '<a href="$0">$0</a>', gb_e($text)));
+    return nl2br(enr_links($text));
+}
+
+/** The same for the plain text part of an email, where a link cannot be hidden. */
+function enr_plain(string $text): string
+{
+    return (string)preg_replace(ENR_LINK, 'Click Here ($0)', $text);
 }
 
 function enr_email(string $fullName, string $text): string

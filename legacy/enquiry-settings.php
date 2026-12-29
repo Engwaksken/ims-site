@@ -43,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $me = gb_rows($conn, 'SELECT full_name, email FROM users WHERE user_id = ?', 'i', [$uid])[0];
         if ($m[1] === 'test') {
             $text = enr_compose($replies[$m[2]]['body'], $s, $holidays, $now, enr_state($now, $s, $holidays));
-            $ok = $me['email'] && sendEmail($me['email'], 'Test: we have your question', enr_email($me['full_name'], $text), $text) === true;
+            $ok = $me['email'] && sendEmail($me['email'], 'Test: we have your question', enr_email($me['full_name'], $text), enr_plain($text)) === true;
             $_SESSION['enr_old'] = $_POST;
             $go('enquiry-settings', $ok ? 'A test was sent to ' . $me['email'] . '. Nothing was saved.' : 'The test could not be sent.', $ok ? 'success' : 'danger');
         }
@@ -139,7 +139,7 @@ $table = static function (string $first, array $rows) use ($pct): string {
             <section class="enr-part" data-tab-name="<?= gb_e(ENQ_TOPICS[$topic]) ?>">
                 <label class="hr-check"><input type="checkbox" name="<?= $k ?>[enabled]" value="1"<?= (int)$r['enabled'] ? ' checked' : '' ?>> Send this reply</label>
                 <div class="form-group"><label for="b-<?= $topic ?>">Text</label><textarea class="form-control" id="b-<?= $topic ?>" name="<?= $k ?>[body]" rows="9" maxlength="4000" required><?= gb_e($r['body']) ?></textarea>
-                    <p class="form-hint">The greeting and our name are added. You can use <?= $fields('reply') ?>.</p></div>
+                    <p class="form-hint">The greeting and our name are added. Any web address you write is shown as Click Here. You can use <?= $fields('reply') ?>.</p></div>
                 <div class="form-group"><label for="a-<?= $topic ?>">Give the enquiry to</label><select class="form-control" id="a-<?= $topic ?>" name="<?= $k ?>[assign_to]"><option value="">Nobody: managers choose</option><?php foreach ($people as $v => $name): ?><option value="<?= gb_e($v) ?>"<?= $v === $r['assign_to'] ? ' selected' : '' ?>><?= gb_e($name) ?></option><?php endforeach; ?></select>
                     <p class="form-hint">Someone on approved leave is passed over. If a role has several people, the one with the fewest open enquiries gets it.</p></div>
                 <div class="actions"><button class="btn" name="action" value="preview:<?= $topic ?>" formtarget="_blank"><i class="fas fa-eye" aria-hidden="true"></i> Preview</button><button class="btn" name="action" value="test:<?= $topic ?>"><i class="fas fa-paper-plane" aria-hidden="true"></i> Send me a test</button></div>
