@@ -326,6 +326,8 @@ if (!isset($visible_tabs[$active_tab])) $active_tab = $first_tab;
                         <strong><?= htmlspecialchars((string)$task['status']) ?></strong>
                         <?php if ($isLate): ?>
                             <span class="dash-sign-due is-late"><i class="fas fa-calendar-day" aria-hidden="true"></i> Overdue, was for <?= date('j M Y', strtotime((string)$task['task_date'])) ?></span>
+                        <?php elseif (!$isDone && $task['task_date'] > $task_today): ?>
+                            <span class="dash-sign-due"><i class="fas fa-calendar-day" aria-hidden="true"></i> Ends <?= date('j M Y', strtotime((string)$task['task_date'])) ?></span>
                         <?php elseif ($dueAt && !$isDone): ?>
                             <span class="dash-sign-due<?= $timePassed ? ' is-late' : '' ?>"><i class="fas fa-clock" aria-hidden="true"></i> Due by <?= date('H:i', $dueAt) ?></span>
                         <?php endif; ?>

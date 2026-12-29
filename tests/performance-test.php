@@ -204,6 +204,48 @@ check((float)$k["q{$quarter}_actual"] === 13.0 && (float)$k["q{$quarter}_achieve
 check((float)pm_kpi($conn, $k2)["q{$quarter}_actual"] === 80.0 && pm_kpi_progress(pm_kpi($conn, $k2))['pct'] === 88.9, 'a rate takes the latest figure');
 check($k['status'] === 'Approved', 'the KPI stays open');
 
+echo "My Tasks and the weekly plan\n";
+as_user(5);
+$next = date('Y-m-d', strtotime("$monday +7 days"));
+$d = static fn(string $from, int $n): string => date('Y-m-d', strtotime("$from +$n days"));
+$add = static function (string $columns, string $values) use ($conn): int {
+    $conn->query("INSERT INTO employee_tasks (title, assigned_to, created_by, $columns) VALUES ($values)");
+    return (int)$conn->insert_id;
+};
+$one = $add('task_date', "'One day', 5, 5, '{$d($monday, 2)}'");
+$long = $add('start_date, task_date', "'Two weeks', 5, 5, '{$d($monday, 1)}', '{$d($next, 3)}'");
+$rule = $add('task_date, is_recurring, recurrence_days, recurrence_end_date', "'Daily check', 5, 5, '$monday', 1, '1,2,3,4,5', '{$d($next, 1)}'");
+$conn->query("INSERT INTO employee_tasks (title, assigned_to, created_by, task_date, recurrence_parent_id, status) VALUES ('Daily check', 5, 5, '$monday', $rule, 'Completed')");
+$other = $add('task_date', "'Not mine', 4, 4, '$monday'");
+$conn->query("UPDATE employee_tasks SET assigned_to = 3 WHERE task_id = $other");
+$o = pm_loose_tasks($conn, 5, $monday);
+check(array_keys($o) === [$one, $long, $rule] && array_column($o, 'how') === ['task', 'part', 'part'], 'a repeating task is offered once, a longer one as its share', array_column($o, 'note', 'title'));
+$r = pm_save_week($conn, ['week' => $monday, 'include' => [$one, $long, $rule, $other]], 5, 'plan', false);
+$rows = array_column(pm_week_tasks($conn, $r['id']), null, 'title');
+check(count($rows) === 3 && (int)$rows['One day']['task_id'] === $one && $rows['Two weeks']['start_date'] === $d($monday, 1) && $rows['Two weeks']['task_date'] === $d($monday, 6), "the week gets its share; nobody else's task", $rows);
+check($rows['Daily check']['repeat_done'] === [1, 5] && pm_repeat_note($rows['Daily check']) === ', done on 1 of 5 days', 'with the days done so far');
+check(pm_loose_tasks($conn, 5, $monday) === [], 'nothing is offered twice');
+$form = array_map(static fn($t) => ['task_id' => $t['task_id'], 'title' => $t['title'], 'start' => $t['start_date'] ?: $t['task_date'], 'day' => $t['task_date'], 'planned_hours' => 3, 'expected_deliverable' => 'x'], array_values($rows));
+check(!$ok(pm_save_week($conn, ['week' => $monday, 'activity' => [['title' => 'Backwards', 'start' => $d($monday, 3), 'day' => $monday]]], 5, 'plan', false)), 'an end before the start is refused');
+unset($_SESSION['pm_week_old']);
+$r = pm_save_week($conn, ['week' => $monday, 'activity' => array_slice($form, 0, 2)], 5, 'plan', false);
+check((int)$conn->query("SELECT COUNT(*) FROM employee_tasks WHERE task_id = $long OR part_of = $long")->fetch_row()[0] === 1 && count(pm_week_tasks($conn, $r['id'])) === 2, 'a share taken off the plan goes away, its task stays');
+$status = static fn(int $id): string => (string)$conn->query("SELECT status FROM employee_tasks WHERE task_id = $id")->fetch_row()[0];
+$r = pm_save_week($conn, ['week' => $monday, 'include' => array_keys(pm_loose_tasks($conn, 5, $monday)), 'activity' => array_slice($form, 0, 2)], 5, 'plan', false);
+$rows = pm_week_tasks($conn, $r['id']);
+check(count($rows) === 3, 'and can be added again');
+$done = array_map(static fn($t) => ['task_id' => $t['task_id'], 'title' => $t['title'], 'day' => $t['task_date'], 'start' => $t['start_date'], 'status' => $t['title'] === 'One day' ? 'Pending' : 'In Progress', 'result_note' => 'n'], array_values($rows));
+$r = pm_save_week($conn, ['week' => $monday, 'activity' => $done], 5, 'report', true);
+check($ok($r) && $status($long) === 'In Progress' && $status($rule) === 'Pending', 'a longer task moves on with its share, a repeating rule does not', $r);
+$o = pm_loose_tasks($conn, 5, $next);
+check(array_column($o, 'how', 'title') === ['Two weeks' => 'part', 'Daily check' => 'part', 'One day' => 'carry'], 'next week offers the rest and what was not finished', array_column($o, 'how', 'title'));
+$r = pm_save_week($conn, ['week' => $next, 'include' => array_keys($o)], 5, 'plan', false);
+$rows = array_column(pm_week_tasks($conn, $r['id']), null, 'title');
+check(count($rows) === 3 && $rows['Two weeks']['task_date'] === $d($next, 3) && $rows['One day']['part_of'] === null && (int)$rows['One day']['task_id'] !== $one && pm_loose_tasks($conn, 5, $next) === [], 'each once');
+$conn->query("DELETE FROM employee_tasks WHERE assigned_to = 5 OR task_id = $other");
+$conn->query('DELETE FROM pm_log WHERE subject_type = "week" AND subject_id IN (SELECT week_id FROM pm_weeks WHERE user_id = 5)');
+$conn->query('DELETE FROM pm_weeks WHERE user_id = 5');
+
 echo "Adding up\n";
 $edKpi = $kpi(2, 'Private KPI', 100, [25, 25, 25, 25], 'people', 100);
 $conn->query("UPDATE kpis SET plan_item_id = $deptItem, link_mode = 'add', q1_actual = 5000 WHERE kpi_id = $edKpi");

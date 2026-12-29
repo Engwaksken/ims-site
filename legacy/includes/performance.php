@@ -28,6 +28,8 @@ declare(strict_types=1);
 | the Board Chair (kpi-privacy.php) and are never part of pm_figures().
 */
 
+require_once __DIR__ . '/task-reminders.php';
+require_once __DIR__ . '/task-schedule.php';
 require_once __DIR__ . '/hr.php';
 require_once __DIR__ . '/monthly-reports.php'; // mr_supervisor_id, mr_reports_of
 require_once __DIR__ . '/kpi-privacy.php';
@@ -262,7 +264,7 @@ function pm_ensure_schema(mysqli $conn): bool
         error_log('pm_ensure_schema: ' . $e->getMessage());
         return $ready = false;
     }
-    return $ready = true;
+    return $ready = task_dates_ready($conn);
 }
 
 /* ======================================================================
@@ -1457,14 +1459,77 @@ function pm_week_tasks(mysqli $conn, int $weekId): array
         FROM employee_tasks t LEFT JOIN kpis k ON k.kpi_id = t.kpi_id WHERE t.pm_week_id = ? AND t.status <> 'Cancelled' ORDER BY t.unplanned, t.task_date, t.task_id", 'i', [$weekId]) as $t) {
         $out[(int)$t['task_id']] = $t;
     }
+    // How far the repeating tasks behind some of them are this week.
+    $rules = array_filter(array_map('intval', array_column($out, 'part_of')));
+    if ($rules) {
+        $days = [];
+        foreach (hr_rows($conn, 'SELECT r.*, w.week_start FROM employee_tasks r JOIN pm_weeks w ON w.week_id = ? WHERE r.is_recurring = 1 AND r.task_id IN (' . implode(',', $rules) . ')', 'i', [$weekId]) as $r) {
+            $done = hr_row($conn, "SELECT COUNT(*) AS n FROM employee_tasks WHERE recurrence_parent_id = ? AND status = 'Completed' AND task_date BETWEEN ? AND DATE_ADD(?, INTERVAL 6 DAY)", 'iss', [(int)$r['task_id'], $r['week_start'], $r['week_start']]);
+            $days[(int)$r['task_id']] = [(int)$done['n'], count(pm_rule_days($r, (string)$r['week_start']))];
+        }
+        foreach ($out as &$t) {
+            $t['repeat_done'] = $days[(int)$t['part_of']] ?? null;
+        }
+        unset($t);
+    }
     return $out;
 }
 
-/** My Tasks entries of that week not in the weekly plan yet. */
+/** ", done on 2 of 5 days" for the weekly share of a repeating task, else ''. */
+function pm_repeat_note(array $t): string
+{
+    return empty($t['repeat_done']) ? '' : ', done on ' . $t['repeat_done'][0] . ' of ' . $t['repeat_done'][1] . ($t['repeat_done'][1] === 1 ? ' day' : ' days');
+}
+
+/** The days of the week starting $monday on which a repeating task falls. */
+function pm_rule_days(array $rule, string $monday): array
+{
+    $out = [];
+    for ($i = 0; $i < 7; $i++) {
+        $day = new DateTimeImmutable("$monday +$i days");
+        if (task_rule_occurs_on(['status' => 'Pending'] + $rule, $day)) {
+            $out[] = $day->format('Y-m-d');
+        }
+    }
+    return $out;
+}
+
+/**
+ * What My Tasks offers for that week, as [task_id => row + how, note, from, to]:
+ * 'task' fits in the week and joins the plan itself; 'part' is longer or repeats,
+ * so the plan gets its share of this week; 'carry' was not finished in an earlier
+ * weekly report and starts again here.
+ */
 function pm_loose_tasks(mysqli $conn, int $userId, string $monday): array
 {
-    return hr_rows($conn, "SELECT task_id, title, task_date, status FROM employee_tasks WHERE assigned_to = ? AND pm_week_id IS NULL AND is_recurring = 0 AND status <> 'Cancelled'
-        AND task_date BETWEEN ? AND DATE_ADD(?, INTERVAL 6 DAY) ORDER BY task_date, task_id LIMIT 100", 'iss', [$userId, $monday, $monday]);
+    $sunday = date('Y-m-d', (int)strtotime("$monday +6 days"));
+    $out = [];
+    foreach (hr_rows($conn, "SELECT t.* FROM employee_tasks t WHERE t.assigned_to = ? AND t.pm_week_id IS NULL AND t.part_of IS NULL AND t.recurrence_parent_id IS NULL
+        AND ((t.is_recurring = 0 AND t.status <> 'Cancelled' AND COALESCE(t.start_date, t.task_date) <= ? AND t.task_date >= ? AND (t.status <> 'Completed' OR t.completed_at IS NULL OR t.completed_at >= ?))
+          OR (t.is_recurring = 1 AND t.status = 'Pending' AND t.task_date <= ? AND (t.recurrence_end_date IS NULL OR t.recurrence_end_date >= ?)))
+        AND NOT EXISTS (SELECT 1 FROM employee_tasks p JOIN pm_weeks w ON w.week_id = p.pm_week_id WHERE p.part_of = t.task_id AND w.week_start = ?)
+        ORDER BY t.is_recurring, t.task_date, t.task_id LIMIT 100", 'issssss', [$userId, $sunday, $monday, $monday, $sunday, $monday, $monday]) as $t) {
+        if ((int)$t['is_recurring'] === 1) {
+            $days = pm_rule_days($t, $monday);
+            if (!$days) {
+                continue;
+            }
+            $t += ['how' => 'part', 'from' => $days[0], 'to' => end($days), 'note' => 'repeats, ' . count($days) . (count($days) === 1 ? ' day' : ' days') . ' this week'];
+        } else {
+            $start = (string)($t['start_date'] ?: $t['task_date']);
+            $whole = $start >= $monday && $t['task_date'] <= $sunday;
+            $t += ['how' => $whole ? 'task' : 'part', 'from' => max($start, $monday), 'to' => min((string)$t['task_date'], $sunday), 'note' => task_dates_label($t)];
+        }
+        $out[(int)$t['task_id']] = $t;
+    }
+    // Unfinished in a report of the last four weeks, and not taken up again since.
+    foreach (hr_rows($conn, "SELECT t.* FROM employee_tasks t JOIN pm_weeks w ON w.week_id = t.pm_week_id WHERE t.assigned_to = ? AND t.part_of IS NULL AND t.status IN ('Pending', 'In Progress')
+        AND w.status IN ('Submitted', 'Approved') AND w.week_start < ? AND w.week_start >= DATE_SUB(?, INTERVAL 28 DAY)
+        AND NOT EXISTS (SELECT 1 FROM employee_tasks n JOIN pm_weeks nw ON nw.week_id = n.pm_week_id WHERE n.assigned_to = t.assigned_to AND n.title = t.title AND nw.week_start > w.week_start)
+        ORDER BY t.task_date, t.task_id LIMIT 50", 'iss', [$userId, $monday, $monday]) as $t) {
+        $out[(int)$t['task_id']] = $t + ['how' => 'carry', 'from' => $monday, 'to' => date('Y-m-d', (int)strtotime("$monday +4 days")), 'note' => 'not finished, was for ' . date('j M', (int)strtotime((string)$t['task_date']))];
+    }
+    return $out;
 }
 
 function pm_can_read_week(mysqli $conn, array $w, int $uid): bool
@@ -1540,7 +1605,7 @@ function pm_save_week(mysqli $conn, array $post, int $uid, string $mode, bool $s
         $title = pm_text($a['title'] ?? '', 240);
         $line = 'Activity ' . ($n + 1);
         if ($old && $planLocked && !$old['unplanned']) {
-            $row = ['title' => $old['title'], 'kpi_id' => $old['kpi_id'] === null ? null : (int)$old['kpi_id'], 'source' => $old['kpi_source'], 'task_date' => $old['task_date'], 'planned_hours' => $old['planned_hours'], 'expected_deliverable' => $old['expected_deliverable']];
+            $row = ['title' => $old['title'], 'kpi_id' => $old['kpi_id'] === null ? null : (int)$old['kpi_id'], 'source' => $old['kpi_source'], 'start_date' => $old['start_date'], 'task_date' => $old['task_date'], 'planned_hours' => $old['planned_hours'], 'expected_deliverable' => $old['expected_deliverable']];
         } else {
             if ($title === '') {
                 continue;
@@ -1551,13 +1616,17 @@ function pm_save_week(mysqli $conn, array $post, int $uid, string $mode, bool $s
             }
             $day = pm_clean_date($a['day'] ?? '') ?: $monday;
             if ($day < $monday || $day > date('Y-m-d', (int)strtotime($monday . ' +6 days'))) {
-                $errors[] = "$line: choose a day in this week";
+                $errors[] = "$line: choose an end date in this week";
+            }
+            $from = pm_clean_date($a['start'] ?? '') ?: $day;
+            if ($from < $monday || $from > $day) {
+                $errors[] = "$line: the start date must be in this week, and not after the end date";
             }
             $hours = pm_number($a['planned_hours'] ?? '');
             if ($hours === false || ($hours !== null && ($hours < 0 || $hours > 80))) {
                 $errors[] = "$line: planned hours must be between 0 and 80";
             }
-            $row = ['title' => $title, 'kpi_id' => $kpiId ?: null, 'source' => $kpiId ? 'employee' : null, 'task_date' => $day, 'planned_hours' => $hours, 'expected_deliverable' => pm_text($a['expected_deliverable'] ?? '', 500)];
+            $row = ['title' => $title, 'kpi_id' => $kpiId ?: null, 'source' => $kpiId ? 'employee' : null, 'start_date' => $from < $day ? $from : null, 'task_date' => $day, 'planned_hours' => $hours, 'expected_deliverable' => pm_text($a['expected_deliverable'] ?? '', 500)];
             if ($send && !$planLocked && !$report && ($hours === null || $row['expected_deliverable'] === '')) {
                 $errors[] = "$line: add the estimated hours and expected deliverable";
             }
@@ -1604,7 +1673,7 @@ function pm_save_week(mysqli $conn, array $post, int $uid, string $mode, bool $s
     try {
         $keep = [];
         foreach ($rows as [$taskId, $row, $old]) {
-            $set = ['title' => $row['title'], 'kpi_source' => $row['source'], 'kpi_id' => $row['kpi_id'], 'task_date' => $row['task_date'], 'planned_hours' => $row['planned_hours'], 'expected_deliverable' => $row['expected_deliverable']];
+            $set = ['title' => $row['title'], 'kpi_source' => $row['source'], 'kpi_id' => $row['kpi_id'], 'start_date' => $row['start_date'], 'task_date' => $row['task_date'], 'planned_hours' => $row['planned_hours'], 'expected_deliverable' => $row['expected_deliverable']];
             if ($report) {
                 $set += array_intersect_key($row, array_flip(['actual_hours', 'result_value', 'result_note', 'evidence_link', 'status']));
             }
@@ -1622,16 +1691,31 @@ function pm_save_week(mysqli $conn, array $post, int $uid, string $mode, bool $s
                 }
             }
             $keep[$taskId] = true;
+            if ($report && !empty($old['part_of']) && $row['status'] !== 'Pending') {
+                // A longer task moves on with its weekly share; a repeating one is ticked day by day on My Tasks.
+                hr_exec($conn, "UPDATE employee_tasks SET status = ?, completed_at = IF(? = 'Completed', COALESCE(completed_at, NOW()), NULL) WHERE task_id = ? AND assigned_to = ? AND is_recurring = 0 AND status <> 'Cancelled'",
+                    'ssii', [$row['status'], $row['status'], (int)$old['part_of'], $uid]);
+            }
         }
         // Rows taken off the form leave the week; the task itself stays on My Tasks.
         foreach ($existing as $taskId => $t) {
             if (!isset($keep[$taskId]) && (!$planLocked || $t['unplanned'])) {
-                hr_exec($conn, 'UPDATE employee_tasks SET pm_week_id = NULL, unplanned = 0 WHERE task_id = ?', 'i', [$taskId]);
+                hr_exec($conn, $t['part_of'] ? 'DELETE FROM employee_tasks WHERE task_id = ?' : 'UPDATE employee_tasks SET pm_week_id = NULL, unplanned = 0 WHERE task_id = ?', 'i', [$taskId]);
             }
         }
-        foreach (array_slice(array_map('intval', (array)($post['include'] ?? [])), 0, PM_MAX_ACTIVITIES) as $taskId) {
-            hr_exec($conn, 'UPDATE employee_tasks SET pm_week_id = ?, unplanned = ? WHERE task_id = ? AND assigned_to = ? AND pm_week_id IS NULL AND is_recurring = 0 AND task_date BETWEEN ? AND DATE_ADD(?, INTERVAL 6 DAY)',
-                'iiiiss', [$weekId, $planLocked ? 1 : 0, $taskId, $uid, $monday, $monday]);
+        $offered = !empty($post['include']) ? pm_loose_tasks($conn, $uid, $monday) : [];
+        foreach (array_slice(array_unique(array_map('intval', (array)($post['include'] ?? []))), 0, PM_MAX_ACTIVITIES) as $taskId) {
+            $t = $offered[$taskId] ?? null;
+            if (!$t) {
+                continue;
+            }
+            if ($t['how'] === 'task') {
+                hr_exec($conn, 'UPDATE employee_tasks SET pm_week_id = ?, unplanned = ? WHERE task_id = ? AND assigned_to = ? AND pm_week_id IS NULL', 'iiii', [$weekId, $planLocked ? 1 : 0, $taskId, $uid]);
+                continue;
+            }
+            hr_exec($conn, "INSERT INTO employee_tasks (title, details, assigned_to, created_by, kpi_source, kpi_id, kra_id, expected_deliverable, task_frequency, start_date, task_date, pm_week_id, unplanned, part_of)
+                SELECT title, details, assigned_to, created_by, kpi_source, kpi_id, kra_id, expected_deliverable, 'Weekly', NULLIF(?, ?), ?, ?, ?, NULLIF(?, 0) FROM employee_tasks WHERE task_id = ?",
+                'sssiiii', [$t['from'], $t['to'], $t['to'], $weekId, $planLocked ? 1 : 0, $t['how'] === 'part' ? $taskId : 0, $taskId]);
         }
         $status = $send ? ($report ? 'Submitted' : 'Planned') : $w['status'];
         // The supervisor and department at the time are kept with the record.
@@ -1838,7 +1922,7 @@ function pm_month_text(mysqli $conn, int $userId, string $period): array
             if ($t['status'] === 'Completed' || $t['result_value'] !== null) {
                 $out['achievements'][] = '- ' . trim((string)$t['result_note']) . ($kpi !== '' ? ' (KPI: ' . $kpi . ($t['result_value'] !== null ? ', ' . pm_num($t['result_value']) . ' ' . $t['kpi_unit'] : '') . ')' : '');
             }
-            $out['activities'][] = '- ' . date('j M', (int)strtotime((string)$t['task_date'])) . ': ' . $t['title'];
+            $out['activities'][] = '- ' . task_dates_label($t) . ': ' . $t['title'];
         }
         if (trim((string)$w['challenges']) !== '') {
             $out['challenges'][] = '- ' . trim((string)$w['challenges']) . (trim((string)$w['solutions']) !== '' ? ' Solution: ' . trim((string)$w['solutions']) : '');
