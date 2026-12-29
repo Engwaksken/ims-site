@@ -93,43 +93,6 @@ function safe_filename(string $value): string
     return trim($value, '_') ?: 'attendance';
 }
 
-function export_attendance_csv(array $event, array $rows, string $attendance_date): never
-{
-    $filename = safe_filename(($event['event_title'] ?? 'event') . '_' . $attendance_date) . '.csv';
-
-    header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="' . $filename . '"');
-    header('Pragma: no-cache');
-    header('Expires: 0');
-
-    $out = fopen('php://output', 'w');
-    fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
-
-    ims_fputcsv($out, ['Event Title', $event['event_title'] ?? '']);
-    ims_fputcsv($out, ['Attendance Date', date('d M Y', strtotime($attendance_date))]);
-    ims_fputcsv($out, ['Venue', $event['venue'] ?? '']);
-    ims_fputcsv($out, []);
-    ims_fputcsv($out, ['#', 'Attendee Name', 'Phone', 'Email', 'Organization', 'Status', 'Feedback Score', 'Feedback Comments', 'Participant']);
-
-    $i = 1;
-    foreach ($rows as $row) {
-        ims_fputcsv($out, [
-            $i++,
-            $row['attendee_name'] ?? '',
-            $row['phone'] ?? '',
-            $row['email'] ?? '',
-            $row['organization'] ?? '',
-            $row['registration_status'] ?? '',
-            $row['feedback_score'] ?? '',
-            $row['feedback_comments'] ?? '',
-            !empty($row['is_beneficiary']) ? 'Yes' : 'No',
-        ]);
-    }
-
-    fclose($out);
-    exit();
-}
-
 function export_attendance_pdf(array $event, array $rows, string $attendance_date): never
 {
     $autoloads = [
@@ -243,7 +206,9 @@ if (isset($_GET['export'])) {
     $export = strtolower(trim((string)$_GET['export']));
 
     if ($export === 'csv') {
-        export_attendance_csv($event, $rows, $attendance_date);
+        // The list is now one Excel file with a sheet per day (old links still work).
+        header('Location: ../event-report?id=' . $event_id . '&export=xlsx');
+        exit();
     }
     if ($export === 'pdf') {
         export_attendance_pdf($event, $rows, $attendance_date);

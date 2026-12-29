@@ -8,7 +8,7 @@ declare(strict_types=1);
 | One event across all its days: who registered, who attended (QR check-in,
 | self-confirmation from the reminders, or marked by staff), who said they
 | could not come, and who never answered. Same filters drive the page, the
-| CSV export (?export=csv) and the PDF export (?export=pdf).
+| Excel export (?export=xlsx, one sheet per day) and the PDF export (?export=pdf).
 */
 
 require_once __DIR__ . '/includes/config.php';
@@ -519,44 +519,44 @@ if ($export === 'summary') {
 
 /*
 |--------------------------------------------------------------------------
-| CSV export
+| Excel export: one file, one sheet for each event day
 |--------------------------------------------------------------------------
+| ?export=csv is the old address of this download; a CSV cannot hold more
+| than one sheet, so it gives the same Excel file.
 */
-if ($export === 'csv') {
+if ($export === 'xlsx' || $export === 'csv') {
+    require_once __DIR__ . '/includes/event-days-workbook.php';
+    try {
+        ed_load_spreadsheet_library();
+    } catch (Throwable $e) {
+        error_log('Event report Excel export: ' . $e->getMessage());
+        $_SESSION['notification'] = ['message' => 'Excel export is unavailable: the spreadsheet library is not installed.', 'type' => 'danger'];
+        header('Location: event-report?' . http_build_query(['id' => $eventId] + array_filter($filters, static fn($v) => $v !== '')));
+        exit;
+    }
     if (function_exists('log_action')) {
-        log_action((int)($_SESSION['user_id'] ?? 0), 'Export Event Report', 'hub_events', $eventId, 'CSV | ' . $filterText);
+        log_action((int)($_SESSION['user_id'] ?? 0), 'Export Event Report', 'hub_events', $eventId, 'Excel, sheet per day | ' . $filterText);
     }
-    header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="' . $fileName . '.csv"');
-    header('Cache-Control: no-store');
-    $out = fopen('php://output', 'w');
-    fwrite($out, "\xEF\xBB\xBF"); // UTF-8 BOM for Excel
-    $put = static fn(array $fields) => function_exists('ims_fputcsv') ? ims_fputcsv($out, $fields) : fputcsv($out, $fields);
 
-    $put(['Event', $event['event_title']]);
-    $put(['Type', $event['event_type'] ?? '']);
-    $put(['Days', $daysText]);
-    $put(['Time', $timeText]);
-    $put(['Venue', $event['venue'] ?? '']);
-    $put(['Filters', $filterText]);
-    $put(['Generated', date('j M Y, H:i')]);
-    $put([]);
-    $put(['Summary']);
-    $put(['Registered', 'Attended', 'No show', 'Awaiting outcome', 'Cancelled', 'Attendance rate %', 'Arrived (QR check-in)', 'Said attending', 'Said not attending', 'No answer', 'PWD', 'Refugees', 'Photo consent']);
-    $put([$totals['registered'], $totals['attended'], $totals['no_show'], $totals['pending'], $totals['cancelled'], $totals['rate'], $totals['checked_in'], $totals['said_yes'], $totals['said_no'], $totals['no_answer'], $totals['pwd'], $totals['refugee'], $totals['photo_consent']]);
-    $put([]);
-    $put(['By day']);
-    $put(['Day', 'Registered', 'Attended', 'No show', 'Awaiting outcome', 'Cancelled', 'Attendance rate %']);
-    foreach ($byDay as $day => $s) {
-        $put([date('Y-m-d', strtotime($day)), $s['registered'], $s['attended'], $s['no_show'], $s['pending'], $s['cancelled'], $s['rate']]);
+    $columns = [
+        '#' => 6, 'Name' => 30, 'Status' => 13, 'Designation' => 22, 'Organisation' => 28, ...($isYsa ? ['Company planning to start' => 28] : []),
+        'Gender' => 10, 'PWD (Y/N)' => 9, 'Refugee (Y/N)' => 10, 'District / Location' => 20, 'Phone' => 18, 'Email' => 30, 'Signed' => 9,
+        'Type' => 13, 'Registered at' => 17, 'How recorded' => 30, 'Check-in time' => 17, 'Self-confirmation' => 16, 'Confirmed at' => 17,
+        'Reminders sent' => 11, 'Disability type' => 20, 'Photo consent' => 10, 'Signed with' => 14, 'Signed at' => 17, 'Feedback score' => 10, 'Feedback comments' => 40,
+    ];
+    $people = array_fill_keys(array_map('strval', array_keys($byDay)), []);
+    $dayFigures = $byDay;
+    $undated = array_filter($rows, static fn($r) => substr((string)($r['attendance_date'] ?? ''), 0, 10) === '');
+    if ($undated) {
+        $people[''] = [];
+        $dayFigures[''] = $summarise($undated);
     }
-    $put([]);
-    $put(['Registrations']);
-    $put(['#', 'Name', 'Designation', 'Organisation', ...($isYsa ? ['Company planning to start'] : []), 'Gender', 'PWD (Y/N)', 'Refugee (Y/N)', 'District / Location', 'Phone', 'Email', 'Signed', 'Type', 'Event day', 'Registered at', 'Status', 'How recorded', 'Check-in time', 'Self-confirmation', 'Confirmed at', 'Reminders sent', 'Disability type', 'Photo consent', 'Signed with', 'Signed at', 'Feedback score']);
-    foreach ($rows as $i => $r) {
-        $put([
-            $i + 1,
+    foreach ($rows as $r) {
+        $day = substr((string)($r['attendance_date'] ?? ''), 0, 10);
+        $people[$day][] = [
+            count($people[$day]) + 1,
             $r['attendee_name'] ?? '',
+            $r['registration_status'] ?? '',
             $r['designation'] ?? '',
             $r['organization'] ?? '',
             ...($isYsa ? [(string)($r['planned_company'] ?? '')] : []),
@@ -568,9 +568,7 @@ if ($export === 'csv') {
             $r['email'] ?? '',
             !empty($r['signature_path']) ? 'Yes' : 'No',
             $typeOf($r),
-            substr((string)($r['attendance_date'] ?? ''), 0, 10),
             $fmt($r['registered_at'] ?? '', 'Y-m-d H:i'),
-            $r['registration_status'] ?? '',
             $howRecorded($r),
             $fmt($r['check_in_time'] ?? '', 'Y-m-d H:i'),
             ($r['confirmation_response'] ?? '') === 'Attended' ? 'Attending' : (($r['confirmation_response'] ?? '') === 'Not Attending' ? 'Not attending' : ''),
@@ -580,11 +578,20 @@ if ($export === 'csv') {
             !empty($r['photo_consent']) ? 'Yes' : 'No',
             !empty($r['signature_path']) ? ev_signature_method_label($r['signature_method'] ?? '') : '',
             $fmt($r['signed_at'] ?? '', 'Y-m-d H:i'),
-            $r['feedback_score'] ?? '',
-        ]);
+            isset($r['feedback_score']) ? (int)$r['feedback_score'] : '',
+            $r['feedback_comments'] ?? '',
+        ];
     }
-    fclose($out);
-    exit;
+
+    edw_send(edw_build((string)$event['event_title'], [
+        ['Type', $event['event_type'] ?? ''],
+        ['Days', $daysText],
+        ['Time', $timeText],
+        ['Venue', $event['venue'] ?? ''],
+        ['Project/Program', $projectText],
+        ['Filters', $filterText],
+        ['Generated', date('j M Y, H:i')],
+    ], $dayFigures, $totals, $columns, $people), $fileName);
 }
 
 /*
@@ -762,7 +769,7 @@ include 'includes/header.php';
             <a href="event-attendance?id=<?= $eventId ?>" class="btn btn-secondary"><i class="fas fa-user-check" aria-hidden="true"></i> Mark attendance</a>
             <a href="event-outreach?id=<?= $eventId ?>" class="btn btn-secondary"><i class="fas fa-envelope-open-text" aria-hidden="true"></i> Invite &amp; thank</a>
             <?php if ($canCompare): ?><a href="event-comparison?event=<?= $eventId ?>" class="btn btn-secondary"><i class="fas fa-people-arrows" aria-hidden="true"></i> Compare with applicants</a><?php endif; ?>
-            <a href="<?= $h($query(['export' => 'csv'])) ?>" class="btn btn-secondary"><i class="fas fa-file-csv" aria-hidden="true"></i> CSV</a>
+            <a href="<?= $h($query(['export' => 'xlsx'])) ?>" class="btn btn-secondary" title="One Excel file with a separate sheet for each day"><i class="fas fa-file-excel" aria-hidden="true"></i> Excel (sheet per day)</a>
             <button type="button" class="btn btn-secondary" data-pdf-preview="<?= $h($query(['export' => 'pdf'])) ?>" data-pdf-title="Event report"><i class="fas fa-eye" aria-hidden="true"></i> Preview</button>
             <a href="<?= $h($query(['export' => 'pdf'])) ?>" class="btn btn-primary"><i class="fas fa-file-pdf" aria-hidden="true"></i> PDF</a>
         </div>
