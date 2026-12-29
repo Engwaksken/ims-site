@@ -42,6 +42,8 @@ const ENQ_STATUSES = [
 ];
 const ENQ_ROLES = ['Administrator', 'Operations/Admin'];
 
+require_once __DIR__ . '/enquiry-replies.php';
+
 if (!function_exists('enq_can_manage')) {
 
     function enq_can_manage(): bool
@@ -137,15 +139,34 @@ if (!function_exists('enq_can_manage')) {
         try {
             require_once __DIR__ . '/mail-function.php';
             $topic = ENQ_TOPICS[$e['topic']];
+            $auto = null;
+            $given = null;
+            try {
+                $auto = enr_reply_now($conn, $e['topic']);
+                $given = enr_assign($conn, $id, $e['topic']);
+            } catch (Throwable $x) {
+                error_log('enquiries automatic reply: ' . $x->getMessage());
+            }
             // Their own words are left out: the address is not checked, so this must not carry a message to a stranger.
-            sendEmail($e['email'], 'We have your question (' . $id . ')', email_wrapper('<h3>Thank you</h3><p>Dear ' . gb_e($e['full_name']) . ',</p><p>We have your question about <strong>'
+            if ($auto !== null) {
+                $sent = sendEmail($e['email'], 'We have your question (' . $id . ')', enr_email($e['full_name'], $auto), "Dear {$e['full_name']},\n\n$auto") === true;
+                gb_run($conn, "INSERT INTO enquiry_messages (enquiry_id, kind, body, emailed, created_at) VALUES (?, 'auto', ?, ?, ?)", 'isis', [$id, $auto, $sent ? 1 : 0, date('Y-m-d H:i:s')]);
+            } else {
+                sendEmail($e['email'], 'We have your question (' . $id . ')', email_wrapper('<h3>Thank you</h3><p>Dear ' . gb_e($e['full_name']) . ',</p><p>We have your question about <strong>'
                 . gb_e($topic) . '</strong> and will answer by email.</p>' . email_questions_line() . email_signoff()),
                 "Thank you\n\nDear {$e['full_name']},\n\nWe have your question about $topic and will answer by email.");
+            }
             $staff = gb_rows($conn, "SELECT user_id, email FROM users WHERE role IN ('" . implode("','", ENQ_ROLES) . "') AND is_active = 1");
             foreach ($staff as $s) {
-                notify_user((int)$s['user_id'], 'New enquiry', $e['full_name'] . ' asked about: ' . $topic, 'info', $id, 'enquiry');
+                if ((int)$s['user_id'] !== (int)($given['user_id'] ?? 0)) {
+                    notify_user((int)$s['user_id'], 'New enquiry', $e['full_name'] . ' asked about: ' . $topic . ($given ? '. Given to ' . $given['full_name'] . '.' : ''), 'info', $id, 'enquiry');
+                }
             }
-            $to = array_values(array_filter(array_column($staff, 'email')));
+            if ($given) {
+                notify_user((int)$given['user_id'], 'Enquiry for you to answer', $e['full_name'] . ' asked about: ' . $topic, 'info', $id, 'enquiry');
+            }
+            // The email goes to the person who has it, or to every manager when nobody does.
+            $to = array_values(array_filter($given ? [$given['email']] : array_column($staff, 'email')));
             if ($to) {
                 $link = email_app_url() . 'enquiries?id=' . $id;
                 sendEmail($to, 'New enquiry: ' . $topic, email_wrapper('<h3>New enquiry</h3><p><strong>' . gb_e($e['full_name']) . '</strong> asked about <strong>' . gb_e($topic)

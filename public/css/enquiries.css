@@ -70,6 +70,15 @@
 .enq-compose textarea.form-control { margin: 8px 0 12px; width: 100%; resize: vertical; }
 .enq-compose small { display: block; margin-top: 10px; color: var(--ink-500, #4b5563); }
 
+.enq-help { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.enq-help select.form-control { width: auto; min-width: 0; max-width: 100%; flex: 0 1 280px; margin: 0; }
+.enq-compose > details { min-width: 0; max-width: 100%; }
+.enq-help span[role] { font-size: 13px; color: var(--ink-500, #4b5563); }
+
+.enr-part { display: grid; gap: 14px; }
+.enr-days { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 16px; padding: 0; border: 0; }
+.enr-days legend { margin-bottom: 6px; font-weight: 600; }
+
 @media (max-width: 900px) {
     .enq { grid-template-columns: minmax(0, 1fr); gap: 10px; }
     .enq-folders { flex-direction: row; overflow-x: auto; padding-bottom: 4px; }

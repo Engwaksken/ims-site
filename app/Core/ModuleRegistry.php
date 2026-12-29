@@ -596,6 +596,7 @@ final class ModuleRegistry
         'guest' => 'guest.php',
         'enquiry' => 'enquiry.php',
         'enquiries' => 'enquiries.php',
+        'enquiry-settings' => 'enquiry-settings.php',
         'services' => 'guest-services.php',
         'my-guest-bookings' => 'my-guest-bookings.php',
         'guest-bookings' => 'guest-bookings.php',
