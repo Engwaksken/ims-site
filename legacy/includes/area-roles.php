@@ -267,13 +267,13 @@ function ims_apply_enquiries_access(mysqli $conn): void
 }
 
 /**
- * Organization figures (org-dashboards.php): the people who own a figure enter it, and
- * the Administrator (IT) and Executive Director roles no longer do. Applied once;
- * Role Permissions stays in control afterwards.
+ * Organization figures (org-dashboards.php): Finance enters fundraising and finance; Operations,
+ * the Safeguarding Officer and administrators enter risks. Applied once; Role Permissions stays
+ * in control afterwards.
  */
 function ims_apply_figure_owners(mysqli $conn): void
 {
-    $key = 'organization-figure-owners@2026-12-29';
+    $key = 'organization-figure-owners-2@2026-12-29';
     try {
         $check = $conn->query("SELECT 1 FROM menu_relocations_applied WHERE relocation_key = '$key'");
         if (!$check || $check->fetch_row()) {
@@ -284,15 +284,33 @@ function ims_apply_figure_owners(mysqli $conn): void
         if (!ims_perm_ensure_tables($conn)) {
             return;
         }
+        $before = ims_perm_default_grantees($conn, ['Administrator', 'Executive Director', 'Program Director']);
         $take = $conn->prepare('DELETE FROM ims_role_permissions WHERE perm_key = ? AND role_name = ?');
         $defaults = $conn->prepare('UPDATE ims_permissions SET default_roles = ? WHERE perm_key = ?'); // used by "reset to defaults"
-        foreach (['performance.funding_edit' => ['Program Director'], 'performance.risks_edit' => ['Operations/Admin'], 'performance.finance_edit' => ['Finance', 'Accountant']] as $permission => $owners) {
-            [$json, $perm] = [json_encode($owners, JSON_UNESCAPED_SLASHES), ims_action_key($permission)];
+        foreach ([
+            'performance.funding_edit' => [['Finance', 'Accountant'], 'Keep the fundraising pipeline'],
+            'performance.risks_edit' => [['Operations/Admin', 'Safeguarding Officer', 'Administrator'], 'Keep the risk register'],
+            'performance.finance_edit' => [['Finance', 'Accountant'], 'Keep the monthly income, spending and reserves figures'],
+        ] as $permission => [$owners, $label]) {
+            $perm = ims_perm_register($conn, 'includes/org-dashboards', $owners, ims_action_key($permission), $label);
+            $json = json_encode($owners, JSON_UNESCAPED_SLASHES);
             $defaults->bind_param('ss', $json, $perm);
             $defaults->execute();
-            foreach (ims_perm_default_grantees($conn, ['Administrator', 'Executive Director']) as $role) {
+            $now = ims_perm_default_grantees($conn, $owners);
+            foreach (array_diff($before, $now) as $role) {
                 $take->bind_param('ss', $perm, $role);
                 $take->execute();
+            }
+            ims_perm_grant_many($conn, $perm, $now);
+        }
+        // The menu entry follows.
+        $menu = "SELECT menu_id FROM menu_items WHERE page IN ('organization-figures', 'organization-figures.php')";
+        $add = $conn->prepare("INSERT IGNORE INTO menu_role_permissions (menu_id, role) SELECT menu_id, ? FROM ($menu) m");
+        $drop = $conn->prepare("DELETE FROM menu_role_permissions WHERE role = ? AND menu_id IN ($menu)");
+        foreach ([[$add, 'Safeguarding Officer'], [$drop, 'Program Director']] as [$change, $of]) {
+            foreach (ims_perm_default_grantees($conn, [$of]) as $role) {
+                $change->bind_param('s', $role);
+                $change->execute();
             }
         }
         $conn->query("INSERT IGNORE INTO menu_relocations_applied (relocation_key) VALUES ('$key')");

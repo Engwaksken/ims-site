@@ -54,7 +54,7 @@ if (!function_exists('ims_default_menu_items')) {
             'board-dashboard' => ['icon' => 'fa-landmark', 'label' => 'Board Dashboard', 'category' => 'HR', 'sort_order' => 2, 'roles' => ['Administrator', 'Executive Director', 'Board Chair']],
             'action-tracker' => ['icon' => 'fa-list-check', 'label' => 'Action Tracker', 'category' => 'HR', 'sort_order' => 6, 'roles' => array_values(array_diff(IMS_STAFF_ROLES, ['Reviewer']))],
             'quarterly-appraisals' => ['icon' => 'fa-clipboard-check', 'label' => 'Quarterly Appraisals', 'category' => 'HR', 'sort_order' => 7, 'roles' => array_values(array_diff(IMS_STAFF_ROLES, ['Reviewer']))],
-            'organization-figures' => ['icon' => 'fa-building-columns', 'label' => 'Organization Figures', 'category' => 'HR', 'sort_order' => 8, 'roles' => ['Administrator', 'Executive Director', 'Program Director', 'Operations/Admin', 'Finance', 'Accountant']],
+            'organization-figures' => ['icon' => 'fa-building-columns', 'label' => 'Organization Figures', 'category' => 'HR', 'sort_order' => 8, 'roles' => ['Administrator', 'Executive Director', 'Operations/Admin', 'Safeguarding Officer', 'Finance', 'Accountant']],
             'my-appraisals' => ['icon' => 'fa-clipboard-check', 'label' => 'My Appraisals', 'category' => 'HR', 'sort_order' => 6],
             'kpi-management' => ['icon' => 'fa-list-check', 'label' => 'KPI Management', 'category' => 'HR', 'sort_order' => 20, 'roles' => ['Administrator', 'Programs Lead', 'MEAL Lead', 'Operations/Admin', 'HR']],
             'hr-operations' => ['icon' => 'fa-people-roof', 'label' => 'HR Operations', 'category' => 'HR', 'sort_order' => 21, 'roles' => ['Administrator', 'HR']],

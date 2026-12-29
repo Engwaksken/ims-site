@@ -124,7 +124,7 @@ include 'includes/header.php';
             <div class="form-group"><label for="stage">Stage</label><select id="stage" name="stage" class="form-control"><?= $option(OD_STAGES, 'stage') ?></select></div>
             <div class="form-group"><label for="decision_on">Decision expected or made on</label><input type="date" id="decision_on" name="decision_on" class="form-control" value="<?= $v('decision_on') ?>"></div>
         <?php elseif ($tab === 'risks'): ?>
-            <div class="form-group is-wide"><label for="title" class="required">Risk</label><input id="title" name="title" class="form-control" maxlength="300" value="<?= $v('title') ?>" required><p class="form-hint">The Board sees the risk and the answer to it. Do not name staff here.</p></div>
+            <div class="form-group is-wide"><label for="title" class="required">Risk</label><input id="title" name="title" class="form-control" maxlength="300" value="<?= $v('title') ?>" required><p class="form-hint">The Board sees the risk and the answer to it. Do not name staff, or anyone in a safeguarding case.</p></div>
             <div class="form-group"><label for="area">Area</label><select id="area" name="area" class="form-control"><?= $option(OD_RISK_AREAS, 'area') ?></select></div>
             <div class="form-group"><label for="likelihood">How likely (1 to 5)</label><select id="likelihood" name="likelihood" class="form-control"><?= $option([1, 2, 3, 4, 5], 'likelihood', '3') ?></select></div>
             <div class="form-group"><label for="impact">How serious (1 to 5)</label><select id="impact" name="impact" class="form-control"><?= $option([1, 2, 3, 4, 5], 'impact', '3') ?></select></div>
