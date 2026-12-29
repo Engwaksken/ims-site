@@ -7,6 +7,7 @@ declare(strict_types=1);
 |--------------------------------------------------------------------------
 | Page: leave.php
 |   view=mine       every staff member: balances, request leave, my requests
+|   view=calendar   all staff: month calendar of approved leave (leave_calendar)
 |   view=approvals  supervisors (for their reports) and HR: decide requests
 |   view=dashboard  HR / Admin / Executive Director: who is on leave now,
 |                   when they return, upcoming leave, balances for all staff
@@ -67,6 +68,12 @@ function leave_can_view_all(): bool
 {
     return leave_can_manage()
         || ims_allowed('leave.view_all', ['Administrator', 'HR', 'Executive Director'], 'View the leave dashboard and every staff member\'s leave balance');
+}
+
+/** Who is away and when. The kind of leave is private: see leave_calendar(). */
+function leave_can_see_calendar(): bool
+{
+    return ims_allowed('leave.calendar', array_values(array_diff(IMS_STAFF_ROLES, ['Reviewer'])), 'See the leave calendar (names and dates of approved leave)');
 }
 
 /* ======================================================================
@@ -1060,6 +1067,58 @@ function leave_on_leave(mysqli $conn, string $date): array
         $r['return_date'] = leave_return_date($conn, (string)$r['end_date']);
     }
     return $rows;
+}
+
+/**
+ * Approved leave touching $from to $to, for the calendar. type_name is only
+ * filled in for the person's own leave, their supervisor and people who may see
+ * the leave dashboard: sick or maternity leave is nobody else's business.
+ */
+function leave_calendar(mysqli $conn, string $from, string $to, int $uid, int $department = 0): array
+{
+    $all = leave_can_view_all();
+    $reports = $all ? [] : leave_reports_of($conn, $uid);
+    $rows = hr_rows($conn, "SELECT r.request_id, r.user_id, r.start_date, r.end_date, r.days, r.half_day, t.name AS type_name, u.full_name AS user_name, dp.department_id, dp.department_name
+           FROM hr_leave_requests r
+           JOIN hr_leave_types t ON t.type_id = r.type_id
+           JOIN users u ON u.user_id = r.user_id AND u.is_active = 1
+           LEFT JOIN employee_directory ed ON ed.employee_id = (SELECT MAX(e2.employee_id) FROM employee_directory e2 WHERE e2.user_id = r.user_id)
+           LEFT JOIN departments dp ON dp.department_id = ed.department_id
+          WHERE r.status = 'Approved' AND r.start_date <= ? AND r.end_date >= ?" . ($department > 0 ? ' AND dp.department_id = ' . $department : '') . '
+          ORDER BY r.start_date, r.end_date DESC, u.full_name', 'ss', [$to, $from]);
+    foreach ($rows as &$r) {
+        if (!$all && (int)$r['user_id'] !== $uid && !in_array((int)$r['user_id'], $reports, true)) {
+            $r['type_name'] = '';
+        }
+        $r['days_text'] = (int)$r['half_day'] === 1 ? 'half day' : leave_fmt_days($r['days']) . ((float)$r['days'] === 1.0 ? ' day' : ' days');
+    }
+    return $rows;
+}
+
+/**
+ * The bars of one calendar week starting $monday: [row, first column 1-7,
+ * columns, lane, starts here, ends here]. Bars that overlap get their own lane.
+ */
+function leave_calendar_bars(array $rows, string $monday): array
+{
+    $first = new DateTimeImmutable($monday);
+    $sunday = $first->modify('+6 days')->format('Y-m-d');
+    $lanes = [];
+    $bars = [];
+    foreach ($rows as $r) {
+        if ($r['start_date'] > $sunday || $r['end_date'] < $monday) {
+            continue;
+        }
+        $from = (int)$first->diff(new DateTimeImmutable(max($r['start_date'], $monday)))->days + 1;
+        $to = (int)$first->diff(new DateTimeImmutable(min($r['end_date'], $sunday)))->days + 1;
+        $lane = 0;
+        while (($lanes[$lane] ?? 0) >= $from) {
+            $lane++;
+        }
+        $lanes[$lane] = $to;
+        $bars[] = [$r, $from, $to - $from + 1, $lane, $r['start_date'] >= $monday, $r['end_date'] <= $sunday];
+    }
+    return $bars;
 }
 
 /** Approved and pending leave starting after $date and within $days days. */

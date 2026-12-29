@@ -246,6 +246,21 @@ $conn->query("DELETE FROM employee_tasks WHERE assigned_to = 5 OR task_id = $oth
 $conn->query('DELETE FROM pm_log WHERE subject_type = "week" AND subject_id IN (SELECT week_id FROM pm_weeks WHERE user_id = 5)');
 $conn->query('DELETE FROM pm_weeks WHERE user_id = 5');
 
+echo "Leave calendar\n";
+require_once $root . 'leave.php';
+leave_ensure_schema($conn);
+$sick = (int)$conn->query("SELECT type_id FROM hr_leave_types WHERE name = 'Sick leave'")->fetch_row()[0];
+$conn->query("INSERT INTO hr_leave_requests (user_id, type_id, start_date, end_date, days, status) VALUES
+    (4, $sick, '2027-03-03', '2027-03-09', 5, 'Approved'), (5, $sick, '2027-03-08', '2027-03-08', 1, 'Approved'),
+    (5, $sick, '2027-03-10', '2027-03-10', 1, 'Pending'), (5, $sick, '2027-03-11', '2027-03-11', 1, 'Rejected')");
+$seen = static fn(int $who, string $from = '2027-03-01', string $to = '2027-03-31'): array => leave_calendar($conn, $from, $to, as_user($who));
+check(array_map('intval', array_column($seen(5), 'user_id')) === [4, 5], 'only approved leave shows', $seen(5));
+check(array_column($seen(5), 'type_name') === ['', 'Sick leave'], "a colleague's kind of leave is private");
+check(array_column($seen(3), 'type_name') === ['Sick leave', 'Sick leave'] && array_column($seen(6), 'type_name') === ['Sick leave', 'Sick leave'], 'the supervisor and HR see it');
+$bars = array_map(static fn($b) => array_slice($b, 1), leave_calendar_bars($seen(6), '2027-03-08'));
+check($bars === [[1, 2, 0, false, true], [1, 1, 1, true, true]], 'a long leave runs on into the next week, overlaps sit below each other', $bars);
+$conn->query('DELETE FROM hr_leave_requests');
+
 echo "Adding up\n";
 $edKpi = $kpi(2, 'Private KPI', 100, [25, 25, 25, 25], 'people', 100);
 $conn->query("UPDATE kpis SET plan_item_id = $deptItem, link_mode = 'add', q1_actual = 5000 WHERE kpi_id = $edKpi");
