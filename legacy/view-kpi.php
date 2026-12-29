@@ -357,7 +357,7 @@ $avg_achievement = $quarters_completed > 0 ? round($total_achievement / $quarter
 }
 </style>
 
-<div class="page-stack">
+<div class="page-stack" data-tab-group="kpi-<?php echo $kpi_id; ?>">
 <div class="page-hero">
     <div>
         <h1><i class="fas fa-bullseye" aria-hidden="true"></i> <?php echo htmlspecialchars($kpi['kpi_title']); ?></h1>
@@ -422,7 +422,7 @@ $avg_achievement = $quarters_completed > 0 ? round($total_achievement / $quarter
 <?php endif; ?>
 
 <!-- KPI Overview -->
-<div class="card">
+<div class="card" data-tab-name="Overview">
     <div class="card-header">
         <h3><i class="fas fa-id-card" aria-hidden="true"></i> KPI Overview</h3>
         <span class="badge badge-<?php
@@ -466,7 +466,7 @@ $avg_achievement = $quarters_completed > 0 ? round($total_achievement / $quarter
 </div>
 
 <!-- KPI Details -->
-<div class="card">
+<div class="card" data-tab-name="Overview">
     <div class="card-header"><h3><i class="fas fa-info-circle" aria-hidden="true"></i> KPI Details</h3></div>
     <div class="card-body">
         <div class="vk-info-row">
@@ -504,7 +504,7 @@ $avg_achievement = $quarters_completed > 0 ? round($total_achievement / $quarter
 </div>
 
 <!-- Quarterly Progress -->
-<div class="card">
+<div class="card" data-tab-name="Quarterly progress">
     <div class="card-header"><h3><i class="fas fa-calendar-alt" aria-hidden="true"></i> Quarterly Progress</h3></div>
     <div class="card-body">
     <div class="vk-quarter-grid">
@@ -605,7 +605,7 @@ $avg_achievement = $quarters_completed > 0 ? round($total_achievement / $quarter
 <?php endif; ?>
 
 <!-- Comments & Updates -->
-<div class="card">
+<div class="card" data-tab-name="Comments">
     <div class="card-header">
         <h3><i class="fas fa-comments" aria-hidden="true"></i> Comments &amp; Updates</h3>
         <button type="button" onclick="openModal('addCommentModal')" class="btn btn-primary btn-sm" <?php echo !$is_owner ? 'disabled' : ''; ?>>
@@ -646,7 +646,7 @@ $avg_achievement = $quarters_completed > 0 ? round($total_achievement / $quarter
 
 <!-- Review History -->
 <?php if (!empty($history)): ?>
-<div class="card">
+<div class="card" data-tab-name="Review history">
     <div class="card-header"><h3><i class="fas fa-history" aria-hidden="true"></i> Review History</h3></div>
     <div class="card-body">
     <div class="vk-timeline">
@@ -856,6 +856,7 @@ $avg_achievement = $quarters_completed > 0 ? round($total_achievement / $quarter
 </div>
 <?php endif; ?>
 
+<?php include 'includes/page-tabs.php'; ?>
 <?php include 'includes/footer.php'; ?>
 
 <script>

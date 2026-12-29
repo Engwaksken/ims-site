@@ -31,6 +31,8 @@
 .pm-files { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
 .pm-files li { display: flex; gap: 10px; align-items: center; overflow-wrap: anywhere; }
 .pm-months { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.pm-months[data-tab-group] { display: block; }
+.pm-months[data-tab-group] fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0 14px; }
 .pm-months fieldset { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px 14px; margin: 0; min-width: 0; }
 .pm-months legend { padding: 0 6px; font-weight: 700; font-size: 14px; }
 .pm-chain { list-style: none; margin: 0; padding: 0; }

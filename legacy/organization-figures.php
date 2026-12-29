@@ -62,12 +62,25 @@ include 'includes/header.php';
 ?>
 <link rel="stylesheet" href="css/hr.css">
 <link rel="stylesheet" href="css/performance.css">
-<div class="page-stack">
+<div class="page-stack" data-tab-group="figures" data-tab-open="<?= $form ? 'Add or change' : 'List' ?>">
     <div class="page-hero"><div><h1><i class="fas fa-building-columns" aria-hidden="true"></i> Organization Figures</h1><p>Fundraising, risks and finance figures for the Executive Director and Board dashboards.</p></div></div>
     <div class="card hr-tabbar"><nav class="tab-nav" aria-label="Figures"><?php foreach ($tabs as $k => [$label, $icon]): ?><a class="tab-btn<?= $k === $tab ? ' active' : '' ?>" href="organization-figures?tab=<?= $k ?>"><i class="fas <?= $icon ?>" aria-hidden="true"></i> <?= $label ?></a><?php endforeach; ?></nav></div>
 
+    <div class="card" data-tab-name="List"><div class="card-body"><?php if (!$rows): ?><div class="empty-state"><i class="fas <?= $tabs[$tab][1] ?>" aria-hidden="true"></i><p>Nothing recorded yet.</p></div><?php else:
+        $head = ['funding' => ['Funder', 'For', 'Amount', 'Stage', 'Decision', 'Responsible'], 'risks' => ['Risk', 'Area', 'Level', 'What we do about it', 'Next review', 'Responsible'], 'finance' => ['Month', 'Income', 'Spending', 'Reserves', 'Note']][$tab]; ?>
+        <div class="table-responsive"><table class="table table-stack"><thead><tr><?php foreach ($head as $h): ?><th><?= $h ?></th><?php endforeach; ?><?php if ($edit): ?><th>Actions</th><?php endif; ?></tr></thead><tbody>
+        <?php foreach ($rows as $r):
+            $level = $tab === 'risks' ? od_risk_level($r) : '';
+            $cells = match ($tab) {
+                'funding' => ['<strong>' . $e($r['funder']) . '</strong>', $e($r['title']), $e(od_money((float)$r['amount'], $r['currency'])), '<span class="badge ' . (['Won' => 'badge-success', 'Lost' => 'badge-secondary'][$r['stage']] ?? 'badge-info') . '">' . $e($r['stage']) . '</span>', $e(pm_date($r['decision_on'])), $e($r['owner_name'] ?: '-')],
+                'risks' => ['<strong>' . $e($r['title']) . '</strong>', $e($r['area']), $r['status'] === 'Closed' ? '<span class="badge badge-secondary">Closed</span>' : '<span class="badge ' . ['High' => 'badge-danger', 'Medium' => 'badge-warning', 'Low' => 'badge-success'][$level] . '">' . $level . '</span>', nl2br($e($r['mitigation'] ?: '-')), $e(pm_date($r['review_on'])), $e($r['owner_name'] ?: '-')],
+                default => ['<strong>' . $e(date('F Y', (int)strtotime($r['period'] . '-01'))) . '</strong>', $e(od_money((float)$r['income'], $r['currency'])), $e(od_money((float)$r['spending'], $r['currency'])), $e(od_money($r['reserves'] === null ? null : (float)$r['reserves'], $r['currency'])), $e($r['note'] ?: '-')],
+            }; ?><tr><?php foreach ($cells as $n => $cell): ?><td data-label="<?= $head[$n] ?>"><?= $cell ?></td><?php endforeach; ?>
+            <?php if ($edit): ?><td data-label="Actions"><div class="actions"><a class="btn btn-sm" href="organization-figures?tab=<?= $tab ?>&edit=<?= (int)$r['id'] ?>#form">Edit</a><form method="POST" action="organization-figures" data-confirm="Remove this line from the figures?" data-confirm-title="Remove" data-confirm-ok="Remove"><?= csrf_field() ?><input type="hidden" name="action" value="remove"><input type="hidden" name="tab" value="<?= $tab ?>"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>"><button class="btn btn-sm btn-danger">Remove</button></form></div></td><?php endif; ?></tr>
+        <?php endforeach; ?></tbody></table></div><?php endif; ?></div></div>
+
     <?php if ($edit): ?>
-    <div class="card" id="form"><div class="card-header"><h3><?= !empty($form['id']) ? 'Change' : 'Add' ?></h3></div><div class="card-body">
+    <div class="card" id="form" data-tab-name="Add or change"><div class="card-header"><h3><?= !empty($form['id']) ? 'Change' : 'Add' ?></h3></div><div class="card-body">
         <form method="POST" action="organization-figures"><?= csrf_field() ?><input type="hidden" name="action" value="save"><input type="hidden" name="tab" value="<?= $tab ?>"><input type="hidden" name="id" value="<?= (int)($form['id'] ?? 0) ?>">
         <div class="hr-form-grid">
         <?php if ($tab === 'funding'): ?>
@@ -95,18 +108,6 @@ include 'includes/header.php';
         <?php if ($tab !== 'risks'): ?><div class="form-group is-wide"><label for="note">Note</label><input id="note" name="note" class="form-control" maxlength="2000" value="<?= $v('note') ?>"></div><?php endif; ?>
         </div><div class="actions"><button class="btn btn-primary">Save</button><?php if ($form): ?><a class="btn" href="organization-figures?tab=<?= $tab ?>">Cancel</a><?php endif; ?></div></form></div></div>
     <?php endif; ?>
-
-    <div class="card"><div class="card-body"><?php if (!$rows): ?><div class="empty-state"><i class="fas <?= $tabs[$tab][1] ?>" aria-hidden="true"></i><p>Nothing recorded yet.</p></div><?php else:
-        $head = ['funding' => ['Funder', 'For', 'Amount', 'Stage', 'Decision', 'Responsible'], 'risks' => ['Risk', 'Area', 'Level', 'What we do about it', 'Next review', 'Responsible'], 'finance' => ['Month', 'Income', 'Spending', 'Reserves', 'Note']][$tab]; ?>
-        <div class="table-responsive"><table class="table table-stack"><thead><tr><?php foreach ($head as $h): ?><th><?= $h ?></th><?php endforeach; ?><?php if ($edit): ?><th>Actions</th><?php endif; ?></tr></thead><tbody>
-        <?php foreach ($rows as $r):
-            $level = $tab === 'risks' ? od_risk_level($r) : '';
-            $cells = match ($tab) {
-                'funding' => ['<strong>' . $e($r['funder']) . '</strong>', $e($r['title']), $e(od_money((float)$r['amount'], $r['currency'])), '<span class="badge ' . (['Won' => 'badge-success', 'Lost' => 'badge-secondary'][$r['stage']] ?? 'badge-info') . '">' . $e($r['stage']) . '</span>', $e(pm_date($r['decision_on'])), $e($r['owner_name'] ?: '-')],
-                'risks' => ['<strong>' . $e($r['title']) . '</strong>', $e($r['area']), $r['status'] === 'Closed' ? '<span class="badge badge-secondary">Closed</span>' : '<span class="badge ' . ['High' => 'badge-danger', 'Medium' => 'badge-warning', 'Low' => 'badge-success'][$level] . '">' . $level . '</span>', nl2br($e($r['mitigation'] ?: '-')), $e(pm_date($r['review_on'])), $e($r['owner_name'] ?: '-')],
-                default => ['<strong>' . $e(date('F Y', (int)strtotime($r['period'] . '-01'))) . '</strong>', $e(od_money((float)$r['income'], $r['currency'])), $e(od_money((float)$r['spending'], $r['currency'])), $e(od_money($r['reserves'] === null ? null : (float)$r['reserves'], $r['currency'])), $e($r['note'] ?: '-')],
-            }; ?><tr><?php foreach ($cells as $n => $cell): ?><td data-label="<?= $head[$n] ?>"><?= $cell ?></td><?php endforeach; ?>
-            <?php if ($edit): ?><td data-label="Actions"><div class="actions"><a class="btn btn-sm" href="organization-figures?tab=<?= $tab ?>&edit=<?= (int)$r['id'] ?>#form">Edit</a><form method="POST" action="organization-figures" data-confirm="Remove this line from the figures?" data-confirm-title="Remove" data-confirm-ok="Remove"><?= csrf_field() ?><input type="hidden" name="action" value="remove"><input type="hidden" name="tab" value="<?= $tab ?>"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>"><button class="btn btn-sm btn-danger">Remove</button></form></div></td><?php endif; ?></tr>
-        <?php endforeach; ?></tbody></table></div><?php endif; ?></div></div>
 </div>
+<?php include 'includes/page-tabs.php'; ?>
 <?php include 'includes/footer.php'; ?>

@@ -230,7 +230,7 @@ function fmt_date(?string $d): string {
 }
 </style>
 
-<div class="page-stack va-page">
+<div class="page-stack va-page" data-tab-group="appraisal-view-<?= $appraisal_id ?>" data-tab-default="<?= $is_supervisor && $status === 'pending_review' && (!$round || $round['status'] === 'Open') ? 'Your review' : 'KRAs and KPIs' ?>">
 <div class="page-hero">
     <div>
         <h1><i class="fas fa-clipboard-check" aria-hidden="true"></i> <?= htmlspecialchars($appraisal['full_name']) ?></h1>
@@ -295,7 +295,7 @@ function fmt_date(?string $d): string {
 <?php endif; ?>
 
 <!-- Appraisal Details -->
-<div class="card">
+<div class="card" data-tab-name="Details">
     <div class="card-header">
         <h3><i class="fas fa-id-card" aria-hidden="true"></i> Appraisal Details</h3>
     </div>
@@ -342,7 +342,7 @@ function fmt_date(?string $d): string {
 </div>
 
 <!-- KRAs & KPIs -->
-<div class="card">
+<div class="card" data-tab-name="KRAs and KPIs">
     <div class="card-header">
         <h3><i class="fas fa-bullseye" aria-hidden="true"></i> Key Result Areas &amp; KPIs</h3>
         <span class="va-head-note"><?= count($kras_raw) ?> KRAs - <?= count($kpis_raw) ?> KPIs</span>
@@ -446,7 +446,7 @@ function fmt_date(?string $d): string {
      SUPERVISOR REVIEW FORM  (only when pending + is supervisor)
 ---------------------------------------------------------------- -->
 <?php if ($is_supervisor && $status === 'pending_review' && (!$round || $round['status'] === 'Open')): ?>
-<div class="card no-print">
+<div class="card no-print" data-tab-name="Your review">
     <div class="card-header">
         <div>
             <h3><i class="fas fa-user-check" aria-hidden="true"></i> Supervisor Review</h3>
@@ -458,8 +458,10 @@ function fmt_date(?string $d): string {
             <input type="hidden" name="action"        value="review_appraisal">
             <input type="hidden" name="appraisal_id"  value="<?= $appraisal_id ?>">
 
+            <div data-tab-group="appraisal-review-<?= $appraisal_id ?>">
             <?php foreach ($kras_raw as $i => $kra): ?>
             <?php $kpis = $kpis_by_kra[$kra['kra_id']] ?? []; ?>
+            <div data-tab-name="KRA <?= $i + 1 ?>">
             <h4 class="va-review-kra<?= $i > 0 ? ' va-spaced' : '' ?>">
                 KRA <?= $i + 1 ?>: <?= htmlspecialchars($kra['title']) ?>
             </h4>
@@ -478,7 +480,7 @@ function fmt_date(?string $d): string {
                     <tbody>
                     <?php foreach ($kpis as $kpi): ?>
                     <tr>
-                        <td class="va-kpi-title"><?= htmlspecialchars($kpi['title']) ?></td>
+                        <td class="va-kpi-title"><?= htmlspecialchars($kpi['title']) ?><?php if ($round): ?><div class="va-head-note">Target <?= hr_h($kpi['target_value'] === null ? '-' : pm_num($kpi['target_value']) . ' ' . $kpi['unit']) ?>, result <?= hr_h($kpi['actual_value'] === null ? 'none yet' : pm_num($kpi['actual_value'])) ?><?= $kpi['result_pct'] === null ? '' : ' (' . hr_h(pm_num($kpi['result_pct'])) . '%)' ?></div><?php endif; ?></td>
                         <td><?= rating_badge($kpi['emp_rating'] !== null ? (int)$kpi['emp_rating'] : null) ?></td>
                         <td>
                             <select name="kpi[<?= $kpi['kpi_id'] ?>][mgr_rating]" class="form-control rating-select">
@@ -519,7 +521,9 @@ function fmt_date(?string $d): string {
                     </select>
                 </div>
             </div>
+            </div>
             <?php endforeach; ?>
+            </div>
 
             <!-- Overall manager comment -->
             <div class="form-group va-overall">
@@ -545,7 +549,7 @@ function fmt_date(?string $d): string {
 <?php endif; ?>
 
 <!-- Audit / Timeline -->
-<div class="card">
+<div class="card" data-tab-name="Timeline">
     <div class="card-header"><h3><i class="fas fa-history" aria-hidden="true"></i> Timeline</h3></div>
     <div class="card-body">
         <div class="va-timeline">
@@ -605,4 +609,5 @@ function fmt_date(?string $d): string {
 
 </div><!-- /.page-stack -->
 
+<?php include 'includes/page-tabs.php'; ?>
 <?php include 'includes/footer.php'; ?>
