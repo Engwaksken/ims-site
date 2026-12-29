@@ -155,10 +155,10 @@ include 'includes/header.php';
 require_once __DIR__ . '/includes/event-summary.php'; // evs_stat_card()
 ?>
 <link rel="stylesheet" href="css/hr.css">
-<link rel="stylesheet" href="css/performance.css">
+<link rel="stylesheet" href="css/performance.css?v=2">
 <script src="js/hr-ui.js"></script>
 
-<div class="page-stack" data-tab-group="plans-<?= $plan ? (int)$plan['plan_id'] : $view ?>">
+<div class="page-stack" data-tab-group="plans-<?= $plan ? (int)$plan['plan_id'] : $view ?>"<?= $plan && isset($_GET['show']) ? ' data-tab-open="Plan"' : '' ?>>
     <div class="page-hero">
         <div>
             <h1><i class="fas <?= $views[$view][1] ?>" aria-hidden="true"></i> <?= $e($plan ? $plan['title'] : $views[$view][0]) ?></h1>
@@ -199,12 +199,19 @@ require_once __DIR__ . '/includes/event-summary.php'; // evs_stat_card()
         }
     }
     $pct = $approved ? pm_plan_pct($items, $figures) : null;
+    $part = ['overdue' => 'what is overdue', 'done' => 'what is finished', 'open' => 'what is not finished and not yet due'];
+    $only = $approved && isset($part[$_GET['show'] ?? '']) ? (string)$_GET['show'] : '';
+    $shown = $only === '' ? $items : array_filter($items, function ($i) use ($figures, $only) {
+        $done = $figures[(int)$i['item_id']]['pct'] ?? null;
+        return $only === ($done >= 100 ? 'done' : (pm_is_overdue($i, $done) ? 'overdue' : 'open'));
+    });
+    $here = 'plans?plan=' . (int)$plan['plan_id'] . "&year=$year";
     ?>
     <div class="stats-grid">
-        <?= evs_stat_card('fa-flag', 'blue', 'Status', $plan['status']) ?>
+        <?= evs_stat_card('fa-flag', 'blue', 'Status', $plan['status'], '', '', '#plan-history') ?>
         <?= evs_stat_card('fa-chart-line', 'green', "Progress $year", $pct === null ? 'No results yet' : pm_num($pct) . '%') ?>
-        <?= evs_stat_card('fa-list-check', 'primary', $strategic ? 'Goals, objectives, indicators' : 'Deliverables', count($items)) ?>
-        <?= evs_stat_card('fa-clock', 'amber', 'Overdue', $overdue) ?>
+        <?= evs_stat_card('fa-list-check', 'primary', $strategic ? 'Goals, objectives, indicators' : 'Deliverables', count($items), '', '', $here) ?>
+        <?= evs_stat_card('fa-clock', 'amber', 'Overdue', $overdue, '', '', $approved ? "$here&show=overdue" : '') ?>
         <?php foreach ($budgets as $cur => $sum): ?><?= evs_stat_card('fa-coins', 'purple', 'Budget', number_format($sum), '', $cur) ?><?php endforeach; ?>
     </div>
 
@@ -232,6 +239,7 @@ require_once __DIR__ . '/includes/event-summary.php'; // evs_stat_card()
             </div>
         </div>
         <div class="card-body">
+            <?= $only !== '' ? pm_showing($part[$only], count($shown), $here) : '' ?>
             <?php if (!$items): ?>
                 <div class="empty-state"><i class="fas fa-list-check" aria-hidden="true"></i><p>Nothing in this plan yet.<?= $editable ? ' Add lines here, or upload them from Excel.' : '' ?></p></div>
             <?php else: ?>
@@ -239,7 +247,7 @@ require_once __DIR__ . '/includes/event-summary.php'; // evs_stat_card()
                 <table class="table table-stack">
                     <thead><tr><th><?= $strategic ? 'Goal, objective or indicator' : 'Deliverable' ?></th><?php if (!$strategic): ?><th>Supports</th><?php endif; ?><th>Target <?= $year ?></th><th>Progress</th><?php if (!$strategic): ?><th>Budget</th><?php endif; ?><th>Deadline</th><th>Responsible</th><th>Actions</th></tr></thead>
                     <tbody>
-                    <?php foreach ($items as $id => $i):
+                    <?php foreach ($shown as $id => $i):
                         $f = $figures[$id] ?? ['actual' => null, 'target' => null, 'pct' => null, 'source' => '', 'linked' => 0, 'note' => ''];
                         $target = $i['kind'] === 'Indicator' ? ($i['year_targets'][$year] ?? null) : $i['target'];
                         $mayRecord = $approved && $f['source'] !== 'linked' && ($canEdit || (int)$i['responsible_user_id'] === $uid) && !in_array($i['kind'], ['Goal', 'Objective'], true);
@@ -290,7 +298,7 @@ require_once __DIR__ . '/includes/event-summary.php'; // evs_stat_card()
     <?php endif; ?>
 
     <?php $log = pm_history($conn, 'plan', (int)$plan['plan_id']); if ($log): ?>
-    <div class="card" data-tab-name="History"><div class="card-header"><h3><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> History</h3></div><div class="card-body"><ul class="pm-log">
+    <div class="card" data-tab-name="History"><div class="card-header"><h3 id="plan-history"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> History</h3></div><div class="card-body"><ul class="pm-log">
         <?php foreach ($log as $l): ?><li><strong><?= $e($l['action']) ?></strong> by <?= $e($l['actor_name'] ?: 'the system') ?> <span class="hr-muted"><?= $e(date('j M Y, H:i', (int)strtotime((string)$l['created_at']))) ?></span><?php if ($l['note']): ?><div><?= nl2br($e($l['note'])) ?></div><?php endif; ?></li><?php endforeach; ?>
     </ul></div></div>
     <?php endif; ?>

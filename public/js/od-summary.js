@@ -34,6 +34,7 @@
     };
     present.addEventListener('click', function () { setPresenting(!box.classList.contains('is-presenting')); });
     document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && box.classList.contains('is-presenting')) setPresenting(false); });
+    box.addEventListener('click', function (ev) { if (ev.target.closest('a[href^="#"]') && box.classList.contains('is-presenting')) setPresenting(false); });
     document.addEventListener('fullscreenchange', function () { if (!document.fullscreenElement) setPresenting(false); });
 
     const tip = document.createElement('div');

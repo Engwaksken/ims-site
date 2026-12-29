@@ -3,7 +3,7 @@
     <!-- JavaScript -->
     <script src="../js/main.js"></script>
     <script src="../js/hr-ui.js"></script>
-    <script src="../js/stat-filters.js"></script>
+    <script src="../js/stat-filters.js?v=2"></script>
     <script src="../js/auto-filter.js"></script>
     <script src="../js/bulk-delete.js?v=<?php echo (int)@filemtime(dirname(__DIR__, 2) . '/public/js/bulk-delete.js'); ?>"></script>
     <script src="../js/table-pager.js"></script>

@@ -47,6 +47,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $rows = od_records($conn, $tab);
 $edit = od_can_edit($tab);
+// Only the lines behind one figure of the dashboards.
+$only = '';
+$inYear = max(0, (int)($_GET['year'] ?? 0));
+$found = $rows;
+if ($tab === 'funding' && in_array($_GET['stage'] ?? '', OD_STAGES, true)) {
+    $only = 'stage ' . $_GET['stage'] . ($inYear ? " in $inYear" : '');
+    $found = array_filter($rows, fn($r) => $r['stage'] === $_GET['stage'] && (!$inYear || str_starts_with((string)$r['decision_on'], (string)$inYear)));
+} elseif ($tab === 'risks' && in_array($_GET['level'] ?? '', ['High', 'Medium', 'Low'], true)) {
+    $only = 'open risks, ' . strtolower((string)$_GET['level']) . ' level';
+    $found = array_filter($rows, fn($r) => $r['status'] === 'Open' && od_risk_level($r) === $_GET['level']);
+} elseif ($tab === 'finance' && $inYear) {
+    $only = "months of $inYear";
+    $found = array_filter($rows, fn($r) => str_starts_with($r['period'], (string)$inYear));
+}
 $old = $_SESSION['od_old'] ?? null;
 unset($_SESSION['od_old']);
 $form = $old;
@@ -61,15 +75,15 @@ $number = fn(string $k) => $form && is_numeric($form[$k] ?? null) ? $e(pm_num($f
 include 'includes/header.php';
 ?>
 <link rel="stylesheet" href="css/hr.css">
-<link rel="stylesheet" href="css/performance.css">
+<link rel="stylesheet" href="css/performance.css?v=2">
 <div class="page-stack" data-tab-group="figures" data-tab-open="<?= $form ? 'Add or change' : 'List' ?>">
     <div class="page-hero"><div><h1><i class="fas fa-building-columns" aria-hidden="true"></i> Organization Figures</h1><p>Fundraising, risks and finance figures for the Executive Director and Board dashboards.</p></div></div>
     <div class="card hr-tabbar"><nav class="tab-nav" aria-label="Figures"><?php foreach ($tabs as $k => [$label, $icon]): ?><a class="tab-btn<?= $k === $tab ? ' active' : '' ?>" href="organization-figures?tab=<?= $k ?>"><i class="fas <?= $icon ?>" aria-hidden="true"></i> <?= $label ?></a><?php endforeach; ?></nav></div>
 
-    <div class="card" data-tab-name="List"><div class="card-body"><?php if (!$rows): ?><div class="empty-state"><i class="fas <?= $tabs[$tab][1] ?>" aria-hidden="true"></i><p>Nothing recorded yet.</p></div><?php else:
+    <div class="card" data-tab-name="List"><div class="card-body"><?= $only !== '' ? pm_showing($only, count($found), "organization-figures?tab=$tab") : '' ?><?php if (!$found): ?><div class="empty-state"><i class="fas <?= $tabs[$tab][1] ?>" aria-hidden="true"></i><p><?= $only === '' ? 'Nothing recorded yet.' : 'Nothing here.' ?></p></div><?php else:
         $head = ['funding' => ['Funder', 'For', 'Amount', 'Stage', 'Decision', 'Responsible'], 'risks' => ['Risk', 'Area', 'Level', 'What we do about it', 'Next review', 'Responsible'], 'finance' => ['Month', 'Income', 'Spending', 'Reserves', 'Note']][$tab]; ?>
         <div class="table-responsive"><table class="table table-stack"><thead><tr><?php foreach ($head as $h): ?><th><?= $h ?></th><?php endforeach; ?><?php if ($edit): ?><th>Actions</th><?php endif; ?></tr></thead><tbody>
-        <?php foreach ($rows as $r):
+        <?php foreach ($found as $r):
             $level = $tab === 'risks' ? od_risk_level($r) : '';
             $cells = match ($tab) {
                 'funding' => ['<strong>' . $e($r['funder']) . '</strong>', $e($r['title']), $e(od_money((float)$r['amount'], $r['currency'])), '<span class="badge ' . (['Won' => 'badge-success', 'Lost' => 'badge-secondary'][$r['stage']] ?? 'badge-info') . '">' . $e($r['stage']) . '</span>', $e(pm_date($r['decision_on'])), $e($r['owner_name'] ?: '-')],

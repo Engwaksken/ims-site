@@ -234,15 +234,16 @@ function od_figures(mysqli $conn, int $year, bool $executive): array
         return $total;
     };
     $figures = pm_figures($conn, $year);
-    $out = ['year' => $year, 'goals' => [], 'strategic_pct' => null, 'work_pct' => null, 'work' => ['total' => 0, 'done' => 0, 'overdue' => 0]];
+    $out = ['year' => $year, 'goals' => [], 'strategic_pct' => null, 'strategic_plan' => 0, 'work_pct' => null, 'work_plan' => 0, 'work' => ['total' => 0, 'done' => 0, 'overdue' => 0]];
 
     $plan = array_values(array_filter(pm_plans($conn, 'Strategic', $year), fn($p) => $p['status'] === 'Approved'))[0] ?? null;
     if ($plan) {
         $items = pm_items($conn, (int)$plan['plan_id']);
+        $out['strategic_plan'] = (int)$plan['plan_id'];
         $out['strategic_pct'] = pm_plan_pct($items, $figures);
         foreach ($items as $id => $i) {
             if (in_array($i['kind'], ['Goal', 'Objective'], true)) {
-                $out['goals'][] = ['kind' => $i['kind'], 'label' => pm_item_label($i), 'pct' => $figures[$id]['pct'] ?? null];
+                $out['goals'][] = ['id' => (int)$id, 'kind' => $i['kind'], 'label' => pm_item_label($i), 'pct' => $figures[$id]['pct'] ?? null];
             }
         }
     }
@@ -252,6 +253,7 @@ function od_figures(mysqli $conn, int $year, bool $executive): array
             continue;
         }
         $items = pm_items($conn, (int)$p['plan_id']);
+        $out['work_plan'] = (int)$p['plan_id'];
         $out['work_pct'] = pm_plan_pct($items, $figures);
         foreach ($items as $id => $i) {
             $pct = $figures[$id]['pct'] ?? null;
@@ -322,10 +324,10 @@ function od_figures(mysqli $conn, int $year, bool $executive): array
         $last = pm_monday('-1 week');
         $expected = array_map('intval', array_column(pm_weekly_staff($conn), 'user_id'));
         $sent = array_map('intval', array_column(hr_rows($conn, "SELECT user_id FROM pm_weeks WHERE week_start = ? AND status IN ('Submitted', 'Approved')", 's', [$last]), 'user_id'));
-        $x['weekly'] = ['week' => pm_week_label($last), 'expected' => count($expected), 'sent' => count(array_intersect($expected, $sent))];
+        $x['weekly'] = ['week' => pm_week_label($last), 'monday' => $last, 'expected' => count($expected), 'sent' => count(array_intersect($expected, $sent))];
         $x['actions'] = array_slice(array_filter(ma_list($conn, (int)$_SESSION['user_id'], 'overdue'), fn($a) => ma_can_manage()), 0, 15);
         $round = qa_ensure_schema($conn) ? (qa_rounds($conn)[0] ?? null) : null;
-        $x['appraisals'] = $round ? ['label' => qa_label($round), 'states' => array_count_values(array_column(qa_progress($conn, $round), 'state'))] : null;
+        $x['appraisals'] = $round ? ['round' => (int)$round['round_id'], 'label' => qa_label($round), 'states' => array_count_values(array_column(qa_progress($conn, $round), 'state'))] : null;
         $out['executive'] = $x;
     }
     return $out;
@@ -414,21 +416,80 @@ function od_summary(array $f): array
     return ['now' => $now, 'attention' => $attention];
 }
 
+/**
+ * Where each figure leads. What the reader may not open leads to the part of
+ * the dashboard that explains it; the Board never leaves the dashboard.
+ */
+function od_links(array $f): array
+{
+    $y = (int)$f['year'];
+    $out = ['strategic' => '#od-goals', 'work' => '#od-goals', 'work.done' => '#od-projects', 'work.open' => '#od-projects', 'work.overdue' => '#od-projects', 'actions.open' => '#od-projects', 'actions.overdue' => '#od-projects', 'actions.done' => '#od-projects', 'finance' => '#od-finance'];
+    foreach ($f['projects'] as $health => $n) {
+        $out["project.$health"] = '#od-projects';
+    }
+    foreach (OD_STAGES as $stage) {
+        $out["funding.$stage"] = '#od-funding';
+    }
+    foreach (['High', 'Medium', 'Low'] as $level) {
+        $out["risk.$level"] = '#od-risks';
+    }
+    foreach ($f['goals'] as $g) {
+        $out["goal.{$g['id']}"] = '#od-goals';
+    }
+    if (!isset($f['executive'])) {
+        return $out;
+    }
+    $x = $f['executive'];
+    $out['strategic'] = $f['strategic_plan'] ? "plans?plan={$f['strategic_plan']}&year=$y" : "plans?view=strategic&year=$y";
+    foreach ($f['goals'] as $g) {
+        $out["goal.{$g['id']}"] = $out['strategic'] . "#item-{$g['id']}";
+    }
+    $out['work'] = $f['work_plan'] ? "plans?plan={$f['work_plan']}" : "plans?view=organizational&year=$y";
+    foreach (['done', 'open', 'overdue'] as $show) {
+        $out["work.$show"] = $out['work'] . ($f['work_plan'] ? "&show=$show" : '');
+    }
+    if (ma_can_manage()) {
+        $out = array_merge($out, ['actions.open' => 'action-tracker?show=open', 'actions.overdue' => 'action-tracker?show=overdue', 'actions.done' => "action-tracker?show=done&year=$y"]);
+    }
+    if (pf_can_view_all()) {
+        foreach ($f['projects'] as $health => $n) {
+            $out["project.$health"] = 'portfolio?' . http_build_query(['health' => $health] + ($y === (int)date('Y') ? [] : ['year' => $y]));
+        }
+    }
+    foreach (OD_STAGES as $stage) {
+        $out["funding.$stage"] = "organization-figures?tab=funding&stage=$stage" . (in_array($stage, ['Won', 'Lost'], true) ? "&year=$y" : '');
+    }
+    foreach (['High', 'Medium', 'Low'] as $level) {
+        $out["risk.$level"] = "organization-figures?tab=risks&level=$level";
+    }
+    $out['finance'] = "organization-figures?tab=finance&year=$y";
+    $staff = pm_can_manage(); // lists of all staff are for HR and administrators
+    foreach (['approved', 'waiting', 'unlinked'] as $kpi) {
+        $out["kpi.$kpi"] = $staff ? "team-performance?scope=all&year=$y&kpi=$kpi" : '#od-staff';
+    }
+    $out['weekly'] = $staff ? "weekly-plans?view=team&scope=all&week={$x['weekly']['monday']}#who-reported" : '#od-staff';
+    foreach ($x['appraisals']['states'] ?? [] as $state => $n) {
+        $out["appraisal.$state"] = $staff ? 'quarterly-appraisals?' . http_build_query(['view' => 'rounds', 'round' => $x['appraisals']['round'], 'state' => $state]) : '';
+    }
+    return $out;
+}
+
 /** The charts of the Summary tab and the PDF, as [title, html]; html is '' when there is nothing to show. */
 function od_charts(array $f, bool $pdf = false): array
 {
+    $to = $pdf ? [] : od_links($f);
     $pct = fn($p) => $p === null ? 'No results' : pm_num($p) . '%';
     $charts = [];
     $goals = array_filter($f['goals'], fn($g) => $g['kind'] === 'Goal');
-    $charts[] = ['Progress on strategic goals', ch_bars(array_values(array_map(fn($g) => [$g['label'], $g['pct'], $pct($g['pct'])], $goals)), 100)];
+    $charts[] = ['Progress on strategic goals', ch_bars(array_values(array_map(fn($g) => [$g['label'], $g['pct'], $pct($g['pct']), $to["goal.{$g['id']}"] ?? ''], $goals)), 100)];
     if (isset($f['executive'])) {
         $plans = array_filter($f['executive']['departments'], fn($d) => $d['status'] === 'Approved');
-        $charts[] = ['Progress of departmental work plans', ch_bars(array_values(array_map(fn($d) => [$d['name'], $d['pct'], $pct($d['pct'])], $plans)), 100)];
+        $charts[] = ['Progress of departmental work plans', ch_bars(array_values(array_map(fn($d) => [$d['name'], $d['pct'], $pct($d['pct']), $pdf ? '' : "plans?plan={$d['plan']}"], $plans)), 100)];
     }
     $w = $f['work'];
-    $charts[] = ['Work plan deliverables', ch_pie([['Finished', $w['done'], CH_GOOD], ['Not finished, not yet due', $w['total'] - $w['done'] - $w['overdue'], CH_GREY], ['Overdue', $w['overdue'], CH_BAD]], 'Work plan deliverables', $pdf)];
+    $charts[] = ['Work plan deliverables', ch_pie([['Finished', $w['done'], CH_GOOD, $to['work.done'] ?? ''], ['Not finished, not yet due', $w['total'] - $w['done'] - $w['overdue'], CH_GREY, $to['work.open'] ?? ''], ['Overdue', $w['overdue'], CH_BAD, $to['work.overdue'] ?? '']], 'Work plan deliverables', $pdf)];
     $p = $f['projects'];
-    $charts[] = ['Projects and programs', ch_pie([['On track', $p['On track'], CH_GOOD], ['Needs attention', $p['Needs attention'], CH_WARN], ['At risk', $p['At risk'], CH_BAD]], 'Projects and programs', $pdf)];
+    $charts[] = ['Projects and programs', ch_pie([['On track', $p['On track'], CH_GOOD, $to['project.On track'] ?? ''], ['Needs attention', $p['Needs attention'], CH_WARN, $to['project.Needs attention'] ?? ''], ['At risk', $p['At risk'], CH_BAD, $to['project.At risk'] ?? '']], 'Projects and programs', $pdf)];
 
     $months = array_column($f['finance']['by_month'], null, 'period');
     $groups = [];
@@ -437,15 +498,15 @@ function od_charts(array $f, bool $pdf = false): array
         $groups[substr(PM_MONTHS[$i], 0, 3)] = [$r['income'] ?? null, $r['spending'] ?? null];
     }
     $noRate = $months && in_array(null, array_merge(array_column($months, 'income'), array_column($months, 'spending')), true);
-    $charts[] = ['Income and spending by month, in UGX', $noRate ? '<p class="ch-none">Some months are in USD and there is no exchange rate in System Settings.</p>' : ch_columns($groups, [['Income', CH_BLUE], ['Spending', CH_ORANGE]], 'Income and spending by month', $pdf)];
+    $charts[] = ['Income and spending by month, in UGX', $noRate ? '<p class="ch-none">Some months are in USD and there is no exchange rate in System Settings.</p>' : ch_columns($groups, [['Income', CH_BLUE], ['Spending', CH_ORANGE]], 'Income and spending by month', $pdf, $to['finance'] ?? '')];
 
     $stages = [];
     foreach ($f['funding'] as $stage => $s) {
-        $stages[] = [$stage . (in_array($stage, ['Won', 'Lost'], true) ? ' in ' . $f['year'] : ''), $s['amount'], $s['amount'] === null ? 'No exchange rate' : ch_short($s['amount'])];
+        $stages[] = [$stage . (in_array($stage, ['Won', 'Lost'], true) ? ' in ' . $f['year'] : ''), $s['amount'], $s['amount'] === null ? 'No exchange rate' : ch_short($s['amount']), $to["funding.$stage"] ?? ''];
     }
     $charts[] = ['Fundraising by stage, in UGX', array_sum(array_column($f['funding'], 'count')) ? ch_bars($stages) : ''];
     $levels = array_count_values(array_column($f['risks'], 'level'));
-    $charts[] = ['Open risks by level', ch_pie([['High', $levels['High'] ?? 0, CH_BAD], ['Medium', $levels['Medium'] ?? 0, CH_WARN], ['Low', $levels['Low'] ?? 0, CH_GOOD]], 'Open risks by level', $pdf)];
+    $charts[] = ['Open risks by level', ch_pie([['High', $levels['High'] ?? 0, CH_BAD, $to['risk.High'] ?? ''], ['Medium', $levels['Medium'] ?? 0, CH_WARN, $to['risk.Medium'] ?? ''], ['Low', $levels['Low'] ?? 0, CH_GOOD, $to['risk.Low'] ?? '']], 'Open risks by level', $pdf)];
     return $charts;
 }
 

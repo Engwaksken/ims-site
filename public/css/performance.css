@@ -71,6 +71,11 @@
 .ch-scroll { overflow-x: auto; }
 .ch-scroll svg { display: block; width: 100%; min-width: 440px; height: auto; }
 .ch-none { color: var(--ink-300); margin: 0; }
+.ch-link { color: inherit; text-decoration: underline dotted var(--ink-300); text-underline-offset: 4px; }
+.ch-link:hover, .ch-link:focus-visible { color: var(--brand-700); text-decoration: underline; }
+.pm-showing a { color: var(--brand-700); text-decoration: underline; }
+.pm-showing { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 14px; }
+tr:target > td { background: var(--brand-50); }
 .od-summary [data-tip] { outline-offset: 2px; }
 .od-summary [data-tip]:hover, .od-summary [data-tip]:focus-visible { opacity: .82; }
 .ch-tip { position: fixed; z-index: 3000; max-width: 280px; padding: 8px 12px; border-radius: 8px; background: #1e2530; color: #fff; font-size: 13px; pointer-events: none; }

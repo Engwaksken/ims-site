@@ -67,7 +67,7 @@ $progress = pm_kpi_progress($kpi);
 include 'includes/header.php';
 ?>
 <link rel="stylesheet" href="css/hr.css">
-<link rel="stylesheet" href="css/performance.css">
+<link rel="stylesheet" href="css/performance.css?v=2">
 <div class="page-stack" data-tab-group="milestones-<?= $id ?>"<?= $oldChange ? ' data-tab-open="Ask for a change"' : ($oldMonths ? ' data-tab-open="Milestones"' : '') ?>>
     <div class="page-hero"><div><h1><i class="fas fa-bullseye" aria-hidden="true"></i> <?= $e($kpi['kpi_title']) ?></h1><p><?= $e($kpi['owner_name']) ?>, <?= (int)$kpi['fiscal_year'] ?>. Target <?= $e(pm_num($kpi['target_value']) . ' ' . $kpi['unit_of_measure']) ?>, weight <?= $e(pm_num($kpi['weight_percentage'])) ?>%.</p></div>
         <div class="hero-actions"><a class="btn" href="view-kpi?id=<?= $id ?>">KPI details</a><a class="btn" href="<?= $own ? 'my-kpis' : (kpi_is_private($conn, (int)$kpi['user_id']) ? 'board-kpis' : 'team-performance') ?>"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back</a></div></div>

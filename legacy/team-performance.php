@@ -85,8 +85,16 @@ if (($_GET['export'] ?? '') === 'csv') {
 }
 
 $kpis = array_merge(...array_values(array_map(fn($p) => $p['kpis'], $people)) ?: [[]]);
-$unlinked = count(array_filter($kpis, fn($k) => $k['status'] === 'Approved' && !$k['plan_item_id']));
-$toReview = count(array_filter($kpis, fn($k) => in_array($k['status'], ['Submitted', 'Under Review'], true)));
+$isApproved = fn($k) => in_array($k['status'], ['Approved', 'Completed'], true);
+$filters = [
+    'waiting' => ['KPIs waiting for approval', fn($k) => in_array($k['status'], ['Submitted', 'Under Review'], true)],
+    'unlinked' => ['approved KPIs not linked to a plan', fn($k) => $isApproved($k) && !$k['plan_item_id']],
+    'approved' => ['approved KPIs', $isApproved],
+];
+$unlinked = count(array_filter($kpis, $filters['unlinked'][1]));
+$toReview = count(array_filter($kpis, $filters['waiting'][1]));
+$only = isset($filters[$_GET['kpi'] ?? '']) ? (string)$_GET['kpi'] : '';
+$shown = array_map(fn($p) => $only ? array_filter($p['kpis'], $filters[$only][1]) : $p['kpis'], $people);
 $scopeNow = $view === 'setup' ? pm_weekly_scope($conn) : [];
 
 include 'includes/header.php';
@@ -94,7 +102,7 @@ require_once __DIR__ . '/includes/event-summary.php'; // evs_stat_card()
 $link = fn(array $x) => 'team-performance?' . http_build_query(array_filter($x + ['year' => $year, 'scope' => $all ? 'all' : '', 'department' => $department]));
 ?>
 <link rel="stylesheet" href="css/hr.css">
-<link rel="stylesheet" href="css/performance.css">
+<link rel="stylesheet" href="css/performance.css?v=2">
 <div class="page-stack">
     <div class="page-hero"><div><h1><i class="fas fa-users-line" aria-hidden="true"></i> Team Performance</h1><p>KPIs and progress of the people you supervise.</p></div>
         <?php if ($view === 'team'): ?><div class="hero-actions"><a class="btn" href="<?= $e($link(['export' => 'csv'])) ?>"><i class="fas fa-file-csv" aria-hidden="true"></i> Export</a></div><?php endif; ?></div>
@@ -108,15 +116,15 @@ $link = fn(array $x) => 'team-performance?' . http_build_query(array_filter($x +
             <?php foreach (dept_list($conn) as $d): ?><label class="hr-check" style="display:flex"><input type="checkbox" name="departments[]" value="<?= (int)$d['department_id'] ?>"<?= is_array($scopeNow) && in_array((int)$d['department_id'], $scopeNow, true) ? ' checked' : '' ?>> <?= $e($d['department_name']) ?></label><?php endforeach; ?>
             <p style="margin-top:12px"><button class="btn btn-primary">Save</button></p></form></div></div>
 <?php else: ?>
-    <div class="stats-grid"><?= evs_stat_card('fa-users', 'blue', 'People', count($people)) ?><?= evs_stat_card('fa-bullseye', 'primary', 'KPIs', count($kpis)) ?><?= evs_stat_card('fa-inbox', 'amber', 'Waiting for approval', $toReview) ?><?= evs_stat_card('fa-link-slash', 'purple', 'Not linked to a plan', $unlinked) ?></div>
+    <div class="stats-grid"><?= evs_stat_card('fa-users', 'blue', 'People', count($people), '', '', $link([])) ?><?= evs_stat_card('fa-bullseye', 'primary', 'KPIs', count($kpis), '', '', $link([])) ?><?= evs_stat_card('fa-inbox', 'amber', 'Waiting for approval', $toReview, '', '', $link(['kpi' => 'waiting'])) ?><?= evs_stat_card('fa-link-slash', 'purple', 'Not linked to a plan', $unlinked, '', '', $link(['kpi' => 'unlinked'])) ?></div>
     <div class="card"><div class="card-header"><h3><?= $all ? 'All staff' : 'My direct reports' ?>, <?= $year ?></h3>
         <form method="GET" action="team-performance" class="hr-inline"><select name="year" class="form-control" aria-label="Year" onchange="this.form.submit()"><?php for ($y = (int)date('Y') + 1; $y >= 2024; $y--): ?><option<?= $y === $year ? ' selected' : '' ?>><?= $y ?></option><?php endfor; ?></select>
         <?php if ($manage): ?><select name="scope" class="form-control" aria-label="Whose" onchange="this.form.submit()"><option value="">My direct reports</option><option value="all"<?= $all ? ' selected' : '' ?>>All staff</option></select><?php if ($all): ?><select name="department" class="form-control" aria-label="Department" onchange="this.form.submit()"><option value="0">All departments</option><?php foreach (dept_list($conn) as $d): ?><option value="<?= (int)$d['department_id'] ?>"<?= (int)$d['department_id'] === $department ? ' selected' : '' ?>><?= $e($d['department_name']) ?></option><?php endforeach; ?></select><?php endif; ?><?php endif; ?></form></div>
-        <div class="card-body"><?php if (!$people): ?><div class="empty-state"><i class="fas fa-users" aria-hidden="true"></i><p>Nobody has you as supervisor yet. HR assigns supervisors under Monthly Reports, Supervisors.</p></div><?php else: ?>
+        <div class="card-body"><?= $only ? pm_showing($filters[$only][0], array_sum(array_map('count', $shown)), $link([])) : '' ?><?php if (!$people): ?><div class="empty-state"><i class="fas fa-users" aria-hidden="true"></i><p>Nobody has you as supervisor yet. HR assigns supervisors under Monthly Reports, Supervisors.</p></div><?php else: ?>
         <div class="table-responsive"><table class="table table-stack"><thead><tr><th>Staff</th><th>KPI</th><th>Supports</th><th>Weight</th><th>Progress</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-        <?php foreach ($people as $p): $total = $score($p['kpis']); ?>
+        <?php foreach ($people as $person => $p): if ($only && !$shown[$person]) { continue; } $total = $score($p['kpis']); ?>
             <tr><td data-label="Staff"><div><strong><?= $e($p['name']) ?></strong><div class="hr-muted"><?= $e($p['department_name'] ?: 'No department') ?></div></div></td><td data-label="KPI"><strong><?= count($p['kpis']) ?: 'No' ?> <?= count($p['kpis']) === 1 ? 'KPI' : 'KPIs' ?></strong></td><td data-label="Supports">-</td><td data-label="Weight"><?= $e(pm_num(array_sum(array_map(fn($k) => $k['status'] === 'Rejected' ? 0 : (float)$k['weight_percentage'], $p['kpis'])))) ?>%</td><td data-label="Progress" class="pm-progress"><div><?= pm_meter($total) ?></div></td><td data-label="Status">-</td><td data-label="Actions"></td></tr>
-            <?php foreach ($p['kpis'] as $k): $chain = pm_chain($conn, (int)$k['plan_item_id']); ?><tr>
+            <?php foreach ($shown[$person] as $k): $chain = pm_chain($conn, (int)$k['plan_item_id']); ?><tr>
                 <td data-label="Staff"><span class="sr-only"><?= $e($p['name']) ?></span></td><td data-label="KPI"><?= $e($k['kpi_title']) ?></td><td data-label="Supports"><?= $chain ? $e($chain[0]['label']) : '<span class="cell-muted">Not linked</span>' ?></td><td data-label="Weight"><?= $e(pm_num($k['weight_percentage'])) ?>%</td>
                 <td data-label="Progress" class="pm-progress"><div><?= pm_meter(pm_kpi_progress($k)['pct']) ?></div></td><td data-label="Status"><span class="badge <?= ['Approved' => 'badge-success', 'Completed' => 'badge-success', 'Rejected' => 'badge-danger'][$k['status']] ?? 'badge-warning' ?>"><?= $e($k['status']) ?></span></td>
                 <td data-label="Actions"><a class="btn btn-sm" href="<?= in_array($k['status'], ['Submitted', 'Under Review'], true) ? 'view-kpi' : 'kpi-milestones' ?>?id=<?= (int)$k['kpi_id'] ?>"><?= in_array($k['status'], ['Submitted', 'Under Review'], true) ? 'Review' : 'Open' ?></a></td></tr><?php endforeach; ?>
