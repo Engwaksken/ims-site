@@ -105,12 +105,12 @@ function od_can_see_board(): bool
 
 /**
  * Who enters and who checks each kind of figure. Nobody checks their own entry.
- * The Administrator role (IT) can look but not change: see ims_apply_figure_owners() in area-roles.php.
+ * The Administrator role (IT) enters risks only and never money: see ims_apply_figure_owners() in area-roles.php.
  */
 const OD_ACCESS = [
-    'funding' => ['edit' => ['performance.funding_edit', ['Program Director'], 'Keep the fundraising pipeline'],
+    'funding' => ['edit' => ['performance.funding_edit', ['Finance', 'Accountant'], 'Keep the fundraising pipeline'],
         'check' => ['performance.funding_check', ['Executive Director'], 'Check fundraising entries made by someone else']],
-    'risks' => ['edit' => ['performance.risks_edit', ['Operations/Admin'], 'Keep the risk register'],
+    'risks' => ['edit' => ['performance.risks_edit', ['Operations/Admin', 'Safeguarding Officer', 'Administrator'], 'Keep the risk register'],
         'check' => ['performance.risks_check', ['Executive Director'], 'Check risk entries made by someone else']],
     'finance' => ['edit' => ['performance.finance_edit', ['Finance', 'Accountant'], 'Keep the monthly income, spending and reserves figures'],
         'check' => ['performance.finance_check', ['Finance', 'Executive Director'], 'Check monthly finance figures entered by someone else']],
