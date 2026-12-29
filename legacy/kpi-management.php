@@ -5,7 +5,8 @@ $page_title = 'KPI Management';
 // Authorise before rendering any markup
 require_once __DIR__ . '/includes/config.php';
 check_role(['Administrator', 'Programs Lead', 'MEAL Lead', 'Operations/Admin', 'HR']);
-$can_review_kpi = ims_allowed('kpis.approve', ['Administrator', 'Programs Lead', 'MEAL Lead', 'Operations/Admin', 'HR'], 'Approve or reject KPIs');
+require_once __DIR__ . '/includes/performance.php'; // the supervisor approves, with HR as backup
+pm_ensure_schema($conn);
 
 include 'includes/header.php';
 
@@ -532,7 +533,7 @@ foreach ($departments as $dept) {
                                 <i class="fas fa-eye"></i> View
                             </a>
                             
-                            <?php if ($kpi['status'] == 'Submitted' && $can_review_kpi): ?>
+                            <?php if ($kpi['status'] == 'Submitted' && pm_can_approve_kpi($conn, (int)$kpi['user_id'], (int)$_SESSION['user_id'])): ?>
                                 <button onclick="quickApprove(<?php echo $kpi['kpi_id']; ?>, <?= htmlspecialchars(json_encode((string)($kpi['kpi_title'])), ENT_QUOTES, 'UTF-8') ?>)" 
                                         class="btn btn-primary btn-sm">
                                     <i class="fas fa-check"></i> Approve

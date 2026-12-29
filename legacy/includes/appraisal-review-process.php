@@ -11,6 +11,8 @@
  */
 require_once __DIR__ . '/config.php';
 check_login();
+require_once __DIR__ . '/quarter-appraisals.php';
+qa_ensure_schema($conn);
 
 $uid         = (int)($_SESSION['user_id'] ?? 0);
 $appraisalId = (int)($_POST['appraisal_id'] ?? 0);
@@ -42,7 +44,7 @@ $isApprove = isset($_POST['approve_appraisal']);
 
 /* -- Load appraisal and check access -- */
 $appraisal = null;
-$stmt = $conn->prepare('SELECT appraisal_id, user_id, supervisor_id, full_name, status FROM performance_appraisals WHERE appraisal_id = ? LIMIT 1');
+$stmt = $conn->prepare('SELECT appraisal_id, user_id, supervisor_id, full_name, status, round_id FROM performance_appraisals WHERE appraisal_id = ? LIMIT 1');
 if ($stmt) {
     $stmt->bind_param('i', $appraisalId);
     if ($stmt->execute()) {
@@ -65,6 +67,25 @@ if ($supervisorId <= 0 || $supervisorId !== $uid || $employeeId === $uid) {
 
 if ($appraisal['status'] !== 'pending_review') {
     appraisal_review_fail('This appraisal is not awaiting review.', $backUrl);
+}
+
+/* -- Quarterly appraisals: only while HR keeps the round open; they can be sent back -- */
+$round = $appraisal['round_id'] ? qa_round($conn, (int)$appraisal['round_id']) : null;
+if ($round && $round['status'] !== 'Open') {
+    appraisal_review_fail('This round is closed. Ask HR to open it again.', $backUrl);
+}
+if ($round && isset($_POST['return_appraisal'])) {
+    $why = pm_text($_POST['mgr_overall_comment'] ?? '', 5000);
+    if ($why === '') {
+        appraisal_review_fail('Write in the overall comment what should be changed, then send it back.', $backUrl);
+    }
+    if (hr_exec($conn, "UPDATE performance_appraisals SET status = 'draft', mgr_overall_comment = ?, submitted_at = NULL, updated_at = NOW() WHERE appraisal_id = ? AND status = 'pending_review'", 'si', [$why, $appraisalId]) === 1) {
+        pm_log($conn, 'appraisal', $appraisalId, 'Sent back', $why, $uid);
+        notify_user($employeeId, 'Appraisal sent back to you', 'Your appraisal for ' . qa_label($round) . ' needs changes: ' . $why, 'warning', $appraisalId, 'performance_appraisal');
+    }
+    $_SESSION['notification'] = ['type' => 'success', 'message' => 'Appraisal sent back.'];
+    header('Location: ../quarterly-appraisals?view=team');
+    exit();
 }
 
 /* -- Collect input -- */
@@ -117,6 +138,15 @@ if ($ok) {
 
 if ($kpiStmt) $kpiStmt->close();
 if ($kraStmt) $kraStmt->close();
+
+if ($ok && $round) {
+    $score = qa_score($conn, $appraisalId);
+    if ($isApprove && $score === null) {
+        $conn->rollback();
+        appraisal_review_fail('Give every KPI an agreed rating before you approve.', $backUrl);
+    }
+    $ok = hr_exec($conn, 'UPDATE performance_appraisals SET overall_score = ? WHERE appraisal_id = ?', 'di', [$score, $appraisalId]) !== false;
+}
 
 if ($ok) {
     $overallVal = $overall === '' ? null : $overall;

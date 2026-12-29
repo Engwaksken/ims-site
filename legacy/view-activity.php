@@ -273,17 +273,6 @@ include 'includes/header.php';
 
         <div class="hero-actions">
             <a href="my-activities" class="btn"><i class="fas fa-arrow-left" aria-hidden="true"></i> Activity Plans</a>
-            <?php if ($is_owner && $status === 'draft'): ?>
-                <a href="edit-activity?id=<?= $plan_id ?>" class="btn"><i class="fas fa-pen" aria-hidden="true"></i> Edit Plan</a>
-
-                <form method="POST" action="includes/activity-process.php" class="va-inline-form">
-                    <input type="hidden" name="action" value="submit_activity_plan">
-                    <input type="hidden" name="plan_id" value="<?= $plan_id ?>">
-                    <button type="submit" class="btn btn-primary" onclick="return confirm('Submit this activity plan for supervisor review?')">
-                        <i class="fas fa-paper-plane" aria-hidden="true"></i> Submit for Review
-                    </button>
-                </form>
-            <?php endif; ?>
 
             <button onclick="window.print()" class="btn"><i class="fas fa-print" aria-hidden="true"></i> Print</button>
         </div>
@@ -501,57 +490,6 @@ include 'includes/header.php';
         <?php endif; ?>
     </div>
 
-    <?php if ($is_supervisor && $status === 'submitted'): ?>
-        <div class="card">
-            <div class="card-header"><h3><i class="fas fa-user-check" aria-hidden="true"></i> Supervisor Review</h3></div>
-            <div class="card-body">
-                <form method="POST" action="includes/activity-review-process.php">
-                    <input type="hidden" name="action" value="review_activity_plan">
-                    <input type="hidden" name="plan_id" value="<?= $plan_id ?>">
-
-                    <?php if (!empty($activities)): ?>
-                        <div class="table-responsive va-review-table">
-                            <table class="table">
-                                <thead>
-                                    <tr>
-                                        <th>Activity</th>
-                                        <th>Target</th>
-                                        <th>Actual</th>
-                                        <th>Progress</th>
-                                        <th>Manager Comment</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                <?php foreach ($activities as $act): ?>
-                                    <tr>
-                                        <td><?= h($act['description']) ?></td>
-                                        <td><?= (float)($act['annual_target'] ?? 0) > 0 ? number_format((float)$act['annual_target'], 1) : '-' ?></td>
-                                        <td><?= number_format((float)$act['total_actual'], 1) ?></td>
-                                        <td><?= (int)$act['progress_pct'] ?>%</td>
-                                        <td>
-                                            <textarea name="activity[<?= (int)$act['activity_id'] ?>][mgr_comment]" class="form-control" rows="2"><?= h($act['mgr_comment'] ?? '') ?></textarea>
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                                </tbody>
-                            </table>
-                        </div>
-                    <?php endif; ?>
-
-                    <div class="form-group">
-                        <label class="va-info-label">Overall Manager Comment</label>
-                        <textarea name="mgr_overall_comment" class="form-control" rows="4"><?= h($plan['mgr_overall_comment'] ?? '') ?></textarea>
-                    </div>
-
-                    <div class="va-review-actions">
-                        <button type="submit" name="save_review" class="btn btn-secondary">Save Draft Review</button>
-                        <button type="submit" name="request_changes" class="btn btn-warning">Request Changes</button>
-                        <button type="submit" name="approve_plan" class="btn btn-primary" onclick="return confirm('Approve this activity plan?')">Approve Plan</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    <?php endif; ?>
 
 </div><!-- /.page-stack -->
 

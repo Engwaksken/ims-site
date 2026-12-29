@@ -209,6 +209,24 @@ function wfm_items(mysqli $conn, int $uid): array
         }
     }
 
+    // Management actions I own that are due within a week, or late.
+    if (isset($tables['pm_actions'])) {
+        foreach (wfm_rows($conn, "SELECT action_id, title, meeting, created_at, due_date FROM pm_actions WHERE owner_id = ? AND status IN ('Open', 'In progress') AND due_date <= DATE_ADD(CURDATE(), INTERVAL 7 DAY) ORDER BY due_date", 'i', [$uid]) as $r) {
+            $add('Management action', 'fa-list-check', $short($r['title']), [(string)$r['meeting']], $r['created_at'], $r['due_date'], 'action-tracker?id=' . (int)$r['action_id'], 'Report');
+        }
+    }
+
+    // My own quarterly appraisal while the round is open.
+    if (isset($tables['pm_rounds'], $tables['performance_appraisals'], $tables['kpis'])) {
+        foreach (wfm_rows($conn, "SELECT r.*, a.status AS mine FROM pm_rounds r LEFT JOIN performance_appraisals a ON a.round_id = r.round_id AND a.user_id = ?
+              WHERE r.status = 'Open' AND (a.appraisal_id IS NULL OR a.status = 'draft') ORDER BY r.due_date", 'i', [$uid]) as $r) {
+            require_once __DIR__ . '/quarter-appraisals.php';
+            if ($r['mine'] === 'draft' || qa_kpis($conn, $uid, $r)) {
+                $add('Appraisal', 'fa-clipboard-check', 'My appraisal for ' . qa_label($r), [], $r['opened_at'], $r['due_date'], 'quarterly-appraisals' . ($r['mine'] === 'draft' ? '?round=' . (int)$r['round_id'] : ''), $r['mine'] === 'draft' ? 'Continue' : 'Start');
+            }
+        }
+    }
+
     // The Executive Director's KPIs go to the Board Chair and nobody else.
     require_once __DIR__ . '/kpi-privacy.php';
     if (isset($tables['kpis']) && kpi_is_board_chair()) {
@@ -220,12 +238,45 @@ function wfm_items(mysqli $conn, int $uid): array
         }
     }
 
-    // KPIs to approve (own ones only with the extra permission).
-    if (isset($tables['kpis']) && ims_allowed('kpis.approve', ['Administrator', 'Programs Lead', 'MEAL Lead', 'Operations/Admin', 'HR'], 'Approve or reject KPIs')) {
-        foreach (wfm_rows($conn, "SELECT k.kpi_id, k.kpi_title, k.submitted_at, u.full_name
+    // KPIs to approve: my direct reports' ones, and for HR those of staff without a supervisor.
+    if (isset($tables['kpis'])) {
+        require_once __DIR__ . '/performance.php';
+        $backup = pm_can_backup_kpis();
+        foreach (wfm_rows($conn, "SELECT k.kpi_id, k.user_id, k.kpi_title, k.submitted_at, u.full_name
                FROM kpis k LEFT JOIN users u ON u.user_id = k.user_id
               WHERE k.status IN ('Submitted', 'Under Review') AND k.user_id <> ? AND " . kpi_private_sql($conn) . ' ORDER BY k.submitted_at', 'i', [$uid]) as $r) {
+            $supervisor = mr_supervisor_id($conn, (int)$r['user_id']);
+            if ($supervisor !== $uid && !($backup && $supervisor <= 0)) {
+                continue;
+            }
             $add('KPI', 'fa-bullseye', (string)$r['kpi_title'], [$from($r['full_name'])], $r['submitted_at'], null, 'view-kpi?id=' . (int)$r['kpi_id'], 'Review');
+        }
+    }
+
+    // Weekly reports, plans and changes to approved plans and KPIs (performance.php).
+    if (isset($tables['pm_weeks'])) {
+        try {
+            require_once __DIR__ . '/performance.php';
+            foreach (pm_weeks_waiting($conn, $uid) as $r) {
+                $add('Weekly report', 'fa-calendar-week', 'Report for ' . pm_week_label((string)$r['week_start']), [$from($r['user_name'])], $r['submitted_at'], $r['week_start'] . ' ' . PM_REVIEW_DUE, 'weekly-plans?view=read&id=' . (int)$r['week_id'], 'Review');
+            }
+            foreach (wfm_rows($conn, "SELECT week_id, week_start, reviewed_at FROM pm_weeks WHERE user_id = ? AND status = 'Returned' ORDER BY week_start", 'i', [$uid]) as $r) {
+                if (pm_valid_week((string)$r['week_start'])) {
+                    $add('Weekly report', 'fa-rotate-left', 'Report for ' . pm_week_label((string)$r['week_start']), ['Returned to you for changes'], $r['reviewed_at'], null, 'weekly-plans?view=week&week=' . $r['week_start'], 'Open & fix');
+                }
+            }
+            foreach (wfm_rows($conn, "SELECT p.plan_id, p.plan_type, p.title, p.submitted_at, u.full_name FROM pm_plans p LEFT JOIN users u ON u.user_id = p.submitted_by WHERE p.status = 'Submitted' ORDER BY p.submitted_at") as $r) {
+                if (pm_can_approve_plan((string)$r['plan_type'])) {
+                    $add('Plan', 'fa-compass', (string)$r['title'], [$from($r['full_name'])], $r['submitted_at'], null, 'plans?plan=' . (int)$r['plan_id'], 'Review');
+                }
+            }
+            foreach (pm_changes($conn, $uid, true) as $r) {
+                if ((int)$r['requested_by'] !== $uid) {
+                    $add('Change', 'fa-code-compare', $short($r['subject_title']), [(string)($r['plan_title'] ?: 'KPI'), $from($r['requester_name'])], $r['requested_at'], null, 'plans?view=changes#change-' . (int)$r['change_id'], 'Review');
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('[waiting-for-me] performance: ' . $e->getMessage());
         }
     }
 

@@ -353,6 +353,7 @@ foreach ($kpis as $k) {
                                         </form>
                                         <a href="edit-kpi?id=<?php echo $kid; ?>" class="btn btn-secondary btn-sm" title="Edit" aria-label="Edit <?php echo h($kpi['kpi_title']); ?>"><i class="fas fa-edit" aria-hidden="true"></i></a>
                                     <?php endif; ?>
+                                    <a href="kpi-milestones?id=<?php echo $kid; ?>" class="btn btn-secondary btn-sm" title="Milestones and results" aria-label="Milestones and results of <?php echo h($kpi['kpi_title']); ?>"><i class="fas fa-calendar-days" aria-hidden="true"></i></a>
                                     <button type="button" class="btn btn-secondary btn-sm" title="View details" aria-label="View details of <?php echo h($kpi['kpi_title']); ?>" onclick="openModal('kpiModal<?php echo $kid; ?>')"><i class="fas fa-eye" aria-hidden="true"></i></button>
                                     <?php if (in_array($kpi['status'], ['Draft', 'Rejected'], true)): ?>
                                         <form method="POST" action="kpi-process" data-confirm="Delete &quot;<?php echo h($kpi['kpi_title']); ?>&quot;? This cannot be undone." data-confirm-title="Delete KPI" data-confirm-ok="Delete" data-confirm-danger>

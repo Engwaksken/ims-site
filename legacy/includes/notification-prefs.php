@@ -32,6 +32,7 @@ const NP_TYPE_GROUP = [
     'account_deletion' => 'approvals', 'leave' => 'approvals', 'app_comm_batch' => 'approvals', 'app_comm_scope' => 'approvals',
     'employee_task' => 'tasks', 'portfolio' => 'tasks', 'kpi' => 'tasks', 'monthly_report' => 'tasks',
     'monthly_report_home' => 'tasks', 'monthly_report_team' => 'tasks', 'performance_appraisal' => 'tasks',
+    'pm_week' => 'tasks', 'pm_week_home' => 'tasks', 'pm_week_team' => 'tasks', 'pm_dashboard' => 'tasks', 'pm_action' => 'tasks', 'pm_round' => 'tasks', 'pm_plan' => 'approvals', 'pm_change' => 'approvals',
     'it_support' => 'tasks', 'enquiry' => 'tasks',
     'hr_policy' => 'hr', 'hr_reminder' => 'hr', 'hr_contract' => 'hr', 'hr_interview' => 'hr',
     'hr_recruitment' => 'hr', 'job_application' => 'hr', 'employee_profile' => 'hr',

@@ -179,11 +179,14 @@ function fmt_date(?string $d): string {
         <p>Track your performance appraisals, activity plans, and behavioral assessments.</p>
     </div>
     <div class="hero-actions">
-        <a href="performance-appraisal" class="btn btn-primary">
+        <a href="quarterly-appraisals" class="btn btn-primary">
+            <i class="fas fa-clipboard-check" aria-hidden="true"></i> Quarterly Appraisals
+        </a>
+        <a href="performance-appraisal" class="btn">
             <i class="fas fa-plus" aria-hidden="true"></i> New Appraisal
         </a>
-        <a href="create-activity" class="btn">
-            <i class="fas fa-tasks" aria-hidden="true"></i> New Activity Plan
+        <a href="weekly-plans" class="btn">
+            <i class="fas fa-calendar-week" aria-hidden="true"></i> Weekly Plans
         </a>
         <a href="employee-competency" class="btn">
             <i class="fas fa-brain" aria-hidden="true"></i> New BC Assessment
@@ -335,19 +338,13 @@ function fmt_date(?string $d): string {
                 <div class="ap-count">
                     <?php echo $total_activities; ?> plan<?php echo $total_activities !== 1 ? 's' : ''; ?> recorded
                 </div>
-                <a href="create-activity" class="btn btn-primary btn-sm">
-                    <i class="fas fa-plus" aria-hidden="true"></i> New Activity Plan
-                </a>
             </div>
 
             <?php if (empty($activities)): ?>
             <div class="empty-state">
                 <i class="fas fa-tasks" aria-hidden="true"></i>
                 <h4>No activity plans yet</h4>
-                <p>Create an activity plan to define your activities, key results, and weekly tracking targets.</p>
-                <a href="create-activity" class="btn btn-primary">
-                    <i class="fas fa-plus" aria-hidden="true"></i> Create First Activity Plan
-                </a>
+                <p>Work is now planned and reported under Weekly Plans &amp; Reports.</p>
             </div>
             <?php else: ?>
             <div class="table-responsive">
@@ -409,13 +406,6 @@ function fmt_date(?string $d): string {
                                class="btn btn-info btn-sm" title="View">
                                 <i class="fas fa-eye"></i>
                             </a>
-                            <?php if ($act['status'] === 'draft'): ?>
-                            <a href="edit-activity?id=<?php echo $act['plan_id']; ?>"
-                               class="btn btn-secondary btn-sm" title="Edit">
-                                <i class="fas fa-edit"></i>
-                            </a>
-                            <?php /* Delete hidden: appraisal-delete.php doesn't exist yet. */ ?>
-                            <?php endif; ?>
                         </div>
                     </td>
                 </tr>

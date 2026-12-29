@@ -37,7 +37,10 @@ $kpi = $result->fetch_assoc();
 // Check permissions (owner or HR can view)
 $is_owner = $kpi['user_id'] == $_SESSION['user_id'];
 $is_hr = ims_allowed('kpis.view_all', ['Administrator', 'Programs Lead', 'MEAL Lead', 'Operations/Admin', 'HR'], "View any staff member's KPI (not just their own)");
-$can_review_kpi = ims_allowed('kpis.approve', ['Administrator', 'Programs Lead', 'MEAL Lead', 'Operations/Admin', 'HR'], 'Approve or reject KPIs');
+require_once __DIR__ . '/includes/performance.php';
+pm_ensure_schema($conn);
+$is_hr = $is_hr || ($kpi['status'] !== 'Draft' && pm_can_read_person($conn, (int)$kpi['user_id'], (int)$_SESSION['user_id'])); // the supervisor
+$can_review_kpi = pm_can_approve_kpi($conn, (int)$kpi['user_id'], (int)$_SESSION['user_id']);
 
 require_once __DIR__ . '/includes/kpi-privacy.php';
 $is_private = kpi_is_private($conn, (int)$kpi['user_id']);
@@ -361,13 +364,17 @@ $avg_achievement = $quarters_completed > 0 ? round($total_achievement / $quarter
         <p><?php echo $kpi['kpi_description'] !== null && $kpi['kpi_description'] !== '' ? htmlspecialchars($kpi['kpi_description']) : 'KPI details, quarterly progress and review history.'; ?></p>
     </div>
     <div class="hero-actions">
-        <a href="<?php echo $is_owner ? 'my-kpis' : ($is_private ? 'board-kpis' : 'kpi-management'); ?>" class="btn">
+        <a href="<?php echo $is_owner ? 'my-kpis' : ($is_private ? 'board-kpis' : (mr_supervisor_id($conn, (int)$kpi['user_id']) === (int)$_SESSION['user_id'] ? 'team-performance' : 'kpi-management')); ?>" class="btn">
             <i class="fas fa-arrow-left" aria-hidden="true"></i> Back
         </a>
         <?php if ($is_owner && in_array($kpi['status'], ['Draft', 'Rejected'])): ?>
             <a href="edit-kpi?id=<?php echo $kpi_id; ?>" class="btn btn-primary">
                 <i class="fas fa-edit" aria-hidden="true"></i> Edit KPI
             </a>
+        <?php endif; ?>
+
+        <?php if ($kpi['status'] !== 'Draft' && ($is_owner || pm_can_read_person($conn, (int)$kpi['user_id'], (int)$_SESSION['user_id']))): ?>
+            <a href="kpi-milestones?id=<?php echo $kpi_id; ?>" class="btn"><i class="fas fa-calendar-days" aria-hidden="true"></i> Milestones and results</a>
         <?php endif; ?>
 
         <?php if ($is_owner && $kpi['status'] == 'Approved'): ?>

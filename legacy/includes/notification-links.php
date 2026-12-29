@@ -15,6 +15,10 @@ function ims_notification_link(?string $type, int $id): ?array
         'leave'           => ['leave', 'Open leave'],
         'monthly_report_home' => ['monthly-reports', 'Open monthly reports'],
         'monthly_report_team' => ['monthly-reports?view=team', 'Open my team'],
+        'pm_week_home'    => ['weekly-plans', 'Open weekly plans'],
+        'pm_week_team'    => ['weekly-plans?view=team', 'Open my team'],
+        'pm_dashboard'    => ['dashboard', 'Open dashboard'],
+        'pm_round'        => ['quarterly-appraisals', 'Open quarterly appraisals'],
         'portfolio'       => ['portfolio', 'Open portfolio'],
         'hr_policy'       => ['my-hr', 'Open My HR Docs'],
         'hr_reminder'     => ['my-hr', 'Open My HR Docs'],
@@ -41,6 +45,10 @@ function ims_notification_link(?string $type, int $id): ?array
         'member_payment'         => ['view-payment?id=', 'Open payment'],
         'kpi'                    => ['view-kpi?id=', 'Open KPI'],
         'monthly_report'         => ['monthly-reports?view=report&id=', 'Open monthly report'],
+        'pm_week'                => ['weekly-plans?view=read&id=', 'Open weekly plan'],
+        'pm_plan'                => ['plans?plan=', 'Open plan'],
+        'pm_action'              => ['action-tracker?id=', 'Open action'],
+        'pm_change'              => ['plans?view=changes#change-', 'Open change'],
         'performance_appraisal'  => ['view-appraisal?id=', 'Open appraisal'],
     ];
     $type = trim((string)$type);

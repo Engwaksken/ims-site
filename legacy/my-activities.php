@@ -189,10 +189,10 @@ include 'includes/header.php';
     <div class="page-hero">
         <div>
             <h1><i class="fas fa-clipboard-list" aria-hidden="true"></i> My Activity Plans</h1>
-            <p>Create, track, edit drafts, and view submitted or approved activity plans.</p>
+            <p>Earlier activity plans, kept for reading. Work is now planned and reported under Weekly Plans &amp; Reports.</p>
         </div>
         <div class="hero-actions">
-            <a href="create-activity" class="btn btn-primary"><i class="fas fa-plus" aria-hidden="true"></i> New Activity Plan</a>
+            <a href="weekly-plans" class="btn btn-primary"><i class="fas fa-calendar-week" aria-hidden="true"></i> Weekly Plans</a>
         </div>
     </div>
 
@@ -324,9 +324,6 @@ include 'includes/header.php';
                                 <div class="actions">
                                     <a href="view-activity?id=<?= (int)$plan['plan_id'] ?>" class="btn btn-sm btn-secondary">View</a>
 
-                                    <?php if ($can_edit): ?>
-                                        <a href="edit-activity?id=<?= (int)$plan['plan_id'] ?>" class="btn btn-sm btn-soft">Edit</a>
-                                    <?php endif; ?>
 
                                     <?php if ((string)$plan['status'] === 'approved'): ?>
                                         <a href="view-activity?id=<?= (int)$plan['plan_id'] ?>#weekly" class="btn btn-sm btn-info">Weekly Progress</a>

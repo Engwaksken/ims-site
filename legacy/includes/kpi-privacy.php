@@ -91,6 +91,30 @@ function board_chairs(mysqli $conn): array
 }
 
 /**
+ * Give the Board Chair the planning pages in the menu, once (called from
+ * sidebar.php after board_chair_seed()). An administrator can remove them again.
+ */
+function board_chair_seed_planning(mysqli $conn): void
+{
+    try {
+        $key = 'board-chair-planning@2026-12-29';
+        $done = $conn->query("SELECT 1 FROM menu_relocations_applied WHERE relocation_key IN ('" . BOARD_CHAIR_KEY . "', '$key')");
+        if (!$done || $done->num_rows !== 1) {
+            return; // no role yet, or already given
+        }
+        $given = $conn->query("SELECT 1 FROM menu_relocations_applied WHERE relocation_key = '$key'");
+        if ($given->num_rows > 0) {
+            return;
+        }
+        $role = $conn->real_escape_string(BOARD_CHAIR_ROLE);
+        $conn->query("INSERT IGNORE INTO menu_role_permissions (menu_id, role) SELECT menu_id, '$role' FROM menu_items WHERE page IN ('board-dashboard', 'plans', 'weekly-plans')");
+        $conn->query("INSERT IGNORE INTO menu_relocations_applied (relocation_key) VALUES ('$key')");
+    } catch (Throwable $e) {
+        error_log('board_chair_seed_planning: ' . $e->getMessage());
+    }
+}
+
+/**
  * Create the Board Chair role once (called from sidebar.php). It works like
  * Donor/Partner: read-only, outside the staff lists, leave and contracts. It
  * also gets the Executive Director KPIs page and the Org Chart. A role with

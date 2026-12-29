@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/kpi-privacy.php';
+require_once __DIR__ . '/includes/performance.php'; // plan links, supervisor approval
 
 // Check if user is logged in
 if (empty($_SESSION['user_id'])) {
@@ -14,6 +15,7 @@ const KPI_COMMENT_QUARTERS = ['Q1', 'Q2', 'Q3', 'Q4', 'Annual'];
 const KPI_COMMENT_TYPES = ['Progress Update', 'Challenge', 'Achievement', 'Feedback', 'Review'];
 
 $current_user_id = (int) $_SESSION['user_id'];
+pm_ensure_schema($conn);
 $is_kpi_reviewer = ims_allowed('kpis.comment_all', KPI_REVIEWER_ROLES, "Comment on any staff member's KPI");
 
 // Legacy GET links (?action=submit|delete&id=) are still accepted, but only
@@ -79,7 +81,7 @@ function kpi_owned_or_redirect(mysqli $conn, int $kpi_id, int $user_id, string $
 
 function kpi_review_back(int $kpi_id): string
 {
-    $list = kpi_is_board_chair() ? 'board-kpis' : 'kpi-management';
+    $list = kpi_is_board_chair() ? 'board-kpis' : (pm_can_backup_kpis() ? 'kpi-management' : 'team-performance');
     $referer = (string) ($_SERVER['HTTP_REFERER'] ?? '');
     return str_contains($referer, 'view-kpi') ? "view-kpi?id=$kpi_id" : $list;
 }
@@ -101,13 +103,15 @@ function calculate_overall_achievement(mysqli $conn, int $kpi_id): void
         [$kpi['q1_achievement'], $kpi['q2_achievement'], $kpi['q3_achievement'], $kpi['q4_achievement']],
         fn($a) => $a !== null
     );
+    $reported = count(array_filter([$kpi['q1_actual'], $kpi['q2_actual'], $kpi['q3_actual'], $kpi['q4_actual']], fn($a) => $a !== null));
 
     if (empty($valid_achievements)) {
         return;
     }
 
     $overall = round(array_sum(array_map('floatval', $valid_achievements)) / count($valid_achievements), 2);
-    $done = count($valid_achievements) === 4 ? 1 : 0;
+    // A KPI with weekly results stays open, so the rest of the last quarter can still be reported.
+    $done = $reported === 4 && !pm_results($conn, $kpi_id) ? 1 : 0;
 
     $stmt = $conn->prepare("UPDATE kpis SET overall_achievement = ?, status = IF(? = 1, 'Completed', status) WHERE kpi_id = ?");
     if ($stmt) {
@@ -126,17 +130,11 @@ function kpi_notify_supervisor(mysqli $conn, int $user_id, int $kpi_id, string $
         }
         return;
     }
-    $stmt = $conn->prepare("SELECT ed.supervisor_id, u.full_name FROM employee_directory ed JOIN users u ON u.user_id = ed.user_id WHERE ed.user_id = ? ORDER BY ed.employee_id DESC LIMIT 1");
-    if (!$stmt) {
-        return;
-    }
-    $stmt->bind_param('i', $user_id);
-    $stmt->execute();
-    $row = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
-    $supervisor = (int) ($row['supervisor_id'] ?? 0);
-    if ($supervisor > 0 && $supervisor !== $user_id && function_exists('notify_user')) {
-        notify_user($supervisor, 'KPI to review', ($row['full_name'] ?? 'A team member') . " submitted the KPI '$title' for review.", 'info', $kpi_id, 'kpi');
+    $name = (string) (hr_users_by_ids($conn, [$user_id])[0]['full_name'] ?? 'A team member');
+    foreach (pm_reviewers_of($conn, $user_id) as $reviewer) {   // the supervisor, or HR when there is none
+        if ($reviewer !== $user_id) {
+            notify_user($reviewer, 'KPI to review', "$name submitted the KPI '$title' for review.", 'info', $kpi_id, 'kpi');
+        }
     }
 }
 
@@ -261,10 +259,20 @@ if ($action === 'create' || $action === 'update') {
             $errors[] = sprintf('your %d KPI weights would total %s%% - you have %s%% left', $fiscal_year, rtrim(rtrim(number_format($other_weight + $weight_percentage, 2), '0'), '.'), rtrim(rtrim(number_format(max(0, 100 - $other_weight), 2), '0'), '.'));
         }
     }
+    $plan_item_id = (int) ($_POST['plan_item_id'] ?? 0);
+    $link_mode = (string) ($_POST['link_mode'] ?? 'percent');
+    $link_error = pm_check_kpi_link($conn, ['plan_item_id' => $plan_item_id, 'link_mode' => $link_mode, 'department_id' => $department_id, 'fiscal_year' => $fiscal_year, 'unit_of_measure' => $unit_of_measure]);
+    if ($link_error !== '') {
+        if ($submitting) {
+            $errors[] = 'correct step 1: ' . lcfirst(rtrim($link_error, '.'));
+        } else {
+            [$plan_item_id, $link_mode] = [0, 'percent'];   // a draft is saved without the link
+        }
+    }
     if ($errors) {
         $_SESSION['kpi_form_old'] = array_intersect_key($_POST, array_flip([
             'fiscal_year', 'category_id', 'department_id', 'kpi_title', 'kpi_description', 'measurement_criteria', 'target_value',
-            'unit_of_measure', 'weight_percentage', 'quarter_mode', 'q1_target', 'q2_target', 'q3_target', 'q4_target',
+            'unit_of_measure', 'weight_percentage', 'quarter_mode', 'q1_target', 'q2_target', 'q3_target', 'q4_target', 'plan_item_id', 'link_mode',
         ])) + ['kpi_id' => $kpi_id];
         kpi_redirect($form_url, 'Not saved yet - please ' . implode('; ', $errors) . '.', 'danger');
     }
@@ -314,6 +322,7 @@ if ($action === 'create' || $action === 'update') {
             $stmt->close();
             log_action($current_user_id, 'Create KPI', 'kpis', $kpi_id, ($submitting ? 'Created and submitted KPI: ' : 'Created draft KPI: ') . kpi_log_title($conn, $current_user_id, $kpi_title) . " for $fiscal_year");
         }
+        hr_exec($conn, 'UPDATE kpis SET plan_item_id = NULLIF(?, 0), link_mode = ? WHERE kpi_id = ? AND user_id = ?', 'isii', [$plan_item_id, $link_mode, $kpi_id, $current_user_id]);
     } catch (Throwable $e) {
         error_log(($is_update ? 'Update' : 'Create') . ' KPI failed: ' . $e->getMessage());
         $_SESSION['kpi_form_old'] = $_POST + ['kpi_id' => $is_update ? $kpi_id : 0];
@@ -329,7 +338,7 @@ if ($action === 'create' || $action === 'update') {
         kpi_redirect('create-kpi', 'Draft saved: "' . $kpi_title . '". Now add your next KPI.', 'success');
     }
     kpi_redirect("view-kpi?id=$kpi_id", $submitting
-        ? 'KPI submitted for review.'
+        ? 'KPI submitted for review.' . ($plan_item_id > 0 ? '' : ' It is not linked to a work plan yet.') . ($link_error !== '' && !$submitting ? ' ' . $link_error : '')
         : 'Draft saved. Submit it for review when it is ready.', 'success');
 }
 
@@ -366,6 +375,9 @@ if ($action === 'update_progress') {
         kpi_redirect(kpi_owner_back($kpi_data, 'progress'), 'Enter the actual value as a number', 'danger');
     }
     $q_lower = $quarter_columns[$quarter];
+    if (pm_quarter_has_results($conn, $kpi_id, (int) $kpi_data['fiscal_year'], (int) substr($quarter, 1))) {
+        kpi_redirect(kpi_owner_back($kpi_data), "$quarter is added up from your approved weekly reports. Report further results there.", 'warning');
+    }
 
     $actual = (float) ($_POST['actual'] ?? 0);
     $status = sanitize_input($_POST['status'] ?? '');
@@ -375,8 +387,8 @@ if ($action === 'update_progress') {
     $comment = sanitize_input($_POST['comment'] ?? '');
 
     $target = (float) ($kpi_data["{$q_lower}_target"] ?? 0);
-    $achievement = $target > 0 ? round(($actual / $target) * 100, 2) : 0.0;
-    $achievement = max(-999.99, min($achievement, 999.99)); // decimal(5,2) column
+    // A quarter with no target has no percentage; decimal(5,2) column.
+    $achievement = $target > 0 ? max(-999.99, min(round(($actual / $target) * 100, 2), 999.99)) : null;
 
     $stmt = $conn->prepare("UPDATE kpis SET
         {$q_lower}_actual = ?,
@@ -478,27 +490,16 @@ if ($action === 'delete') {
 // HR: APPROVE / REJECT KPI
 // ======================
 if ($action === 'approve' || $action === 'reject') {
-    // Same role list as kpi-management.php (previously HR and Operations/Admin
-    // could open the review screen but every approve/reject was denied).
-    // The Executive Director's KPIs are reviewed by the Board Chair only.
+    // The person's supervisor decides, with HR as backup. The Executive
+    // Director's KPIs are reviewed by the Board Chair only.
     $kpi_id = (int) ($_POST['kpi_id'] ?? 0);
     $back = kpi_review_back($kpi_id);
     $kpi_data = kpi_fetch($conn, $kpi_id);
-    $may_review = $kpi_data && kpi_is_private($conn, (int) $kpi_data['user_id'])
-        ? kpi_is_board_chair()
-        : ims_allowed('kpis.approve', KPI_REVIEWER_ROLES, 'Approve or reject KPIs');
-    if (!$may_review) {
-        kpi_redirect('my-kpis', 'You do not have permission to review this KPI', 'danger');
-    }
-
-    if (!$kpi_data) {
-        kpi_redirect('kpi-management', 'KPI not found', 'danger');
+    if (!$kpi_data || !pm_can_approve_kpi($conn, (int) $kpi_data['user_id'], $current_user_id)) {
+        kpi_redirect('my-kpis', "Only the person's supervisor, or HR, can review this KPI", 'danger');
     }
     if (!in_array($kpi_data['status'], ['Submitted', 'Under Review'], true)) {
         kpi_redirect($back, 'Only submitted KPIs can be reviewed', 'warning');
-    }
-    if ((int) $kpi_data['user_id'] === $current_user_id && !ims_allowed('kpis.approve_own', ['Administrator'], 'Approve or reject their own KPI')) {
-        kpi_redirect($back, 'You cannot review your own KPI', 'danger');
     }
 
     if ($action === 'approve') {
@@ -559,7 +560,7 @@ if ($action === 'add_comment') {
     }
 
     // IDOR fix: only the owner or a KPI reviewer may comment.
-    if ((int) $kpi_data['user_id'] !== $current_user_id && !(kpi_is_private($conn, (int) $kpi_data['user_id']) ? kpi_is_board_chair() && $kpi_data['status'] !== 'Draft' : $is_kpi_reviewer)) {
+    if ((int) $kpi_data['user_id'] !== $current_user_id && !(kpi_is_private($conn, (int) $kpi_data['user_id']) ? kpi_is_board_chair() && $kpi_data['status'] !== 'Draft' : $is_kpi_reviewer || ($kpi_data['status'] !== 'Draft' && pm_can_read_person($conn, (int) $kpi_data['user_id'], $current_user_id)))) {
         kpi_redirect('my-kpis', 'You do not have permission to comment on this KPI', 'danger');
     }
 
