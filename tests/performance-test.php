@@ -330,7 +330,11 @@ if (date('n') >= 2) {
 check($f['funding']['Applied'] === ['count' => 1, 'amount' => 5000000.0] && $f['risks'][0]['level'] === 'High' && $f['actions']['open'] === 1, 'fundraising, risks and actions');
 pm_figures($conn, 2027);
 $board = od_figures($conn, 2027, false);
-$text = json_encode([$board, od_lines($board)]);
+$text = json_encode([$board, od_lines($board), od_summary($board), od_charts($board), od_charts($board, true)]);
+$words = implode(' ', array_merge(...array_values(od_summary($f))));
+check(str_contains($words, '1 high risk is open: Late grant income') && str_contains($words, 'Still being raised: 1 request, worth UGX 5,000,000'), 'the summary matches the figures', $words);
+$pie = ch_pie([['A', 1, CH_GOOD], ['B', 299, CH_BAD]], 'x', true);
+check(str_contains($pie, '>1%<') && str_contains($pie, '>99%<') && str_contains(ch_pie([['A', 3, CH_GOOD], ['B', 0, CH_BAD]], 'x'), '<circle') && ch_pie([['A', 0, CH_GOOD]], 'x') === '', 'pies with a tiny, a whole and no share');
 $names = array_filter(['Head Three', 'Staff Four', 'Staff Five', 'Hr Six', 'Manager Eight', 'Ed Two', 'Programs Work Plan'], fn($n) => str_contains($text, $n));
 check(!isset($board['executive']) && !$names && $board['goals'] !== [], 'the Board gets the goals, but no staff names or departments', $names);
 as_user(4);

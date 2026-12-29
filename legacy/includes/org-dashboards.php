@@ -13,6 +13,7 @@ require_once __DIR__ . '/management-actions.php';
 require_once __DIR__ . '/quarter-appraisals.php';
 require_once __DIR__ . '/portfolio.php';
 require_once __DIR__ . '/budget-lines.php';
+require_once __DIR__ . '/charts.php';
 
 const OD_STAGES = ['Prospect', 'Applied', 'Negotiating', 'Won', 'Lost'];
 const OD_RISK_AREAS = ['Strategic', 'Financial', 'Operational', 'Programme', 'Legal and compliance', 'Reputation', 'Safeguarding', 'Technology'];
@@ -281,6 +282,7 @@ function od_figures(mysqli $conn, int $year, bool $executive): array
     $reserves = $held ? $sum([$held], 'reserves') : null;
     $out['finance'] = [
         'months' => count($months), 'latest' => $months[0]['period'] ?? null,
+        'by_month' => array_reverse(array_map(fn($m) => ['period' => $m['period'], 'income' => $sum([$m], 'income'), 'spending' => $sum([$m], 'spending')], $months)),
         'income' => $months ? $sum($months, 'income') : null, 'spending' => $months ? $spent : null,
         'reserves' => $reserves, 'reserves_at' => $held['period'] ?? null,
         // How long the reserves would last at this year's average monthly spending.
@@ -329,6 +331,147 @@ function od_figures(mysqli $conn, int $year, bool $executive): array
     return $out;
 }
 
+/**
+ * The dashboard in a few sentences, written from the same figures as the rest
+ * of the page: ['now' => where things stand, 'attention' => what needs action].
+ */
+function od_summary(array $f): array
+{
+    $now = $attention = [];
+    $n = fn(int $c, string $one, string $many): string => $c . ' ' . ($c === 1 ? $one : $many);
+    $year = (int)$f['year'];
+    $this_year = (int)date('Y');
+
+    $parts = [];
+    foreach (['strategic_pct' => 'strategic plan', 'work_pct' => 'organizational work plan'] as $k => $name) {
+        if ($f[$k] !== null) {
+            $parts[] = "the $name is at " . pm_num($f[$k]) . '%';
+        }
+    }
+    $gone = $year === $this_year ? (int)floor((int)date('z') / (365 + (int)date('L')) * 100) . "% of $year has passed." : ($year < $this_year ? "$year is over." : "$year has not started yet.");
+    $now[] = ($parts ? ucfirst(implode(' and ', $parts)) . '. ' : "There are no plan results for $year yet. ") . $gone;
+
+    $goals = array_values(array_filter($f['goals'], fn($g) => $g['kind'] === 'Goal' && $g['pct'] !== null));
+    usort($goals, fn($a, $b) => $b['pct'] <=> $a['pct']);
+    if (count($goals) > 1 && $goals[0]['pct'] > end($goals)['pct']) {
+        $now[] = 'The goal furthest ahead is ' . $goals[0]['label'] . ' (' . pm_num($goals[0]['pct']) . '%). The one furthest behind is ' . end($goals)['label'] . ' (' . pm_num(end($goals)['pct']) . '%).';
+    }
+    if ($f['work']['total']) {
+        $now[] = 'Deliverables finished in the organizational work plan: ' . $f['work']['done'] . ' of ' . $f['work']['total'] . '.';
+    }
+    $m = $f['finance'];
+    if ($m['income'] !== null && $m['spending'] !== null) {
+        $gap = $m['income'] - $m['spending'];
+        $now[] = 'Income is ' . od_money($m['income']) . ' and spending is ' . od_money($m['spending']) . ', from ' . $n($m['months'], 'month', 'months') . ' entered.';
+        if ($gap < 0) {
+            $attention[] = 'Spending is ' . od_money(-$gap) . ' more than income so far.';
+        }
+    }
+    if ($m['cover'] !== null) {
+        $now[] = 'At this rate of spending, the reserves would last about ' . pm_num($m['cover']) . ((float)$m['cover'] === 1.0 ? ' month.' : ' months.');
+    }
+    $open = array_intersect_key($f['funding'], array_flip(['Prospect', 'Applied', 'Negotiating']));
+    $count = array_sum(array_column($open, 'count'));
+    $won = $f['funding']['Won'];
+    if ($count || $won['count']) {
+        $amount = in_array(null, array_column($open, 'amount'), true) ? null : (float)array_sum(array_column($open, 'amount'));
+        $now[] = 'Funding won in ' . $year . ': ' . ($won['count'] ? $won['count'] . ($won['amount'] !== null ? ', worth ' . od_money($won['amount']) : '') : 'none yet') . '. Still being raised: ' . ($count ? $n($count, 'request', 'requests') . ($amount !== null ? ', worth ' . od_money($amount) : '') : 'nothing') . '.';
+    }
+    $projects = array_sum($f['projects']);
+    if ($projects) {
+        $now[] = 'Projects and programs on track: ' . $f['projects']['On track'] . ' of ' . $projects . '.';
+    }
+    if ($f['actions']['open'] || $f['actions']['done']) {
+        $now[] = 'Management actions: ' . $f['actions']['done'] . " done in $year, " . $f['actions']['open'] . ' still open.';
+    }
+
+    if ($f['work']['overdue']) {
+        $attention[] = $n($f['work']['overdue'], 'deliverable is', 'deliverables are') . ' overdue.';
+    }
+    if ($f['actions']['overdue']) {
+        $attention[] = $n($f['actions']['overdue'], 'management action is', 'management actions are') . ' overdue.';
+    }
+    if ($f['projects']['At risk']) {
+        $attention[] = $n($f['projects']['At risk'], 'project or program is', 'projects or programs are') . ' at risk.';
+    }
+    $high = array_column(array_filter($f['risks'], fn($r) => $r['level'] === 'High'), 'title');
+    if ($high) {
+        $attention[] = $n(count($high), 'high risk is', 'high risks are') . ' open: ' . implode('; ', array_slice($high, 0, 3)) . (count($high) > 3 ? '; and ' . (count($high) - 3) . ' more' : '') . '.';
+    }
+    if (isset($f['executive'])) {
+        $x = $f['executive'];
+        $late = array_filter($x['departments'], fn($d) => $d['overdue'] > 0);
+        if ($late) {
+            $attention[] = 'Overdue deliverables in ' . implode(', ', array_map(fn($d) => $d['name'] . ' (' . $d['overdue'] . ')', $late)) . '.';
+        }
+        if ($x['kpis']['waiting']) {
+            $attention[] = $n($x['kpis']['waiting'], 'KPI is', 'KPIs are') . ' waiting for approval.';
+        }
+        if ($year === $this_year && $x['weekly']['expected'] > $x['weekly']['sent']) {
+            $attention[] = ($x['weekly']['expected'] - $x['weekly']['sent']) . ' of ' . $n($x['weekly']['expected'], 'weekly report', 'weekly reports') . ' for ' . $x['weekly']['week'] . ' not sent.';
+        }
+    }
+    return ['now' => $now, 'attention' => $attention];
+}
+
+/** The charts of the Summary tab and the PDF, as [title, html]; html is '' when there is nothing to show. */
+function od_charts(array $f, bool $pdf = false): array
+{
+    $pct = fn($p) => $p === null ? 'No results' : pm_num($p) . '%';
+    $charts = [];
+    $goals = array_filter($f['goals'], fn($g) => $g['kind'] === 'Goal');
+    $charts[] = ['Progress on strategic goals', ch_bars(array_values(array_map(fn($g) => [$g['label'], $g['pct'], $pct($g['pct'])], $goals)), 100)];
+    if (isset($f['executive'])) {
+        $plans = array_filter($f['executive']['departments'], fn($d) => $d['status'] === 'Approved');
+        $charts[] = ['Progress of departmental work plans', ch_bars(array_values(array_map(fn($d) => [$d['name'], $d['pct'], $pct($d['pct'])], $plans)), 100)];
+    }
+    $w = $f['work'];
+    $charts[] = ['Work plan deliverables', ch_pie([['Finished', $w['done'], CH_GOOD], ['Not finished, not yet due', $w['total'] - $w['done'] - $w['overdue'], CH_GREY], ['Overdue', $w['overdue'], CH_BAD]], 'Work plan deliverables', $pdf)];
+    $p = $f['projects'];
+    $charts[] = ['Projects and programs', ch_pie([['On track', $p['On track'], CH_GOOD], ['Needs attention', $p['Needs attention'], CH_WARN], ['At risk', $p['At risk'], CH_BAD]], 'Projects and programs', $pdf)];
+
+    $months = array_column($f['finance']['by_month'], null, 'period');
+    $groups = [];
+    for ($i = 1; $i <= 12; $i++) {
+        $r = $months[sprintf('%d-%02d', $f['year'], $i)] ?? null;
+        $groups[substr(PM_MONTHS[$i], 0, 3)] = [$r['income'] ?? null, $r['spending'] ?? null];
+    }
+    $noRate = $months && in_array(null, array_merge(array_column($months, 'income'), array_column($months, 'spending')), true);
+    $charts[] = ['Income and spending by month, in UGX', $noRate ? '<p class="ch-none">Some months are in USD and there is no exchange rate in System Settings.</p>' : ch_columns($groups, [['Income', CH_BLUE], ['Spending', CH_ORANGE]], 'Income and spending by month', $pdf)];
+
+    $stages = [];
+    foreach ($f['funding'] as $stage => $s) {
+        $stages[] = [$stage . (in_array($stage, ['Won', 'Lost'], true) ? ' in ' . $f['year'] : ''), $s['amount'], $s['amount'] === null ? 'No exchange rate' : ch_short($s['amount'])];
+    }
+    $charts[] = ['Fundraising by stage, in UGX', array_sum(array_column($f['funding'], 'count')) ? ch_bars($stages) : ''];
+    $levels = array_count_values(array_column($f['risks'], 'level'));
+    $charts[] = ['Open risks by level', ch_pie([['High', $levels['High'] ?? 0, CH_BAD], ['Medium', $levels['Medium'] ?? 0, CH_WARN], ['Low', $levels['Low'] ?? 0, CH_GOOD]], 'Open risks by level', $pdf)];
+    return $charts;
+}
+
+/** Names what has no chart yet, instead of an empty box for each. */
+function od_no_charts(array $charts): string
+{
+    $none = array_column(array_filter($charts, fn($c) => $c[1] === ''), 0);
+    return $none ? '<p class="ch-none">No figures yet for: ' . hr_h(implode('; ', $none)) . '.</p>' : '';
+}
+
+/** Summary and charts for the front of the PDF. */
+function od_pdf_intro(array $f): string
+{
+    $s = od_summary($f);
+    $list = fn(array $lines) => '<ul>' . implode('', array_map(fn($l) => '<li>' . hr_h($l) . '</li>', $lines)) . '</ul>';
+    $html = '<style>.sum td,.charts>tbody>tr>td{border:0;padding:4px 8px 4px 0;width:50%;font-size:10px}.sum ul{margin:0;padding-left:14px}.charts h3,.sum h3{font-size:11px;margin:8px 0 4px}'
+        . '.ch-pie td,.ch-legend td,.ch-bars td{border:0;padding:2px 4px;vertical-align:middle}.ch-pie-pic{width:125px}.ch-key{width:12px}.ch-key span{display:block;width:9px;height:9px}.ch-n{text-align:right;white-space:nowrap;width:60px}.ch-name{width:40%}'
+        . '.ch-track>div{background:#e5e7eb;height:9px}.ch-track>div>div{background:' . CH_BLUE . ';height:9px}.ch-item{margin-right:12px}.ch-keys{margin:0 0 4px}.ch-none{color:#555}</style>'
+        . '<table class="sum"><tr><td><h3>Where we are</h3>' . $list($s['now']) . '</td><td><h3>Needs attention</h3>' . ($s['attention'] ? $list($s['attention']) : '<p>Nothing right now.</p>') . '</td></tr></table><table class="charts"><tbody>';
+    $charts = od_charts($f, true);
+    foreach (array_chunk(array_filter($charts, fn($c) => $c[1] !== ''), 2) as $pair) {
+        $html .= '<tr>' . implode('', array_map(fn($c) => '<td><h3>' . hr_h($c[0]) . '</h3>' . $c[1] . '</td>', $pair)) . (count($pair) < 2 ? '<td></td>' : '') . '</tr>';
+    }
+    return $html . '</tbody></table>' . od_no_charts($charts) . '<div style="page-break-after:always"></div><h1>All figures</h1>';
+}
+
 /** The dashboard as plain lines [area, measure, figure] for the PDF and CSV. */
 function od_lines(array $f): array
 {
@@ -358,6 +501,9 @@ function od_lines(array $f): array
     }
     $m = $f['finance'];
     array_push($rows, ['Finance', 'Income in ' . $f['year'], od_money($m['income'])], ['Finance', 'Spending in ' . $f['year'], od_money($m['spending'])], ['Finance', 'Reserves' . ($m['reserves_at'] ? ' at the end of ' . date('F Y', (int)strtotime($m['reserves_at'] . '-01')) : ''), od_money($m['reserves'])], ['Finance', 'Months the reserves would cover', $m['cover'] === null ? '-' : pm_num($m['cover'])]);
+    foreach ($m['by_month'] as $r) {
+        $rows[] = ['Finance', date('F Y', (int)strtotime($r['period'] . '-01')), 'Income ' . od_money($r['income']) . ', spending ' . od_money($r['spending'])];
+    }
     foreach ($f['budget'] as $currency => $b) {
         array_push($rows, ["Budget lines in $currency", 'Budget', od_money($b['budget'], $currency)], ["Budget lines in $currency", 'Spent', od_money($b['spent'], $currency)], ["Budget lines in $currency", 'Remaining after commitments', od_money($b['remaining'], $currency)]);
     }
@@ -373,7 +519,7 @@ function od_export(array $f, string $title, string $format): never
     $file = strtolower(str_replace(' ', '-', $title)) . '-' . $f['year'];
     if ($format === 'pdf') {
         require_once __DIR__ . '/performance-export.php';
-        pmx_pdf($title . ' ' . $f['year'], 'Figures on ' . date('j F Y'), ['Area', 'Measure', 'Figure'], $rows, $file);
+        pmx_pdf($title . ' ' . $f['year'], 'Figures on ' . date('j F Y'), ['Area', 'Measure', 'Figure'], $rows, $file, od_pdf_intro($f));
     }
     while (ob_get_level() > 0) {
         ob_end_clean();
