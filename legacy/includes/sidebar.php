@@ -34,6 +34,7 @@ if (isset($conn) && $conn instanceof mysqli) {
     ims_apply_menu_hr_group($conn);
     ims_apply_menu_label_renames($conn);
     ims_apply_menu_procurement_merge($conn);
+    ims_apply_menu_activity_log($conn);
     // Safeguarding and Communications roles (created once).
     require_once __DIR__ . '/area-roles.php';
     ims_apply_area_roles($conn);
