@@ -33,9 +33,15 @@ if (!$canAll && !gb_rows($conn, 'SELECT enquiry_id FROM enquiries WHERE assigned
     $go('dashboard', 'You do not have access to Enquiries.', 'danger');
 }
 
+$canReplies = enr_can_manage();
+if ($canAll || $canReplies) {
+    enr_ensure_schema($conn);
+}
+$lateIds = array_column(array_filter(enr_waiting($conn, new DateTimeImmutable()), static fn(array $r): bool => $r['late']), 'enquiry_id');
 $folders = [
     'inbox' => ['Inbox', 'fa-inbox', "e.status IN ('New', 'Replied')"],
     'new' => ['Not answered', 'fa-envelope', "e.status = 'New'"],
+    'late' => ['Late', 'fa-clock', "e.status = 'New' AND e.enquiry_id IN (" . implode(',', array_map('intval', $lateIds ?: [0])) . ')'],
     'me' => ['Given to me', 'fa-user-tag', "e.status IN ('New', 'Replied') AND e.assigned_to = " . $uid],
     'answered' => ['Answered', 'fa-reply', "e.status = 'Replied'"],
     'done' => ['Done', 'fa-circle-check', "e.status = 'Done'"],
@@ -84,12 +90,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($body === '') {
             $go($here, 'Please write something first.', 'danger');
         }
+        if ($action === 'reply' && stripos($body, '[CHECK') !== false) {
+            $_SESSION['enq_typed'] = [$id, $body];
+            $go($here, 'Fill in the parts marked [CHECK] first, then send.', 'danger');
+        }
         if ($action === 'reply') {
             [$ok, $message] = enq_reply($conn, $e, $body, $uid, (string)($_SESSION['full_name'] ?? ''));
             $go($here, $message, $ok ? 'success' : 'danger');
         }
         $ok = gb_run($conn, "INSERT INTO enquiry_messages (enquiry_id, kind, body, user_id, created_at) VALUES (?, 'note', ?, ?, ?)", 'isis', [$id, $body, $uid, $now]) > 0;
         $go($here, $ok ? 'Note saved. Only staff see it.' : 'The note could not be saved.', $ok ? 'success' : 'danger');
+    }
+    if ($action === 'draft') {
+        [$ok, $text] = enr_draft($conn, $e, $uid);
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+        header('Content-Type: application/json');
+        exit(json_encode([$ok ? 'draft' : 'error' => $text], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
     }
     if ($action === 'status' && isset(ENQ_STATUSES[$_POST['status'] ?? ''])) {
         gb_run($conn, 'UPDATE enquiries SET status = ?, updated_at = ? WHERE enquiry_id = ?', 'ssi', [$_POST['status'], $now, $id]);
@@ -143,6 +161,7 @@ include 'includes/header.php';
             <a href="<?= gb_e($listUrl(['folder' => $k, 'q' => ''])) ?>"<?= $k === $folder && !$e ? ' aria-current="page"' : '' ?>><i class="fas <?= $icon ?>" aria-hidden="true"></i> <span><?= $text ?></span><?php if ($c && !in_array($k, ['done', 'all'], true)): ?> <b><?= $c ?></b><?php endif; ?></a>
         <?php endforeach; ?>
         <a class="enq-form-link" href="enquiry" target="_blank" rel="noopener"><i class="fas fa-up-right-from-square" aria-hidden="true"></i> <span>Public form</span></a>
+        <?php if ($canReplies): ?><a href="enquiry-settings"><i class="fas fa-reply-all" aria-hidden="true"></i> <span>Replies and hours</span></a><?php endif; ?>
     </nav>
     <section class="enq-main">
 <?php if ($e):
@@ -179,7 +198,7 @@ include 'includes/header.php';
                 <?php if ($e['preferred_date'] || $e['heard_from']): ?><p class="enq-to"><?= $e['preferred_date'] ? 'Would like to visit on ' . date('l j F Y', strtotime($e['preferred_date'])) . '. ' : '' ?><?= $e['heard_from'] ? 'Heard about us from: ' . gb_e($e['heard_from']) : '' ?></p><?php endif; ?>
             </div>
         </article>
-        <?php foreach ($thread as $m): $isReply = $m['kind'] === 'reply'; $by = $m['full_name'] ?: 'Someone'; ?>
+        <?php foreach ($thread as $m): $isAuto = $m['kind'] === 'auto'; $isReply = $isAuto || $m['kind'] === 'reply'; $by = $isAuto ? 'Automatic reply' : ($m['full_name'] ?: 'Someone'); ?>
         <article class="enq-msg<?= $isReply ? '' : ' is-note' ?>">
             <?= $face($by, 'is-staff') ?>
             <div>
@@ -189,14 +208,19 @@ include 'includes/header.php';
             </div>
         </article>
         <?php endforeach; ?>
+        <?php $saved = enr_answers($conn, (string)$e['topic']); $typed = ($_SESSION['enq_typed'][0] ?? 0) === $id ? $_SESSION['enq_typed'][1] : ''; unset($_SESSION['enq_typed']); $aiDrafts = enr_settings($conn)['ai_drafts'] === '1'; ?>
         <div class="enq-compose">
             <?php foreach (['reply' => ['fa-reply', 'Reply', 'Write your answer', 'Send', 'fa-paper-plane'], 'note' => ['fa-note-sticky', 'Staff note', 'Only staff will see this', 'Save note', 'fa-lock']] as $k => [$icon, $text, $hint, $send, $sendIcon]): ?>
-            <details name="enq-compose">
+            <details name="enq-compose"<?= $k === 'reply' && $typed !== '' ? ' open' : '' ?>>
                 <summary><i class="fas <?= $icon ?>" aria-hidden="true"></i> <?= $text ?></summary>
                 <form method="post" action="enquiries">
                     <?= csrf_field() ?><input type="hidden" name="enquiry_id" value="<?= $id ?>"><input type="hidden" name="action" value="<?= $k ?>">
-                    <?php if ($k === 'reply'): ?><p class="enq-to">To: <?= gb_e($e['full_name']) ?>, <?= gb_e($e['email']) ?></p><?php endif; ?>
-                    <textarea class="form-control" name="body" rows="7" maxlength="6000" required aria-label="<?= $hint ?>" placeholder="<?= $hint ?>"></textarea>
+                    <?php if ($k === 'reply'): ?><p class="enq-to">To: <?= gb_e($e['full_name']) ?>, <?= gb_e($e['email']) ?></p>
+                    <?php if ($saved || $aiDrafts): ?><div class="enq-help">
+                        <?php if ($saved): ?><select class="form-control" id="enq-saved" aria-label="Use a saved answer"><option value="">Use a saved answer</option><?php foreach ($saved as $a): ?><option value="<?= gb_e($a['body']) ?>"><?= gb_e($a['question']) ?></option><?php endforeach; ?></select><?php endif; ?>
+                        <?php if ($aiDrafts): ?><button type="button" class="btn btn-secondary btn-sm" id="enq-draft"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> <span>Draft with AI</span></button><?php endif; ?>
+                        <span id="enq-help-note" role="status"></span></div><?php endif; ?><?php endif; ?>
+                    <textarea class="form-control" name="body" rows="7" maxlength="6000" required aria-label="<?= $hint ?>" placeholder="<?= $hint ?>"><?= $k === 'reply' ? gb_e($typed) : '' ?></textarea>
                     <button class="btn btn-primary" type="submit"><i class="fas <?= $sendIcon ?>" aria-hidden="true"></i> <?= $send ?></button>
                     <?php if ($k === 'reply'): ?><small>The greeting and your name are added for you. If they write back, it goes to the hub email inbox, not here.</small><?php endif; ?>
                 </form>
@@ -265,6 +289,31 @@ include 'includes/header.php';
     if (all) {
         all.addEventListener('change', function () {
             document.querySelectorAll('#enq-list input[name="ids[]"]').forEach(function (box) { box.checked = all.checked; });
+        });
+    }
+    var saved = document.getElementById('enq-saved'), draft = document.getElementById('enq-draft'), note = document.getElementById('enq-help-note');
+    function put(text) {
+        var box = document.querySelector('.enq-compose textarea');
+        box.value = box.value.trim() ? box.value.trim() + '\n\n' + text : text;
+        box.focus();
+    }
+    if (saved) {
+        saved.addEventListener('change', function () {
+            if (saved.value) { put(saved.value); note.textContent = 'Read it and change what does not fit.'; }
+            saved.selectedIndex = 0;
+        });
+    }
+    if (draft) {
+        draft.addEventListener('click', function () {
+            var data = new FormData(draft.form);
+            data.set('action', 'draft');
+            data.delete('body');
+            draft.disabled = true;
+            note.textContent = 'Writing a draft...';
+            fetch('enquiries', {method: 'POST', body: data, credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (r) {
+                if (r.draft) { put(r.draft); }
+                note.textContent = r.draft ? 'AI wrote this. Check every fact before you send it.' : r.error;
+            }).catch(function () { note.textContent = 'No draft came back. Please write the answer yourself.'; }).finally(function () { draft.disabled = false; });
         });
     }
     document.querySelectorAll('.enq-compose details').forEach(function (d) {

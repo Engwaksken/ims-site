@@ -238,3 +238,30 @@ if (!function_exists('ims_apply_area_module_grants')) {
         }
     }
 }
+
+/** The Communications Lead answers enquiries and writes the automatic replies (given once). */
+function ims_apply_enquiries_access(mysqli $conn): void
+{
+    $key = 'enquiries-communications-lead@2026-12-29';
+    try {
+        $check = $conn->query("SELECT 1 FROM menu_relocations_applied WHERE relocation_key = '$key'");
+        if (!$check || $check->fetch_row()) {
+            return;
+        }
+        require_once __DIR__ . '/roles.php';
+        require_once __DIR__ . '/permissions.php';
+        $role = 'Communications Lead';
+        if (!ims_perm_ensure_tables($conn) || !isset(ims_custom_roles($conn, true)[$role])) {
+            return;
+        }
+        $keys = [
+            ims_perm_register($conn, 'includes/enquiries', ['Administrator', 'Operations/Admin'], ims_action_key('enquiries.manage'), 'Read, assign and answer every enquiry'),
+            ims_perm_register($conn, 'includes/enquiry-replies', ['Administrator', 'Operations/Admin', 'Communications Lead'], ims_action_key('enquiries.auto_replies'), 'Write automatic replies and saved answers for enquiries, and see response times'),
+        ];
+        ims_perm_grant_many_for_role($conn, $role, $keys);
+        $conn->query("INSERT IGNORE INTO menu_role_permissions (menu_id, role) SELECT menu_id, '$role' FROM menu_items WHERE page IN ('enquiries', 'enquiries.php')");
+        $conn->query("INSERT IGNORE INTO menu_relocations_applied (relocation_key) VALUES ('$key')");
+    } catch (Throwable $x) {
+        error_log('ims_apply_enquiries_access: ' . $x->getMessage());
+    }
+}

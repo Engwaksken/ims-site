@@ -41,6 +41,8 @@ emails and PDF/print views.
 10. Cron for planning and performance reminders (weekly plans and reports, reviews, deadlines,
    management actions, appraisals; HR chooses who reports weekly under Team Performance > Setup):
    `0 8,15 * * 1-5 php /path/to/legacy/cron/performance-reminders.php`
+11. Cron that reminds staff of unanswered enquiries (hours are set under Enquiries > Replies and hours):
+   `0,30 * * * * php /path/to/legacy/cron/enquiry-reminders.php`
 
 ## Notes
 

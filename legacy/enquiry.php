@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     [$enquiry, $error] = enq_check($old);
     $error = $enquiry ? enq_create($conn, $enquiry) : $error;
     if (!$error) {
-        gb_flash('success', 'Thank you. We have your question and will answer by email.', 'enquiry' . (isset($tabs[$tab]) ? '?tab=' . $tab : ''));
+        gb_flash('success', enr_thanks($conn), 'enquiry' . (isset($tabs[$tab]) ? '?tab=' . $tab : ''));
     }
 }
 $was = static fn(string $k): string => gb_e(is_string($old[$k] ?? null) ? $old[$k] : '');
@@ -41,6 +41,7 @@ if (!isset($tabs[$tab])) {
 }
 $fixed = $tabs[$tab][2] !== null;
 
+$common = enr_answers($conn, '', true);
 $programmes = gb_rows($conn, "SELECT opportunity_id, opportunity_title, description, deadline FROM application_opportunities
     WHERE status = 'Published' AND deadline >= CURDATE() ORDER BY is_featured DESC, deadline LIMIT 12");
 
@@ -88,6 +89,11 @@ gb_page_start($tabs[$tab][0], 'guest', $guest);
                 <?= csrf_field() ?>
                 <input type="hidden" name="tab" value="<?= $tab ?>">
                 <div class="form-group" id="q-topic-box"<?= $fixed ? ' hidden' : '' ?>><label for="q-topic">What is it about?</label><select class="form-control" id="q-topic" name="topic" required<?= $fixed ? ' disabled' : '' ?>><option value="">Choose a subject</option><?php foreach (array_diff_key(ENQ_TOPICS, ['tour' => 1, 'programme' => 1]) as $k => $label): ?><option value="<?= $k ?>"<?= $topic === $k ? ' selected' : '' ?>><?= $label ?></option><?php endforeach; ?></select></div>
+                <?php if ($common): $about = $fixed ? ENQ_TABS[$tab][2] : $topic; ?>
+                <div id="enq-common" class="enq-common" aria-live="polite"><p>These may already answer your question:</p>
+                    <?php foreach ($common as $a): ?><details data-topic="<?= gb_e($a['topic']) ?>"<?= $a['topic'] === $about && $about !== '' ? '' : ' hidden' ?>><summary><?= gb_e($a['question']) ?></summary><div><?= enr_html($a['body']) ?></div></details>
+                    <?php endforeach; ?></div>
+                <?php endif; ?>
                 <div class="form-group" data-for="visit"><label for="q-date">Day you would like to visit (optional)</label><input class="form-control" type="date" id="q-date" name="preferred_date" min="<?= date('Y-m-d') ?>" value="<?= $was('preferred_date') ?>"></div>
                 <div data-for="visit">
                     <fieldset class="enq-picks"><legend>Time (tours run Monday to Friday)</legend>
@@ -133,7 +139,27 @@ gb_page_start($tabs[$tab][0], 'guest', $guest);
             document.getElementById('q-message').required = tab !== 'visit';
             document.getElementById('q-send').textContent = words[4];
             document.getElementById('enq-message').textContent = '';
+            suggest();
         }
+        // Up to three common questions: those that share words with what is typed, then those of the subject.
+        function words(text) {
+            return (text.toLowerCase().match(/[\p{L}\d]{4,}/gu) || []).map(function (w) { return w.replace(/(ies|es|s|ing|ed)$/, ''); })
+                .filter(function (w) { return ['what', 'when', 'where', 'with', 'from', 'have', 'your', 'that', 'this', 'would', 'like', 'about', 'please', 'thank', 'hello', 'could', 'need', 'want'].indexOf(w) < 0; });
+        }
+        function suggest() {
+            var box = document.getElementById('enq-common'), form = document.getElementById('enq-form');
+            if (!box) { return; }
+            var tab = card().dataset.tab, topic = tab === 'visit' ? 'tour' : (tab === 'programmes' ? 'programme' : form.elements.topic.value), typed = words(form.elements.message.value);
+            var all = Array.from(box.querySelectorAll('details')).map(function (d) {
+                var own = words(d.textContent), same = typed.filter(function (w, i) { return typed.indexOf(w) === i && own.indexOf(w) >= 0; }).length;
+                return {d: d, score: (same > 1 ? same * 2 : same) + (topic && d.dataset.topic === topic ? 2 : 0)};
+            }).sort(function (a, b) { return b.score - a.score; });
+            all.forEach(function (x, i) { x.d.hidden = i > 2 || x.score < 2; box.append(x.d); });
+            box.hidden = !box.querySelector('details:not([hidden])');
+        }
+        var waitTyping;
+        document.addEventListener('input', function (e) { if (e.target.closest('#enq-form')) { clearTimeout(waitTyping); waitTyping = setTimeout(suggest, 300); } });
+        suggest();
         function toMessage() {
             var box = document.getElementById('enq-message');
             box.focus({preventScroll: true});
@@ -156,6 +182,7 @@ gb_page_start($tabs[$tab][0], 'guest', $guest);
                 var next = new DOMParser().parseFromString(html, 'text/html').getElementById('enq-card');
                 if (!next) { throw new Error('no form'); }
                 card().replaceWith(document.importNode(next, true));
+                suggest();
                 toMessage();
             }).catch(function () {
                 button.disabled = false;

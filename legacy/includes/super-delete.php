@@ -59,7 +59,7 @@ function sd_types(): array
                 };
             }],
         'guest' => ['table' => 'guest_accounts', 'one' => 'guest', 'many' => 'guests', 'title' => ['full_name'], 'blockers' => [['guest_bookings', 'guest_id', 'the guest has bookings']]],
-        'enquiry' => ['table' => 'enquiries', 'one' => 'question', 'many' => 'questions', 'title' => ['full_name'], 'children' => [['enquiry_messages', 'enquiry_id']]],
+        'enquiry' => ['table' => 'enquiries', 'one' => 'question', 'many' => 'questions', 'title' => ['full_name'], 'children' => [['enquiry_messages', 'enquiry_id'], ['enquiry_alerts', 'enquiry_id']]],
         'hub_package' => ['table' => 'hub_space_packages', 'one' => 'package', 'many' => 'packages', 'title' => ['name'], 'blockers' => [['members', 'package_id', 'members are on it']]],
         'internet_log' => ['table' => 'internet_connection_logs', 'one' => 'log entry', 'many' => 'log entries'],
         'internet_subscription' => ['table' => 'internet_subscriptions', 'one' => 'subscription', 'many' => 'subscriptions', 'title' => ['receipt_number'], 'files' => true, 'children' => [['internet_connection_logs', 'subscription_id']]],
