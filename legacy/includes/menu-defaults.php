@@ -549,3 +549,58 @@ if (!function_exists('ims_apply_menu_procurement_merge')) {
         }
     }
 }
+
+/*
+|--------------------------------------------------------------------------
+| Activity Log under Admin
+|--------------------------------------------------------------------------
+| No migration ever added this entry, so some sites have it missing, hidden,
+| in another section or not ticked for administrators. Runs once: one visible
+| entry under Admin for the Administrator role and roles based on it. Other
+| roles that already have it keep it. Menu Permissions stays in control after.
+*/
+if (!function_exists('ims_apply_menu_activity_log')) {
+    function ims_apply_menu_activity_log(mysqli $conn): void
+    {
+        static $done = false;
+        if ($done) {
+            return;
+        }
+        $done = true;
+
+        $key = 'activity-log-under-admin@2026-12-29';
+        try {
+            // Table created by ims_apply_menu_relocations(), which runs first.
+            $check = $conn->query("SELECT 1 FROM menu_relocations_applied WHERE relocation_key = '$key'");
+            if (!$check || $check->fetch_row()) {
+                return;
+            }
+            $res = $conn->query("SELECT menu_id FROM menu_items WHERE page IN ('activity_log', 'activity_log.php') ORDER BY is_active DESC, menu_id LIMIT 1");
+            $id = $res ? (int)($res->fetch_row()[0] ?? 0) : 0;
+            $roles = array_filter(ims_default_menu_roles($conn), static fn(string $r): bool => $r === 'Administrator'
+                || (function_exists('ims_effective_role') && ims_effective_role($conn, $r) === 'Administrator'));
+
+            $conn->begin_transaction();
+            if ($id > 0) {
+                $ok = (bool)$conn->query("UPDATE menu_items SET category = 'Admin', is_active = 1 WHERE menu_id = $id");
+            } else {
+                $ok = (bool)$conn->query("INSERT INTO menu_items (page, icon, label, category, sort_order, is_active) VALUES ('activity_log', 'fa-clock-rotate-left', 'Activity Log', 'Admin', 90, 1)");
+                $id = (int)$conn->insert_id;
+            }
+            $grant = $conn->prepare('INSERT IGNORE INTO menu_role_permissions (menu_id, role) VALUES (?, ?)');
+            foreach ($roles as $role) {
+                $grant->bind_param('is', $id, $role);
+                $ok = $grant->execute() && $ok;
+            }
+            $ok = $ok && $conn->query("INSERT IGNORE INTO menu_relocations_applied (relocation_key) VALUES ('$key')");
+            $ok ? $conn->commit() : $conn->rollback();
+        } catch (Throwable $e) {
+            try {
+                $conn->rollback();
+            } catch (Throwable) {
+                // the connection is gone
+            }
+            error_log('ims_apply_menu_activity_log: ' . $e->getMessage());
+        }
+    }
+}
