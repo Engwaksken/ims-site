@@ -136,6 +136,16 @@ $examples = [
     ['label' => 'Turnaround time', 'title' => 'Resolve IT support tickets within 2 working days', 'measure' => 'Share of tickets closed within 2 working days, from IT Support in the IMS.', 'unit' => '%', 'target' => 90, 'mode' => 'same'],
     ['label' => 'Personal development', 'title' => 'Complete 2 professional development courses', 'measure' => 'Certificates of completion shared with HR.', 'unit' => 'courses', 'target' => 2, 'mode' => 'custom', 'q' => [0, 1, 0, 1]],
 ];
+// What the KPI can support, for each year on the form (performance.php).
+require_once __DIR__ . '/includes/performance.php';
+$link_department = (int) ($profile['department_id'] ?? 0) ?: (int) ($src['department_id'] ?? 0);
+$links = [];
+foreach (pm_ensure_schema($conn) ? $years : [] as $y) {
+    foreach (pm_kpi_link_options($conn, $link_department, (int) $y) as $o) {
+        $links[$o['item_id']] = $o + ['years' => []];
+        $links[$o['item_id']]['years'][] = (int) $y;
+    }
+}
 $json = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 ?>
 
@@ -257,6 +267,25 @@ $json = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                 <input type="text" id="kpi_title" name="kpi_title" class="form-control" maxlength="200" required
                        value="<?php echo h($val('kpi_title')); ?>" placeholder="Start with an action and a number, e.g. Train 200 young people in digital skills">
                 <div class="kpi-hint">Good KPIs say what changes and by how much: "Increase ... to ...", "Deliver ...", "Reduce ... by ...".</div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="plan_item_id">What it supports</label>
+                    <select id="plan_item_id" name="plan_item_id" class="form-control">
+                        <option value="">Not linked yet</option>
+                        <?php foreach ($links as $o): ?>
+                            <option value="<?php echo (int) $o['item_id']; ?>" data-years="<?php echo implode(',', $o['years']); ?>"<?php echo (int) $val('plan_item_id') === (int) $o['item_id'] ? ' selected' : ''; ?>><?php echo h(($o['kind'] === 'Objective' ? 'Strategic objective: ' : '') . pm_item_label($o) . ($o['unit'] !== '' ? ' (' . $o['unit'] . ')' : '')); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <div class="kpi-hint"><?php echo $links ? 'The deliverable of your department\'s work plan, or the strategic objective, that this KPI helps to reach.' : 'Your department has no approved work plan yet. You can link the KPI later.'; ?></div>
+                </div>
+                <div class="form-group">
+                    <label for="link_mode">How it counts there</label>
+                    <select id="link_mode" name="link_mode" class="form-control">
+                        <?php foreach (PM_LINK_MODES as $m => $label): ?><option value="<?php echo $m; ?>"<?php echo $val('link_mode', 'percent') === $m ? ' selected' : ''; ?>><?php echo h($label); ?></option><?php endforeach; ?>
+                    </select>
+                </div>
             </div>
 
             <div class="form-group">
@@ -466,6 +495,16 @@ $json = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     q.forEach(function (el) { el.addEventListener('input', checkQuarters); });
     $('weight_percentage').addEventListener('input', function () { form.dataset.weightTouched = '1'; budget(); });
     $('fiscal_year').addEventListener('change', budget);
+    function planYears() {
+        var year = $('fiscal_year').value;
+        Array.prototype.forEach.call($('plan_item_id').options, function (o) {
+            var off = !!o.value && o.dataset.years.split(',').indexOf(year) < 0;
+            o.hidden = o.disabled = off;
+            if (off && o.selected) { $('plan_item_id').value = ''; }
+        });
+    }
+    $('fiscal_year').addEventListener('change', planYears);
+    planYears();
     $('category_id').addEventListener('change', showCategoryHelp);
 
     form.addEventListener('submit', function (e) {

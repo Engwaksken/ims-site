@@ -279,6 +279,14 @@ include 'includes/header.php';
     </div>
 
 <?php elseif ($view === 'write'): ?>
+    <?php
+    // A new report starts from the month's weekly reports (performance.php).
+    $fromWeeks = [];
+    if (!$report) {
+        require_once __DIR__ . '/includes/performance.php';
+        $fromWeeks = pm_ensure_schema($conn) ? array_map(fn($t) => mb_substr($t, 0, MR_MAX_SECTION_LENGTH), pm_month_text($conn, $uid, $writePeriod)) : [];
+    }
+    ?>
     <div class="card">
         <div class="card-header"><h3><i class="fas fa-file-pen" aria-hidden="true"></i> Monthly report: <?= $e(mr_period_label($writePeriod)) ?></h3><?= $report ? $badge((string)$report['status']) : '' ?></div>
         <div class="card-body">
@@ -288,6 +296,7 @@ include 'includes/header.php';
             <?php if (!$mySupervisor): ?>
                 <div class="alert alert-warning"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> You have no supervisor yet. You can save a draft now and submit once HR or the Chief Operations Officer assigns your supervisor.</div>
             <?php endif; ?>
+            <?php if ($fromWeeks): ?><div class="alert alert-info">Filled in from your weekly reports for this month. Check it and add what is missing.</div><?php endif; ?>
             <form method="POST" action="monthly-reports" id="mrWriteForm">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="save">
@@ -306,7 +315,7 @@ include 'includes/header.php';
                 <?php foreach (MR_SECTIONS as $col => [$label, $hint, $required]): ?>
                     <div class="form-group mr-field">
                         <label for="mr_<?= $col ?>"<?= $required ? ' class="required"' : '' ?>><?= $e($label) ?></label>
-                        <textarea id="mr_<?= $col ?>" name="<?= $col ?>" class="form-control" maxlength="<?= MR_MAX_SECTION_LENGTH ?>" data-required="<?= $required ? '1' : '0' ?>"><?= $e($report[$col] ?? '') ?></textarea>
+                        <textarea id="mr_<?= $col ?>" name="<?= $col ?>" class="form-control" maxlength="<?= MR_MAX_SECTION_LENGTH ?>" data-required="<?= $required ? '1' : '0' ?>"><?= $e($report[$col] ?? $fromWeeks[$col] ?? '') ?></textarea>
                         <p class="form-hint"><?= $e($hint) ?></p>
                     </div>
                 <?php endforeach; ?>

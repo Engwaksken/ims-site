@@ -38,6 +38,9 @@ emails and PDF/print views.
    Without it the check runs hourly while people use the system, but only on PHP-FPM or LiteSpeed
    servers. The first check trusts the files
    it finds. When updating, run the command once before and, after, once with `--accept`.
+10. Cron for planning and performance reminders (weekly plans and reports, reviews, deadlines,
+   management actions, appraisals; HR chooses who reports weekly under Team Performance > Setup):
+   `0 8,15 * * 1-5 php /path/to/legacy/cron/performance-reminders.php`
 
 ## Notes
 

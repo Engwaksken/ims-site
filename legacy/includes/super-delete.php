@@ -69,15 +69,19 @@ function sd_types(): array
         'budget_line' => ['table' => 'project_program_budget_lines', 'one' => 'budget line', 'many' => 'budget lines', 'title' => ['budget_code', 'activity_name'],
             'children' => [['budget_line_expenses', 'budget_line_id'], ['budget_line_revisions', 'budget_line_id']]],
         'quotation_review' => ['table' => 'quotation_reviews', 'one' => 'review', 'many' => 'reviews'],
-        'monthly_report' => ['table' => 'staff_monthly_reports', 'one' => 'report', 'many' => 'reports', 'title' => ['period'], 'children' => [['staff_monthly_report_log', 'report_id']]],
-        'appraisal' => ['table' => 'performance_appraisals', 'one' => 'appraisal', 'many' => 'appraisals', 'title' => ['full_name', 'period_to'], 'children' => [['appraisal_kpis', 'appraisal_id'], ['appraisal_kras', 'appraisal_id']]],
+        'monthly_report' => ['table' => 'staff_monthly_reports', 'one' => 'report', 'many' => 'reports', 'title' => ['period'], 'check' => static fn(mysqli $c, int $id): string => sd_rows($c, "SELECT 1 FROM staff_monthly_reports WHERE report_id = ? AND status = 'Approved'", $id) ? 'it was approved, and approved performance records are kept' : '', 'children' => [['staff_monthly_report_log', 'report_id']]],
+        'appraisal' => ['table' => 'performance_appraisals', 'one' => 'appraisal', 'many' => 'appraisals', 'title' => ['full_name', 'period_to'], 'check' => static fn(mysqli $c, int $id): string => sd_rows($c, "SELECT 1 FROM performance_appraisals WHERE appraisal_id = ? AND LOWER(status) IN ('reviewed', 'approved', 'completed')", $id) ? 'it was completed, and completed performance records are kept' : '', 'children' => [['appraisal_kpis', 'appraisal_id'], ['appraisal_kras', 'appraisal_id']]],
         'activity_plan' => ['table' => 'activity_plans', 'one' => 'plan', 'many' => 'plans', 'title' => ['plan_title'], 'children' => [['activity_weekly_entries', 'plan_id'], ['plan_activities', 'plan_id']]],
         'competency' => ['table' => 'bc_submissions', 'one' => 'assessment', 'many' => 'assessments', 'title' => ['full_name', 'period_to'], 'children' => [['bc_ratings', 'submission_id']]],
         'kpi' => ['table' => 'kpis', 'one' => 'KPI', 'many' => 'KPIs', 'title' => ['kpi_title'],
             'check' => static function (mysqli $c, int $id): string {
                 require_once __DIR__ . '/kpi-privacy.php';
                 $owner = (int)(sd_rows($c, 'SELECT user_id FROM kpis WHERE kpi_id = ?', $id)[0]['user_id'] ?? 0);
-                return kpi_is_private($c, $owner) ? 'it is private to the Executive Director and the Board Chair' : '';
+                if (kpi_is_private($c, $owner)) {
+                    return 'it is private to the Executive Director and the Board Chair';
+                }
+                $kept = sd_rows($c, "SELECT 1 FROM kpis WHERE kpi_id = ? AND status IN ('Approved', 'Completed')", $id) || (sd_exists($c, 'pm_results', 'kpi_id') && sd_rows($c, 'SELECT 1 FROM pm_results WHERE kpi_id = ? LIMIT 1', $id));
+                return $kept ? 'it was approved, and approved performance records are kept' : '';
             }, 'children' => [['kpi_comments', 'kpi_id'], ['kpi_review_history', 'kpi_id']]],
         'leave' => ['table' => 'hr_leave_requests', 'one' => 'leave record', 'many' => 'leave records', 'title' => ['start_date', 'end_date'], 'children' => [['hr_leave_covers', 'request_id']]],
         'followup' => ['table' => 'portfolio_followups', 'one' => 'follow-up', 'many' => 'follow-ups', 'title' => ['title']],

@@ -220,6 +220,17 @@ if ($schemaReady && $_SERVER['REQUEST_METHOD'] === 'POST') {
         return $found;
     };
 
+    // Tasks in a weekly plan or report are changed there (performance.php).
+    require_once __DIR__ . '/includes/performance.php';
+    if ($scopeTask && in_array($action, ['delete', 'move', 'reschedule', 'status', 'update', 'share'], true)) {
+        $change = $action === 'share' ? ((int)($_POST['assigned_to'] ?? $scopeTask['assigned_to']) !== (int)$scopeTask['assigned_to'] ? 'assign' : 'invite') : $action;
+        $locked = pm_task_lock($conn, $taskId, $change);
+        if ($locked !== '') {
+            $_SESSION['notification'] = ['message' => $locked, 'type' => 'warning'];
+            $backTo($returnQuery);
+        }
+    }
+
     if ($action === 'delete' && $mayManage) {
         if ((int)$scopeTask['is_recurring'] === 1) {
             // Stop the series: remove its not-yet-done tasks from today on, keep past history as normal tasks.
@@ -418,7 +429,7 @@ if ($schemaReady && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $backTo($returnQuery);
         }
 
-        $done = 0; $notAllowed = 0; $clashes = 0;
+        $done = 0; $notAllowed = 0; $clashes = 0; $inWeek = 0;
         $assignedCount = []; $invitedCount = []; $movedForOthers = [];
         $statusStmt = $conn->prepare('UPDATE employee_tasks SET status=?,completed_at=IF(?="Completed",COALESCE(completed_at,NOW()),NULL),reminder_sent_at=IF(? IN ("Pending","In Progress"),NULL,reminder_sent_at) WHERE task_id=?');
         foreach ($selected as $task) {
@@ -427,6 +438,7 @@ if ($schemaReady && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $invitedOnly = !$owner && $collabReady && task_is_collaborator($conn, $task, $uid);
             $isStatus = in_array($bulk, ['Pending', 'In Progress', 'Completed'], true);
             if (!$owner && !($isStatus && $invitedOnly)) { $notAllowed++; continue; }
+            if (pm_task_lock($conn, $taskId, $isStatus ? 'status' : $bulk) !== '') { $inWeek++; continue; }
 
             if ($isStatus) {
                 $statusStmt->bind_param('sssi', $bulk, $bulk, $bulk, $taskId); $statusStmt->execute();
@@ -478,9 +490,10 @@ if ($schemaReady && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $message = $done . ' task' . ($done === 1 ? '' : 's') . ' ' . $verb . '.';
         if ($clashes) $message .= ' ' . $clashes . ' repeating task' . ($clashes === 1 ? ' was' : 's were') . ' not moved because that day already has it.';
         if ($notAllowed) $message .= ' ' . $notAllowed . ' skipped because you are not allowed to make that change to ' . ($notAllowed === 1 ? 'it' : 'them') . '.';
+        if ($inWeek) $message .= ' ' . $inWeek . ' skipped because ' . ($inWeek === 1 ? 'it is' : 'they are') . ' in a weekly plan or report.';
         $skippedMissing = count($ids) - count($selected);
         if ($skippedMissing > 0) $message .= ' ' . $skippedMissing . ' no longer available.';
-        $_SESSION['notification'] = ['message' => $message, 'type' => ($notAllowed || $clashes) ? 'warning' : 'success'];
+        $_SESSION['notification'] = ['message' => $message, 'type' => ($notAllowed || $clashes || $inWeek) ? 'warning' : 'success'];
         $backTo($returnQuery);
     }
 

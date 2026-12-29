@@ -39,6 +39,7 @@ if (isset($conn) && $conn instanceof mysqli) {
     ims_apply_area_roles($conn);
     require_once __DIR__ . '/kpi-privacy.php';
     board_chair_seed($conn);
+    board_chair_seed_planning($conn);
 
     // Event attendance reminders when cron is not scheduled (throttled, runs after the page is sent).
     require_once __DIR__ . '/event-reminders.php';

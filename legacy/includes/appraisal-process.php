@@ -1,6 +1,8 @@
 <?php
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/quarter-appraisals.php'; // round_id: quarterly appraisals are sent from quarterly-appraisals.php
+qa_ensure_schema($conn);
 
 /* -----------------------------------------------
    AUTH GUARD
@@ -21,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'submi
     $stmt = $conn->prepare("
         UPDATE performance_appraisals
         SET status = 'pending_review', submitted_at = NOW(), updated_at = NOW()
-        WHERE appraisal_id = ? AND user_id = ? AND status = 'draft'
+        WHERE appraisal_id = ? AND user_id = ? AND status = 'draft' AND round_id IS NULL
     ");
 
     $updated = false;

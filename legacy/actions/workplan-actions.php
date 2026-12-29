@@ -152,6 +152,7 @@ function wp_persist_milestones(mysqli $conn, int $workplanId, array $milestones,
         throw new RuntimeException('Workplan insert prepare failed: ' . ims_db_error($conn->error));
     }
 
+    $keptIds = [];
     foreach ($milestones as $mIndex => $m) {
         $name        = trim((string)($m['milestone_name'] ?? ''));
         $description = trim((string)($m['milestone_description'] ?? ''));
@@ -194,6 +195,16 @@ function wp_persist_milestones(mysqli $conn, int $workplanId, array $milestones,
 
             // Restore preserved per-task state (Google sync, carry-over history).
             $old = $preserved[wp_deliverable_key($name, $title)] ?? null;
+            // The old row is gone, so its id is free: keep it, so links to the deliverable hold.
+            if ($old && !isset($keptIds[(int)$old['id']])) {
+                $oldId = (int)$old['id'];
+                $keep = $conn->prepare('UPDATE workplan_deliverables SET id = ? WHERE id = ?');
+                $keep->bind_param('ii', $oldId, $deliverableId);
+                $keep->execute();
+                $keep->close();
+                $keptIds[$oldId] = true;
+                $deliverableId = $oldId;
+            }
             if ($old && $preservedColumns) {
                 $sets = [];
                 $types = '';

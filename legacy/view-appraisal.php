@@ -2,6 +2,8 @@
 
 $page_title = 'My Appraisals';
 include 'includes/header.php';
+require_once __DIR__ . '/includes/quarter-appraisals.php';
+qa_ensure_schema($conn);
 
 if (!isset($_SESSION['user_id'])) {
     header('Location: login');
@@ -24,13 +26,18 @@ $stmt = $conn->prepare("
     FROM    performance_appraisals pa
     LEFT JOIN users u ON u.user_id = pa.user_id
     WHERE   pa.appraisal_id = ?
-      AND  (pa.user_id = ? OR pa.supervisor_id = ?)
     LIMIT 1
 ");
-$stmt->bind_param('iii', $appraisal_id, $uid, $uid);
+$stmt->bind_param('i', $appraisal_id);
 $stmt->execute();
 $appraisal = $stmt->get_result()->fetch_assoc();
 $stmt->close();
+// The person, their supervisor, and HR once it was sent (never the Executive Director's).
+if ($appraisal && (int)$appraisal['user_id'] !== $uid && (int)$appraisal['supervisor_id'] !== $uid
+    && !($appraisal['status'] !== 'draft' && pm_can_manage() && !kpi_is_private($conn, (int)$appraisal['user_id']))) {
+    $appraisal = null;
+}
+$round = $appraisal && $appraisal['round_id'] ? qa_round($conn, (int)$appraisal['round_id']) : null;
 
 if (!$appraisal) {
     send_notification($uid, 'Appraisal not found or access denied.', 'danger');
@@ -237,7 +244,9 @@ function fmt_date(?string $d): string {
         <button onclick="window.print()" class="btn">
             <i class="fas fa-print" aria-hidden="true"></i> Print
         </button>
-        <?php if ($is_owner && $status === 'draft'): ?>
+        <?php if ($is_owner && $status === 'draft' && $round): ?>
+            <a href="quarterly-appraisals?round=<?= (int)$round['round_id'] ?>" class="btn btn-primary">Continue</a>
+        <?php elseif ($is_owner && $status === 'draft'): ?>
             <?php /* "Edit Draft" hidden: no edit page exists yet (performance-appraisal ignores ?edit= and would create a duplicate). */ ?>
             <form method="POST" action="includes/appraisal-process.php">
                 <input type="hidden" name="action" value="submit_appraisal_existing">
@@ -385,6 +394,7 @@ function fmt_date(?string $d): string {
                             <th>#</th>
                             <th>KPI</th>
                             <th>Weight</th>
+                            <?php if ($round): ?><th>Target</th><th>Result</th><th>Achieved</th><?php endif; ?>
                             <th>Employee</th>
                             <th>Manager</th>
                             <th>Agreed</th>
@@ -396,6 +406,7 @@ function fmt_date(?string $d): string {
                             <td class="va-seq"><?= $j + 1 ?></td>
                             <td class="va-kpi-title"><?= htmlspecialchars($kpi['title']) ?></td>
                             <td class="va-kpi-weight"><?= $kpi['weight'] !== null ? number_format((float)$kpi['weight'], 1).'%' : '-' ?></td>
+                            <?php if ($round): ?><td><?= hr_h($kpi['target_value'] === null ? '-' : pm_num($kpi['target_value']) . ' ' . $kpi['unit']) ?></td><td><?= hr_h($kpi['actual_value'] === null ? 'No results' : pm_num($kpi['actual_value'])) ?></td><td><?= $kpi['result_pct'] === null ? '-' : hr_h(pm_num($kpi['result_pct'])) . '%' ?></td><?php endif; ?>
                             <td><?= rating_badge($kpi['emp_rating'] !== null ? (int)$kpi['emp_rating'] : null) ?></td>
                             <td><?= rating_badge($kpi['mgr_rating'] !== null ? (int)$kpi['mgr_rating'] : null) ?></td>
                             <td><?= rating_badge($kpi['agreed_rating'] !== null ? (int)$kpi['agreed_rating'] : null) ?></td>
@@ -434,7 +445,7 @@ function fmt_date(?string $d): string {
 <!-- -----------------------------------------------------------
      SUPERVISOR REVIEW FORM  (only when pending + is supervisor)
 ---------------------------------------------------------------- -->
-<?php if ($is_supervisor && $status === 'pending_review'): ?>
+<?php if ($is_supervisor && $status === 'pending_review' && (!$round || $round['status'] === 'Open')): ?>
 <div class="card no-print">
     <div class="card-header">
         <div>
@@ -520,6 +531,9 @@ function fmt_date(?string $d): string {
                 <button type="submit" name="save_review" class="btn btn-secondary">
                     <i class="fas fa-save" aria-hidden="true"></i> Save Draft Review
                 </button>
+                <?php if ($round): ?><button type="submit" name="return_appraisal" class="btn btn-secondary">
+                    <i class="fas fa-rotate-left" aria-hidden="true"></i> Send Back
+                </button><?php endif; ?>
                 <button type="submit" name="approve_appraisal" class="btn btn-primary"
                     onclick="return confirm('Approve and finalise this appraisal?')">
                     <i class="fas fa-check" aria-hidden="true"></i> Approve Appraisal
