@@ -5,7 +5,8 @@ declare(strict_types=1);
 | Organization figures (organization-figures.php) and the Executive Director
 | and Board dashboards. Fundraising, risks and monthly finance figures are kept
 | here because nothing else in the IMS holds them; every other figure is read
-| from the module that owns it. The Board dashboard shows organization totals
+| from the module that owns it. One person enters a figure and another checks it;
+| the dashboards count only what was checked (pm_figure_checks). The Board dashboard shows organization totals
 | only: no staff names, no departments, nothing that points to one person.
 */
 
@@ -70,6 +71,21 @@ function od_ensure_schema(mysqli $conn): bool
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             UNIQUE KEY uq_pm_finance_period (period)
         )$end");
+        $conn->query("CREATE TABLE IF NOT EXISTS pm_figure_checks (
+            kind VARCHAR(10) NOT NULL,
+            ref_id INT NOT NULL,
+            state VARCHAR(10) NOT NULL DEFAULT 'Waiting',
+            removing TINYINT(1) NOT NULL DEFAULT 0,
+            version INT NOT NULL DEFAULT 1,
+            entered_by INT NULL,
+            entered_at DATETIME NULL,
+            checked_by INT NULL,
+            checked_at DATETIME NULL,
+            note VARCHAR(500) NULL,
+            checked_values TEXT NULL,
+            PRIMARY KEY (kind, ref_id),
+            KEY idx_pm_check_state (state)
+        )$end");
     } catch (Throwable $e) {
         error_log('od_ensure_schema: ' . $e->getMessage());
         return $ready = false;
@@ -87,19 +103,40 @@ function od_can_see_board(): bool
     return kpi_is_board_chair() || ims_allowed('performance.board_dashboard', ['Administrator', 'Executive Director', BOARD_CHAIR_ROLE], 'Open the Board dashboard');
 }
 
+/**
+ * Who enters and who checks each kind of figure. Nobody checks their own entry.
+ * The Administrator role (IT) can look but not change: see ims_apply_figure_owners() in area-roles.php.
+ */
+const OD_ACCESS = [
+    'funding' => ['edit' => ['performance.funding_edit', ['Program Director'], 'Keep the fundraising pipeline'],
+        'check' => ['performance.funding_check', ['Executive Director'], 'Check fundraising entries made by someone else']],
+    'risks' => ['edit' => ['performance.risks_edit', ['Operations/Admin'], 'Keep the risk register'],
+        'check' => ['performance.risks_check', ['Executive Director'], 'Check risk entries made by someone else']],
+    'finance' => ['edit' => ['performance.finance_edit', ['Finance', 'Accountant'], 'Keep the monthly income, spending and reserves figures'],
+        'check' => ['performance.finance_check', ['Finance', 'Executive Director'], 'Check monthly finance figures entered by someone else']],
+];
+
 function od_can_edit(string $tab): bool
 {
-    return match ($tab) {
-        'funding' => ims_allowed('performance.funding_edit', ['Administrator', 'Executive Director', 'Program Director'], 'Keep the fundraising pipeline'),
-        'risks' => ims_allowed('performance.risks_edit', ['Administrator', 'Executive Director', 'Operations/Admin'], 'Keep the risk register'),
-        'finance' => ims_allowed('performance.finance_edit', ['Administrator', 'Finance', 'Accountant'], 'Keep the monthly income, spending and reserves figures'),
-        default => false,
-    };
+    return isset(OD_ACCESS[$tab]) && ims_allowed(...OD_ACCESS[$tab]['edit']);
+}
+
+function od_can_check(string $tab): bool
+{
+    return isset(OD_ACCESS[$tab]) && ims_allowed(...OD_ACCESS[$tab]['check']);
 }
 
 function od_can_view(string $tab): bool
 {
-    return isset(OD_TABS[$tab]) && (od_can_edit($tab) || od_can_see_executive());
+    return isset(OD_TABS[$tab]) && (od_can_edit($tab) || od_can_check($tab) || od_can_see_executive());
+}
+
+/** The people who can enter ('edit') or check ('check') a kind of figure. */
+function od_people(mysqli $conn, string $tab, string $what): array
+{
+    [$permission, $roles, $label] = OD_ACCESS[$tab][$what];
+    ims_allowed($permission, $roles, $label); // registered on first use
+    return hr_rows($conn, 'SELECT DISTINCT u.user_id, u.full_name FROM users u JOIN ims_role_permissions p ON p.role_name = u.role WHERE u.is_active = 1 AND p.perm_key = ? ORDER BY u.full_name', 's', [ims_action_key($permission)]);
 }
 
 function od_risk_level(array $r): string
@@ -118,13 +155,138 @@ function od_records(mysqli $conn, string $tab): array
     };
 }
 
+const OD_TABLES = ['funding' => ['pm_funding', 'funding_id'], 'risks' => ['pm_risks', 'risk_id'], 'finance' => ['pm_finance', 'finance_id']];
+
+/** ref_id => check, with the names. A line without one was never checked. */
+function od_checks(mysqli $conn, string $tab): array
+{
+    return array_column(hr_rows($conn, 'SELECT c.*, a.full_name AS entered_name, b.full_name AS checked_name FROM pm_figure_checks c LEFT JOIN users a ON a.user_id = c.entered_by LEFT JOIN users b ON b.user_id = c.checked_by WHERE c.kind = ?', 's', [$tab]), null, 'ref_id');
+}
+
+/** The lines as they were last checked: the only ones that count on the dashboards. Same order as od_records(). */
+function od_checked(mysqli $conn, string $tab): array
+{
+    $names = array_column(hr_rows($conn, 'SELECT user_id, full_name FROM users'), 'full_name', 'user_id');
+    $rows = [];
+    foreach (od_checks($conn, $tab) as $id => $c) {
+        $r = json_decode((string)$c['checked_values'], true);
+        if (is_array($r)) {
+            $rows[] = ['id' => (int)$id, 'owner_name' => $names[(int)($r['owner_id'] ?? 0)] ?? null] + $r;
+        }
+    }
+    usort($rows, match ($tab) {
+        'funding' => fn($a, $b) => [array_search($a['stage'], ['Negotiating', 'Applied', 'Prospect', 'Won', 'Lost'], true), $a['decision_on'] ?? '9999', $a['id']] <=> [array_search($b['stage'], ['Negotiating', 'Applied', 'Prospect', 'Won', 'Lost'], true), $b['decision_on'] ?? '9999', $b['id']],
+        'risks' => fn($a, $b) => [$a['status'] === 'Closed', -$a['likelihood'] * $a['impact'], $a['id']] <=> [$b['status'] === 'Closed', -$b['likelihood'] * $b['impact'], $b['id']],
+        default => fn($a, $b) => $b['period'] <=> $a['period'],
+    });
+    return $rows;
+}
+
+/** Lines waiting for a second person. */
+function od_waiting(mysqli $conn, string $tab): array
+{
+    [$table, $key] = OD_TABLES[$tab];
+    return hr_rows($conn, "SELECT t.$key AS id, c.entered_by, c.entered_at, u.full_name AS entered_name FROM $table t LEFT JOIN pm_figure_checks c ON c.kind = ? AND c.ref_id = t.$key LEFT JOIN users u ON u.user_id = c.entered_by WHERE t.removed_at IS NULL AND COALESCE(c.state, 'Waiting') = 'Waiting' ORDER BY c.entered_at", 's', [$tab]);
+}
+
+/** Tells the people who can check, without the figures. */
+function od_ask_for_check(mysqli $conn, string $tab, int $id, int $uid): void
+{
+    foreach (od_people($conn, $tab, 'check') as $p) {
+        if ((int)$p['user_id'] !== $uid) {
+            try {
+                notify_user((int)$p['user_id'], OD_TABS[$tab][0] . ' entry to check', 'Someone entered or changed a line under Organization Figures. It counts on the dashboards after you check it.', 'info', $id, "figures_$tab");
+            } catch (Throwable $e) {
+                error_log('od_ask_for_check: ' . $e->getMessage());
+            }
+        }
+    }
+}
+
+/**
+ * The second person's answer. $version is the one they were looking at, so a
+ * line that changed in the meantime is never approved unseen.
+ */
+function od_decide(mysqli $conn, string $tab, int $id, int $version, bool $approve, string $note, int $uid): array
+{
+    if (!od_can_check($tab)) {
+        return hr_result(false, 'You cannot check these figures.');
+    }
+    $note = pm_text($note, 500);
+    if (!$approve && $note === '') {
+        return hr_result(false, 'Write what needs to be corrected.');
+    }
+    [$table, $key] = OD_TABLES[$tab];
+    $conn->begin_transaction();
+    try {
+        hr_exec($conn, "INSERT IGNORE INTO pm_figure_checks (kind, ref_id, version) SELECT ?, $key, 0 FROM $table WHERE $key = ? AND removed_at IS NULL", 'si', [$tab, $id]);
+        $c = hr_row($conn, 'SELECT * FROM pm_figure_checks WHERE kind = ? AND ref_id = ? FOR UPDATE', 'si', [$tab, $id]);
+        $row = hr_row($conn, "SELECT * FROM $table WHERE $key = ? AND removed_at IS NULL FOR UPDATE", 'i', [$id]);
+        $problem = match (true) {
+            !$c || !$row => 'That line no longer exists.',
+            $c['state'] !== 'Waiting' => 'That line is not waiting for a check.',
+            (int)$c['entered_by'] === $uid => 'Someone else must check what you entered.',
+            (int)$c['version'] !== $version => 'That line changed while you were looking at it. Please look at it again.',
+            default => '',
+        };
+        if ($problem !== '') {
+            $conn->rollback();
+            return hr_result(false, $problem);
+        }
+        $removing = (int)$c['removing'] === 1;
+        if ($approve && $removing) {
+            $ok = hr_exec($conn, "UPDATE $table SET removed_at = NOW() WHERE $key = ?", 'i', [$id]) !== false
+                && hr_exec($conn, 'DELETE FROM pm_figure_checks WHERE kind = ? AND ref_id = ?', 'si', [$tab, $id]) !== false;
+        } elseif ($approve) {
+            $ok = hr_exec($conn, "UPDATE pm_figure_checks SET state = 'Checked', checked_by = ?, checked_at = NOW(), note = NULL, checked_values = ? WHERE kind = ? AND ref_id = ?", 'issi',
+                [$uid, json_encode(array_diff_key($row, ['removed_at' => 1, 'created_at' => 1]), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $tab, $id]) !== false;
+        } else {
+            // A refused removal leaves the line as it was; other changes in it still need correcting.
+            $same = $removing && !od_differences((array)json_decode((string)$c['checked_values'], true), $row);
+            $ok = hr_exec($conn, 'UPDATE pm_figure_checks SET state = ?, removing = 0, note = ? WHERE kind = ? AND ref_id = ?', 'sssi', [$same ? 'Checked' : 'Returned', $note, $tab, $id]) !== false;
+        }
+        if (!$ok) {
+            throw new RuntimeException('not saved');
+        }
+        pm_log($conn, $tab, $id, ($removing ? 'Removal ' : '') . ($approve ? 'checked' : 'sent back'), $note, $uid);
+        $conn->commit();
+    } catch (Throwable $e) {
+        $conn->rollback();
+        error_log('od_decide: ' . $e->getMessage());
+        return hr_result(false, 'It could not be saved.');
+    }
+    if (!$approve && $c['entered_by']) {
+        try {
+            notify_user((int)$c['entered_by'], OD_TABS[$tab][0] . ($removing ? ': removal refused' : ' entry sent back'), $note, 'warning', $id, "figures_$tab");
+        } catch (Throwable $e) {
+            error_log('od_decide notify: ' . $e->getMessage());
+        }
+    }
+    return hr_result(true, $approve ? ($removing ? 'Removed.' : 'Checked. It now counts on the dashboards.') : 'Sent back.');
+}
+
+/** What a waiting change does to the checked line: "income was 100". */
+function od_differences(array $old, array $new): array
+{
+    $notes = [];
+    foreach ($new as $column => $value) {
+        if (array_key_exists($column, $old) && (is_numeric($value) && is_numeric($old[$column]) ? (float)$old[$column] !== (float)$value : (string)$old[$column] !== (string)$value)) {
+            $was = (string)($old[$column] ?? '');
+            $notes[] = $column === 'owner_id' ? 'the responsible person changed'
+                : (['title' => 'the title', 'decision_on' => 'the decision date', 'review_on' => 'the next review', 'mitigation' => 'what we do about it'][$column] ?? $column)
+                    . ' was ' . ($was === '' ? 'empty' : (in_array($column, ['amount', 'income', 'spending', 'reserves'], true) ? number_format((float)$was) : $was));
+        }
+    }
+    return $notes;
+}
+
 /** Add or change one record; the old values stay in pm_log. */
 function od_save(mysqli $conn, string $tab, array $post, int $uid): array
 {
     if (!od_can_edit($tab)) {
         return hr_result(false, 'You cannot change these figures.');
     }
-    [$table, $key] = ['funding' => ['pm_funding', 'funding_id'], 'risks' => ['pm_risks', 'risk_id'], 'finance' => ['pm_finance', 'finance_id']][$tab];
+    [$table, $key] = OD_TABLES[$tab];
     $id = (int)($post['id'] ?? 0);
     $old = $id ? hr_row($conn, "SELECT * FROM $table WHERE $key = ? AND removed_at IS NULL", 'i', [$id]) : null;
     if ($id && !$old) {
@@ -173,21 +335,35 @@ function od_save(mysqli $conn, string $tab, array $post, int $uid): array
         $types = 'sdddss';
         $name = $v['period'];
     }
+    $check = $old ? hr_row($conn, 'SELECT checked_values, state, removing FROM pm_figure_checks WHERE kind = ? AND ref_id = ?', 'si', [$tab, $id]) : null;
+    if ($tab === 'finance' && !empty($check['checked_values']) && $v['period'] !== $old['period']) {
+        return hr_result(false, 'The month of a checked line cannot change. Remove the line and add the right month.');
+    }
+    $notes = $old ? od_differences($old, $v) : [];
+    if ($old && !$notes && $check && $check['state'] !== 'Returned' && !(int)$check['removing']) {
+        return hr_result(true, 'Nothing was changed.');
+    }
     $columns = array_keys($v);
-    $ok = $old
+    $conn->begin_transaction();
+    // The check first, so nobody can approve the old version meanwhile.
+    $held = !$old || od_wait_for_check($conn, $tab, $id, $uid);
+    $ok = !$held ? false : ($old
         ? hr_exec($conn, "UPDATE $table SET " . implode(' = ?, ', $columns) . " = ? WHERE $key = ?", $types . 'i', [...array_values($v), $id])
-        : hr_exec($conn, "INSERT INTO $table (" . implode(', ', $columns) . ') VALUES (' . implode(', ', array_fill(0, count($v), '?')) . ')', $types, array_values($v));
-    if ($ok === false) {
+        : hr_exec($conn, "INSERT INTO $table (" . implode(', ', $columns) . ') VALUES (' . implode(', ', array_fill(0, count($v), '?')) . ')', $types, array_values($v)));
+    if ($ok === false || (!$old && !od_wait_for_check($conn, $tab, (int)$ok, $uid))) {
+        $conn->rollback();
         return hr_result(false, 'It could not be saved.');
     }
-    $notes = [];
-    foreach ($old ? $v : [] as $column => $new) {
-        if ((is_float($new) ? (float)$old[$column] !== $new : (string)$old[$column] !== (string)$new)) {
-            $notes[] = str_replace('_', ' ', $column) . ' was ' . ($old[$column] ?? 'empty');
-        }
-    }
     pm_log($conn, $tab, $id ?: (int)$ok, $old ? 'Changed' : 'Added', implode("\n", $notes) ?: $name, $uid);
-    return hr_result(true, 'Saved.');
+    $conn->commit();
+    od_ask_for_check($conn, $tab, $id ?: (int)$ok, $uid);
+    return hr_result(true, 'Saved. It counts on the dashboards after someone else checks it.');
+}
+
+function od_wait_for_check(mysqli $conn, string $tab, int $id, int $uid, bool $removing = false): bool
+{
+    return hr_exec($conn, "INSERT INTO pm_figure_checks (kind, ref_id, state, removing, version, entered_by, entered_at) VALUES (?, ?, 'Waiting', ?, 1, ?, NOW())
+        ON DUPLICATE KEY UPDATE state = 'Waiting', removing = VALUES(removing), version = version + 1, entered_by = VALUES(entered_by), entered_at = VALUES(entered_at), note = NULL", 'siii', [$tab, $id, $removing ? 1 : 0, $uid]) !== false;
 }
 
 function od_remove(mysqli $conn, string $tab, int $id, int $uid): array
@@ -195,10 +371,20 @@ function od_remove(mysqli $conn, string $tab, int $id, int $uid): array
     if (!od_can_edit($tab)) {
         return hr_result(false, 'You cannot change these figures.');
     }
-    [$table, $key] = ['funding' => ['pm_funding', 'funding_id'], 'risks' => ['pm_risks', 'risk_id'], 'finance' => ['pm_finance', 'finance_id']][$tab];
+    [$table, $key] = OD_TABLES[$tab];
+    // A line that counts on the dashboards needs a second person to take it away.
+    if (hr_row($conn, "SELECT c.ref_id FROM pm_figure_checks c JOIN $table t ON t.$key = c.ref_id WHERE c.kind = ? AND c.ref_id = ? AND t.removed_at IS NULL AND c.checked_values IS NOT NULL", 'si', [$tab, $id])) {
+        if (!od_wait_for_check($conn, $tab, $id, $uid, true)) {
+            return hr_result(false, 'It could not be saved.');
+        }
+        pm_log($conn, $tab, $id, 'Removal asked for', '', $uid);
+        od_ask_for_check($conn, $tab, $id, $uid);
+        return hr_result(true, 'It is removed after someone else agrees.');
+    }
     if (hr_exec($conn, "UPDATE $table SET removed_at = NOW() WHERE $key = ? AND removed_at IS NULL", 'i', [$id]) !== 1) {
         return hr_result(false, 'That line no longer exists.');
     }
+    hr_exec($conn, 'DELETE FROM pm_figure_checks WHERE kind = ? AND ref_id = ?', 'si', [$tab, $id]);
     pm_log($conn, $tab, $id, 'Removed', '', $uid);
     return hr_result(true, 'Removed.');
 }
@@ -268,7 +454,7 @@ function od_figures(mysqli $conn, int $year, bool $executive): array
 
     $out['actions'] = ma_counts($conn, $year);
 
-    $funding = od_records($conn, 'funding');
+    $funding = od_checked($conn, 'funding');
     $out['funding'] = [];
     foreach (OD_STAGES as $stage) {
         $rows = array_filter($funding, fn($f) => $f['stage'] === $stage && (!in_array($stage, ['Won', 'Lost'], true) || str_starts_with((string)$f['decision_on'], (string)$year)));
@@ -276,9 +462,9 @@ function od_figures(mysqli $conn, int $year, bool $executive): array
     }
 
     $out['risks'] = array_map(fn($r) => ['title' => $r['title'], 'area' => $r['area'], 'level' => od_risk_level($r), 'mitigation' => (string)$r['mitigation']],
-        array_values(array_filter(od_records($conn, 'risks'), fn($r) => $r['status'] === 'Open')));
+        array_values(array_filter(od_checked($conn, 'risks'), fn($r) => $r['status'] === 'Open')));
 
-    $months = array_values(array_filter(od_records($conn, 'finance'), fn($m) => str_starts_with($m['period'], (string)$year)));
+    $months = array_values(array_filter(od_checked($conn, 'finance'), fn($m) => str_starts_with($m['period'], (string)$year)));
     $held = array_values(array_filter($months, fn($m) => $m['reserves'] !== null))[0] ?? null;
     $spent = $sum($months, 'spending');
     $reserves = $held ? $sum([$held], 'reserves') : null;
@@ -328,6 +514,7 @@ function od_figures(mysqli $conn, int $year, bool $executive): array
         $x['actions'] = array_slice(array_filter(ma_list($conn, (int)$_SESSION['user_id'], 'overdue'), fn($a) => ma_can_manage()), 0, 15);
         $round = qa_ensure_schema($conn) ? (qa_rounds($conn)[0] ?? null) : null;
         $x['appraisals'] = $round ? ['round' => (int)$round['round_id'], 'label' => qa_label($round), 'states' => array_count_values(array_column(qa_progress($conn, $round), 'state'))] : null;
+        $x['unchecked'] = array_sum(array_map(fn($tab) => count(od_waiting($conn, $tab)), array_keys(OD_TABS)));
         $out['executive'] = $x;
     }
     return $out;
@@ -405,6 +592,9 @@ function od_summary(array $f): array
         $late = array_filter($x['departments'], fn($d) => $d['overdue'] > 0);
         if ($late) {
             $attention[] = 'Overdue deliverables in ' . implode(', ', array_map(fn($d) => $d['name'] . ' (' . $d['overdue'] . ')', $late)) . '.';
+        }
+        if ($x['unchecked']) {
+            $attention[] = $n($x['unchecked'], 'line', 'lines') . ' under Organization Figures not checked yet and not counted here.';
         }
         if ($x['kpis']['waiting']) {
             $attention[] = $n($x['kpis']['waiting'], 'KPI is', 'KPIs are') . ' waiting for approval.';
