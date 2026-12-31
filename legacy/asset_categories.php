@@ -226,10 +226,33 @@ if (function_exists('check_role')) {
 $success_msg = $_SESSION['success'] ?? '';
 $error_msg   = $_SESSION['error'] ?? '';
 
-unset($_SESSION['success'], $_SESSION['error']);
+// Entries that could not be saved come back in the form.
+$add_again = $_SESSION['category_add_rows'] ?? [];
+unset($_SESSION['success'], $_SESSION['error'], $_SESSION['category_add_rows']);
+
+/** One category in the Add Categories form; $i is its number in the posted list. */
+function category_add_row(string $i, array $row = []): void
+{
+    ?>
+    <div class="repeat-row" data-repeat-row>
+        <div class="repeat-head">
+            <strong>Category <span data-repeat-number>1</span></strong>
+            <button type="button" class="btn btn-sm btn-gray" data-repeat-remove hidden><i class="fas fa-trash" aria-hidden="true"></i> Remove</button>
+        </div>
+        <div class="form-group full">
+            <label class="form-label" for="add_category_name_<?= $i ?>">Category Name *</label>
+            <input type="text" name="items[<?= $i ?>][category_name]" id="add_category_name_<?= $i ?>" class="form-control" value="<?= e($row['category_name'] ?? '') ?>" placeholder="For example Laptops, Tablets or Furniture" required>
+        </div>
+        <div class="form-group full">
+            <label class="form-label" for="add_category_description_<?= $i ?>">Description</label>
+            <textarea name="items[<?= $i ?>][description]" id="add_category_description_<?= $i ?>" class="form-control" placeholder="What belongs in this category, for example all staff and training laptops"><?= e($row['description'] ?? '') ?></textarea>
+        </div>
+    </div>
+    <?php
+}
 ?>
 
-<link rel="stylesheet" href="css/assets.css">
+<link rel="stylesheet" href="css/assets.css?v=<?= (int)@filemtime(dirname(__DIR__) . '/public/css/assets.css') ?>">
 
 <div class="assets-wrap">
 
@@ -245,7 +268,7 @@ unset($_SESSION['success'], $_SESSION['error']);
             </a>
 
             <button type="button" class="btn btn-primary" onclick="openModal('addCategoryModal')">
-                <i class="fas fa-plus-circle"></i> Add Category
+                <i class="fas fa-plus-circle"></i> Add Categories
             </button>
         </div>
     </div>
@@ -406,31 +429,34 @@ unset($_SESSION['success'], $_SESSION['error']);
 
 </div>
 
-<div class="modal" id="addCategoryModal">
+<div class="modal<?= $add_again ? ' show' : '' ?>" id="addCategoryModal">
     <div class="modal-card modal-sm">
         <div class="modal-head">
-            <h3>Add Category</h3>
+            <h3>Add Categories</h3>
             <button aria-label="Close" type="button" class="modal-close" onclick="closeModal('addCategoryModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <div class="modal-body">
+            <?php if ($add_again && $error_msg): ?>
+                <div class="alert alert-error" role="alert"><i class="fas fa-exclamation-circle" aria-hidden="true"></i> <?= e($error_msg) ?></div>
+            <?php endif; ?>
             <form method="POST">
                 <input type="hidden" name="action" value="add_category">
 
-                <div class="form-group full">
-                    <label class="form-label">Category Name *</label>
-                    <input type="text" name="category_name" class="form-control" required>
-                </div>
-
-                <div class="form-group full">
-                    <label class="form-label">Description</label>
-                    <textarea name="description" class="form-control"></textarea>
+                <div data-repeat data-repeat-max="<?= CATEGORY_ADD_MAX ?>">
+                    <div data-repeat-list>
+                        <?php foreach (array_values($add_again ?: [[]]) as $i => $row) { category_add_row((string)$i, $row); } ?>
+                    </div>
+                    <template><?php category_add_row('__i__'); ?></template>
+                    <button type="button" class="btn btn-gray" data-repeat-add>
+                        <i class="fas fa-plus" aria-hidden="true"></i> Add another category
+                    </button>
                 </div>
 
                 <div class="modal-actions">
                     <button type="button" class="btn btn-gray" onclick="closeModal('addCategoryModal')">Cancel</button>
                     <button type="submit" class="btn btn-dark">
-                        <i class="fas fa-save"></i> Save Category
+                        <i class="fas fa-save"></i> Save
                     </button>
                 </div>
             </form>
@@ -452,12 +478,12 @@ unset($_SESSION['success'], $_SESSION['error']);
 
                 <div class="form-group full">
                     <label class="form-label">Category Name *</label>
-                    <input type="text" name="category_name" id="edit_category_name" class="form-control" required>
+                    <input type="text" name="category_name" id="edit_category_name" class="form-control" placeholder="For example Laptops, Tablets or Furniture" required>
                 </div>
 
                 <div class="form-group full">
                     <label class="form-label">Description</label>
-                    <textarea name="description" id="edit_description" class="form-control"></textarea>
+                    <textarea name="description" id="edit_description" class="form-control" placeholder="What belongs in this category, for example all staff and training laptops"></textarea>
                 </div>
 
                 <div class="modal-actions">
@@ -499,4 +525,5 @@ function openEditCategoryModal(data) {
 }
 </script>
 
+<script src="js/repeat-rows.js?v=<?= (int)@filemtime(dirname(__DIR__) . '/public/js/repeat-rows.js') ?>"></script>
 <?php require_once 'includes/footer.php'; ?>

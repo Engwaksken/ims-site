@@ -206,9 +206,84 @@ $data['assignments'] = array_slice(array_values($assignments), ($assignmentPage 
 $success_msg = $_SESSION['success'] ?? '';
 $error_msg   = $_SESSION['error'] ?? '';
 $import_report = $_SESSION['asset_import_report'] ?? null;
-unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']);
+// Assets that could not be saved come back in the form.
+$add_again = $_SESSION['asset_add_rows'] ?? [];
+unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report'], $_SESSION['asset_add_rows']);
+
+/** One asset in the Add Assets form; $i is its number in the posted list. */
+function asset_add_row(string $i, array $categories, array $row = []): void
+{
+    $v = static fn(string $field): string => e($row[$field] ?? '');
+    $name = static fn(string $field): string => 'name="items[' . $i . '][' . $field . ']" id="add_' . $field . '_' . $i . '"';
+    $condition = ($row['condition_status'] ?? '') ?: 'Good';
+    ?>
+    <div class="repeat-row" data-repeat-row>
+        <div class="repeat-head">
+            <strong>Asset <span data-repeat-number>1</span></strong>
+            <button type="button" class="btn btn-sm btn-gray" data-repeat-remove hidden><i class="fas fa-trash" aria-hidden="true"></i> Remove</button>
+        </div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="add_asset_code_<?= $i ?>">Asset Code *</label>
+                <input <?= $name('asset_code') ?> class="form-control" maxlength="100" value="<?= $v('asset_code') ?>" placeholder="For example LAP-0001, different for each asset" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="add_asset_name_<?= $i ?>">Asset Name *</label>
+                <input <?= $name('asset_name') ?> class="form-control" value="<?= $v('asset_name') ?>" placeholder="For example Dell Latitude 5440 laptop" data-repeat-copy required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="add_category_id_<?= $i ?>">Category *</label>
+                <select <?= $name('category_id') ?> class="form-control" data-repeat-copy required>
+                    <option value="">Select category</option>
+                    <?php foreach ($categories as $category): ?>
+                        <option value="<?= (int)$category['category_id'] ?>"<?= (int)($row['category_id'] ?? 0) === (int)$category['category_id'] ? ' selected' : '' ?>><?= e($category['category_name']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <span class="assets-hint">Not listed? Add it under Asset Categories.</span>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="add_serial_number_<?= $i ?>">Serial Number</label>
+                <input <?= $name('serial_number') ?> class="form-control" value="<?= $v('serial_number') ?>" placeholder="For example 5CD1234XYZ, on the device label">
+                <span class="assets-hint">For laptops, tablets, phones and other devices.</span>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="add_brand_<?= $i ?>">Brand</label>
+                <input <?= $name('brand') ?> class="form-control" value="<?= $v('brand') ?>" placeholder="For example Dell, HP or Samsung" data-repeat-copy>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="add_model_<?= $i ?>">Model</label>
+                <input <?= $name('model') ?> class="form-control" value="<?= $v('model') ?>" placeholder="For example Latitude 5440" data-repeat-copy>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="add_location_<?= $i ?>">Location</label>
+                <input <?= $name('location') ?> class="form-control" maxlength="150" list="assetLocations" value="<?= $v('location') ?>" placeholder="For example Main office, Room 2" data-repeat-copy>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="add_condition_status_<?= $i ?>">Condition</label>
+                <select <?= $name('condition_status') ?> class="form-control" data-repeat-copy>
+                    <?php foreach (ASSET_IMPORT_CONDITIONS as $option): ?><option<?= $option === $condition ? ' selected' : '' ?>><?= e($option) ?></option><?php endforeach; ?>
+                </select>
+                <span class="assets-hint">Its condition today.</span>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="add_purchase_date_<?= $i ?>">Purchase Date</label>
+                <input type="date" <?= $name('purchase_date') ?> class="form-control" value="<?= $v('purchase_date') ?>" data-repeat-copy>
+                <span class="assets-hint">The date on the receipt or invoice.</span>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="add_purchase_cost_<?= $i ?>">Purchase Cost (UGX)</label>
+                <input type="number" step="0.01" min="0" <?= $name('purchase_cost') ?> class="form-control" value="<?= $v('purchase_cost') ?>" placeholder="For example 3500000, without commas" data-repeat-copy>
+            </div>
+            <div class="form-group full">
+                <label class="form-label" for="add_description_<?= $i ?>">Description</label>
+                <textarea <?= $name('description') ?> class="form-control" placeholder="Other details, for example colour, size, memory or what comes with it"><?= $v('description') ?></textarea>
+            </div>
+        </div>
+    </div>
+    <?php
+}
 ?>
-<link rel="stylesheet" href="css/assets.css">
+<link rel="stylesheet" href="css/assets.css?v=<?= (int)@filemtime(dirname(__DIR__) . '/public/css/assets.css') ?>">
 
 <style>
 /* -- CSV import -- */
@@ -243,7 +318,7 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
         <div class="hero-actions">
             <?php if ($isAssetManager): ?>
                 <button type="button" class="btn btn-primary" onclick="openModal('addAssetModal')">
-                    <i class="fas fa-plus-circle"></i> Add Asset
+                    <i class="fas fa-plus-circle"></i> Add Assets
                 </button>
                 <button type="button" class="btn" onclick="openModal('importAssetsModal')">
                     <i class="fas fa-file-import"></i> Import CSV
@@ -691,71 +766,25 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
 </datalist>
 
 <!-- ADD ASSET MODAL -->
-<div class="modal" id="addAssetModal">
+<div class="modal<?= $add_again ? ' show' : '' ?>" id="addAssetModal">
     <div class="modal-card">
         <div class="modal-head">
-            <h3>Add Asset</h3>
-            <button aria-label="Close" class="modal-close" onclick="closeModal('addAssetModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
+            <h3>Add Assets</h3>
+            <button type="button" aria-label="Close" class="modal-close" onclick="closeModal('addAssetModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
+            <?php if ($add_again && $error_msg): ?>
+                <div class="alert alert-error" role="alert"><i class="fas fa-exclamation-circle" aria-hidden="true"></i> <?= e($error_msg) ?></div>
+            <?php endif; ?>
             <form method="POST">
                 <input type="hidden" name="action" value="add_asset">
-                <div class="form-grid">
-                    <div class="form-group">
-                        <label class="form-label">Asset Code *</label>
-                        <input name="asset_code" class="form-control" required>
+                <div data-repeat data-repeat-max="<?= ASSET_ADD_MAX ?>">
+                    <div data-repeat-list>
+                        <?php foreach (array_values($add_again ?: [[]]) as $i => $row) { asset_add_row((string)$i, $data['categories'], $row); } ?>
                     </div>
-                    <div class="form-group">
-                        <label class="form-label">Asset Name *</label>
-                        <input name="asset_name" class="form-control" required>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Category *</label>
-                        <select name="category" class="form-control" required>
-                            <option value="">Select category</option>
-                            <?php foreach ($data['categories'] as $category): ?>
-                                <option value="<?= e($category['category_name']) ?>"><?= e($category['category_name']) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Brand</label>
-                        <input name="brand" class="form-control">
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Model</label>
-                        <input name="model" class="form-control">
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label" for="add_serial_number">Serial Number</label>
-                        <input name="serial_number" id="add_serial_number" class="form-control" placeholder="For laptops, tablets, phones and other devices">
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label" for="add_asset_location">Location</label>
-                        <input name="location" id="add_asset_location" class="form-control" maxlength="150" list="assetLocations" placeholder="For example Main office, Room 2">
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Purchase Date</label>
-                        <input type="date" name="purchase_date" class="form-control">
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Purchase Cost</label>
-                        <input type="number" step="0.01" min="0" name="purchase_cost" class="form-control">
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Condition</label>
-                        <select name="condition_status" class="form-control">
-                            <option>New</option>
-                            <option selected>Good</option>
-                            <option>Fair</option>
-                            <option>Damaged</option>
-                            <option>Disposed</option>
-                        </select>
-                    </div>
-                    <div class="form-group full">
-                        <label class="form-label">Description</label>
-                        <textarea name="description" class="form-control"></textarea>
-                    </div>
+                    <template><?php asset_add_row('__i__', $data['categories']); ?></template>
+                    <button type="button" class="btn btn-gray" data-repeat-add><i class="fas fa-plus" aria-hidden="true"></i> Add another asset</button>
+                    <p class="assets-hint" style="margin-top:8px">Another asset starts with the same details as the one above it. Enter its own code, serial number and description.</p>
                 </div>
                 <div class="modal-actions">
                     <button type="button" class="btn btn-gray" onclick="closeModal('addAssetModal')">Cancel</button>
@@ -843,11 +872,11 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
                 <div class="form-grid">
                     <div class="form-group">
                         <label class="form-label">Asset Code *</label>
-                        <input name="asset_code" id="edit_asset_code" class="form-control" required>
+                        <input name="asset_code" id="edit_asset_code" class="form-control" placeholder="For example LAP-0001, different for each asset" required>
                     </div>
                     <div class="form-group">
                         <label class="form-label">Asset Name *</label>
-                        <input name="asset_name" id="edit_asset_name" class="form-control" required>
+                        <input name="asset_name" id="edit_asset_name" class="form-control" placeholder="For example Dell Latitude 5440 laptop" required>
                     </div>
                     <div class="form-group">
                         <label class="form-label">Category *</label>
@@ -860,15 +889,16 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
                     </div>
                     <div class="form-group">
                         <label class="form-label">Brand</label>
-                        <input name="brand" id="edit_brand" class="form-control">
+                        <input name="brand" id="edit_brand" class="form-control" placeholder="For example Dell, HP or Samsung">
                     </div>
                     <div class="form-group">
                         <label class="form-label">Model</label>
-                        <input name="model" id="edit_model" class="form-control">
+                        <input name="model" id="edit_model" class="form-control" placeholder="For example Latitude 5440">
                     </div>
                     <div class="form-group">
                         <label class="form-label" for="edit_serial_number">Serial Number</label>
-                        <input name="serial_number" id="edit_serial_number" class="form-control" placeholder="For laptops, tablets, phones and other devices">
+                        <input name="serial_number" id="edit_serial_number" class="form-control" placeholder="For example 5CD1234XYZ, on the device label">
+                        <span class="assets-hint">For laptops, tablets, phones and other devices.</span>
                     </div>
                     <div class="form-group">
                         <label class="form-label" for="edit_asset_location">Location</label>
@@ -877,10 +907,11 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
                     <div class="form-group">
                         <label class="form-label">Purchase Date</label>
                         <input type="date" name="purchase_date" id="edit_purchase_date" class="form-control">
+                        <span class="assets-hint">The date on the receipt or invoice.</span>
                     </div>
                     <div class="form-group">
                         <label class="form-label">Purchase Cost</label>
-                        <input type="number" step="0.01" min="0" name="purchase_cost" id="edit_purchase_cost" class="form-control">
+                        <input type="number" step="0.01" min="0" name="purchase_cost" id="edit_purchase_cost" class="form-control" placeholder="For example 3500000, without commas">
                     </div>
                     <div class="form-group">
                         <label class="form-label">Condition</label>
@@ -903,7 +934,7 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
                     </div>
                     <div class="form-group full">
                         <label class="form-label">Description</label>
-                        <textarea name="description" id="edit_description" class="form-control"></textarea>
+                        <textarea name="description" id="edit_description" class="form-control" placeholder="Other details, for example colour, size, memory or what comes with it"></textarea>
                     </div>
                 </div>
                 <div class="modal-actions">
@@ -929,7 +960,7 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
                 <div class="form-grid">
                     <div class="form-group full">
                         <label class="form-label">Asset Name *</label>
-                        <input name="asset_name" id="request_asset_name" class="form-control" required>
+                        <input name="asset_name" id="request_asset_name" class="form-control" placeholder="What you need, for example a laptop" required>
                     </div>
                     <div class="form-group full">
                         <label class="form-label">Category *</label>
@@ -954,7 +985,7 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
                     </div>
                     <div class="form-group full">
                         <label class="form-label">Reason *</label>
-                        <textarea name="request_reason" class="form-control" required></textarea>
+                        <textarea name="request_reason" class="form-control" placeholder="Why you need it and when, for example for field data collection from 10 March" required></textarea>
                     </div>
                 </div>
                 <div class="modal-actions">
@@ -1001,7 +1032,7 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
                 </div>
                 <div class="form-group full">
                     <label class="form-label">Approval / Rejection Reason</label>
-                    <textarea name="approval_notes" class="form-control"></textarea>
+                    <textarea name="approval_notes" class="form-control" placeholder="Notes for the person who asked. A reason is required when you reject"></textarea>
                 </div>
                 <div class="modal-actions">
                     <button type="button" class="btn btn-gray" onclick="closeModal('approvalModal')">Cancel</button>
@@ -1029,7 +1060,7 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
                 </p>
                 <div class="form-group full">
                     <label class="form-label">Return Notes</label>
-                    <textarea name="return_notes" class="form-control"></textarea>
+                    <textarea name="return_notes" class="form-control" placeholder="Condition when returned and anything missing, for example charger not returned"></textarea>
                 </div>
                 <div class="modal-actions">
                     <button type="button" class="btn btn-gray" onclick="closeModal('returnModal')">Cancel</button>
@@ -1056,7 +1087,7 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
 
                 <div class="form-group full">
                     <label class="form-label">Depreciation Rate (%)</label>
-                    <input type="number" step="0.01" min="0" max="100" name="depreciation_rate" id="dep_rate" class="form-control" required>
+                    <input type="number" step="0.01" min="0" max="100" name="depreciation_rate" id="dep_rate" class="form-control" placeholder="For example 25 for 25%" required>
                 </div>
 
                 <div class="modal-actions">
@@ -1085,7 +1116,7 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
 
                 <div class="form-group full">
                     <label class="form-label">Offload Reason *</label>
-                    <textarea name="offload_reason" class="form-control" required></textarea>
+                    <textarea name="offload_reason" class="form-control" placeholder="For example beyond repair, sold, donated or stolen" required></textarea>
                 </div>
 
                 <div class="modal-actions">
@@ -1169,4 +1200,5 @@ function openOffloadModal(data) {
 }
 </script>
 
+<script src="js/repeat-rows.js?v=<?= (int)@filemtime(dirname(__DIR__) . '/public/js/repeat-rows.js') ?>"></script>
 <?php require 'includes/footer.php'; ?>

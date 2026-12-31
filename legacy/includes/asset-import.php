@@ -351,7 +351,7 @@ function asset_import_insert(mysqli $conn, array $valid, int $currentUserId): vo
                 $now
             );
             if (!$stmt->execute()) {
-                throw new RuntimeException("Could not import asset {$a['asset_code']}: " . ims_db_error($stmt->error));
+                throw new RuntimeException("Could not save asset {$a['asset_code']}: " . ims_db_error($stmt->error));
             }
             if (asset_save_location($conn, (int)$stmt->insert_id, $a['location']) !== '') {
                 throw new RuntimeException("Could not save the location of asset {$a['asset_code']}.");

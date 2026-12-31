@@ -168,7 +168,7 @@ $page_title = $audit ? 'Asset Audit ' . $audit['audit_year'] : 'Annual Asset Aud
 require_once __DIR__ . '/includes/header.php';
 $auditDate = static fn(?string $v): string => $v ? date('d M Y', (int)strtotime($v)) : '-';
 ?>
-<link rel="stylesheet" href="css/assets.css">
+<link rel="stylesheet" href="css/assets.css?v=<?= (int)@filemtime(dirname(__DIR__) . '/public/css/assets.css') ?>">
 <style>
 .audit-table td { vertical-align: top; }
 .audit-table .form-control { min-width: 130px; }
@@ -337,12 +337,12 @@ $auditDate = static fn(?string $v): string => $v ? date('d M Y', (int)strtotime(
                                             <?php foreach (AAU_RESULTS as $name): ?><option<?= $name === $v['result'] ? ' selected' : '' ?>><?= e($name) ?></option><?php endforeach; ?>
                                         </select>
                                         <?php if ($row['checked_name']): ?><span class="note"><?= e($row['checked_name']) ?>, <?= e($auditDate($row['checked_at'])) ?></span><?php endif; ?></td>
-                                    <td><input name="<?= $n ?>[location]" class="form-control" maxlength="150" list="auditLocations" value="<?= e($v['location']) ?>" aria-label="Location of <?= e($label) ?>"></td>
+                                    <td><input name="<?= $n ?>[location]" class="form-control" maxlength="150" list="auditLocations" placeholder="Where it is now" value="<?= e($v['location']) ?>" aria-label="Location of <?= e($label) ?>"></td>
                                     <td><select name="<?= $n ?>[condition]" class="form-control" aria-label="Condition of <?= e($label) ?>">
                                             <?php foreach (AAU_CONDITIONS as $name): ?><option<?= $name === $v['condition'] ? ' selected' : '' ?>><?= e($name) ?></option><?php endforeach; ?>
                                         </select></td>
-                                    <td><input name="<?= $n ?>[serial]" class="form-control" maxlength="100" value="<?= e($v['serial']) ?>" aria-label="Serial number of <?= e($label) ?>"<?= asset_needs_serial($row['category_name'], $row['asset_name']) ? ' placeholder="Read it from the device"' : '' ?>></td>
-                                    <td><input name="<?= $n ?>[remarks]" class="form-control audit-remarks" maxlength="500" value="<?= e($v['remarks']) ?>" aria-label="Remarks on <?= e($label) ?>"></td>
+                                    <td><input name="<?= $n ?>[serial]" class="form-control" maxlength="100" value="<?= e($v['serial']) ?>" aria-label="Serial number of <?= e($label) ?>"<?= asset_needs_serial($row['category_name'], $row['asset_name']) ? ' placeholder="On the device label"' : ' placeholder="If it has one"' ?>></td>
+                                    <td><input name="<?= $n ?>[remarks]" class="form-control audit-remarks" maxlength="500" placeholder="Anything to note" value="<?= e($v['remarks']) ?>" aria-label="Remarks on <?= e($label) ?>"></td>
                                 <?php else: ?>
                                     <td><span class="badge <?= ['Found' => 'badge-available', 'Missing' => 'badge-rejected'][$row['result']] ?? 'badge-pending' ?>"><?= e($row['result']) ?></span>
                                         <?php if ($row['checked_name']): ?><br><span class="note"><?= e($row['checked_name']) ?>, <?= e($auditDate($row['checked_at'])) ?></span><?php endif; ?></td>

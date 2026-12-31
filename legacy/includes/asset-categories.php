@@ -49,39 +49,72 @@ function handleCategoryPostActions(mysqli $conn): void
     }
 }
 
+const CATEGORY_ADD_MAX = 50;
+
+/** Save one or more categories from the Add Categories form. If one has a mistake, none is saved. */
 function addAssetCategory(mysqli $conn): never
 {
-    $category_name = trim((string)($_POST['category_name'] ?? ''));
-    $description   = trim((string)($_POST['description'] ?? ''));
+    $rows = [];
+    foreach (is_array($_POST['items'] ?? null) ? $_POST['items'] : [] as $posted) {
+        $row = [];
+        foreach (['category_name', 'description'] as $field) {
+            $row[$field] = is_array($posted) && is_string($posted[$field] ?? null) ? trim($posted[$field]) : '';
+        }
+        if ($row['category_name'] . $row['description'] !== '') {
+            $rows[] = $row;
+        }
+    }
+    $again = static function (string $message) use ($rows): never {
+        $_SESSION['category_add_rows'] = array_slice($rows, 0, CATEGORY_ADD_MAX);
+        category_flash('error', $message);
+        redirect_categories();
+    };
 
-    if ($category_name === '') {
-        category_flash('error', 'Category name is required.');
+    if (!$rows) {
+        category_flash('error', 'Enter at least one category.');
         redirect_categories();
     }
-
-    if (assetCategoryExistsByName($conn, $category_name)) {
-        category_flash('error', 'This category already exists.');
-        redirect_categories();
+    if (count($rows) > CATEGORY_ADD_MAX) {
+        $again('You can add up to ' . CATEGORY_ADD_MAX . ' categories at a time.');
     }
 
-    $stmt = $conn->prepare("
-        INSERT INTO asset_categories (category_name, description)
-        VALUES (?, ?)
-    ");
-
-    if (!$stmt) {
-        fail_prepare($conn, 'Failed to prepare category insert');
+    $problems = $seen = [];
+    foreach ($rows as $n => $row) {
+        $name = $row['category_name'];
+        $key = mb_strtolower($name, 'UTF-8');
+        if ($name === '') {
+            $problems[] = 'Category ' . ($n + 1) . ' needs a name.';
+        } elseif (isset($seen[$key])) {
+            $problems[] = $name . ' is entered more than once.';
+        } elseif (assetCategoryExistsByName($conn, $name)) {
+            $problems[] = $name . ' already exists.';
+        }
+        $seen[$key] = true;
+    }
+    if ($problems) {
+        $again('Nothing was saved. ' . implode(' ', $problems));
     }
 
-    $stmt->bind_param('ss', $category_name, $description);
-
-    if ($stmt->execute()) {
-        category_flash('success', 'Category added successfully.');
-    } else {
-        category_flash('error', 'Failed to add category: ' . ims_db_error($stmt->error));
+    $conn->begin_transaction();
+    try {
+        $stmt = $conn->prepare('INSERT INTO asset_categories (category_name, description) VALUES (?, ?)');
+        if (!$stmt) {
+            throw new RuntimeException(ims_db_error($conn->error));
+        }
+        foreach ($rows as $row) {
+            $stmt->bind_param('ss', $row['category_name'], $row['description']);
+            if (!$stmt->execute()) {
+                throw new RuntimeException($row['category_name'] . ': ' . ims_db_error($stmt->error));
+            }
+        }
+        $stmt->close();
+        $conn->commit();
+    } catch (Throwable $e) {
+        $conn->rollback();
+        $again('Nothing was saved. ' . $e->getMessage());
     }
 
-    $stmt->close();
+    category_flash('success', count($rows) === 1 ? 'Category added successfully.' : count($rows) . ' categories added successfully.');
     redirect_categories();
 }
 

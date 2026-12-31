@@ -120,9 +120,20 @@ function handleAssetPostActions(mysqli $conn, int $currentUserId, bool $isAssetM
 }
 
 /* ----------------------------------------------
-   ADD ASSET
+   ADD ASSETS
 ---------------------------------------------- */
 
+const ASSET_ADD_MAX = 50;
+
+/** Put the posted assets back in the form, with what to correct. */
+function asset_add_again(array $rows, string $message): never
+{
+    $_SESSION['asset_add_rows'] = $rows;
+    asset_flash('error', $message);
+    redirect_to_assets();
+}
+
+/** Save one or more assets from the Add Assets form. If one has a mistake, none is saved. */
 function addAsset(mysqli $conn, int $currentUserId, bool $isAssetManager): never
 {
     if (!$isAssetManager) {
@@ -130,101 +141,80 @@ function addAsset(mysqli $conn, int $currentUserId, bool $isAssetManager): never
         redirect_to_assets();
     }
 
-    $asset_code       = trim((string)($_POST['asset_code']       ?? ''));
-    $asset_name       = trim((string)($_POST['asset_name']       ?? ''));
-    $brand            = trim((string)($_POST['brand']            ?? ''));
-    $model            = trim((string)($_POST['model']            ?? ''));
-    $serial_number    = trim((string)($_POST['serial_number']    ?? ''));
-    $purchase_date    = trim((string)($_POST['purchase_date']    ?? ''));
-    $purchase_cost    = (float)($_POST['purchase_cost']          ?? 0);
-    $condition_status = trim((string)($_POST['condition_status'] ?? 'Good'));
-    $description      = trim((string)($_POST['description']      ?? ''));
-    $category_id      = resolveCategoryId($conn);
-
-    if ($asset_code === '') {
-        asset_flash('error', 'Asset code is required.');
-        redirect_to_assets();
-    }
-
-    if ($asset_name === '') {
-        asset_flash('error', 'Asset name is required.');
-        redirect_to_assets();
-    }
-
-    if ($category_id <= 0) {
-        asset_flash('error', 'Please select a valid category.');
-        redirect_to_assets();
-    }
-
-    if (!in_array($condition_status, ['New', 'Good', 'Fair', 'Damaged', 'Disposed'], true)) {
-        $condition_status = 'Good';
-    }
-
-    $purchase_date = $purchase_date !== '' ? $purchase_date : null;
-
-    /* Duplicate code check */
-    $dup = $conn->prepare("SELECT asset_id FROM assets WHERE asset_code = ? LIMIT 1");
-    if ($dup) {
-        $dup->bind_param('s', $asset_code);
-        $dup->execute();
-        $dupRow = $dup->get_result()->fetch_assoc();
-        $dup->close();
-
-        if ($dupRow) {
-            asset_flash('error', 'An asset with this code already exists.');
-            redirect_to_assets();
+    $fields = ['asset_code', 'asset_name', 'category_id', 'brand', 'model', 'serial_number', 'location', 'purchase_date', 'purchase_cost', 'condition_status', 'description'];
+    $rows = [];
+    foreach (is_array($_POST['items'] ?? null) ? $_POST['items'] : [] as $posted) {
+        $row = [];
+        foreach ($fields as $field) {
+            $row[$field] = is_array($posted) && is_string($posted[$field] ?? null) ? trim($posted[$field]) : '';
+        }
+        // Leave out an extra entry that has nothing of its own.
+        if ($row['asset_code'] . $row['asset_name'] . $row['serial_number'] . $row['description'] !== '') {
+            $rows[] = $row;
         }
     }
-
-    /*
-     * INSERT
-     * types: s=asset_code  s=asset_name  i=category_id  s=brand  s=model
-     *        s=serial_number  s=purchase_date  d=purchase_cost
-     *        s=condition_status  s=description  i=created_by  s=created_at
-     * = ssissssdssis  (12)
-     */
-    $stmt = $conn->prepare("
-        INSERT INTO assets
-            (asset_code, asset_name, category_id, brand, model, serial_number,
-             purchase_date, purchase_cost, condition_status, availability_status,
-             description, created_by, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Available', ?, ?, ?)
-    ");
-
-    if (!$stmt) {
-        asset_flash('error', 'Failed to prepare asset insert: ' . ims_db_error($conn->error));
+    if (!$rows) {
+        asset_flash('error', 'Enter at least one asset.');
         redirect_to_assets();
     }
+    if (count($rows) > ASSET_ADD_MAX) {
+        asset_add_again(array_slice($rows, 0, ASSET_ADD_MAX), 'You can add up to ' . ASSET_ADD_MAX . ' assets at a time. Use Import CSV for more.');
+    }
 
-    $now = asset_now();
+    $dup = $conn->prepare('SELECT asset_id FROM assets WHERE asset_code = ? LIMIT 1');
+    $valid = $problems = $seen = [];
+    foreach ($rows as $n => $row) {
+        $wrong = [];
+        $code = $row['asset_code'];
+        $key = mb_strtolower($code, 'UTF-8');
+        if ($code === '') {
+            $wrong[] = 'the asset code is required';
+        } elseif (mb_strlen($code) > 100) {
+            $wrong[] = 'the asset code is too long';
+        } elseif (isset($seen[$key])) {
+            $wrong[] = "code $code is also used for asset {$seen[$key]}";
+        } else {
+            $seen[$key] = $n + 1;
+            if ($dup) {
+                $dup->bind_param('s', $code);
+                $dup->execute();
+                if ($dup->get_result()->fetch_assoc()) {
+                    $wrong[] = "code $code already exists";
+                }
+            }
+        }
+        if ($row['asset_name'] === '') {
+            $wrong[] = 'the asset name is required';
+        }
+        if ((int)$row['category_id'] <= 0 || !categoryExists($conn, (int)$row['category_id'])) {
+            $wrong[] = 'choose a category';
+        }
+        $date = $row['purchase_date'] !== '' ? asset_import_date($row['purchase_date']) : null;
+        if ($row['purchase_date'] !== '' && $date === null) {
+            $wrong[] = 'the purchase date is not valid';
+        }
+        $cost = $row['purchase_cost'] !== '' ? asset_import_cost($row['purchase_cost']) : 0.0;
+        if ($cost === null || $cost < 0) {
+            $wrong[] = 'the purchase cost is not a valid amount';
+        }
+        if ($wrong) {
+            $problems[] = 'Asset ' . ($n + 1) . ': ' . implode(', ', $wrong) . '.';
+            continue;
+        }
+        $valid[] = ['category_id' => (int)$row['category_id'], 'purchase_date' => $date, 'purchase_cost' => $cost,
+            'condition_status' => in_array($row['condition_status'], ASSET_IMPORT_CONDITIONS, true) ? $row['condition_status'] : 'Good'] + $row;
+    }
+    if ($problems) {
+        asset_add_again($rows, 'Nothing was saved. ' . implode(' ', $problems));
+    }
 
-    $stmt->bind_param(
-        'ssissssdssis',
-        $asset_code,
-        $asset_name,
-        $category_id,
-        $brand,
-        $model,
-        $serial_number,
-        $purchase_date,
-        $purchase_cost,
-        $condition_status,
-        $description,
-        $currentUserId,
-        $now
-    );
+    try {
+        asset_import_insert($conn, $valid, $currentUserId);
+    } catch (Throwable $e) {
+        asset_add_again($rows, 'Nothing was saved. ' . $e->getMessage());
+    }
 
-    $ok  = $stmt->execute();
-    $err = ims_db_error($stmt->error);
-    $new_id = (int)$stmt->insert_id;
-    $stmt->close();
-    $note = $ok ? asset_save_location($conn, $new_id, (string)($_POST['location'] ?? '')) : '';
-
-    asset_flash(
-        $ok ? 'success' : 'error',
-        $ok ? 'Asset added successfully.' . $note : 'Failed to add asset: ' . $err
-    );
-
+    asset_flash('success', count($valid) === 1 ? 'Asset added successfully.' : count($valid) . ' assets added successfully.');
     redirect_to_assets();
 }
 
