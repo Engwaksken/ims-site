@@ -209,7 +209,7 @@ function addAsset(mysqli $conn, int $currentUserId, bool $isAssetManager): never
     }
 
     try {
-        asset_import_insert($conn, $valid, $currentUserId);
+        asset_import_save($conn, $valid, [], $currentUserId);
     } catch (Throwable $e) {
         asset_add_again($rows, 'Nothing was saved. ' . $e->getMessage());
     }

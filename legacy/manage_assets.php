@@ -145,6 +145,10 @@ $export = $_GET['export'] ?? '';
 if ($export === 'assets_template' && $isAssetManager) {
     asset_import_template($data['categories']);
 }
+// The same file filled with the assets in use, to correct and upload again.
+if ($export === 'assets_for_import' && $isAssetManager) {
+    asset_import_template($data['categories'], array_filter($data['assets'], static fn(array $a): bool => ($a['offload_status'] ?? '') !== 'Offloaded'));
+}
 
 if ($export === 'assets_csv' || $export === 'assets_pdf') {
    $headers = ['Class', 'Description', 'Asset Number', 'Serial Number', 'Location', 'Date of Acquisition', 'Cost', 'Opening NBV', 'Additions', 'Revaluations', 'Disposal', 'Impairment loss', 'Depreciation', 'Closing NBV'];
@@ -300,6 +304,10 @@ function asset_add_row(string $i, array $categories, array $row = []): void
 .import-report-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 .import-report ul { margin: 0; padding-left: 20px; max-height: 220px; overflow-y: auto; }
 .import-report li + li { margin-top: 3px; }
+.import-report.is-ok { border-color: var(--green-border, #bbf7d0); border-left-color: var(--green-fg, #15803d); background: var(--green-bg, #f0fdf4); }
+.import-report .stats-grid { margin: 0 0 12px; }
+.import-report details { margin-top: 8px; }
+.import-report summary { cursor: pointer; font-weight: 700; }
 @media (max-width: 640px) {
     .import-steps li { flex-wrap: wrap; }
     .import-steps .btn { width: 100%; justify-content: center; }
@@ -344,28 +352,37 @@ function asset_add_row(string $i, array $categories, array $row = []): void
         <div class="alert alert-error"><i class="fas fa-exclamation-circle"></i> <?= e($error_msg) ?></div>
     <?php endif; ?>
 
-    <?php if ($import_report && !empty($import_report['errors'])): ?>
-        <div class="import-report" role="region" aria-label="Import problems">
+    <?php if ($import_report): ?>
+        <div class="import-report<?= $import_report['failed'] ? '' : ' is-ok' ?>" role="region" aria-label="Import summary">
             <div class="import-report-head">
-                <strong><i class="fas fa-list-check" aria-hidden="true"></i>
-                    <?= e($import_report['file']) ?>:
-                    <?= (int)$import_report['imported'] ?> imported,
-                    <?= (int)$import_report['skipped'] ?> row<?= (int)$import_report['skipped'] === 1 ? '' : 's' ?> with problems
-                </strong>
-                <?php if ((int)$import_report['imported'] === 0): ?>
+                <strong><i class="fas fa-list-check" aria-hidden="true"></i> Import summary: <?= e($import_report['file']) ?></strong>
+                <?php if (!$import_report['saved']): ?>
                     <button type="button" class="btn btn-sm btn-primary" onclick="openModal('importAssetsModal')">
                         <i class="fas fa-file-import" aria-hidden="true"></i> Upload corrected file
                     </button>
                 <?php endif; ?>
             </div>
-            <ul>
-                <?php foreach ($import_report['errors'] as $importError): ?>
-                    <li><?= e($importError) ?></li>
+            <div class="stats-grid reports-stats">
+                <?php foreach (['created' => ['Created', 'fa-plus', 'green'], 'updated' => ['Updated', 'fa-pen', 'blue'], 'skipped' => ['Skipped', 'fa-forward', 'slate'], 'failed' => ['Failed', 'fa-triangle-exclamation', 'red']] as $key => [$cardLabel, $cardIcon, $cardTone]): ?>
+                    <div class="stat-card">
+                        <div class="stat-icon bg-<?= $cardTone ?>"><i class="fas <?= $cardIcon ?>" aria-hidden="true"></i></div>
+                        <div class="stat-info"><span class="stat-label"><?= $cardLabel ?></span><span class="stat-value"><?= number_format((int)$import_report[$key]) ?></span></div>
+                    </div>
                 <?php endforeach; ?>
-                <?php if ((int)$import_report['more'] > 0): ?>
-                    <li><em>...and <?= (int)$import_report['more'] ?> more.</em></li>
-                <?php endif; ?>
-            </ul>
+            </div>
+            <?php if ((int)$import_report['waiting'] > 0): ?>
+                <p>Nothing was saved. <?= (int)$import_report['waiting'] ?> other row<?= (int)$import_report['waiting'] === 1 ? ' is' : 's are' ?> ready and will be saved once the failed rows are fixed or left out.</p>
+            <?php endif; ?>
+            <?php foreach (['failed' => 'Failed rows', 'updated' => $import_report['saved'] ? 'What was updated' : 'What would be updated', 'skipped' => 'Skipped rows'] as $key => $listTitle): ?>
+                <?php $importList = $import_report['lists'][$key]; if (!$importList['lines']) { continue; } ?>
+                <details<?= $key === 'failed' ? ' open' : '' ?>>
+                    <summary><?= e($listTitle) ?> (<?= count($importList['lines']) + (int)$importList['more'] ?>)</summary>
+                    <ul>
+                        <?php foreach ($importList['lines'] as $importLine): ?><li><?= e($importLine) ?></li><?php endforeach; ?>
+                        <?php if ((int)$importList['more'] > 0): ?><li><em>...and <?= (int)$importList['more'] ?> more.</em></li><?php endif; ?>
+                    </ul>
+                </details>
+            <?php endforeach; ?>
         </div>
     <?php endif; ?>
 
@@ -807,18 +824,23 @@ function asset_add_row(string $i, array $categories, array $row = []): void
             <ol class="import-steps">
                 <li>
                     <div class="import-step-text">
-                        <strong>Download the template</strong>
-                        <span>It has the same columns as the Add Asset form, an example row and notes listing your categories.</span>
+                        <strong>Download a file to fill in</strong>
+                        <span>The template is empty, for new assets. To correct or complete assets you already have, download the current assets instead.</span>
                     </div>
+                    <a href="?export=assets_for_import" class="btn btn-gray">
+                        <i class="fas fa-download" aria-hidden="true"></i> Current assets
+                    </a>
                     <a href="?export=assets_template" class="btn btn-dark">
-                        <i class="fas fa-download" aria-hidden="true"></i> Download template
+                        <i class="fas fa-download" aria-hidden="true"></i> Template
                     </a>
                 </li>
                 <li>
                     <div class="import-step-text">
                         <strong>Fill in one asset per row</strong>
                         <span>
-                            Required: <code>asset_code</code> (unique), <code>asset_name</code>, <code>category</code>.
+                            A known <code>asset_code</code> updates that asset, and blank cells keep what is already recorded.
+                            A new <code>asset_code</code> registers a new asset, which also needs <code>asset_name</code> and <code>category</code>.
+                            Each asset code and serial number can be used once.
                             Dates as YYYY-MM-DD, costs as plain numbers. Rows starting with # are ignored.
                             In Excel, save as <em>CSV UTF-8 (Comma delimited)</em>.
                         </span>
@@ -827,7 +849,7 @@ function asset_add_row(string $i, array $categories, array $row = []): void
                 <li>
                     <div class="import-step-text">
                         <strong>Upload the file</strong>
-                        <span>Every row is checked first. Up to <?= (int)ASSET_IMPORT_MAX_ROWS ?> assets, 2 MB per file.</span>
+                        <span>Every row is checked first, and assignments, maintenance and audit records are not touched. Up to <?= (int)ASSET_IMPORT_MAX_ROWS ?> assets, 2 MB per file.</span>
                     </div>
                 </li>
             </ol>
@@ -840,7 +862,7 @@ function asset_add_row(string $i, array $categories, array $row = []): void
                 </div>
                 <label class="import-option">
                     <input type="checkbox" name="skip_invalid" value="1">
-                    <span>Skip rows with errors and import the rest. If unticked, nothing is imported until every row is valid.</span>
+                    <span>Leave out rows with errors and import the rest. If unticked, nothing is imported until every row is valid.</span>
                 </label>
                 <?php if (empty($data['categories'])): ?>
                     <div class="alert alert-error">
