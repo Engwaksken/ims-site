@@ -212,7 +212,8 @@ $error_msg   = $_SESSION['error'] ?? '';
 $import_report = $_SESSION['asset_import_report'] ?? null;
 // Assets that could not be saved come back in the form.
 $add_again = $_SESSION['asset_add_rows'] ?? [];
-unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report'], $_SESSION['asset_add_rows']);
+$edit_again = $_SESSION['asset_edit_again'] ?? [];
+unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report'], $_SESSION['asset_add_rows'], $_SESSION['asset_edit_again']);
 
 /** One asset in the Add Assets form; $i is its number in the posted list. */
 function asset_add_row(string $i, array $categories, array $row = []): void
@@ -888,6 +889,9 @@ function asset_add_row(string $i, array $categories, array $row = []): void
             <button aria-label="Close" class="modal-close" onclick="closeModal('editAssetModal')"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
+            <?php if ($edit_again && $error_msg): ?>
+                <div class="alert alert-error" id="editAssetError" role="alert"><i class="fas fa-exclamation-circle" aria-hidden="true"></i> <?= e($error_msg) ?></div>
+            <?php endif; ?>
             <form method="POST">
                 <input type="hidden" name="action" value="update_asset">
                 <input type="hidden" name="asset_id" id="edit_asset_id">
@@ -1162,7 +1166,8 @@ window.addEventListener('click', e => {
 });
 
 /* -- Modal populators -- */
-function openEditAssetModal(data) {
+function openEditAssetModal(data, again) {
+    if (!again) { document.getElementById('editAssetError')?.remove(); } // it was about another asset
     document.getElementById('edit_asset_id').value            = data.asset_id || '';
     document.getElementById('edit_asset_code').value          = data.asset_code || '';
     document.getElementById('edit_asset_name').value          = data.asset_name || '';
@@ -1220,6 +1225,9 @@ function openOffloadModal(data) {
     document.getElementById('offload_asset_name').textContent = data.asset_name || '';
     openModal('offloadModal');
 }
+<?php if ($edit_again): ?>
+openEditAssetModal(<?= json_encode($edit_again, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>, true);
+<?php endif; ?>
 </script>
 
 <script src="js/repeat-rows.js?v=<?= (int)@filemtime(dirname(__DIR__) . '/public/js/repeat-rows.js') ?>"></script>

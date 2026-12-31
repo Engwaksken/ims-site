@@ -123,6 +123,25 @@ function handleAssetPostActions(mysqli $conn, int $currentUserId, bool $isAssetM
    ADD ASSETS
 ---------------------------------------------- */
 
+/** The code of another asset with this value in asset_code or serial_number, or null when it is free. */
+function asset_taken_by(mysqli $conn, string $column, string $value, int $exceptId = 0): ?string
+{
+    if ($value === '') {
+        return null;
+    }
+    $column = $column === 'serial_number' ? 'serial_number' : 'asset_code';
+    $stmt = $conn->prepare("SELECT asset_code FROM assets WHERE LOWER(TRIM($column)) = LOWER(?) AND asset_id <> ? LIMIT 1");
+    if (!$stmt) {
+        throw new RuntimeException('The asset register could not be checked: ' . ims_db_error($conn->error));
+    }
+    $stmt->bind_param('si', $value, $exceptId);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+
+    return $row ? (string)$row['asset_code'] : null;
+}
+
 const ASSET_ADD_MAX = 50;
 
 /** Put the posted assets back in the form, with what to correct. */
@@ -161,8 +180,7 @@ function addAsset(mysqli $conn, int $currentUserId, bool $isAssetManager): never
         asset_add_again(array_slice($rows, 0, ASSET_ADD_MAX), 'You can add up to ' . ASSET_ADD_MAX . ' assets at a time. Use Import CSV for more.');
     }
 
-    $dup = $conn->prepare('SELECT asset_id FROM assets WHERE asset_code = ? LIMIT 1');
-    $valid = $problems = $seen = [];
+    $valid = $problems = $seen = $seenSerials = [];
     foreach ($rows as $n => $row) {
         $wrong = [];
         $code = $row['asset_code'];
@@ -175,13 +193,20 @@ function addAsset(mysqli $conn, int $currentUserId, bool $isAssetManager): never
             $wrong[] = "code $code is also used for asset {$seen[$key]}";
         } else {
             $seen[$key] = $n + 1;
-            if ($dup) {
-                $dup->bind_param('s', $code);
-                $dup->execute();
-                if ($dup->get_result()->fetch_assoc()) {
-                    $wrong[] = "code $code already exists";
-                }
+            if (asset_taken_by($conn, 'asset_code', $code) !== null) {
+                $wrong[] = "code $code already exists";
             }
+        }
+        $serial = asset_import_serial($row['serial_number']); // '' for "N/A" and the like
+        if ($serial !== '') {
+            $serialKey = mb_strtolower($serial, 'UTF-8');
+            $owner = asset_taken_by($conn, 'serial_number', $serial);
+            if (isset($seenSerials[$serialKey])) {
+                $wrong[] = "serial number $serial is also used for asset {$seenSerials[$serialKey]}";
+            } elseif ($owner !== null) {
+                $wrong[] = "serial number $serial already belongs to asset $owner";
+            }
+            $seenSerials[$serialKey] ??= $n + 1;
         }
         if ($row['asset_name'] === '') {
             $wrong[] = 'the asset name is required';
@@ -247,19 +272,49 @@ function updateAsset(mysqli $conn, bool $isAssetManager): never
         redirect_to_assets();
     }
 
-    if ($asset_code === '') {
-        asset_flash('error', 'Asset code is required.');
+    $stmt = $conn->prepare('SELECT asset_code, serial_number FROM assets WHERE asset_id = ?');
+    if (!$stmt) {
+        throw new RuntimeException('The asset could not be read: ' . ims_db_error($conn->error));
+    }
+    $stmt->bind_param('i', $asset_id);
+    $stmt->execute();
+    $current = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    if (!$current) {
+        asset_flash('error', 'That asset no longer exists.');
         redirect_to_assets();
+    }
+
+    // Open the form again with what was typed.
+    $again = static function (string $message): never {
+        $_SESSION['asset_edit_again'] = array_filter($_POST, 'is_string');
+        unset($_SESSION['asset_edit_again']['csrf_token'], $_SESSION['asset_edit_again']['_token']);
+        asset_flash('error', 'Not saved. ' . $message);
+        redirect_to_assets();
+    };
+
+    if ($asset_code === '') {
+        $again('Asset code is required.');
     }
 
     if ($asset_name === '') {
-        asset_flash('error', 'Asset name is required.');
-        redirect_to_assets();
+        $again('Asset name is required.');
     }
 
     if ($category_id <= 0) {
-        asset_flash('error', 'Please select a valid category.');
-        redirect_to_assets();
+        $again('Please select a valid category.');
+    }
+
+    // Only when changed, so an asset that already shares a code or serial number can still be edited.
+    $same = static fn(string $a, mixed $b): bool => mb_strtolower($a, 'UTF-8') === mb_strtolower(trim((string)$b), 'UTF-8');
+    if (!$same($asset_code, $current['asset_code']) && asset_taken_by($conn, 'asset_code', $asset_code, $asset_id) !== null) {
+        $again("Asset code $asset_code is already used by another asset.");
+    }
+    if (!$same($serial_number, $current['serial_number'])) {
+        $owner = asset_taken_by($conn, 'serial_number', asset_import_serial($serial_number), $asset_id);
+        if ($owner !== null) {
+            $again("Serial number $serial_number already belongs to asset $owner.");
+        }
     }
 
     if (!in_array($condition_status, ['New', 'Good', 'Fair', 'Damaged', 'Disposed'], true)) {
