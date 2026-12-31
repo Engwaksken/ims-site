@@ -53,6 +53,9 @@ function exportPdf(string $filename, string $title, array $headers, array $rows)
     <div class='muted'>Generated on " . date('d M Y, h:i A') . "</div>
     <table><thead><tr>";
 
+    // Wide tables need smaller text to fit the page.
+    if (count($headers) > 12) $html = str_replace(['font-size:11px', 'padding:7px', 'padding:6px'], ['font-size:7.5px', 'padding:4px', 'padding:4px'], $html);
+
     foreach ($headers as $header) $html .= '<th>' . htmlspecialchars($header) . '</th>';
     $html .= '</tr></thead><tbody>';
 
@@ -81,12 +84,14 @@ ims_brand_pdf($dompdf);
     exit;
 }
 
+asset_location_ready($conn); // adds assets.location the first time
 handleAssetPostActions($conn, $currentUserId, $isAssetManager);
 
 $data = getManageAssetsData($conn, $currentUserId, $isAssetManager);
 
 /* ========================= SEARCH TERMS ========================= */
 $assetSearch      = trim((string)($_GET['asset_search'] ?? ''));
+$assetCategory    = max(0, (int)($_GET['asset_category'] ?? 0));
 $requestSearch    = trim((string)($_GET['request_search'] ?? ''));
 $assignmentSearch = trim((string)($_GET['assignment_search'] ?? ''));
 
@@ -101,12 +106,13 @@ $activeTab = $_GET['tab'] ?? ($isAssetManager ? 'assets' : 'requests');
 if (!$isAssetManager) $activeTab = in_array($activeTab, ['requests']) ? $activeTab : 'requests';
 
 /* ========================= FILTER ARRAYS ========================= */
-$assets = array_filter($data['assets'], function ($a) use ($assetSearch) {
+$assets = array_filter($data['assets'], function ($a) use ($assetSearch, $assetCategory) {
+    if ($assetCategory > 0 && (int)($a['category_id'] ?? 0) !== $assetCategory) return false;
     if ($assetSearch === '') return true;
     $haystack = strtolower(
         ($a['asset_code'] ?? '') . ' ' . ($a['asset_name'] ?? '') . ' ' .
         ($a['category_name'] ?? $a['category'] ?? '') . ' ' .
-        ($a['serial_number'] ?? '') . ' ' . ($a['condition_status'] ?? '') . ' ' .
+        ($a['serial_number'] ?? '') . ' ' . ($a['location'] ?? '') . ' ' . ($a['condition_status'] ?? '') . ' ' .
         ($a['availability_status'] ?? '')
     );
     return str_contains($haystack, strtolower($assetSearch));
@@ -141,7 +147,7 @@ if ($export === 'assets_template' && $isAssetManager) {
 }
 
 if ($export === 'assets_csv' || $export === 'assets_pdf') {
-   $headers = ['Class', 'Description', 'Asset Number', 'Date of Acquisition', 'Cost', 'Opening NBV', 'Additions', 'Revaluations', 'Disposal', 'Impairment loss', 'Depreciation', 'Closing NBV'];
+   $headers = ['Class', 'Description', 'Asset Number', 'Serial Number', 'Location', 'Date of Acquisition', 'Cost', 'Opening NBV', 'Additions', 'Revaluations', 'Disposal', 'Impairment loss', 'Depreciation', 'Closing NBV'];
    $rows = array_map(static function ($a) {
        $cost = (float)($a['purchase_cost'] ?? 0);
        $closing = (float)($a['current_value'] ?? 0);
@@ -151,7 +157,7 @@ if ($export === 'assets_csv' || $export === 'assets_pdf') {
        $closingNbv = ($a['offload_status'] ?? '') === 'Offloaded' ? 0 : $closing;
        return [
            $a['category_name'] ?? $a['category'] ?? '', $a['description'] ?? $a['asset_name'] ?? '',
-           $a['asset_code'] ?? '', $a['purchase_date'] ?? '', number_format($cost, 2),
+           $a['asset_code'] ?? '', $a['serial_number'] ?? '', $a['location'] ?? '', $a['purchase_date'] ?? '', number_format($cost, 2),
            number_format($cost, 2), '0.00', '0.00',
            number_format($disposal, 2), '0.00', number_format($depreciation, 2), number_format($closingNbv, 2),
        ];
@@ -242,6 +248,9 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
                 <button type="button" class="btn" onclick="openModal('importAssetsModal')">
                     <i class="fas fa-file-import"></i> Import CSV
                 </button>
+                <a href="asset_audit" class="btn">
+                    <i class="fas fa-clipboard-check"></i> Annual Audit
+                </a>
                 <a href="asset_categories" class="btn">
                     <i class="fas fa-tags"></i> Asset Categories
                 </a>
@@ -352,7 +361,8 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
     <?php if ($isAssetManager): ?>
     <style>
         .assets-register-wrap{overflow-x:auto}
-        .assets-register-table{min-width:1450px;table-layout:auto}
+        .asset-category-filter{width:auto;min-width:170px;max-width:240px}
+        .assets-register-table{min-width:1700px;table-layout:auto}
         .assets-register-table th{white-space:nowrap}
         .assets-register-table td{vertical-align:top;white-space:nowrap}
         .assets-register-table td.ar-desc{white-space:normal;min-width:180px;max-width:280px}
@@ -365,8 +375,14 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
                     <input type="hidden" name="tab" value="assets">
                     <div class="tab-toolbar filters-bar">
                         <div class="tab-toolbar-left filters-grow">
-                            <input name="asset_search" class="form-control" value="<?= e($assetSearch) ?>" placeholder="Search assets...">
+                            <input name="asset_search" class="form-control" value="<?= e($assetSearch) ?>" placeholder="Search name, number, serial or location..." aria-label="Search assets">
                         </div>
+                        <select name="asset_category" class="form-control asset-category-filter" aria-label="Filter by category" onchange="this.form.submit()">
+                            <option value="0">All categories</option>
+                            <?php foreach ($data['categories'] as $category): ?>
+                                <option value="<?= (int)$category['category_id'] ?>"<?= $assetCategory === (int)$category['category_id'] ? ' selected' : '' ?>><?= e($category['category_name']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
                         <div class="tab-toolbar-right filters-actions">
                             <button class="btn btn-dark"><i class="fas fa-search"></i> Search</button>
                             <a href="?tab=assets" class="btn btn-gray">Reset</a>
@@ -384,14 +400,14 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
                  <table class="table assets-register-table" data-bulk-delete="manage_assets" data-bulk-delete-fields='{"action":"delete_asset","asset_id":"{id}"}' data-bulk-delete-label="asset|assets">
                     <thead>
                        <tr>
-    <th>Class</th><th>Description</th><th>Asset Number</th><th>Date of Acquisition</th>
+    <th>Class</th><th>Description</th><th>Asset Number</th><th>Serial Number</th><th>Location</th><th>Date of Acquisition</th>
     <th>Cost</th><th>Opening NBV</th><th>Additions</th><th>Revaluations</th><th>Disposal</th>
     <th>Impairment loss</th><th>Depreciation</th><th>Closing NBV</th><th>Actions</th>
 </tr>
                     </thead>
                     <tbody>
                         <?php if (empty($data['assets'])): ?>
-                            <tr><td colspan="13">No assets found.</td></tr>
+                            <tr><td colspan="15">No assets found.</td></tr>
                         <?php endif; ?>
                         <?php foreach ($data['assets'] as $asset): ?>
                             <tr<?= ($asset['offload_status'] ?? 'Active') !== 'Offloaded' ? ' data-row-id="' . (int)$asset['asset_id'] . '"' : '' ?>>
@@ -406,6 +422,8 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
                                 <td><?= e($asset['category_name'] ?? $asset['category'] ?? '-') ?></td>
                                 <td class="ar-desc"><?= e($asset['description'] ?? $asset['asset_name'] ?? '-') ?></td>
                                 <td><?= e($asset['asset_code'] ?? '-') ?></td>
+                                <td><?php if (trim((string)($asset['serial_number'] ?? '')) !== ''): ?><?= e($asset['serial_number']) ?><?php elseif (asset_needs_serial($asset['category_name'] ?? '', $asset['asset_name'] ?? '')): ?><span class="badge badge-pending">Not recorded</span><?php else: ?>-<?php endif; ?></td>
+                                <td><?= e(($asset['location'] ?? '') ?: '-') ?></td>
                                 <td><?= !empty($asset['purchase_date']) ? e(date('d M Y', strtotime($asset['purchase_date']))) : '-' ?></td>
                                 <td>UGX <?= number_format($cost, 2) ?></td>
                                 <td>UGX <?= number_format($cost, 2) ?></td>
@@ -666,6 +684,12 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
 
 <!-- -------------- MODALS -------------- -->
 
+<datalist id="assetLocations">
+    <?php foreach (asset_known_locations($conn) as $knownLocation): ?>
+        <option value="<?= e($knownLocation) ?>"></option>
+    <?php endforeach; ?>
+</datalist>
+
 <!-- ADD ASSET MODAL -->
 <div class="modal" id="addAssetModal">
     <div class="modal-card">
@@ -703,8 +727,12 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
                         <input name="model" class="form-control">
                     </div>
                     <div class="form-group">
-                        <label class="form-label">Serial Number</label>
-                        <input name="serial_number" class="form-control">
+                        <label class="form-label" for="add_serial_number">Serial Number</label>
+                        <input name="serial_number" id="add_serial_number" class="form-control" placeholder="For laptops, tablets, phones and other devices">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="add_asset_location">Location</label>
+                        <input name="location" id="add_asset_location" class="form-control" maxlength="150" list="assetLocations" placeholder="For example Main office, Room 2">
                     </div>
                     <div class="form-group">
                         <label class="form-label">Purchase Date</label>
@@ -839,8 +867,12 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['asset_import_report']
                         <input name="model" id="edit_model" class="form-control">
                     </div>
                     <div class="form-group">
-                        <label class="form-label">Serial Number</label>
-                        <input name="serial_number" id="edit_serial_number" class="form-control">
+                        <label class="form-label" for="edit_serial_number">Serial Number</label>
+                        <input name="serial_number" id="edit_serial_number" class="form-control" placeholder="For laptops, tablets, phones and other devices">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="edit_asset_location">Location</label>
+                        <input name="location" id="edit_asset_location" class="form-control" maxlength="150" list="assetLocations" placeholder="For example Main office, Room 2">
                     </div>
                     <div class="form-group">
                         <label class="form-label">Purchase Date</label>
@@ -1085,6 +1117,7 @@ function openEditAssetModal(data) {
     document.getElementById('edit_brand').value               = data.brand || '';
     document.getElementById('edit_model').value               = data.model || '';
     document.getElementById('edit_serial_number').value       = data.serial_number || '';
+    document.getElementById('edit_asset_location').value      = data.location || '';
     document.getElementById('edit_purchase_date').value       = data.purchase_date || '';
     document.getElementById('edit_purchase_cost').value       = data.purchase_cost || '';
     document.getElementById('edit_condition_status').value    = data.condition_status || 'Good';

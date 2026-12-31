@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/asset-request-description.php';
+require_once __DIR__ . '/asset-location.php';
 require_once __DIR__ . '/procurement-notify.php';
 
 date_default_timezone_set('Africa/Nairobi');
@@ -215,11 +216,13 @@ function addAsset(mysqli $conn, int $currentUserId, bool $isAssetManager): never
 
     $ok  = $stmt->execute();
     $err = ims_db_error($stmt->error);
+    $new_id = (int)$stmt->insert_id;
     $stmt->close();
+    $note = $ok ? asset_save_location($conn, $new_id, (string)($_POST['location'] ?? '')) : '';
 
     asset_flash(
         $ok ? 'success' : 'error',
-        $ok ? 'Asset added successfully.' : 'Failed to add asset: ' . $err
+        $ok ? 'Asset added successfully.' . $note : 'Failed to add asset: ' . $err
     );
 
     redirect_to_assets();
@@ -332,10 +335,11 @@ function updateAsset(mysqli $conn, bool $isAssetManager): never
     $ok  = $stmt->execute();
     $err = ims_db_error($stmt->error);
     $stmt->close();
+    $note = $ok && isset($_POST['location']) ? asset_save_location($conn, $asset_id, (string)$_POST['location']) : '';
 
     asset_flash(
         $ok ? 'success' : 'error',
-        $ok ? 'Asset updated successfully.' : 'Failed to update asset: ' . $err
+        $ok ? 'Asset updated successfully.' . $note : 'Failed to update asset: ' . $err
     );
 
     redirect_to_assets();
@@ -945,7 +949,7 @@ function offloadAsset(mysqli $conn, int $currentUserId, bool $isAssetManager): n
         redirect_to_assets();
     }
 
-    $stmt->bind_param('siiss', $reason, $currentUserId, $now, $now, $asset_id);
+    $stmt->bind_param('sissi', $reason, $currentUserId, $now, $now, $asset_id);
     $ok  = $stmt->execute();
     $err = ims_db_error($stmt->error);
     $stmt->close();

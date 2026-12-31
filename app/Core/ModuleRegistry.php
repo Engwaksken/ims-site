@@ -162,6 +162,8 @@ final class ModuleRegistry
         'apply-embed.php' => 'apply-embed.php',
         'apply-job' => 'apply-job.php',
         'apply-job.php' => 'apply-job.php',
+        'asset_audit' => 'asset_audit.php',
+        'asset_audit.php' => 'asset_audit.php',
         'asset_categories' => 'asset_categories.php',
         'asset_categories.php' => 'asset_categories.php',
         'asset_maintenance' => 'asset_maintenance.php',

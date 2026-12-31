@@ -22,7 +22,8 @@ const ASSET_IMPORT_COLUMNS = [
     'category'         => 'Category (required, must exist)',
     'brand'            => 'Brand',
     'model'            => 'Model',
-    'serial_number'    => 'Serial Number',
+    'serial_number'    => 'Serial Number (laptops, tablets, phones and other devices)',
+    'location'         => 'Location',
     'purchase_date'    => 'Purchase Date (YYYY-MM-DD)',
     'purchase_cost'    => 'Purchase Cost',
     'condition_status' => 'Condition',
@@ -44,7 +45,7 @@ function asset_import_write_template($out, array $categories): void
     ims_fputcsv($out, array_keys(ASSET_IMPORT_COLUMNS));
     ims_fputcsv($out, [
         '#LAP-0001', 'Dell Latitude 5440 Laptop', $names[0] ?? 'Laptops', 'Dell', 'Latitude 5440',
-        'SN123456789', date('Y-m-d'), '3500000', 'New', 'Example row: delete it or leave the # in front',
+        'SN123456789', 'Main office', date('Y-m-d'), '3500000', 'New', 'Example row: delete it or leave the # in front',
     ]);
     ims_fputcsv($out, ['# Rows starting with # are ignored. Fill in one asset per row below the header.']);
     ims_fputcsv($out, ['# Required: asset_code (must be unique), asset_name, category.']);
@@ -82,7 +83,7 @@ function asset_import_header_key(string $cell): string
 
     $aliases = [
         'code' => 'asset_code', 'name' => 'asset_name', 'category_name' => 'category',
-        'serial' => 'serial_number', 'serial_no' => 'serial_number', 'date' => 'purchase_date',
+        'asset_location' => 'location', 'serial' => 'serial_number', 'serial_no' => 'serial_number', 'date' => 'purchase_date',
         'cost' => 'purchase_cost', 'price' => 'purchase_cost', 'condition' => 'condition_status',
         'status' => 'condition_status', 'notes' => 'description',
     ];
@@ -238,6 +239,10 @@ function asset_import_parse(mysqli $conn, string $path): array
             }
         }
 
+        if (mb_strlen($row['location'] ?? '') > 150) {
+            $rowErrors[] = 'location is longer than 150 characters';
+        }
+
         if ($name === '') {
             $rowErrors[] = 'asset_name is empty';
         }
@@ -292,6 +297,7 @@ function asset_import_parse(mysqli $conn, string $path): array
             'brand'            => $row['brand'] ?? '',
             'model'            => $row['model'] ?? '',
             'serial_number'    => $row['serial_number'] ?? '',
+            'location'         => $row['location'] ?? '',
             'purchase_date'    => $purchaseDate,
             'purchase_cost'    => $cost,
             'condition_status' => $condition,
@@ -325,6 +331,7 @@ function asset_import_insert(mysqli $conn, array $valid, int $currentUserId): vo
     }
 
     $now = asset_now();
+    asset_location_ready($conn); // may add the column, which must not happen inside the transaction
     $conn->begin_transaction();
     try {
         foreach ($valid as $a) {
@@ -345,6 +352,9 @@ function asset_import_insert(mysqli $conn, array $valid, int $currentUserId): vo
             );
             if (!$stmt->execute()) {
                 throw new RuntimeException("Could not import asset {$a['asset_code']}: " . ims_db_error($stmt->error));
+            }
+            if (asset_save_location($conn, (int)$stmt->insert_id, $a['location']) !== '') {
+                throw new RuntimeException("Could not save the location of asset {$a['asset_code']}.");
             }
         }
         $conn->commit();
