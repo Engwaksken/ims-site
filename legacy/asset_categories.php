@@ -26,19 +26,66 @@ if (!function_exists('e')) {
     }
 }
 
-function prepare_or_die(mysqli $conn, string $sql, string $label): mysqli_stmt
+/** Run a query and return its rows. A failure is logged and shown as a short message, never a crash. */
+function category_rows(mysqli $conn, string $sql, string $types = '', array $params = []): array
 {
-    $stmt = $conn->prepare($sql);
+    $rows = category_try_rows($conn, $sql, $types, $params);
 
-    if (!$stmt) {
-        die(
-            '<h3>' . e($label) . '</h3>' .
-            '<p>' . e(ims_db_error($conn->error)) . '</p>' .
-            '<pre>' . e($sql) . '</pre>'
-        );
+    if ($rows === null) {
+        http_response_code(500);
+        die('<h3>Asset categories could not be loaded</h3><p>' . e(ims_db_error($conn->error ?: 'Query failed')) . '</p>');
     }
 
-    return $stmt;
+    return $rows;
+}
+
+function category_try_rows(mysqli $conn, string $sql, string $types = '', array $params = []): ?array
+{
+    $stmt = $conn->prepare($sql);
+    if (!$stmt) {
+        return null;
+    }
+    if ($types !== '') {
+        $stmt->bind_param($types, ...$params);
+    }
+    $res = $stmt->execute() ? $stmt->get_result() : false;
+
+    return $res ? $res->fetch_all(MYSQLI_ASSOC) : null;
+}
+
+/**
+ * Add request_count and asset_count to each category. They are counted one table
+ * at a time: joining both multiplies every request by every asset, which the
+ * database server can refuse to run. A count that fails is null, shown as "-".
+ */
+function category_add_counts(mysqli $conn, array $rows): array
+{
+    foreach (['request_count' => 'asset_requests', 'asset_count' => 'assets'] as $field => $table) {
+        $counts = category_try_rows($conn, "SELECT category_id, COUNT(*) AS total FROM $table WHERE category_id IS NOT NULL GROUP BY category_id");
+        if ($counts === null) {
+            error_log("Asset categories: could not count $table: " . $conn->error);
+        } else {
+            $counts = array_column($counts, 'total', 'category_id');
+        }
+        foreach ($rows as &$row) {
+            $row[$field] = $counts === null ? null : (int)($counts[$row['category_id']] ?? 0);
+        }
+        unset($row);
+    }
+
+    return $rows;
+}
+
+function category_count_text(?int $count): string
+{
+    return $count === null ? '-' : number_format($count);
+}
+
+function category_date(mixed $value): string
+{
+    $time = strtotime((string)$value);
+
+    return $time !== false && $time > 0 ? date('d M Y H:i', $time) : '-';
 }
 
 $search = trim((string)($_GET['search'] ?? ''));
@@ -64,35 +111,11 @@ if ($search !== '') {
     $types .= "ss";
 }
 
-$sqlBase = "
-    FROM asset_categories c
-    LEFT JOIN asset_requests ar ON ar.category_id = c.category_id
-    LEFT JOIN assets a ON a.category_id = c.category_id
-    $where
-    GROUP BY c.category_id, c.category_name, c.description, c.created_at
-";
+// c.* because created_at is not in every copy of this table.
+$listSql = "SELECT c.* FROM asset_categories c $where ORDER BY c.category_name ASC";
 
 if (isset($_GET['export']) && $_GET['export'] === 'csv') {
-    $csvSql = "
-        SELECT 
-            c.category_id,
-            c.category_name,
-            c.description,
-            c.created_at,
-            COUNT(DISTINCT ar.request_id) AS request_count,
-            COUNT(DISTINCT a.asset_id) AS asset_count
-        $sqlBase
-        ORDER BY c.category_name ASC
-    ";
-
-    $stmt = prepare_or_die($conn, $csvSql, 'CSV prepare failed');
-
-    if ($types !== '') {
-        $stmt->bind_param($types, ...$params);
-    }
-
-    $stmt->execute();
-    $res = $stmt->get_result();
+    $rows = category_add_counts($conn, category_rows($conn, $listSql, $types, $params));
 
     while (ob_get_level() > 0) {
         ob_end_clean();
@@ -104,46 +127,25 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
     $out = fopen('php://output', 'w');
     ims_fputcsv($out, ['ID', 'Category Name', 'Description', 'Asset Requests', 'Assets', 'Created At']);
 
-    while ($row = $res->fetch_assoc()) {
+    foreach ($rows as $row) {
         ims_fputcsv($out, [
             $row['category_id'],
             $row['category_name'],
             $row['description'],
             $row['request_count'],
             $row['asset_count'],
-            $row['created_at'],
+            $row['created_at'] ?? '',
         ]);
     }
 
     fclose($out);
-    $stmt->close();
     exit;
 }
 
 if (isset($_GET['export']) && $_GET['export'] === 'pdf') {
     foreach ([__DIR__ . '/vendor/autoload.php', dirname(__DIR__) . '/vendor/autoload.php'] as $ims_autoload) { if (is_file($ims_autoload)) { require_once $ims_autoload; break; } }
 
-    $pdfSql = "
-        SELECT 
-            c.category_id,
-            c.category_name,
-            c.description,
-            c.created_at,
-            COUNT(DISTINCT ar.request_id) AS request_count,
-            COUNT(DISTINCT a.asset_id) AS asset_count
-        $sqlBase
-        ORDER BY c.category_name ASC
-    ";
-
-    $stmt = prepare_or_die($conn, $pdfSql, 'PDF prepare failed');
-
-    if ($types !== '') {
-        $stmt->bind_param($types, ...$params);
-    }
-
-    $stmt->execute();
-    $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-    $stmt->close();
+    $rows = category_add_counts($conn, category_rows($conn, $listSql, $types, $params));
 
     while (ob_get_level() > 0) {
         ob_end_clean();
@@ -185,9 +187,9 @@ if (isset($_GET['export']) && $_GET['export'] === 'pdf') {
                 <td>CAT-' . str_pad((string)$row['category_id'], 4, '0', STR_PAD_LEFT) . '</td>
                 <td>' . htmlspecialchars((string)$row['category_name'], ENT_QUOTES, 'UTF-8') . '</td>
                 <td>' . nl2br(htmlspecialchars((string)($row['description'] ?: '-'), ENT_QUOTES, 'UTF-8')) . '</td>
-                <td>' . number_format((int)$row['request_count']) . '</td>
-                <td>' . number_format((int)$row['asset_count']) . '</td>
-                <td>' . (!empty($row['created_at']) ? date('d M Y H:i', strtotime((string)$row['created_at'])) : '-') . '</td>
+                <td>' . category_count_text($row['request_count']) . '</td>
+                <td>' . category_count_text($row['asset_count']) . '</td>
+                <td>' . category_date($row['created_at'] ?? '') . '</td>
             </tr>';
     }
 
@@ -208,53 +210,10 @@ ims_brand_pdf($dompdf);
     exit;
 }
 
-$countSql = "
-    SELECT COUNT(*) AS total
-    FROM asset_categories c
-    $where
-";
-
-$countStmt = prepare_or_die($conn, $countSql, 'Count prepare failed');
-
-if ($types !== '') {
-    $countStmt->bind_param($types, ...$params);
-}
-
-$countStmt->execute();
-$totalRows = (int)($countStmt->get_result()->fetch_assoc()['total'] ?? 0);
-$countStmt->close();
-
+$totalRows = (int)(category_rows($conn, "SELECT COUNT(*) AS total FROM asset_categories c $where", $types, $params)[0]['total'] ?? 0);
 $totalPages = max(1, (int)ceil($totalRows / $limit));
 
-$listSql = "
-    SELECT 
-        c.category_id,
-        c.category_name,
-        c.description,
-        c.created_at,
-        COUNT(DISTINCT ar.request_id) AS request_count,
-        COUNT(DISTINCT a.asset_id) AS asset_count
-    $sqlBase
-    ORDER BY c.category_name ASC
-    LIMIT $limit OFFSET $offset
-";
-
-$stmt = prepare_or_die($conn, $listSql, 'List prepare failed');
-
-if ($types !== '') {
-    $stmt->bind_param($types, ...$params);
-}
-
-$stmt->execute();
-$res = $stmt->get_result();
-
-$categories = [];
-
-while ($row = $res->fetch_assoc()) {
-    $categories[] = $row;
-}
-
-$stmt->close();
+$categories = category_add_counts($conn, category_rows($conn, "$listSql LIMIT $limit OFFSET $offset", $types, $params));
 
 $page_title = 'Asset Categories';
 
@@ -382,18 +341,18 @@ unset($_SESSION['success'], $_SESSION['error']);
 
                             <td>
                                 <span class="badge badge-approved">
-                                    <?= number_format((int)$category['request_count']) ?> requests
+                                    <?= category_count_text($category['request_count']) ?> requests
                                 </span>
                             </td>
 
                             <td>
                                 <span class="badge badge-assigned">
-                                    <?= number_format((int)$category['asset_count']) ?> assets
+                                    <?= category_count_text($category['asset_count']) ?> assets
                                 </span>
                             </td>
 
                             <td>
-                                <?= !empty($category['created_at']) ? date('d M Y H:i', strtotime((string)$category['created_at'])) : '-' ?>
+                                <?= category_date($category['created_at'] ?? '') ?>
                             </td>
 
                             <td>
