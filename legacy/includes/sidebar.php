@@ -59,7 +59,7 @@ if (isset($conn) && $conn instanceof mysqli) {
 
 try {
     if (isset($conn) && $conn instanceof mysqli && $user_role !== '') {
-        $stmt = $conn->prepare("
+        $sidebar_stmt = $conn->prepare("
             SELECT  mi.page,
                     mi.icon,
                     mi.label,
@@ -73,16 +73,16 @@ try {
             ORDER BY mi.sort_order ASC, mi.label ASC
         ");
 
-        if ($stmt) {
-            $stmt->bind_param('s', $menu_role);
-            $stmt->execute();
+        if ($sidebar_stmt) {
+            $sidebar_stmt->bind_param('s', $menu_role);
+            $sidebar_stmt->execute();
 
-            $res = $stmt->get_result();
-            while ($row = $res->fetch_assoc()) {
-                $menu_items[] = $row;
+            $sidebar_res = $sidebar_stmt->get_result();
+            while ($sidebar_row = $sidebar_res->fetch_assoc()) {
+                $menu_items[] = $sidebar_row;
             }
 
-            $stmt->close();
+            $sidebar_stmt->close();
         }
     }
 } catch (Throwable $e) {
@@ -100,8 +100,8 @@ try {
  */
 $sidebar_badges = [];
 $sidebar_menu_pages = [];
-foreach ($menu_items as $item) {
-    $sidebar_menu_pages[strtolower(basename((string)strtok((string)preg_replace('#\.php(?=[?\#]|$)#i', '', trim((string)($item['page'] ?? ''))), '?#')))] = true;
+foreach ($menu_items as $sidebar_item) {
+    $sidebar_menu_pages[strtolower(basename((string)strtok((string)preg_replace('#\.php(?=[?\#]|$)#i', '', trim((string)($sidebar_item['page'] ?? ''))), '?#')))] = true;
 }
 $sidebar_uid = (int)($_SESSION['user_id'] ?? 0);
 if ($sidebar_uid > 0 && isset($conn) && $conn instanceof mysqli && isset($sidebar_menu_pages['esign'])) {
@@ -159,39 +159,41 @@ $sidebar_category_alias = [
 $sidebar_pinned = [];   // dashboards: always visible at the top
 $sidebar_groups = [];   // category => list of entries, in first-seen order
 
-foreach ($menu_items as $item) {
-    $page  = trim((string)($item['page'] ?? ''));
+// Everything set here is seen by the page that includes the menu, so the names start
+// with sidebar_: a plain $page here replaced the page number of paged lists.
+foreach ($menu_items as $sidebar_item) {
+    $sidebar_page  = trim((string)($sidebar_item['page'] ?? ''));
     // menu_items is editable from Menu Permissions: never render a
     // javascript:/data:/protocol-relative link. Unsafe rows are skipped.
-    $page_ok = function_exists('ims_is_safe_link')
-        ? ims_is_safe_link($page)
-        : (bool)preg_match('#^[A-Za-z0-9_./?=&%-]+$#', $page);
-    if (!$page_ok) {
+    $sidebar_page_ok = function_exists('ims_is_safe_link')
+        ? ims_is_safe_link($sidebar_page)
+        : (bool)preg_match('#^[A-Za-z0-9_./?=&%-]+$#', $sidebar_page);
+    if (!$sidebar_page_ok) {
         continue;
     }
     // Local pages are linked extensionless ("dashboard.php?x=1" -> "dashboard?x=1");
     // absolute http(s) URLs are left untouched.
-    $is_local = !preg_match('#^https?://#i', $page);
-    $href     = $is_local ? (string)preg_replace('#\.php(?=[?\#]|$)#i', '', $page) : $page;
-    $basename = basename((string)strtok($href, '?#'));
+    $sidebar_is_local = !preg_match('#^https?://#i', $sidebar_page);
+    $sidebar_href     = $sidebar_is_local ? (string)preg_replace('#\.php(?=[?\#]|$)#i', '', $sidebar_page) : $sidebar_page;
+    $sidebar_basename = basename((string)strtok($sidebar_href, '?#'));
 
-    $entry = [
-        'href'   => $href,
-        'icon'   => (string)($item['icon'] ?? 'fa-circle'),
-        'label'  => (string)($item['label'] ?? 'Menu'),
-        'active' => $is_local && $current_page_name !== '' && $current_page_name === $basename,
-        'badge'  => $is_local ? (int)($sidebar_badges[strtolower($basename)] ?? 0) : 0,
+    $sidebar_entry = [
+        'href'   => $sidebar_href,
+        'icon'   => (string)($sidebar_item['icon'] ?? 'fa-circle'),
+        'label'  => (string)($sidebar_item['label'] ?? 'Menu'),
+        'active' => $sidebar_is_local && $current_page_name !== '' && $current_page_name === $sidebar_basename,
+        'badge'  => $sidebar_is_local ? (int)($sidebar_badges[strtolower($sidebar_basename)] ?? 0) : 0,
     ];
 
-    if ($is_local && preg_match('/(^|-)dashboard$/i', $basename)) {
-        $sidebar_pinned[] = $entry;
+    if ($sidebar_is_local && preg_match('/(^|-)dashboard$/i', $sidebar_basename)) {
+        $sidebar_pinned[] = $sidebar_entry;
         continue;
     }
 
-    $category = trim((string)($item['category'] ?? '')) ?: 'General';
+    $sidebar_category = trim((string)($sidebar_item['category'] ?? '')) ?: 'General';
     // Older seeds used different names for the same section: show them as one.
-    $category = $sidebar_category_alias[strtolower($category)] ?? $category;
-    $sidebar_groups[$category][] = $entry;
+    $sidebar_category = $sidebar_category_alias[strtolower($sidebar_category)] ?? $sidebar_category;
+    $sidebar_groups[$sidebar_category][] = $sidebar_entry;
 }
 
 // Preferred section order; categories not listed follow alphabetically.
@@ -279,38 +281,38 @@ $sidebar_link = static function (array $e): string {
                     No menu items available.
                 </li>
             <?php else: ?>
-                <?php foreach ($sidebar_pinned as $entry): ?>
-                    <?= $sidebar_link($entry) ?>
+                <?php foreach ($sidebar_pinned as $sidebar_entry): ?>
+                    <?= $sidebar_link($sidebar_entry) ?>
                 <?php endforeach; ?>
 
-                <?php foreach ($sidebar_groups as $category => $entries): ?>
+                <?php foreach ($sidebar_groups as $sidebar_category => $sidebar_group_entries): ?>
                     <?php if (!$sidebar_use_groups): ?>
-                        <?php foreach ($entries as $entry): ?>
-                            <?= $sidebar_link($entry) ?>
+                        <?php foreach ($sidebar_group_entries as $sidebar_entry): ?>
+                            <?= $sidebar_link($sidebar_entry) ?>
                         <?php endforeach; ?>
                         <?php continue; ?>
                     <?php endif; ?>
                     <?php
-                    $group_active = (bool)array_filter($entries, static fn(array $e): bool => $e['active']);
-                    $group_icon   = $sidebar_group_icons[$category] ?? 'fa-folder';
-                    $group_badge  = array_sum(array_map(static fn(array $e): int => (int)($e['badge'] ?? 0), $entries));
+                    $group_active = (bool)array_filter($sidebar_group_entries, static fn(array $e): bool => $e['active']);
+                    $group_icon   = $sidebar_group_icons[$sidebar_category] ?? 'fa-folder';
+                    $group_badge  = array_sum(array_map(static fn(array $e): int => (int)($e['badge'] ?? 0), $sidebar_group_entries));
                     ?>
                     <li class="sidebar-group<?= $group_active ? ' has-active' : '' ?>">
                         <?php /* Same name = only one section open at a time (native accordion). */ ?>
                         <details name="sidebar-group"<?= $group_active ? ' open' : '' ?>>
                             <summary class="sidebar-group-toggle">
                                 <i class="fas <?= htmlspecialchars($group_icon, ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                                <span><?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?></span>
+                                <span><?= htmlspecialchars($sidebar_category, ENT_QUOTES, 'UTF-8') ?></span>
                                 <?php if ($group_badge > 0): ?>
                                     <span class="sidebar-badge" title="<?= $group_badge ?> waiting for you"><?= $group_badge > 99 ? '99+' : $group_badge ?><span class="sr-only"> waiting for you</span></span>
                                 <?php else: ?>
-                                    <span class="sidebar-group-count"><?= count($entries) ?></span>
+                                    <span class="sidebar-group-count"><?= count($sidebar_group_entries) ?></span>
                                 <?php endif; ?>
                                 <i class="fas fa-chevron-down sidebar-group-chevron" aria-hidden="true"></i>
                             </summary>
                             <ul class="sidebar-submenu">
-                                <?php foreach ($entries as $entry): ?>
-                                    <?= $sidebar_link($entry) ?>
+                                <?php foreach ($sidebar_group_entries as $sidebar_entry): ?>
+                                    <?= $sidebar_link($sidebar_entry) ?>
                                 <?php endforeach; ?>
                             </ul>
                         </details>
