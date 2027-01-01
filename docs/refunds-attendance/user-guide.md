@@ -7,6 +7,14 @@
 4. Tick the declaration and send. Use one refund per currency.
 5. If it comes back, open it, read the reason, correct it and send it again. All approvals start again.
 
+## Assistant Executive: requests for the Executive Director
+1. Open a new refund or a new purchase request as usual.
+2. Under "This refund is for" or "This request is for", choose the Executive Director. Always do this for the Executive Director's own expenses; never send them as yours.
+3. The request stays the Executive Director's own. They are told when you send it, and both of you can see it and its progress. A returned request comes back to you to correct.
+4. Neither of you can approve, authorise or pay it. Somebody else, chosen in the settings, authorises it.
+
+Concept notes are not part of this: enter them yourself, and the Executive Director authorises them as usual.
+
 ## Accountant
 1. Open Finance > Finance Approvals, then the request.
 2. Under Receipts, compare each receipt and enter the total paid and the part that counts. Give a reason when you change a figure or count only a part.

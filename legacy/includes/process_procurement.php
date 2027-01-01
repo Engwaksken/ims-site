@@ -502,7 +502,7 @@ function deleteProcurementRequest(mysqli $conn, int $userId, bool $isManager): n
     $procurement_id = (int)($_POST['procurement_id'] ?? 0);
 
     // Once Finance or the Executive Director has dealt with it, the request and its history are kept.
-    if (fap_ensure_schema($conn) && hr_row($conn, "SELECT 1 AS x FROM fin_gates g JOIN fin_gate_actions a ON a.gate_id = g.gate_id AND a.acted_as NOT IN ('Requester', 'Procurement') WHERE g.subject_type = 'purchase' AND g.subject_id = ?
+    if (fap_ensure_schema($conn) && hr_row($conn, "SELECT 1 AS x FROM fin_gates g JOIN fin_gate_actions a ON a.gate_id = g.gate_id AND a.acted_as NOT IN ('Requester', 'For the requester', 'Procurement') WHERE g.subject_type = 'purchase' AND g.subject_id = ?
             UNION SELECT 1 FROM fin_gates WHERE subject_type = 'purchase' AND subject_id = ? AND status IN ('Accountant', 'Head', 'Executive', 'Authorized')", 'ii', [$procurement_id, $procurement_id])) {
         procurement_flash('error', 'This request has been with Finance, so it is kept for the records.');
         procurement_redirect();
@@ -571,8 +571,8 @@ function getProcurementRequests(mysqli $conn, int $userId, bool $isManager): arr
     if ($isManager) {
         $res = $conn->query($sql . " ORDER BY pr.created_at DESC");
     } else {
-        $stmt = $conn->prepare($sql . " WHERE pr.created_by = ? ORDER BY pr.created_at DESC");
-        $stmt->bind_param('i', $userId);
+        $stmt = $conn->prepare($sql . " WHERE pr.created_by = ? OR EXISTS (SELECT 1 FROM fin_gates g WHERE g.subject_type = 'purchase' AND g.subject_id = pr.procurement_id AND g.prepared_by = ?) ORDER BY pr.created_at DESC");
+        $stmt->bind_param('ii', $userId, $userId);
         $stmt->execute();
         $res = $stmt->get_result();
     }

@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS `fin_gates` (
   `reference` varchar(40) NOT NULL,
   `title` varchar(255) NOT NULL,
   `requester_id` int(11) NOT NULL,
+  `prepared_by` int(11) DEFAULT NULL COMMENT 'who entered it for the requester',
   `currency` varchar(3) NOT NULL DEFAULT 'UGX',
   `amount` decimal(15,2) NOT NULL DEFAULT 0.00,
   `authorized_amount` decimal(15,2) DEFAULT NULL,
