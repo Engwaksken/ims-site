@@ -320,6 +320,10 @@ function createProcurementRequest(mysqli $conn, int $userId): never
 function submitProcurementRequest(mysqli $conn, int $userId): never
 {
     $procurement_id = (int)($_POST['procurement_id'] ?? 0);
+    if (fap_ensure_schema($conn) && !fap_may_send(fap_gate($conn, 'purchase', $procurement_id), $userId)) {
+        procurement_flash('error', 'The person who entered this request for you has to change it and send it.');
+        procurement_redirect();
+    }
 
     $stmt = $conn->prepare("
         UPDATE procurement_requests

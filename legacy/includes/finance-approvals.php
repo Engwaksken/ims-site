@@ -230,21 +230,35 @@ function fap_is_own(array $r, int $uid): bool
     return $uid > 0 && in_array($uid, [(int)($r['requester_id'] ?? 0), (int)($r['prepared_by'] ?? 0)], true);
 }
 
+/** Who changes and sends a request: whoever entered it, so that nobody both sends and authorises. $r: a request or a gate. */
+function fap_may_send(?array $r, int $uid): bool
+{
+    return empty($r['prepared_by']) || (int)$r['prepared_by'] === $uid;
+}
+
 /** Tell the requester what was sent in their name. */
 function fap_notify_entered(mysqli $conn, ?array $gate, int $uid): void
 {
     if ($gate && (int)$gate['prepared_by'] === $uid) {
-        fap_notify($conn, [(int)$gate['requester_id']], 'Sent in your name: ' . $gate['reference'], fap_user_name($conn, $uid) . " sent \"{$gate['title']}\" (" . fap_money($gate['amount'], (string)$gate['currency']) . ') in your name. Open it to check it. If it is wrong, tell the Accountant before it is approved.', 'info', (string)$gate['subject_type'], (int)$gate['subject_id']);
+        fap_notify($conn, [(int)$gate['requester_id']], 'Sent in your name: ' . $gate['reference'], fap_user_name($conn, $uid) . " sent \"{$gate['title']}\" (" . fap_money($gate['amount'], (string)$gate['currency']) . ') in your name. Finance checks it first, then it comes to you to authorise.', 'info', (string)$gate['subject_type'], (int)$gate['subject_id']);
     }
 }
 
-/** People who could act at this stage, leaving out the requester and whoever entered it for them. */
+/**
+ * People who could act at this stage, leaving out the requester and whoever entered it for them.
+ * One exception, decided by management: a request the Assistant Executive entered for the Executive Director is
+ * authorised by the Executive Director, after Finance agreed. What they enter themselves goes to the person in the settings.
+ */
 function fap_stage_people(mysqli $conn, string $stage, int $requesterId, int $preparedBy = 0): array
 {
     if (!isset(FAP_STAGES[$stage])) {
         return [];
     }
     $people = fap_people($conn, FAP_STAGES[$stage]['role']);
+    if ($stage === 'Executive' && $preparedBy > 0 && $preparedBy !== $requesterId && isset($people[$requesterId])) {
+        unset($people[$preparedBy]);
+        return $people;
+    }
     if ($stage === 'Executive' && isset($people[$requesterId])) {
         // The Executive Director's own request goes to the person named in the settings.
         $alternate = (int)fap_settings($conn)['ed_alternate'];
@@ -346,6 +360,10 @@ function fap_my_stage(mysqli $conn, ?array $gate, int $uid): ?array
 {
     $stage = $gate ? FAP_STAGES[$gate['status']] ?? null : null;
     if (!$stage || $uid <= 0 || !isset(fap_stage_people($conn, (string)$gate['status'], (int)$gate['requester_id'], (int)$gate['prepared_by'])[$uid])) {
+        return null;
+    }
+    // The Executive Director authorises their own request only when the assistant sent this version, never one they sent.
+    if ((int)$gate['requester_id'] === $uid && !hr_row($conn, "SELECT 1 AS x FROM fin_gate_actions WHERE gate_id = ? AND version = ? AND user_id = ? AND acted_as = 'For the requester' LIMIT 1", 'iii', [(int)$gate['gate_id'], (int)$gate['version'], (int)$gate['prepared_by']])) {
         return null;
     }
     // One person, one step: whoever decided an earlier step of this version cannot take the next.
@@ -684,6 +702,9 @@ function fap_purchase_revise(mysqli $conn, int $uid, int $id, array $post): arra
     }
     $entered = fap_gate($conn, 'purchase', $id);
     $mine = (int)(fap_purchase($conn, $id)['created_by'] ?? 0);
+    if (!fap_may_send($entered, $uid)) {
+        return hr_result(false, 'The person who entered this request for you has to change it and send it.');
+    }
     $owner = (int)($entered['prepared_by'] ?? 0) === $uid && isset(fap_enters_for($conn, $uid)[$mine]) ? $mine : $uid;
     $conn->begin_transaction();
     try {
