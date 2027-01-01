@@ -127,6 +127,34 @@ function wfm_items(mysqli $conn, int $uid): array
         }
     }
 
+    // Refunds and purchases in finance approval, and my own refunds sent back to me.
+    if (isset($tables['fin_gates'])) {
+        try {
+            require_once __DIR__ . '/finance-approvals.php';
+            foreach (array_slice(fap_waiting($conn, $uid), 0, WFM_LIMIT) as $g) {
+                $add(FAP_TYPES[$g['subject_type']], 'fa-stamp', $short($g['title']), [(string)$g['reference'], $from($g['requester']), $money($g['amount'], (string)$g['currency'])],
+                    $g['stage_since'], null, fap_url((string)$g['subject_type'], (int)$g['subject_id']), FAP_LABELS[$g['status']] ?? 'Review');
+            }
+            if (isset($tables['fin_refunds'])) {
+                foreach (wfm_rows($conn, "SELECT refund_id, ref_no, purpose, currency, amount_requested, updated_at FROM fin_refunds WHERE requester_id = ? AND status = 'Returned'", 'i', [$uid]) as $r) {
+                    $add('Refund', 'fa-rotate-left', $short($r['purpose']), [(string)$r['ref_no'], 'Returned to you for changes', $money($r['amount_requested'], (string)$r['currency'])], $r['updated_at'], null, 'staff-refunds?id=' . (int)$r['refund_id'], 'Open & fix');
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('[waiting-for-me] finance: ' . $e->getMessage());
+        }
+    }
+
+    // Attendance corrections for HR to decide (never their own).
+    if (isset($tables['att_corrections'])) {
+        require_once __DIR__ . '/staff-attendance.php';
+        if (att_can_manage()) {
+            foreach (wfm_rows($conn, "SELECT c.work_date, c.reason, c.requested_at, u.full_name FROM att_corrections c LEFT JOIN users u ON u.user_id = c.user_id WHERE c.status = 'Pending' AND c.user_id <> ? ORDER BY c.requested_at", 'i', [$uid]) as $r) {
+                $add('Attendance correction', 'fa-user-clock', $short($r['reason']), [$from($r['full_name']), date('j M Y', (int)strtotime((string)$r['work_date']))], $r['requested_at'], null, 'staff-attendance?view=corrections', 'Decide');
+            }
+        }
+    }
+
     // Payment vouchers assigned to me.
     if (isset($tables['payment_vouchers'])) {
         require_once __DIR__ . '/voucher-approval.php';

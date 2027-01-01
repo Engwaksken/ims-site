@@ -17,6 +17,7 @@ declare(strict_types=1);
 ob_start();
 require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/budget-lines.php';
+require_once __DIR__ . '/includes/finance-approvals.php';
 check_login();
 
 if (!bva_can_view()) {
@@ -166,12 +167,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($charge === null || $charge === [null, null]) {
                     throw new InvalidArgumentException('Choose what the LPO is charged to.');
                 }
+                $order = hr_row($conn, 'SELECT po.procurement_id, po.total_amount, q.budget_line_id, q.concept_request_id FROM purchase_orders po JOIN procurement_requests q ON q.procurement_id = po.procurement_id WHERE po.po_id = ?', 'i', [$poId]);
+                $problem = $order ? fap_purchase_guard($conn, (int)$order['procurement_id'], (string)$order['total_amount'], $uid) : 'That LPO no longer exists.';
+                if ($problem !== '') {
+                    throw new InvalidArgumentException($problem);
+                }
                 $run('UPDATE procurement_requests q JOIN purchase_orders po ON po.procurement_id = q.procurement_id
                       SET q.budget_line_id = ?, q.concept_request_id = ? WHERE po.po_id = ?', 'iii', $charge[0], $charge[1], $poId);
                 // Choosing a supplier on the quotations page leaves the order as a draft; only approved orders are commitments.
                 $run("UPDATE purchase_orders SET status = 'Approved' WHERE po_id = ? AND status = 'Draft'", 'i', $poId);
                 log_action($uid, 'Charge LPO To Budget', 'purchase_orders', $poId, (string)$_POST['charge_to']);
                 $_SESSION['success'] = 'LPO charged to the budget.';
+                $gate = fap_gate($conn, 'purchase', (int)$order['procurement_id']);
+                // Money from another budget than the one authorised needs authorisation again.
+                if ($gate && ($order['budget_line_id'] || $order['concept_request_id']) && [(int)$order['budget_line_id'], (int)$order['concept_request_id']] !== [(int)$charge[0], (int)$charge[1]]) {
+                    $_SESSION['success'] .= ' ' . fap_purchase_renew($conn, (int)$order['procurement_id'], (string)$gate['authorized_amount'], $uid, 'The budget it is charged to changed.')['message'];
+                }
                 break;
 
             case 'category':

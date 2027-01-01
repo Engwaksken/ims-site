@@ -1,0 +1,40 @@
+# User guide: refunds, approvals and attendance
+
+## All staff: claim a refund
+1. Open General > Staff Refunds > New refund.
+2. Say what the money was for and choose the budget line, or write the cost centre.
+3. Add each expense with its receipt (PDF, JPG or PNG). If one receipt covers several lines, choose "Same receipt as line".
+4. Tick the declaration and send. Use one refund per currency.
+5. If it comes back, open it, read the reason, correct it and send it again. All approvals start again.
+
+## Accountant
+1. Open Finance > Finance Approvals, then the request.
+2. Under Receipts, compare each receipt and enter the total paid and the part that counts. Give a reason when you change a figure or count only a part.
+3. Under Decision, recommend, return or reject. When the receipts do not match, you must explain.
+
+## Head of Finance
+Open the request, read the Accountant's comment and approve, return or reject.
+
+## Executive Director
+Finance Approvals shows refunds, purchases and concept notes waiting for you, with what Finance said. Nothing can be ordered or paid before you authorise it. If an order is higher than you authorised, it comes back to you.
+
+## Payment officer
+Open an authorised refund > Payment. Enter the amount, date, method and reference and attach the proof. Part payments are possible. A wrong payment is reversed, never deleted. The Accountant who recommended the refund cannot pay it; another payment officer does. Do not write a voucher for a staff refund, or it counts twice.
+
+## Internal Discussion
+Only Finance and the Executive Director can read it. Messages cannot be changed or deleted. It is never in PDFs or exports.
+
+## My attendance
+Open HR > Staff Attendance. "To be checked" means the record is not clear; it is not an absence. Use "Ask for a correction" for a missing clock in or out, fieldwork, travel or a device problem.
+
+## HR and IT: each week
+1. In NGTecoTime, export the Timecard Report as CSV and do not open or save it in Excel first. Under Import, upload it, press Check the file, look at the preview, then save. A plain list of punches works too. Uploading a file twice does no harm.
+2. Staff who do not use the clock: under Settings, HR adds a schedule with "These people do not clock in" and gives it to them.
+3. Device numbers: choose who each new number belongs to. The name is only a hint.
+
+## HR: each week or month
+1. Corrections: accept or refuse what staff asked. Someone else in HR decides your own.
+2. All staff: settle the days to check.
+3. Verify the period. This saves a version that does not change.
+4. Release it. Staff strictly below the target get one message. People with days still to check get none.
+5. If a record changes later, verify a new version and say why, then release it. Earlier messages are corrected or withdrawn.

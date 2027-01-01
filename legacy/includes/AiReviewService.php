@@ -89,6 +89,14 @@ final class AiReviewService
         return ['data' => $this->extractJson($raw), 'api' => $api, 'raw' => $raw];
     }
 
+    /** Can this AI API open attached files? Others are sent the prompt alone, so they would answer about a file they never saw. */
+    public static function readsFiles(array $api): bool
+    {
+        $provider = strtolower((string)($api['provider_name'] ?? ''));
+        $url = (string)($api['api_endpoint'] ?? '');
+        return str_contains($provider, 'gemini') || str_contains($provider, 'google') || $url === '' || str_contains($url, 'api.openai.com');
+    }
+
     public function generateReview(int $applicationId, int $reviewTypeId, int $requestedBy, ?int $aiApiId = null): int
     {
         $api = $aiApiId ? $this->fetchApi($aiApiId) : $this->getDefaultApi();
@@ -205,6 +213,10 @@ if (!str_contains($url, '?key=')) {
             if ($files && str_contains((string)$url, 'api.openai.com')) {
                 $userContent = [['type' => 'text', 'text' => $prompt]];
                 foreach ($files as $file) {
+                    if (str_starts_with((string)$file['mime'], 'image/')) {
+                        $userContent[] = ['type' => 'image_url', 'image_url' => ['url' => 'data:' . $file['mime'] . ';base64,' . base64_encode((string)$file['data'])]];
+                        continue;
+                    }
                     if ((string)$file['mime'] !== 'application/pdf') {
                         continue;
                     }

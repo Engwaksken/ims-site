@@ -173,6 +173,10 @@ function dl_can_access(mysqli $conn, string $relative, int $userId): bool
         : 0;
 
     switch ($category) {
+        // Receipts and internal finance files: only through finance-file.php.
+        case 'finance':
+            return false;
+
         // Space photos: any signed-in user (booking pages).
         case 'spaces':
             return true;

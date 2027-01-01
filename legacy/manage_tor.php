@@ -3,6 +3,7 @@ ob_start();
 
 $page_title = 'Terms of Reference';
 require_once 'includes/header.php';
+require_once __DIR__ . '/includes/finance-approvals.php';
 
 check_role(['Administrator', 'Operations/Admin', 'Accountant', 'Procurement Officer']);
 
@@ -63,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $timeline       = trim($_POST['timeline'] ?? '');
 
         $check = $conn->prepare("
-            SELECT tor_id FROM terms_of_reference
+            SELECT tor_id, scope, specifications, deliverables, timeline FROM terms_of_reference
             WHERE procurement_id = ?
             LIMIT 1
         ");
@@ -90,6 +91,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($stmt->execute()) {
             $_SESSION['success'] = 'Terms of Reference saved successfully.';
+            // Different terms from the ones the Executive Director authorised need authorisation again.
+            $gate = fap_ensure_schema($conn) ? fap_gate($conn, 'purchase', $procurement_id) : null;
+            if ($exists && $gate && $gate['status'] === 'Authorized' && [$exists['scope'], $exists['specifications'], $exists['deliverables'], $exists['timeline']] != [$scope, $specifications, $deliverables, $timeline]) {
+                $_SESSION['success'] .= ' ' . fap_purchase_renew($conn, $procurement_id, (string)$gate['authorized_amount'], $currentUserId, 'The terms of reference changed.')['message'];
+            }
         } else {
             $_SESSION['error'] = 'Failed to save TOR.';
         }

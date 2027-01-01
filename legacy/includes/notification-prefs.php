@@ -27,6 +27,8 @@ const NP_GROUPS = [
 
 /** reference_type (see notification-links.php) => group */
 const NP_TYPE_GROUP = [
+    'fin_refund' => 'approvals', 'fin_purchase' => 'approvals', 'fin_concept' => 'approvals', 'fin_refund_talk' => 'approvals', 'fin_purchase_talk' => 'approvals', 'fin_concept_talk' => 'approvals',
+    'attendance' => 'hr', 'attendance_advice' => 'approvals', 'attendance_correction' => 'approvals', 'attendance_import' => 'hr',
     'payment_voucher' => 'approvals', 'requisition' => 'approvals', 'asset_request' => 'approvals',
     'purchase_request' => 'approvals', 'activity_event_request' => 'approvals', 'esign' => 'approvals',
     'account_deletion' => 'approvals', 'leave' => 'approvals', 'app_comm_batch' => 'approvals', 'app_comm_scope' => 'approvals',

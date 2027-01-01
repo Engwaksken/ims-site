@@ -3124,6 +3124,9 @@ function openApproval(id) {
             if (!canApprove) {
                 document.getElementById('approvalAlert').innerHTML =
                     '<div class="alert alert-warning">This voucher is not waiting for your approval.</div>';
+            } else if (items.some(function (item) { return String(item.commitment || '').trim() === ''; })) {
+                document.getElementById('approvalAlert').innerHTML =
+                    '<div class="alert alert-warning">At least one line names no LPO or concept note, so the system cannot check that the Executive Director authorised it. Return the voucher if it pays for a purchase or an activity.</div>';
             }
         })
         .catch(function (error) {

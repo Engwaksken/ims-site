@@ -19,6 +19,9 @@ if (!function_exists('ims_default_menu_items')) {
     {
         return [
             'requisitions' => ['icon' => 'fa-money-bill-wave', 'label' => 'Petty Cash', 'category' => 'General', 'sort_order' => 5],
+            'staff-refunds' => ['icon' => 'fa-hand-holding-dollar', 'label' => 'Staff Refunds', 'category' => 'General', 'sort_order' => 6, 'roles' => array_values(array_diff(IMS_STAFF_ROLES, ['Reviewer']))],
+            'staff-attendance' => ['icon' => 'fa-user-clock', 'label' => 'Staff Attendance', 'category' => 'HR', 'sort_order' => 4, 'roles' => array_values(array_diff(IMS_STAFF_ROLES, ['Reviewer']))],
+            'finance-approvals' => ['icon' => 'fa-stamp', 'label' => 'Finance Approvals', 'category' => 'Finance', 'sort_order' => 1, 'roles' => ['Administrator', 'Finance', 'Accountant', 'Executive Director']],
             'appointments' => ['icon' => 'fa-handshake', 'label' => 'Appointments', 'category' => 'Operations', 'sort_order' => 16],
             'guest-bookings' => ['icon' => 'fa-user-clock', 'label' => 'Guest Bookings', 'category' => 'Operations', 'sort_order' => 17, 'roles' => ['Administrator', 'Operations/Admin', 'Finance', 'Accountant']],
             'enquiries' => ['icon' => 'fa-circle-question', 'label' => 'Enquiries', 'category' => 'Operations', 'sort_order' => 17, 'roles' => ['Administrator', 'Operations/Admin', 'Communications Lead']],

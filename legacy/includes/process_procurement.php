@@ -12,6 +12,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/procurement-notify.php';
+require_once __DIR__ . '/finance-approvals.php';   // Accountant, Head of Finance and ED steps
 
 /* -- Helpers ---------------------------------------------------------- */
 
@@ -335,6 +336,7 @@ function submitProcurementRequest(mysqli $conn, int $userId): never
 
     if ($affected > 0) {
         /* -- Email: notify officers -- */
+        fap_purchase_submitted($conn, $procurement_id, $userId);
         $req = fetchFullRequest($conn, $procurement_id);
         if ($req) {
             prn_submitted($conn, 'purchase_request', $procurement_id, (string)$req['title'], $userId, (string)($req['urgency'] ?? ''));
@@ -375,6 +377,17 @@ function approveProcurementRequest(mysqli $conn, int $userId, bool $isManager): 
     }
 
     $procurement_id = (int)($_POST['procurement_id'] ?? 0);
+
+    // Procurement's review comes first; the Accountant, Head of Finance and Executive Director follow.
+    if (!fap_ensure_schema($conn)) {
+        procurement_flash('error', 'Finance approvals are not set up, so the request cannot move on. Ask an Administrator.');
+        procurement_redirect();
+    }
+    if (fap_purchase_gated($conn, $procurement_id)) {
+        $result = fap_purchase_forward($conn, $procurement_id, $userId);
+        procurement_flash($result['ok'] ? 'success' : 'error', $result['message']);
+        procurement_redirect();
+    }
 
     $stmt = $conn->prepare("
         UPDATE procurement_requests
@@ -432,6 +445,12 @@ function rejectProcurementRequest(mysqli $conn, int $userId, bool $isManager): n
         procurement_redirect();
     }
 
+    $gate = fap_ensure_schema($conn) ? fap_gate($conn, 'purchase', $procurement_id) : null;
+    if ($gate && $gate['status'] !== 'Department') {
+        procurement_flash('error', 'This request has left the Procurement review (' . strtolower(FAP_LABELS[$gate['status']]) . ').');
+        procurement_redirect();
+    }
+
     $stmt = $conn->prepare("
         UPDATE procurement_requests
         SET    status            = 'Rejected',
@@ -449,6 +468,9 @@ function rejectProcurementRequest(mysqli $conn, int $userId, bool $isManager): n
     $stmt->close();
 
     if ($affected > 0) {
+        if ($gate) {
+            fap_purchase_rejected($conn, $procurement_id, $userId, $reason);
+        }
         $req = fetchFullRequest($conn, $procurement_id);
         if ($req) {
             prn_decided('purchase_request', $procurement_id, (string)$req['title'], (int)$req['created_by'], $userId, false, $reason);
@@ -478,6 +500,13 @@ function rejectProcurementRequest(mysqli $conn, int $userId, bool $isManager): n
 function deleteProcurementRequest(mysqli $conn, int $userId, bool $isManager): never
 {
     $procurement_id = (int)($_POST['procurement_id'] ?? 0);
+
+    // Once Finance or the Executive Director has dealt with it, the request and its history are kept.
+    if (fap_ensure_schema($conn) && hr_row($conn, "SELECT 1 AS x FROM fin_gates g JOIN fin_gate_actions a ON a.gate_id = g.gate_id AND a.acted_as NOT IN ('Requester', 'Procurement') WHERE g.subject_type = 'purchase' AND g.subject_id = ?
+            UNION SELECT 1 FROM fin_gates WHERE subject_type = 'purchase' AND subject_id = ? AND status IN ('Accountant', 'Head', 'Executive', 'Authorized')", 'ii', [$procurement_id, $procurement_id])) {
+        procurement_flash('error', 'This request has been with Finance, so it is kept for the records.');
+        procurement_redirect();
+    }
 
     if ($isManager) {
         $stmt = $conn->prepare("DELETE FROM procurement_requests WHERE procurement_id = ? LIMIT 1");
