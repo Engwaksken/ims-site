@@ -510,6 +510,8 @@ $event = (int)one("SELECT event_id FROM att_events WHERE device_user = '1001' AN
 check(!$ok(att_correct($conn, 6, ['user_id' => 7, 'work_date' => '2026-06-01', 'kind' => 'remove', 'event_id' => $event, 'reason' => 'x'])), "a punch of someone else cannot be taken out");
 check($ok(att_correct($conn, 6, ['user_id' => 5, 'work_date' => '2026-06-01', 'kind' => 'remove', 'event_id' => $event, 'reason' => 'Wrong'])) && one("SELECT voided_at FROM att_events WHERE event_id = $event") !== null, 'a wrong punch is marked and kept');
 
+check(att_last_day($conn, [7]) === '2026-06-30' && att_last_day($conn, null) === '2026-06-30' && att_last_day($conn, [3]) === null && att_last_day($conn, []) === null, 'the list opens on the latest clock records', [att_last_day($conn, [7]), att_last_day($conn, null)]);
+
 echo "Who sees what\n";
 check(att_scope($conn, as_user(8)) === [5, 7] && att_can_view($conn, 8, 5) && !att_can_view($conn, 8, 3), 'a supervisor sees their own team only', att_scope($conn, 8));
 check(att_scope($conn, as_user(5)) === [] && !att_can_view($conn, 5, 7) && att_can_view($conn, 5, 5), 'staff see themselves only');
