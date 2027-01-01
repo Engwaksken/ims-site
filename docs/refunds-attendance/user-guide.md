@@ -48,6 +48,9 @@ To take a file back:
 - HR and Administrators can remove any file. IT can remove the files they uploaded themselves, until HR has verified a period with those dates.
 - Verified reports are kept. The period then says "Changed since it was verified", and the figures have to be verified and released again.
 
+## Summary and graphs
+HR, the Executive Director and supervisors (their own team) open HR > Staff Attendance > Summary. Choose a week or month, and a department if you like. It shows the key figures, pie charts of working days and staff, attendance over the last 6 months or 8 weeks, staff per day, departments and late arrivals by weekday. CSV, Excel and PDF are at the top right of the overview; the PDF has the graphs. The figures are the ones as they are now.
+
 ## HR: each week or month
 1. Corrections: accept or refuse what staff asked. Someone else in HR decides your own.
 2. All staff has an Actions menu for each person: view days, correct a day, change the schedule, clock number, and "Remove, has left". Removing needs the last working day and a reason. The person leaves the list after that day, earlier attendance stays, and you can put them back under "Staff who left". It does not close their sign-in account. Leave their clock number matched to them; do not give it to a new person.
