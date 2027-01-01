@@ -366,7 +366,7 @@ include 'includes/header.php';
                 <input type="search" class="form-control" name="q" value="<?= $e($q) ?>" placeholder="Search reference, purpose, staff or department" aria-label="Search">
                 <select class="form-control" name="status" aria-label="Status"><option value="">All statuses</option><?php foreach ($statuses as $k => $l): ?><option value="<?= $e($k) ?>"<?= $status === $k ? ' selected' : '' ?>><?= $e($l) ?></option><?php endforeach; ?></select>
                 <button class="btn btn-secondary"><i class="fas fa-filter" aria-hidden="true"></i> Filter</button></form>
-            <p><?= fap_export_links('staff-refunds', ['view' => $view, 'q' => $q, 'status' => $status]) ?></p>
+            <div style="text-align:right;margin-bottom:8px"><?= fap_export_links('staff-refunds', ['view' => $view, 'q' => $q, 'status' => $status]) ?></div>
             <?php if (!$rows): ?><div class="empty-state"><i class="fas fa-receipt" aria-hidden="true"></i><p><?= $q . $status !== '' ? 'Nothing matches.' : ($view === 'mine' ? 'You have no refunds yet.' : 'No refunds were sent yet.') ?></p></div><?php else: ?>
             <div class="table-responsive"><table class="table table-stack"><thead><tr><th>Reference</th><th>Purpose</th><th>Sent</th><th class="rfd-num">Requested</th><th class="rfd-num">Paid</th><th>Status</th><th></th></tr></thead><tbody>
                 <?php foreach ($rows as $x): [$label, $badge, $next] = rfd_state($x, $x['stage']); ?>
