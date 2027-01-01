@@ -122,7 +122,7 @@ function rfd_can_view(mysqli $conn, array $r, int $uid): bool
 
 function rfd_can_edit(array $r, int $uid): bool
 {
-    return fap_is_own($r, $uid) && in_array($r['status'], ['Draft', 'Returned'], true);
+    return fap_is_own($r, $uid) && fap_may_send($r, $uid) && in_array($r['status'], ['Draft', 'Returned'], true);
 }
 
 function rfd_items(mysqli $conn, int $id): array

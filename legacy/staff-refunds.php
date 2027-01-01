@@ -228,10 +228,10 @@ include 'includes/header.php';
     $receipts = rfd_receipts($conn, $id);
     $payments = rfd_payments($conn, $id);
     $mine = fap_is_own($r, $uid);
-    $reviewer = !$mine; // the requester sees the receipts, not how they were judged
     $v = rfd_verification($conn, $r, $receipts);
     [$label, $badge, $next] = rfd_state($r, $gate['status'] ?? null);
     $stage = fap_my_stage($conn, $gate, $uid);
+    $reviewer = !$mine || $stage; // the requester sees the receipts, not how they were judged, unless they decide
     $canCheck = rfd_can_check($conn, $gate, $uid);
     $canPay = rfd_can_pay($conn, $r, $gate, $uid);
     $ai = $canCheck ? rfd_ai($conn) : null;

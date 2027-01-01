@@ -136,7 +136,7 @@ function wfm_items(mysqli $conn, int $uid): array
                     $g['stage_since'], null, fap_url((string)$g['subject_type'], (int)$g['subject_id']), FAP_LABELS[$g['status']] ?? 'Review');
             }
             if (isset($tables['fin_refunds'])) {
-                foreach (wfm_rows($conn, "SELECT refund_id, ref_no, purpose, currency, amount_requested, updated_at FROM fin_refunds WHERE ? IN (requester_id, prepared_by) AND status = 'Returned'", 'i', [$uid]) as $r) {
+                foreach (wfm_rows($conn, "SELECT refund_id, ref_no, purpose, currency, amount_requested, updated_at FROM fin_refunds WHERE COALESCE(prepared_by, requester_id) = ? AND status = 'Returned'", 'i', [$uid]) as $r) {
                     $add('Refund', 'fa-rotate-left', $short($r['purpose']), [(string)$r['ref_no'], 'Returned to you for changes', $money($r['amount_requested'], (string)$r['currency'])], $r['updated_at'], null, 'staff-refunds?id=' . (int)$r['refund_id'], 'Open & fix');
                 }
             }

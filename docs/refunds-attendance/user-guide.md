@@ -11,7 +11,8 @@
 1. Open a new refund or a new purchase request as usual.
 2. Under "This refund is for" or "This request is for", choose the Executive Director. Always do this for the Executive Director's own expenses; never send them as yours.
 3. The request stays the Executive Director's own. They are told when you send it, and both of you can see it and its progress. A returned request comes back to you to correct.
-4. Neither of you can approve, authorise or pay it. Somebody else, chosen in the settings, authorises it.
+4. It goes through the full process: the Accountant, then the Head of Finance (and Procurement first for a purchase). Then the Executive Director authorises it. You cannot approve, authorise or pay it, and only you can correct and send it again.
+5. A request the Executive Director types in themselves is different: the person chosen in the settings authorises it.
 
 Concept notes are not part of this: enter them yourself, and the Executive Director authorises them as usual.
 
