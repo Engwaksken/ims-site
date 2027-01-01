@@ -79,7 +79,7 @@ if (isset($_GET['pdf']) && $r) {
     $gate = fap_gate($conn, 'refund', (int)$r['refund_id']);
     $rows = array_map(static fn(array $i): array => [(string)$i['line_no'], $i['description'], $i['category'], $i['supplier'], $i['expense_date'] ? date('j M Y', (int)strtotime($i['expense_date'])) : '', fap_money($i['amount'], (string)$r['currency'])], rfd_items($conn, (int)$r['refund_id']));
     $intro = '';
-    foreach (['Staff' => $r['staff_name'] . ($r['staff_no'] !== '' ? " (staff number {$r['staff_no']})" : ''), 'Department' => $r['department'], 'Purpose' => $r['purpose'], 'Activity' => trim($r['entity_name'] . ' ' . $r['activity']), 'Budget line or cost centre' => trim($r['budget_line'] . ' ' . $r['cost_centre']),
+    foreach (['Staff' => $r['staff_name'] . ($r['staff_no'] !== '' ? " (staff number {$r['staff_no']})" : ''), 'Entered by' => $r['prepared_by'] ? fap_user_name($conn, (int)$r['prepared_by']) : '', 'Department' => $r['department'], 'Purpose' => $r['purpose'], 'Activity' => trim($r['entity_name'] . ' ' . $r['activity']), 'Budget line or cost centre' => trim($r['budget_line'] . ' ' . $r['cost_centre']),
         'Total spent' => fap_money($r['total_spent'], (string)$r['currency']), 'Amount requested' => fap_money($r['amount_requested'], (string)$r['currency']), 'Reason for a partial claim' => $r['partial_reason'], 'Amount paid' => fap_money($r['amount_paid'], (string)$r['currency'])] as $k => $v) {
         $intro .= trim((string)$v) === '' ? '' : '<p><strong>' . $e($k) . ':</strong> ' . $e($v) . '</p>';
     }
@@ -164,6 +164,7 @@ include 'includes/header.php';
     <form method="POST" action="staff-refunds" enctype="multipart/form-data" class="page-stack" id="rfdForm">
         <?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)($r['refund_id'] ?? 0) ?>">
         <div class="card"><div class="card-header"><h3><?= $r ? $e($r['ref_no']) : 'New refund' ?></h3></div><div class="card-body"><div class="rfd-grid">
+            <?php if (!$r && ($entersFor = fap_enters_for($conn, $uid))): ?><div class="form-group is-wide"><label for="fFor">This refund is for</label><select class="form-control" id="fFor" name="for_user"><option value="0">Myself</option><?php foreach ($entersFor as $forId => $forName): ?><option value="<?= (int)$forId ?>"<?= $val('for_user') === (string)$forId ? ' selected' : '' ?>><?= $e($forName) ?> (Executive Director)</option><?php endforeach; ?></select><small class="form-hint">This cannot be changed after the first save.</small></div><?php elseif ($r && $r['prepared_by']): ?><p class="is-wide">This refund is for <strong><?= $e($r['staff_name']) ?></strong>.</p><?php endif; ?>
             <div class="form-group is-wide"><label for="fPurpose">Business purpose</label><textarea class="form-control" id="fPurpose" name="purpose" rows="2" maxlength="1000" placeholder="For example: Transport and lunch for the mentors at the March coding camp"><?= $e($val('purpose')) ?></textarea></div>
             <div class="form-group"><label for="fEntity">Project or program</label><select class="form-control" id="fEntity" name="entity"><option value="">None</option><?php foreach (rfd_entities($conn) as $k => $name): ?><option value="<?= $e($k) ?>"<?= $val('entity') === $k ? ' selected' : '' ?>><?= $e($name) ?></option><?php endforeach; ?></select></div>
             <div class="form-group"><label for="fActivity">Activity</label><input class="form-control" id="fActivity" name="activity" maxlength="255" value="<?= $e($val('activity')) ?>" placeholder="For example: Coding camp, week 2"></div>
@@ -226,7 +227,7 @@ include 'includes/header.php';
     $items = rfd_items($conn, $id);
     $receipts = rfd_receipts($conn, $id);
     $payments = rfd_payments($conn, $id);
-    $mine = (int)$r['requester_id'] === $uid;
+    $mine = fap_is_own($r, $uid);
     $reviewer = !$mine; // the requester sees the receipts, not how they were judged
     $v = rfd_verification($conn, $r, $receipts);
     [$label, $badge, $next] = rfd_state($r, $gate['status'] ?? null);
@@ -240,7 +241,7 @@ include 'includes/header.php';
     <div class="card"><div class="card-body">
         <div style="display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between">
             <div><div class="cell-muted"><?= $e($r['ref_no']) ?> | <span class="badge <?= $badge ?>"><?= $e($label) ?></span></div>
-                <h2 style="margin:4px 0"><?= $e(fap_money($r['amount_requested'], $cur)) ?></h2><div class="cell-muted"><?= $e($r['staff_name']) ?><?= $r['department'] !== '' ? ' | ' . $e($r['department']) : '' ?><?= $next !== '' ? ' | ' . $e($next) : '' ?></div></div>
+                <h2 style="margin:4px 0"><?= $e(fap_money($r['amount_requested'], $cur)) ?></h2><div class="cell-muted"><?= $e($r['staff_name']) ?><?= $r['prepared_by'] ? ' (entered by ' . $e(fap_user_name($conn, (int)$r['prepared_by'])) . ')' : '' ?><?= $r['department'] !== '' ? ' | ' . $e($r['department']) : '' ?><?= $next !== '' ? ' | ' . $e($next) : '' ?></div></div>
             <div class="rfd-actions">
                 <?php if (rfd_can_edit($r, $uid)): ?><a class="btn btn-primary" href="staff-refunds?edit=<?= $id ?>"><i class="fas fa-pen" aria-hidden="true"></i> <?= $r['status'] === 'Returned' ? 'Correct and send again' : 'Continue' ?></a><?php endif; ?>
                 <a class="btn btn-secondary" href="staff-refunds?pdf=<?= $id ?>"><i class="fas fa-file-pdf" aria-hidden="true"></i> PDF</a>

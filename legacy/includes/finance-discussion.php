@@ -15,7 +15,8 @@ function fap_discussion_html(mysqli $conn, string $type, int $id, int $uid, stri
     $e = 'hr_h';
     $all = fap_comments($conn, $type, $id);
     $people = fap_members($conn);
-    unset($people[$uid], $people[(int)(fap_subject($conn, $type, $id)['requester_id'] ?? 0)]);
+    $subject = fap_subject($conn, $type, $id) ?? [];
+    unset($people[$uid], $people[(int)($subject['requester_id'] ?? 0)], $people[(int)($subject['prepared_by'] ?? 0)]);
     $names = array_column($all, 'full_name', 'comment_id');
     ob_start(); ?>
     <style>

@@ -9,7 +9,7 @@ Branch `staff-refunds-attendance`, 1 January 2027. Not deployed.
 - **Purchases**: a new request goes from Procurement to the Accountant, the Head of Finance and the Executive Director. Requests for quotation, awards, orders, deliveries, budget charges and vouchers are blocked until it is authorised.
 - **Concept notes**: the Verifier must be an Accountant, the Approver the Head of Finance and the Authoriser the Executive Director. An Administrator cannot sign for them.
 - **Internal Discussion** on all three, only for Finance and the Executive Director.
-- **Staff Attendance** (`/staff-attendance`): clock file import, corrections, weekly and monthly reports, advisories below the target.
+- **Staff Attendance** (`/staff-attendance`): clock file import with automatic columns for NGTeco files, removal of an uploaded file (new columns `removed_by`, `removed_at`, `removed_reason` on `att_imports`, added by the page on first use), corrections, weekly and monthly reports, advisories below the target.
 - Repair: the concept note tables made by the October migration did not accept the "Verification" step, so a note could not get past its first review on such a database. The step is now added automatically.
 
 ## What changes for work already in progress
@@ -35,7 +35,7 @@ The moment of installation is saved as `gate_from` in `fin_settings`. Purchases 
 ## Setting it up
 
 1. Finance Approvals > Settings (Administrator): check who is Accountant, Head of Finance and payment officer. Keep at least two payment officers, because whoever recommends a refund cannot pay it. When nobody is chosen, the roles Accountant and Finance are used. The Executive Director comes from the role.
-2. Choose who authorises the Executive Director's own requests. Until then they cannot send any.
+2. Choose the Assistant Executive, who enters refunds and purchases in the Executive Director's name, and a different person who authorises them. Until the second is chosen, these requests cannot go through.
 3. Leave AI reading off until a provider is approved.
 4. Staff Attendance > Settings (HR): check the target, hours, break, leave rule and schedules, then confirm them. Reports cannot be verified before that.
 5. Role Permissions: `attendance.import` (Administrator, HR, IT Officer), `attendance.manage` (Administrator, HR), `attendance.view_all` (also Executive Director), `finance.approval_settings` (Administrator).

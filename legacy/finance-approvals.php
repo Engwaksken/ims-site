@@ -66,6 +66,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $alternate = (int)($_POST['ed_alternate'] ?? 0);
             fap_set($conn, 'ed_alternate', in_array($alternate, $staff, true) ? (string)$alternate : '', $uid);
+            $assistants = array_diff(array_intersect(array_unique(array_map('intval', (array)($_POST['ed_assistants'] ?? []))), $staff), [$alternate], array_keys(fap_people($conn, 'ed')));
+            fap_set($conn, 'ed_assistants', implode(',', $assistants), $uid);
             fap_set($conn, 'payer_separate', empty($_POST['payer_separate']) ? '0' : '1', $uid);
             preg_match_all('/\b[A-Z]{3}\b/', strtoupper((string)($_POST['currencies'] ?? '')), $codes);
             fap_set($conn, 'currencies', implode(',', array_unique($codes[0])) ?: 'UGX', $uid);
@@ -137,13 +139,14 @@ include 'includes/header.php';
     $items = hr_rows($conn, 'SELECT * FROM procurement_items WHERE procurement_id = ? ORDER BY item_id', 'i', [$id]);
     $orders = hr_rows($conn, 'SELECT po_number, total_amount, status FROM purchase_orders WHERE procurement_id = ?', 'i', [$id]);
     $stage = fap_my_stage($conn, $gate, $uid);
-    $fix = (int)$p['created_by'] === $uid && in_array($p['status'], ['Draft', 'Rejected'], true);
+    $prepared = (int)($gate['prepared_by'] ?? 0);
+    $fix = ((int)$p['created_by'] === $uid || ($prepared === $uid && isset(fap_enters_for($conn, $uid)[(int)$p['created_by']]))) && in_array($p['status'], ['Draft', 'Rejected'], true);
     $data = fap_purchase_data($p);
 ?>
     <div class="card"><div class="card-body">
         <div class="cell-muted"><?= $e($data['reference']) ?> | <?= $gate ? fap_badge((string)$gate['status']) : '<span class="badge badge-secondary">' . $e($p['status']) . '</span>' ?></div>
         <h2 style="margin:4px 0"><?= $e($p['title']) ?></h2>
-        <div class="cell-muted"><strong><?= $e(fap_money($gate['amount'] ?? $p['estimated_budget'], 'UGX')) ?></strong> | <?= $e($p['creator_name']) ?><?= $p['department'] ? ' | ' . $e($p['department']) : '' ?><?= $p['entity_name'] !== '' ? ' | ' . $e($p['entity_name']) : '' ?></div>
+        <div class="cell-muted"><strong><?= $e(fap_money($gate['amount'] ?? $p['estimated_budget'], 'UGX')) ?></strong> | <?= $e($p['creator_name']) ?><?= $prepared ? ' (entered by ' . $e(fap_user_name($conn, $prepared)) . ')' : '' ?><?= $p['department'] ? ' | ' . $e($p['department']) : '' ?><?= $p['entity_name'] !== '' ? ' | ' . $e($p['entity_name']) : '' ?></div>
         <?php if ($gate): ?><div style="margin-top:16px"><?= fap_track_html($gate, $actions) ?></div>
             <?php if ($gate['authorized_amount'] !== null): ?><p style="margin:12px 0 0">The Executive Director authorised up to <strong><?= $e(fap_money($gate['authorized_amount'], 'UGX')) ?></strong> on <?= $e($day($gate['authorized_at'])) ?>.<?= in_array($gate['status'], array_keys(FAP_STAGES), true) ? ' A change is waiting for renewed authorisation, so nothing can be ordered now.' : '' ?></p><?php endif; ?>
         <?php elseif (!in_array($p['status'], ['Draft', 'Rejected'], true)): ?><p class="alert alert-info" style="margin:12px 0 0">This request was sent before Executive Director authorisation was introduced. It follows the earlier process and carries no such authorisation.</p><?php endif; ?>
@@ -246,7 +249,7 @@ include 'includes/header.php';
 
 <?php elseif ($view === 'receipts'):
     $problems = [];
-    foreach (hr_rows($conn, "SELECT r.* FROM fin_refunds r WHERE r.status IN ('In Review', 'Authorized', 'Part Paid') AND r.requester_id <> ? ORDER BY r.submitted_at DESC LIMIT 300", 'i', [$uid]) as $r) {
+    foreach (hr_rows($conn, "SELECT r.* FROM fin_refunds r WHERE r.status IN ('In Review', 'Authorized', 'Part Paid') AND r.requester_id <> ? AND NOT (r.prepared_by <=> ?) ORDER BY r.submitted_at DESC LIMIT 300", 'ii', [$uid, $uid]) as $r) {
         $v = rfd_verification($conn, $r, rfd_receipts($conn, (int)$r['refund_id']));
         if (!in_array($v['status'], ['Matched', 'Manually Verified'], true)) {
             $problems[] = $r + ['check' => $v];
@@ -270,6 +273,7 @@ include 'includes/header.php';
             <div class="form-group"><label for="s<?= $role ?>"><?= $e(FAP_ROLES[$role]) ?></label><select class="form-control" id="s<?= $role ?>" name="people_<?= $role ?>[]" multiple size="7"><?php foreach ($staff as $s): ?><option value="<?= (int)$s['user_id'] ?>"<?= in_array((string)$s['user_id'], $chosen, true) ? ' selected' : '' ?>><?= $e($s['full_name'] . ' (' . $s['role'] . ')') ?></option><?php endforeach; ?></select><small class="form-hint"><?= $e($hint) ?>. Now: <?= $e(implode(', ', array_column(fap_people($conn, $role), 'full_name')) ?: 'nobody') ?>.</small></div>
         <?php endforeach; ?>
             <div class="form-group"><label for="sAlt">Authorises the Executive Director's own requests</label><select class="form-control" id="sAlt" name="ed_alternate"><option value="0">Nobody yet</option><?php foreach ($staff as $s): ?><option value="<?= (int)$s['user_id'] ?>"<?= $set['ed_alternate'] === (string)$s['user_id'] ? ' selected' : '' ?>><?= $e($s['full_name'] . ' (' . $s['role'] . ')') ?></option><?php endforeach; ?></select><small class="form-hint">Until someone is chosen, the Executive Director cannot send requests of their own.</small></div>
+            <div class="form-group"><label for="sAss">Enters requests for the Executive Director (Assistant Executive)</label><select class="form-control" id="sAss" name="ed_assistants[]" multiple size="7"><?php foreach ($staff as $s): ?><option value="<?= (int)$s['user_id'] ?>"<?= in_array((string)$s['user_id'], explode(',', $set['ed_assistants']), true) ? ' selected' : '' ?>><?= $e($s['full_name'] . ' (' . $s['role'] . ')') ?></option><?php endforeach; ?></select><small class="form-hint">They can send refunds and purchases in the Executive Director's name. They never approve, authorise or pay those, and cannot be the person who authorises them.</small></div>
             <div class="form-group"><label for="sCur">Currencies for refunds</label><input class="form-control" id="sCur" name="currencies" value="<?= $e($set['currencies']) ?>" placeholder="UGX,USD"></div>
             <div class="form-group"><label for="sMb">Largest receipt file (MB)</label><input class="form-control" type="number" min="1" max="25" id="sMb" name="max_file_mb" value="<?= $e($set['max_file_mb']) ?>"></div>
             <div class="form-group is-wide"><label style="font-weight:400"><input type="checkbox" name="payer_separate" value="1"<?= $set['payer_separate'] === '1' ? ' checked' : '' ?>> The Accountant who recommended a refund cannot also pay it</label><small class="form-hint">Keep at least two payment officers, or nobody can pay.</small></div>

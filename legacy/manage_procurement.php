@@ -113,6 +113,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
     /* Estimated budget = sum of qty x unit price */
     $total_budget = array_sum(array_map(fn($i) => $i['qty'] * $i['price'], $items));
 
+    /* The Assistant Executive may enter a request for the Executive Director; it stays the Executive Director's own. */
+    $owner_id = (int)($_POST['for_user'] ?? 0) ?: $currentUserId;
+    if ($owner_id !== $currentUserId && (!fap_ensure_schema($conn) || !isset(fap_enters_for($conn, $currentUserId)[$owner_id]))) {
+        procurement_flash('error', 'You cannot enter a request for this person. An Administrator sets this under Finance Approvals, Settings.');
+        procurement_redirect();
+    }
+
     /* Insert procurement request */
     $stmt = $conn->prepare("INSERT INTO procurement_requests
         (title, description, category_id, estimated_budget, urgency,
@@ -121,7 +128,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
     $stmt->bind_param('ssidssisiis',
         $title, $description, $category_id, $total_budget,
         $urgency, $dept, $department_id, $needed_by,
-        $link_project, $link_program, $currentUserId);
+        $link_project, $link_program, $owner_id);
     if (!$stmt->execute()) {
         error_log('Procurement request insert failed: ' . $stmt->error);
         $stmt->close();
@@ -155,7 +162,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
             $stmt->execute();
         }
         $stmt->close();
-        fap_purchase_submitted($conn, (int)$proc_id, $currentUserId);
+        fap_purchase_submitted($conn, (int)$proc_id, $owner_id, $owner_id !== $currentUserId ? $currentUserId : 0);
         prn_submitted($conn, 'purchase_request', (int)$proc_id, $title, $currentUserId, $urgency);
 
         /* -- Build email body -- */
@@ -802,6 +809,12 @@ $onAssets = $tab === 'assets';
                 </div>
 
                 <div class="form-grid" style="margin-bottom:14px;">
+                    <?php if ($entersFor = fap_ensure_schema($conn) ? fap_enters_for($conn, $currentUserId) : []): ?>
+                    <div class="form-group full">
+                        <label class="form-label" for="prFor">This request is for</label>
+                        <select name="for_user" id="prFor" class="form-control"><option value="0">Myself</option><?php foreach ($entersFor as $forId => $forName): ?><option value="<?= (int)$forId ?>"><?= htmlspecialchars((string)$forName, ENT_QUOTES, 'UTF-8') ?> (Executive Director)</option><?php endforeach; ?></select>
+                    </div>
+                    <?php endif; ?>
                     <div class="form-group full">
                         <label class="form-label">Title <span style="color:var(--red-fg);">*</span></label>
                         <input type="text" name="title" class="form-control"

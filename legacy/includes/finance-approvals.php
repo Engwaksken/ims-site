@@ -69,7 +69,7 @@ function fap_ensure_schema(mysqli $conn): bool
             "CREATE TABLE IF NOT EXISTS fin_gates (
                 gate_id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
                 subject_type VARCHAR(20) NOT NULL, subject_id INT NOT NULL, reference VARCHAR(40) NOT NULL, title VARCHAR(255) NOT NULL,
-                requester_id INT NOT NULL, currency VARCHAR(3) NOT NULL DEFAULT 'UGX', amount DECIMAL(15,2) NOT NULL DEFAULT 0,
+                requester_id INT NOT NULL, prepared_by INT NULL COMMENT 'who entered it for the requester', currency VARCHAR(3) NOT NULL DEFAULT 'UGX', amount DECIMAL(15,2) NOT NULL DEFAULT 0,
                 authorized_amount DECIMAL(15,2) NULL, authorized_by INT NULL, authorized_at DATETIME NULL,
                 version INT NOT NULL DEFAULT 1, status VARCHAR(20) NOT NULL, stage_since DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -98,6 +98,7 @@ function fap_ensure_schema(mysqli $conn): bool
                 throw new RuntimeException($conn->error);
             }
         }
+        fap_add_prepared_by($conn, 'fin_gates');
         return $ready = true;
     } catch (Throwable $e) {
         error_log('[finance-approvals] schema: ' . $e->getMessage());
@@ -111,7 +112,7 @@ function fap_settings(mysqli $conn, bool $fresh = false): array
     static $cache = null;
     if ($cache === null || $fresh) {
         $cache = array_column(hr_rows($conn, 'SELECT setting_key, setting_value FROM fin_settings'), 'setting_value', 'setting_key')
-            + ['people_accountant' => '', 'people_head' => '', 'people_payer' => '', 'ed_alternate' => '', 'payer_separate' => '1', 'ai_receipts' => '0', 'currencies' => 'UGX,USD', 'max_file_mb' => '10', 'gate_from' => ''];
+            + ['people_accountant' => '', 'people_head' => '', 'people_payer' => '', 'ed_alternate' => '', 'ed_assistants' => '', 'payer_separate' => '1', 'ai_receipts' => '0', 'currencies' => 'UGX,USD', 'max_file_mb' => '10', 'gate_from' => ''];
     }
     return $cache;
 }
@@ -205,8 +206,40 @@ function fap_members(mysqli $conn): array
     return $all;
 }
 
-/** People who could act at this stage, leaving out the requester. */
-function fap_stage_people(mysqli $conn, string $stage, int $requesterId): array
+/** Tables made before requests could be entered for the Executive Director lack this column. */
+function fap_add_prepared_by(mysqli $conn, string $table): void
+{
+    if (!$conn->query("SHOW COLUMNS FROM `$table` LIKE 'prepared_by'")?->fetch_row()
+        && !$conn->query("ALTER TABLE `$table` ADD COLUMN prepared_by INT NULL COMMENT 'who entered it for the requester' AFTER requester_id")) {
+        throw new RuntimeException($conn->error);
+    }
+}
+
+/** The Executive Directors this person may enter requests for: user_id => name. Empty for everyone not named in the settings. */
+function fap_enters_for(mysqli $conn, int $uid): array
+{
+    if ($uid <= 0 || !in_array((string)$uid, explode(',', fap_settings($conn)['ed_assistants']), true)) {
+        return [];
+    }
+    return array_diff_key(array_column(fap_people($conn, 'ed'), 'full_name', 'user_id'), [$uid => 1]);
+}
+
+/** Is this the requester, or the person who entered the request for them? $r: a request or a gate. */
+function fap_is_own(array $r, int $uid): bool
+{
+    return $uid > 0 && in_array($uid, [(int)($r['requester_id'] ?? 0), (int)($r['prepared_by'] ?? 0)], true);
+}
+
+/** Tell the requester what was sent in their name. */
+function fap_notify_entered(mysqli $conn, ?array $gate, int $uid): void
+{
+    if ($gate && (int)$gate['prepared_by'] === $uid) {
+        fap_notify($conn, [(int)$gate['requester_id']], 'Sent in your name: ' . $gate['reference'], fap_user_name($conn, $uid) . " sent \"{$gate['title']}\" (" . fap_money($gate['amount'], (string)$gate['currency']) . ') in your name. Open it to check it. If it is wrong, tell the Accountant before it is approved.', 'info', (string)$gate['subject_type'], (int)$gate['subject_id']);
+    }
+}
+
+/** People who could act at this stage, leaving out the requester and whoever entered it for them. */
+function fap_stage_people(mysqli $conn, string $stage, int $requesterId, int $preparedBy = 0): array
 {
     if (!isset(FAP_STAGES[$stage])) {
         return [];
@@ -219,16 +252,16 @@ function fap_stage_people(mysqli $conn, string $stage, int $requesterId): array
             $people[(int)$r['user_id']] = ['user_id' => (int)$r['user_id'], 'full_name' => (string)$r['full_name'], 'email' => (string)$r['email']];
         }
     }
-    unset($people[$requesterId]);
+    unset($people[$requesterId], $people[$preparedBy]);
     return $people;
 }
 
 /** '' when three different people can take the three steps for this requester, else what is missing. */
-function fap_route_problem(mysqli $conn, int $requesterId): string
+function fap_route_problem(mysqli $conn, int $requesterId, int $preparedBy = 0): string
 {
     $sets = [];
     foreach (FAP_STAGES as $stage => $s) {
-        $sets[$stage] = array_keys(fap_stage_people($conn, $stage, $requesterId));
+        $sets[$stage] = array_keys(fap_stage_people($conn, $stage, $requesterId, $preparedBy));
         if (!$sets[$stage]) {
             return 'Nobody else can act as ' . FAP_ROLES[$s['role']] . ' for this request. Ask an administrator to set this under Finance Approvals, Settings.';
         }
@@ -297,14 +330,14 @@ function fap_start(mysqli $conn, string $type, int $id, array $data, string $sta
         $ok = hr_exec($conn, 'UPDATE fin_gates SET reference = ?, title = ?, currency = ?, amount = ?, version = version + 1, status = ?, stage_since = NOW() WHERE gate_id = ?',
             'sssssi', [$data['reference'], $title, $data['currency'], $data['amount'], $status, (int)$old['gate_id']]);
     } else {
-        $ok = hr_exec($conn, 'INSERT INTO fin_gates (subject_type, subject_id, reference, title, requester_id, currency, amount, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-            'sississs', [$type, $id, $data['reference'], $title, $data['requester_id'], $data['currency'], $data['amount'], $status]);
+        $ok = hr_exec($conn, 'INSERT INTO fin_gates (subject_type, subject_id, reference, title, requester_id, prepared_by, currency, amount, status) VALUES (?, ?, ?, ?, ?, NULLIF(?, 0), ?, ?, ?)',
+            'sissiisss', [$type, $id, $data['reference'], $title, $data['requester_id'], (int)($data['prepared_by'] ?? 0), $data['currency'], $data['amount'], $status]);
     }
     $gate = $ok === false ? null : fap_gate($conn, $type, $id, true);
     if (!$gate) {
         throw new RuntimeException('gate not saved');
     }
-    fap_log($conn, ['status' => $old['status'] ?? null] + $gate, $uid, 'Requester', $action, $status, $comments, $snapshot);
+    fap_log($conn, ['status' => $old['status'] ?? null] + $gate, $uid, (int)$gate['prepared_by'] === $uid ? 'For the requester' : 'Requester', $action, $status, $comments, $snapshot);
     return $gate;
 }
 
@@ -312,7 +345,7 @@ function fap_start(mysqli $conn, string $type, int $id, array $data, string $sta
 function fap_my_stage(mysqli $conn, ?array $gate, int $uid): ?array
 {
     $stage = $gate ? FAP_STAGES[$gate['status']] ?? null : null;
-    if (!$stage || $uid <= 0 || !isset(fap_stage_people($conn, (string)$gate['status'], (int)$gate['requester_id'])[$uid])) {
+    if (!$stage || $uid <= 0 || !isset(fap_stage_people($conn, (string)$gate['status'], (int)$gate['requester_id'], (int)$gate['prepared_by'])[$uid])) {
         return null;
     }
     // One person, one step: whoever decided an earlier step of this version cannot take the next.
@@ -379,10 +412,10 @@ function fap_decide(mysqli $conn, int $uid, string $type, int $id, int $version,
         return hr_result(true, $ref . ' ' . strtolower($stage['done']) . '. Next: ' . strtolower(FAP_STAGES[$to]['label']) . '.');
     }
     $word = ['Authorized' => 'authorised by the Executive Director', 'Returned' => 'returned for changes', 'Rejected' => 'rejected'][$to];
-    fap_notify($conn, [(int)$gate['requester_id']], "$ref " . $word, "Your request \"{$gate['title']}\" ($ref) was $word." . ($decision !== 'accept' ? "\n\nReason: $comments" : ''), $to === 'Authorized' ? 'success' : 'warning', $type, $id);
+    fap_notify($conn, [(int)$gate['requester_id'], (int)$gate['prepared_by']], "$ref " . $word, "Your request \"{$gate['title']}\" ($ref) was $word." . ($decision !== 'accept' ? "\n\nReason: $comments" : ''), $to === 'Authorized' ? 'success' : 'warning', $type, $id);
     if ($to === 'Authorized') {
         $next = $type === 'refund' ? array_filter(array_keys(fap_people($conn, 'payer')), static fn(int $u): bool => !rfd_pay_conflict($conn, $after, $u)) : prn_managers($conn, 'procurement.manage');
-        fap_notify($conn, array_diff($next, [$uid, (int)$gate['requester_id']]), $type === 'refund' ? "Refund ready to pay: $ref" : "Purchase authorised: $ref",
+        fap_notify($conn, array_diff($next, [$uid, (int)$gate['requester_id'], (int)$gate['prepared_by']]), $type === 'refund' ? "Refund ready to pay: $ref" : "Purchase authorised: $ref",
             $type === 'refund' ? "$ref is authorised and can be paid." : "$ref (\"{$gate['title']}\") is authorised. Procurement can go ahead.", 'info', $type, $id);
     }
     return hr_result(true, $ref . ' ' . ($to === 'Authorized' ? 'authorised' : strtolower($to)) . '. The requester has been told.');
@@ -413,7 +446,7 @@ function fap_notify_stage(mysqli $conn, ?array $gate, int $byUid): void
     if (!$gate || !isset(FAP_STAGES[$gate['status']])) {
         return;
     }
-    $people = array_keys(fap_stage_people($conn, (string)$gate['status'], (int)$gate['requester_id']));
+    $people = array_keys(fap_stage_people($conn, (string)$gate['status'], (int)$gate['requester_id'], (int)$gate['prepared_by']));
     fap_notify($conn, array_diff($people, [$byUid]), FAP_STAGES[$gate['status']]['label'] . ': ' . $gate['reference'],
         fap_user_name($conn, (int)$gate['requester_id']) . "'s request \"{$gate['title']}\" (" . fap_money($gate['amount'], (string)$gate['currency']) . ') is waiting for you.', 'warning', (string)$gate['subject_type'], (int)$gate['subject_id']);
 }
@@ -443,15 +476,16 @@ function fap_purchase_data(array $p): array
 }
 
 /** The request was sent: it waits for the Procurement review first, as before. */
-function fap_purchase_submitted(mysqli $conn, int $id, int $uid): void
+function fap_purchase_submitted(mysqli $conn, int $id, int $uid, int $preparedBy = 0): void
 {
     if (!fap_ensure_schema($conn) || !($p = fap_purchase($conn, $id))) {
         return;
     }
     $conn->begin_transaction();
     try {
-        fap_start($conn, 'purchase', $id, fap_purchase_data($p), 'Department', $uid, 'Submitted');
+        $gate = fap_start($conn, 'purchase', $id, ['prepared_by' => $preparedBy] + fap_purchase_data($p), 'Department', $preparedBy ?: $uid, 'Submitted');
         $conn->commit();
+        fap_notify_entered($conn, $gate, $preparedBy);
     } catch (Throwable $e) {
         $conn->rollback();
         error_log("[finance-approvals] purchase #$id: " . $e->getMessage()); // fap_purchase_gated() still covers it by date
@@ -465,7 +499,11 @@ function fap_purchase_forward(mysqli $conn, int $id, int $uid): array
     if (!$p || !in_array($p['status'], ['Submitted', 'Under Review'], true) || (int)$p['created_by'] === $uid) {
         return hr_result(false, 'Request could not be approved (wrong status, not found, or it is your own request).');
     }
-    if (($problem = fap_route_problem($conn, (int)$p['created_by'])) !== '') {
+    $preparedBy = (int)(fap_gate($conn, 'purchase', $id)['prepared_by'] ?? 0);
+    if ($preparedBy === $uid) {
+        return hr_result(false, 'You entered this request, so somebody else has to review it.');
+    }
+    if (($problem = fap_route_problem($conn, (int)$p['created_by'], $preparedBy)) !== '') {
         return hr_result(false, $problem);
     }
     $conn->begin_transaction();
@@ -644,11 +682,14 @@ function fap_purchase_revise(mysqli $conn, int $uid, int $id, array $post): arra
     if ($title === '' || !$items) {
         return hr_result(false, 'Give a title and at least one item.');
     }
+    $entered = fap_gate($conn, 'purchase', $id);
+    $mine = (int)(fap_purchase($conn, $id)['created_by'] ?? 0);
+    $owner = (int)($entered['prepared_by'] ?? 0) === $uid && isset(fap_enters_for($conn, $uid)[$mine]) ? $mine : $uid;
     $conn->begin_transaction();
     try {
         $gate = fap_gate($conn, 'purchase', $id, true);
         $ok = hr_exec($conn, "UPDATE procurement_requests SET title = ?, description = ?, estimated_budget = ?, status = 'Submitted', updated_at = NOW() WHERE procurement_id = ? AND created_by = ? AND status IN ('Draft', 'Rejected')",
-            'sssii', [$title, trim((string)($post['description'] ?? '')), fap_decimal($total), $id, $uid]);
+            'sssii', [$title, trim((string)($post['description'] ?? '')), fap_decimal($total), $id, $owner]);
         if ($ok !== 1 || ($gate && !in_array($gate['status'], ['Returned', 'Rejected', 'Department'], true))) {
             $conn->rollback();
             return hr_result(false, 'Only your own draft or returned request can be changed.');
@@ -659,13 +700,14 @@ function fap_purchase_revise(mysqli $conn, int $uid, int $id, array $post): arra
                 throw new RuntimeException('item not saved');
             }
         }
-        fap_start($conn, 'purchase', $id, fap_purchase_data(fap_purchase($conn, $id)), 'Department', $uid, $gate ? 'Sent again' : 'Submitted', mb_substr(trim((string)($post['reply'] ?? '')), 0, 1000), json_encode($items, JSON_UNESCAPED_UNICODE) ?: null);
+        $gate = fap_start($conn, 'purchase', $id, fap_purchase_data(fap_purchase($conn, $id)), 'Department', $uid, $gate ? 'Sent again' : 'Submitted', mb_substr(trim((string)($post['reply'] ?? '')), 0, 1000), json_encode($items, JSON_UNESCAPED_UNICODE) ?: null);
         $conn->commit();
     } catch (Throwable $e) {
         $conn->rollback();
         error_log("[finance-approvals] revise #$id: " . $e->getMessage());
         return hr_result(false, 'The request could not be saved. Please try again.');
     }
+    fap_notify_entered($conn, $gate, $uid);
     prn_submitted($conn, 'purchase_request', $id, $title, $uid);
     return hr_result(true, 'Sent to Procurement for review.');
 }
@@ -673,7 +715,7 @@ function fap_purchase_revise(mysqli $conn, int $uid, int $id, array $post): arra
 /** May this person open the purchase page? */
 function fap_can_view_purchase(mysqli $conn, array $p, int $uid): bool
 {
-    return (int)$p['created_by'] === $uid || fap_is_member($conn, $uid) || isset(fap_stage_people($conn, 'Executive', (int)$p['created_by'])[$uid])
+    return (int)$p['created_by'] === $uid || (int)(fap_gate($conn, 'purchase', (int)$p['procurement_id'])['prepared_by'] ?? 0) === $uid || fap_is_member($conn, $uid) || isset(fap_stage_people($conn, 'Executive', (int)$p['created_by'])[$uid])
         || ims_allowed('procurement.manage', ['Administrator', 'Operations/Admin', 'Accountant', 'Procurement Officer'], 'Review, approve and process all procurement requests');
 }
 
@@ -759,8 +801,8 @@ function fap_path(array $file): ?string
 function fap_subject(mysqli $conn, string $type, int $id): ?array
 {
     return match ($type) {
-        'refund' => hr_row($conn, "SELECT ref_no AS reference, requester_id FROM fin_refunds WHERE refund_id = ? AND submitted_at IS NOT NULL", 'i', [$id]),
-        'purchase' => hr_row($conn, "SELECT CONCAT('PROC-', LPAD(procurement_id, 5, '0')) AS reference, created_by AS requester_id FROM procurement_requests WHERE procurement_id = ? AND status <> 'Draft'", 'i', [$id]),
+        'refund' => hr_row($conn, "SELECT ref_no AS reference, requester_id, prepared_by FROM fin_refunds WHERE refund_id = ? AND submitted_at IS NOT NULL", 'i', [$id]),
+        'purchase' => hr_row($conn, "SELECT CONCAT('PROC-', LPAD(procurement_id, 5, '0')) AS reference, created_by AS requester_id, (SELECT g.prepared_by FROM fin_gates g WHERE g.subject_type = 'purchase' AND g.subject_id = procurement_id) AS prepared_by FROM procurement_requests WHERE procurement_id = ? AND status <> 'Draft'", 'i', [$id]),
         'concept' => hr_row($conn, 'SELECT reference_code AS reference, created_by AS requester_id FROM activity_event_requests WHERE request_id = ?', 'i', [$id]),
         default => null,
     };
@@ -770,7 +812,7 @@ function fap_subject(mysqli $conn, string $type, int $id): ?array
 function fap_can_discuss(mysqli $conn, string $type, int $id, int $uid): bool
 {
     $s = fap_ensure_schema($conn) && fap_is_member($conn, $uid) ? fap_subject($conn, $type, $id) : null;
-    return $s !== null && (int)$s['requester_id'] !== $uid;
+    return $s !== null && !fap_is_own($s, $uid);
 }
 
 /** @return list<array> comments in order, each with its files and mentioned names */
@@ -803,7 +845,7 @@ function fap_add_comment(mysqli $conn, int $uid, string $type, int $id, array $p
     }
     $subject = fap_subject($conn, $type, $id);
     $members = fap_members($conn);
-    unset($members[$uid], $members[(int)$subject['requester_id']]);
+    unset($members[$uid], $members[(int)$subject['requester_id']], $members[(int)($subject['prepared_by'] ?? 0)]);
     $mentions = array_values(array_filter(array_unique(array_map('intval', (array)($post['mentions'] ?? []))), static fn(int $m): bool => isset($members[$m])));
     $parent = (int)($post['parent_id'] ?? 0);
     if ($parent > 0 && !hr_row($conn, 'SELECT 1 AS x FROM fin_comments WHERE comment_id = ? AND subject_type = ? AND subject_id = ?', 'isi', [$parent, $type, $id])) {
@@ -835,7 +877,7 @@ function fap_add_comment(mysqli $conn, int $uid, string $type, int $id, array $p
     if (!$tell) {
         $tell = array_column(hr_rows($conn, 'SELECT DISTINCT user_id FROM fin_comments WHERE subject_type = ? AND subject_id = ?', 'si', [$type, $id]), 'user_id');
         $gate = $type === 'concept' ? null : fap_gate($conn, $type, $id);
-        $tell = array_merge($tell, $gate ? array_keys(fap_stage_people($conn, (string)$gate['status'], (int)$gate['requester_id'])) : []);
+        $tell = array_merge($tell, $gate ? array_keys(fap_stage_people($conn, (string)$gate['status'], (int)$gate['requester_id'], (int)$gate['prepared_by'])) : []);
     }
     fap_notify($conn, array_intersect(array_map('intval', $tell), array_keys($members)), 'New internal message: ' . $subject['reference'], 'There is a new message in the internal discussion of ' . $subject['reference'] . '. Open it in the IMS to read it.', 'info', $type, $id, '_talk');
     return hr_result(true, 'Message added.');

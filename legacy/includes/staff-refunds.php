@@ -53,7 +53,7 @@ function rfd_ensure_schema(mysqli $conn): bool
         foreach ([
             "CREATE TABLE IF NOT EXISTS fin_refunds (
                 refund_id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-                ref_no VARCHAR(30) NULL, requester_id INT NOT NULL, staff_no VARCHAR(30) NOT NULL DEFAULT '', staff_name VARCHAR(200) NOT NULL, department VARCHAR(150) NOT NULL DEFAULT '',
+                ref_no VARCHAR(30) NULL, requester_id INT NOT NULL, prepared_by INT NULL COMMENT 'who entered it for the requester', staff_no VARCHAR(30) NOT NULL DEFAULT '', staff_name VARCHAR(200) NOT NULL, department VARCHAR(150) NOT NULL DEFAULT '',
                 purpose VARCHAR(1000) NOT NULL DEFAULT '', activity VARCHAR(255) NOT NULL DEFAULT '', entity_type VARCHAR(10) NULL, entity_id INT NULL,
                 budget_line_id INT NULL, cost_centre VARCHAR(150) NOT NULL DEFAULT '', currency VARCHAR(3) NOT NULL DEFAULT 'UGX',
                 total_spent DECIMAL(15,2) NOT NULL DEFAULT 0, amount_requested DECIMAL(15,2) NOT NULL DEFAULT 0, partial_reason VARCHAR(1000) NOT NULL DEFAULT '',
@@ -91,6 +91,7 @@ function rfd_ensure_schema(mysqli $conn): bool
                 throw new RuntimeException($conn->error);
             }
         }
+        fap_add_prepared_by($conn, 'fin_refunds');
         return $ready = true;
     } catch (Throwable $e) {
         error_log('[staff-refunds] schema: ' . $e->getMessage());
@@ -112,16 +113,16 @@ function rfd_find(mysqli $conn, int $id, bool $lock = false): ?array
         LEFT JOIN project_program_budget_lines b ON b.budget_line_id = r.budget_line_id WHERE r.refund_id = ?", 'i', [$id]);
 }
 
-/** The requester; Finance and the ED once it was sent. Drafts stay private. */
+/** The requester (and whoever entered it for them); Finance and the ED once it was sent. Drafts stay private. */
 function rfd_can_view(mysqli $conn, array $r, int $uid): bool
 {
-    return (int)$r['requester_id'] === $uid
+    return fap_is_own($r, $uid)
         || ($r['submitted_at'] !== null && (fap_is_member($conn, $uid) || isset(fap_stage_people($conn, 'Executive', (int)$r['requester_id'])[$uid])));
 }
 
 function rfd_can_edit(array $r, int $uid): bool
 {
-    return (int)$r['requester_id'] === $uid && in_array($r['status'], ['Draft', 'Returned'], true);
+    return fap_is_own($r, $uid) && in_array($r['status'], ['Draft', 'Returned'], true);
 }
 
 function rfd_items(mysqli $conn, int $id): array
@@ -168,9 +169,9 @@ function rfd_state(array $r, ?string $stage): array
 /** Lists for the page: mine, or (Finance and ED) all that were sent. */
 function rfd_list(mysqli $conn, int $uid, bool $mine, string $q = '', string $status = ''): array
 {
-    $where = $mine ? 'r.requester_id = ?' : 'r.submitted_at IS NOT NULL AND r.requester_id <> ?';
-    $types = 'i';
-    $params = [$uid];
+    $where = $mine ? '? IN (r.requester_id, r.prepared_by)' : 'r.submitted_at IS NOT NULL AND r.requester_id <> ? AND NOT (r.prepared_by <=> ?)';
+    $types = $mine ? 'i' : 'ii';
+    $params = $mine ? [$uid] : [$uid, $uid];
     if ($q !== '') {
         $like = '%' . addcslashes($q, '%_\\') . '%';
         $where .= ' AND (r.ref_no LIKE ? OR r.purpose LIKE ? OR r.staff_name LIKE ? OR r.department LIKE ?)';
@@ -229,6 +230,14 @@ function rfd_save(mysqli $conn, int $uid, int $id, array $post, bool $send): arr
         return hr_result(false, 'That refund can no longer be edited.', ['id' => 0]);
     }
     $fail = static fn(string $m): array => hr_result(false, $m, ['id' => $id]);
+
+    // Whose refund it is. It stays the requester's, whoever types it, and is fixed once saved.
+    $for = (int)($post['for_user'] ?? 0);
+    $owner = $old ? (int)$old['requester_id'] : ($for > 0 ? $for : $uid);
+    $prepared = $old ? (int)$old['prepared_by'] : ($owner !== $uid ? $uid : 0);
+    if ($owner !== $uid && !isset(fap_enters_for($conn, $uid)[$owner])) {
+        return $fail('You cannot enter a refund for this person. An Administrator sets this under Finance Approvals, Settings.');
+    }
 
     $currency = (string)($post['currency'] ?? '');
     if (!in_array($currency, fap_currencies($conn), true)) {
@@ -291,7 +300,7 @@ function rfd_save(mysqli $conn, int $uid, int $id, array $post, bool $send): arr
             $asked < $total && $reason === '' => 'You are asking for less than you spent. Say why.',
             $line === 0 && $centre === '' => 'Choose a budget line, or write the cost centre.',
             empty($post['declare']) => 'Tick the declaration before sending.',
-            default => fap_route_problem($conn, $uid),
+            default => fap_route_problem($conn, $owner, $prepared),
         };
         if ($problem !== '') {
             return $fail($problem);
@@ -307,7 +316,7 @@ function rfd_save(mysqli $conn, int $uid, int $id, array $post, bool $send): arr
     }
 
     $who = hr_row($conn, 'SELECT u.full_name, ed.employee_id, d.department_name FROM users u LEFT JOIN employee_directory ed ON ed.employee_id = (SELECT MAX(e2.employee_id) FROM employee_directory e2 WHERE e2.user_id = u.user_id)
-        LEFT JOIN departments d ON d.department_id = ed.department_id WHERE u.user_id = ?', 'i', [$uid]);
+        LEFT JOIN departments d ON d.department_id = ed.department_id WHERE u.user_id = ?', 'i', [$owner]);
     $moved = [];
     $conn->begin_transaction();
     try {
@@ -319,7 +328,7 @@ function rfd_save(mysqli $conn, int $uid, int $id, array $post, bool $send): arr
                 throw new InvalidArgumentException('That refund can no longer be edited.');
             }
         } else {
-            $id = (int)hr_exec($conn, 'INSERT INTO fin_refunds (requester_id, staff_name) VALUES (?, ?)', 'is', [$uid, (string)$who['full_name']]);
+            $id = (int)hr_exec($conn, 'INSERT INTO fin_refunds (requester_id, prepared_by, staff_name) VALUES (?, NULLIF(?, 0), ?)', 'iis', [$owner, $prepared, (string)$who['full_name']]);
             hr_exec($conn, 'UPDATE fin_refunds SET ref_no = ? WHERE refund_id = ?', 'si', ['RFD-' . date('Y') . '-' . str_pad((string)$id, 5, '0', STR_PAD_LEFT), $id]);
         }
         $ok = hr_exec($conn, 'UPDATE fin_refunds SET staff_no = ?, staff_name = ?, department = ?, purpose = ?, activity = ?, entity_type = ?, entity_id = ?, budget_line_id = NULLIF(?, 0), cost_centre = ?, currency = ?,
@@ -397,7 +406,7 @@ function rfd_save(mysqli $conn, int $uid, int $id, array $post, bool $send): arr
             $r = rfd_find($conn, $id);
             $snapshot = json_encode(['refund' => array_diff_key($r, array_flip(['updated_at'])), 'items' => rfd_items($conn, $id),
                 'receipts' => array_map(static fn(array $c): array => array_intersect_key($c, array_flip(['receipt_id', 'original_name', 'sha256', 'lines'])), $receipts)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-            $gate = fap_start($conn, 'refund', $id, ['reference' => (string)$r['ref_no'], 'title' => $purpose, 'requester_id' => $uid, 'currency' => $currency, 'amount' => fap_decimal($asked)], 'Accountant', $uid, $again ? 'Sent again' : 'Submitted', $text('reply', 1000), $snapshot ?: null);
+            $gate = fap_start($conn, 'refund', $id, ['reference' => (string)$r['ref_no'], 'title' => $purpose, 'requester_id' => $owner, 'prepared_by' => $prepared, 'currency' => $currency, 'amount' => fap_decimal($asked)], 'Accountant', $uid, $again ? 'Sent again' : 'Submitted', $text('reply', 1000), $snapshot ?: null);
         }
         $conn->commit();
     } catch (Throwable $e) {
@@ -412,6 +421,7 @@ function rfd_save(mysqli $conn, int $uid, int $id, array $post, bool $send): arr
     }
     if ($gate) {
         fap_notify_stage($conn, $gate, $uid);
+        fap_notify_entered($conn, $gate, $uid);
         return hr_result(true, $gate['reference'] . ' sent to the Accountant.', ['id' => $id]);
     }
     return hr_result(true, 'Draft saved. It is not sent yet.', ['id' => $id]);
@@ -425,7 +435,7 @@ function rfd_cancel(mysqli $conn, int $uid, int $id): array
     try {
         $gate = fap_gate($conn, 'refund', $id, true);
         $r = rfd_find($conn, $id, true);
-        if (!$r || (int)$r['requester_id'] !== $uid || !in_array($r['status'], ['Draft', 'In Review', 'Returned'], true)) {
+        if (!$r || !fap_is_own($r, $uid) || !in_array($r['status'], ['Draft', 'In Review', 'Returned'], true)) {
             $conn->rollback();
             return hr_result(false, 'This refund can no longer be cancelled.');
         }
@@ -443,7 +453,7 @@ function rfd_cancel(mysqli $conn, int $uid, int $id): array
                 hr_exec($conn, 'DELETE FROM fin_files WHERE file_id = ?', 'i', [(int)$f['file_id']]);
             }
         } else {
-            fap_log($conn, $gate, $uid, 'Requester', 'Cancelled', 'Cancelled');
+            fap_log($conn, $gate, $uid, (int)$r['requester_id'] === $uid ? 'Requester' : 'For the requester', 'Cancelled', 'Cancelled');
             fap_move($conn, $gate, 'Cancelled');
             hr_exec($conn, "UPDATE fin_refunds SET status = 'Cancelled' WHERE refund_id = ?", 'i', [$id]);
         }
@@ -713,7 +723,7 @@ function rfd_pay_conflict(mysqli $conn, ?array $gate, int $uid): bool
 /** May this person pay (or reverse) this claim? Never their own, and never the person who authorised or recommended it. */
 function rfd_can_pay(mysqli $conn, array $r, ?array $gate, int $uid): bool
 {
-    return $gate && fap_is($conn, $uid, 'payer') && (int)$r['requester_id'] !== $uid && (int)$gate['authorized_by'] !== $uid && $gate['status'] === 'Authorized' && in_array($r['status'], ['Authorized', 'Part Paid', 'Paid'], true) && !rfd_pay_conflict($conn, $gate, $uid);
+    return $gate && fap_is($conn, $uid, 'payer') && !fap_is_own($r, $uid) && (int)$gate['authorized_by'] !== $uid && $gate['status'] === 'Authorized' && in_array($r['status'], ['Authorized', 'Part Paid', 'Paid'], true) && !rfd_pay_conflict($conn, $gate, $uid);
 }
 
 /** Record a payment. Locks the claim, so two people cannot pay the same balance. */
@@ -766,7 +776,7 @@ function rfd_pay(mysqli $conn, int $uid, int $id, array $post): array
         return $fail('The payment could not be recorded. Check whether it is already listed, then try again.');
     }
     $balance = fap_money(fap_decimal($left - $cents), (string)$r['currency']);
-    fap_notify($conn, [(int)$r['requester_id']], 'Refund paid: ' . $r['ref_no'], fap_money(fap_decimal($cents), (string)$r['currency']) . " was paid for {$r['ref_no']} ($method, reference $reference)." . ($status === 'Paid' ? '' : " $balance is still to be paid."), 'success', 'refund', $id);
+    fap_notify($conn, [(int)$r['requester_id'], (int)$r['prepared_by']], 'Refund paid: ' . $r['ref_no'], fap_money(fap_decimal($cents), (string)$r['currency']) . " was paid for {$r['ref_no']} ($method, reference $reference)." . ($status === 'Paid' ? '' : " $balance is still to be paid."), 'success', 'refund', $id);
     return hr_result(true, $status === 'Paid' ? 'Payment recorded. The refund is fully paid.' : "Payment recorded. $balance is still to be paid.", ['id' => $id]);
 }
 
@@ -829,6 +839,6 @@ function rfd_send_back(mysqli $conn, int $uid, int $id, string $reason): array
         $known || error_log('[staff-refunds] send back: ' . $e->getMessage());
         return hr_result(false, $known ? $e->getMessage() : 'The refund could not be sent back. Please try again.', ['id' => $id]);
     }
-    fap_notify($conn, [(int)$r['requester_id']], $r['ref_no'] . ' returned for changes', "Your refund {$r['ref_no']} was returned for changes.\n\nReason: $reason", 'warning', 'refund', $id);
+    fap_notify($conn, [(int)$r['requester_id'], (int)$r['prepared_by']], $r['ref_no'] . ' returned for changes', "Your refund {$r['ref_no']} was returned for changes.\n\nReason: $reason", 'warning', 'refund', $id);
     return hr_result(true, $r['ref_no'] . ' returned to the requester.', ['id' => $id]);
 }

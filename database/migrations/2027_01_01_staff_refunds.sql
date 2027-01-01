@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS `fin_refunds` (
   `refund_id` int(10) unsigned NOT NULL AUTO_INCREMENT,
   `ref_no` varchar(30) DEFAULT NULL,
   `requester_id` int(11) NOT NULL,
+  `prepared_by` int(11) DEFAULT NULL COMMENT 'who entered it for the requester',
   `staff_no` varchar(30) NOT NULL DEFAULT '',
   `staff_name` varchar(200) NOT NULL,
   `department` varchar(150) NOT NULL DEFAULT '',

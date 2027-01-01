@@ -6,7 +6,7 @@ Status on 1 January 2027: **built and tested on a throwaway database; not deploy
 
 | Check | Result |
 |---|---|
-| `tests/refunds-attendance-test.php` | 195 checks pass |
+| `tests/refunds-attendance-test.php` | 241 checks pass |
 | Existing suites: planning and performance, greetings, enquiries, file watch, application communications | All pass |
 | Forms used over HTTP in a running copy, signed in as each role: refund with uploads to payment, purchase to request for quotation, attendance import to advisory | All pass |
 | Migrations run twice, compared with the tables the pages make, then rolled back | Identical; rows kept |
@@ -54,7 +54,7 @@ Met in testing: everything except the points below.
 1. AI provider and permission to send receipts to it.
 2. Who each of the 14 device numbers belongs to (Staff Attendance > Device numbers).
 3. The formal attendance policy, and who is exempt from clocking in.
-4. Who authorises the Executive Director's own requests.
+4. Who authorises the Executive Director's own requests. Decided: the Assistant Executive enters them, and cannot be the person who authorises them.
 5. How long receipts, clock records and discussions are kept. Nothing is deleted automatically now.
 6. Whether refunds must also go to QuickBooks.
 
