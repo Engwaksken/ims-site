@@ -613,6 +613,25 @@ $v = att_verify($conn, 6, 'week', '2026-07-06', 'File removed');
 check($ok($v) && $ok(att_release($conn, 6, (int)$v['id'])), 'the new version can');
 check($ok(att_remove_import($conn, 6, $B, 'Clean')) && (int)one('SELECT COUNT(*) FROM att_events') === $before + 1, 'nothing else was touched');
 
+echo "Staff who left\n";
+as_user(6);
+$june7 = static fn(): array => att_live($conn, att_period($conn, 'month', '2026-06-01'))[7]['total'] ?? [];
+$was = $june7();
+$people7 = att_live($conn, att_period($conn, 'month', '2026-07-01'));
+check(isset($people7[7]) && !$ok(att_set_exit($conn, 6, 7, '2026-06-30', '')) && !$ok(att_set_exit($conn, 6, 6, '2026-06-30', 'x')) && !$ok(att_set_exit($conn, 6, 7, '2019-01-01', 'x')) && !$ok(att_set_exit($conn, 6, 7, '', 'x')), 'a reason and a real last day are needed, and not for yourself');
+check($ok($r = att_set_exit($conn, 6, 7, '2026-06-30', 'Contract ended')), 'someone who left is removed', $r);
+$r = att_set_exit($conn, 6, 7, '2026-06-20', 'Contract ended');
+check(str_contains($r['message'], 'later punches') && !isset(att_live($conn, att_period($conn, 'week', '2026-06-22'))[7]), 'punches after the last day are reported, and they are off the list', $r);
+att_set_exit($conn, 6, 7, '2026-06-30', 'Contract ended');
+check(!isset(att_live($conn, att_period($conn, 'month', '2026-07-01'))[7]) && $june7() === $was, 'they leave the list after the last day, and earlier attendance is the same');
+$conn->query('UPDATE users SET is_active = 0 WHERE user_id = 7');
+check($june7() === $was && att_map_person($conn, 6, '1002', 7)['ok'] && (int)one("SELECT user_id FROM att_people WHERE device_user = '1002'") === 7, 'also when their account is closed, and their clock number stays theirs');
+$conn->query('DELETE FROM att_exits WHERE user_id = 7');
+check($june7() !== [] && !isset(att_live($conn, att_period($conn, 'month', '2026-07-01'))[7]), 'a closed account without a last day ends at the last punch');
+$conn->query('UPDATE users SET is_active = 1 WHERE user_id = 7');
+att_set_exit($conn, 6, 7, '2026-06-30', 'Contract ended');
+check($ok(att_set_exit($conn, 6, 7, '', '')) && isset(att_live($conn, att_period($conn, 'month', '2026-07-01'))[7]) && (int)one("SELECT COUNT(*) FROM att_log WHERE action IN ('Taken off the list', 'Put back on the list')") === 5, 'they can be put back, and the log shows it');
+
 echo "The Assistant Executive enters requests for the Executive Director\n";
 $for = ['for_user' => '2'];
 as_user(7);

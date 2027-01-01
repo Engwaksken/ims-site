@@ -50,7 +50,8 @@ To take a file back:
 
 ## HR: each week or month
 1. Corrections: accept or refuse what staff asked. Someone else in HR decides your own.
-2. All staff opens on the latest week with clock records. Settle the days to check.
-3. Verify the period. This saves a version that does not change.
-4. Release it. Staff strictly below the target get one message. People with days still to check get none.
-5. If a record changes later, verify a new version and say why, then release it. Earlier messages are corrected or withdrawn.
+2. All staff has an Actions menu for each person: view days, correct a day, change the schedule, clock number, and "Remove, has left". Removing needs the last working day and a reason. The person leaves the list after that day, earlier attendance stays, and you can put them back under "Staff who left". It does not close their sign-in account. Leave their clock number matched to them; do not give it to a new person.
+3. All staff opens on the latest week with clock records. Settle the days to check.
+4. Verify the period. This saves a version that does not change.
+5. Release it. Staff strictly below the target get one message. People with days still to check get none.
+6. If a record changes later, verify a new version and say why, then release it. Earlier messages are corrected or withdrawn.

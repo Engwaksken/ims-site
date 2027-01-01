@@ -121,6 +121,15 @@ CREATE TABLE IF NOT EXISTS `att_days` (
   UNIQUE KEY `uq_att_day` (`user_id`,`work_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `att_exits` (
+  `user_id` int(11) NOT NULL,
+  `last_day` date NOT NULL,
+  `reason` varchar(500) NOT NULL DEFAULT '',
+  `set_by` int(11) NOT NULL,
+  `set_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `att_corrections` (
   `correction_id` int(10) unsigned NOT NULL AUTO_INCREMENT,
   `user_id` int(11) NOT NULL,

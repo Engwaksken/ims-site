@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $action = (string)($_POST['action'] ?? '');
     $need = ['upload' => $canImport, 'map' => $canImport, 'commit' => $canImport, 'discard' => $canImport, 'remove_import' => $canImport || $canManage, 'people' => $canImport, 'request' => true,
-        'decide' => $canManage, 'correct' => $canManage, 'absent' => $canManage, 'verify' => $canManage, 'release' => $canManage, 'resend' => $canManage, 'settings' => $canManage, 'schedule' => $canManage, 'assign' => $canManage];
+        'decide' => $canManage, 'correct' => $canManage, 'absent' => $canManage, 'verify' => $canManage, 'release' => $canManage, 'resend' => $canManage, 'settings' => $canManage, 'schedule' => $canManage, 'assign' => $canManage, 'exit' => $canManage];
     $back = (string)($_POST['back'] ?? '');
     $to = preg_match('/^staff-attendance(\?[A-Za-z0-9_=&%.-]*)?$/', $back) ? $back : 'staff-attendance';
     if (empty($need[$action])) {
@@ -187,6 +187,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             case 'settings':
                 $result = att_save_settings($conn, $uid, $_POST);
                 break;
+            case 'exit':
+                $result = att_set_exit($conn, $uid, (int)($_POST['user_id'] ?? 0), (string)($_POST['last_day'] ?? ''), (string)($_POST['reason'] ?? ''));
+                break;
             case 'schedule':
                 $result = att_save_schedule($conn, $uid, $_POST);
                 break;
@@ -260,7 +263,7 @@ $steps = static function (array $items) use ($e): string {
 /* ---- team figures, used by the page and the exports ---- */
 $team = $report = null;
 if ($view === 'team') {
-    $staff = att_staff($conn, $scope);
+    $staff = att_still_listed(att_staff($conn, $scope), $period['start']);
     $live = att_compute($conn, $staff, $period['start'], $period['end']);
     $report = att_report_latest($conn, $period);
     $saved = $report ? att_report_rows($conn, (int)$report['report_id']) : [];
@@ -330,9 +333,10 @@ include 'includes/header.php';
 .att-bar.is-low i{background:var(--red-fg,#b91c1c)}
 .att-bar.is-open i{background:var(--amber-fg,#b45309)}
 .att-bar b{position:absolute;top:-3px;width:2px;height:12px;background:var(--ink-500,#374151)}
-.att-page table th{font-size:12.5px;padding:11px 12px}
+body .main-content .att-page table th{font-size:12px;padding:11px 9px;white-space:normal;letter-spacing:.02em}
 .att-page .alert a{text-decoration:underline;font-weight:600}
-.att-page table td{padding:12px;vertical-align:middle}
+body .main-content .att-page table td{vertical-align:middle}
+@media (min-width:761px){body .main-content .att-page table td{padding:12px 9px}}
 .att-page td.att-num,.att-page th.att-num{font-variant-numeric:tabular-nums}
 .att-page .badge{border:1px solid transparent;padding:3px 10px;font-weight:600;white-space:nowrap}
 .att-page .badge-success{background:var(--green-bg,#f0fdf4);color:var(--green-fg,#15803d);border-color:var(--green-border,#bbf7d0)}
@@ -431,6 +435,8 @@ include 'includes/header.php';
         (bool)$now => ['Verified, not released', 'badge-info'], $openDays > 0 => ['Days to check', 'badge-warning'], default => ['Ready to verify', 'badge-info'],
     };
     $which = $useSaved ? 'In version ' . $report['version'] : ($report ? 'As it is now' : 'So far');
+    $exits = $canManage ? array_column(att_exits($conn), null, 'user_id') : [];
+    $active = $canManage ? array_flip(array_map('intval', array_column(hr_staff_users($conn), 'user_id'))) : [];
     $verifyNow = $over && (!$now || $stale);
     $tickable = $canManage && $over ? array_intersect_key($open, $clocked) : [];
     ?>
@@ -472,15 +478,48 @@ include 'includes/header.php';
         <?php elseif (!$report): ?><p class="cell-muted">HR has not verified this period yet. The figures can still change.</p><?php endif; ?>
         <form class="filters-bar" method="GET" action="staff-attendance"><input type="hidden" name="view" value="team"><input type="hidden" name="period" value="<?= $kind ?>"><?= isset($_GET['live']) ? '<input type="hidden" name="live" value="1">' : '' ?><label>Date<input class="form-control" type="date" name="date" value="<?= $e($period['start']) ?>"></label><label>Department<select class="form-control" name="department"><option value="">All</option><?php foreach ($departments as $d): ?><option<?= $dept === $d ? ' selected' : '' ?>><?= $e($d) ?></option><?php endforeach; ?></select></label><label>Status<select class="form-control" name="state"><option value="">All</option><?php foreach (['Meets target', 'Below target', 'Provisional', 'N/A'] as $x): ?><option<?= $want === $x ? ' selected' : '' ?>><?= $x ?></option><?php endforeach; ?></select></label><button class="btn btn-secondary">Show</button></form>
         <?php if (!$team): ?><div class="empty-state"><i class="fas fa-users" aria-hidden="true"></i><p>No staff to show for this period.</p></div><?php else: ?>
-        <div class="table-responsive"><table class="table table-stack" data-page-size="50"><thead><tr><?= $tickable ? '<th class="hr-sel-col"><input type="checkbox" class="hr-sel-all" aria-label="Choose all staff with days to check"></th>' : '' ?><th>Staff</th><th>Attendance</th><th>Days</th><th class="att-num">To check</th><th class="att-num">Absent or short</th><th>Late or early</th><th class="att-num">Hours</th><th>Status</th></tr></thead><tbody>
+        <div class="table-responsive"><table class="table table-stack" data-page-size="50"><thead><tr><?= $tickable ? '<th class="hr-sel-col"><input type="checkbox" class="hr-sel-all" aria-label="Choose all staff with days to check"></th>' : '' ?><th>Staff</th><th>Attendance</th><th>Days</th><th class="att-num">To check</th><th class="att-num">Absent or short</th><th>Late or early</th><th class="att-num">Hours</th><th>Status</th><?= $canManage ? '<th>Actions</th>' : '' ?></tr></thead><tbody>
         <?php foreach ($team as $id => $t): $pct = att_percent((int)$t['credited'], (int)$t['eligible']); ?><tr><?php if ($tickable): ?><td><?php if (isset($tickable[$id]) && $id !== $uid): ?><input type="checkbox" class="hr-sel" form="absentForm" name="users[]" value="<?= (int)$id ?>" aria-label="Choose <?= $e($t['name']) ?>"><?php endif; ?></td><?php endif; ?>
             <td data-label="Staff"><a href="staff-attendance?user=<?= (int)$id ?>&amp;period=<?= $kind ?>&amp;date=<?= $e($period['start']) ?>"><strong><?= $e($t['name']) ?></strong></a><div class="cell-muted"><?= $e($t['department']) ?></div><?= isset($clocked[$id]) ? '' : '<div class="cell-muted">No clock number linked</div>' ?></td>
             <td data-label="Attendance"><strong><?= $e($pct) ?><?= $t['eligible'] ? '%' : '' ?></strong><?php if ($t['eligible']): ?><?= $t['state'] === 'Provisional' ? ' <span class="cell-muted">so far</span>' : '' ?><span class="att-bar<?= ['Below target' => ' is-low', 'Provisional' => ' is-open'][$t['state']] ?? '' ?>" aria-hidden="true"><i style="width:<?= min(100, (float)$pct) ?>%"></i><b style="left:<?= min(99, (int)$set['target']) ?>%" title="Target"></b></span><?php endif; ?></td>
-            <td data-label="Days"><?= (int)$t['credited'] ?> of <?= (int)$t['eligible'] ?><?= $t['excused'] ? '<div class="cell-muted">' . (int)$t['excused'] . ' not counted</div>' : '' ?></td><td data-label="To check" class="att-num"><?= (int)$t['unresolved'] ?><?= $t['missing'] ? '<div class="cell-muted">' . (int)$t['missing'] . ' missing punch</div>' : '' ?></td><td data-label="Absent or short" class="att-num"><?= (int)$t['absent'] + (int)$t['short_days'] ?></td><td data-label="Late or early"><?= (int)$t['late'] ?> late<div class="cell-muted"><?= (int)$t['early'] ?> left early</div></td><td data-label="Hours" class="att-num"><?= $e(att_hours((int)$t['minutes'])) ?></td><td data-label="Status"><span class="badge <?= $tone[$t['state']] ?? 'badge-secondary' ?>"><?= $e($t['state']) ?></span></td></tr><?php endforeach; ?></tbody></table></div>
+            <td data-label="Days"><?= (int)$t['credited'] ?> of <?= (int)$t['eligible'] ?><?= $t['excused'] ? '<div class="cell-muted">' . (int)$t['excused'] . ' not counted</div>' : '' ?></td><td data-label="To check" class="att-num"><?= (int)$t['unresolved'] ?><?= $t['missing'] ? '<div class="cell-muted">' . (int)$t['missing'] . ' missing punch</div>' : '' ?></td><td data-label="Absent or short" class="att-num"><?= (int)$t['absent'] + (int)$t['short_days'] ?></td><td data-label="Late or early"><?= (int)$t['late'] ?> late<div class="cell-muted"><?= (int)$t['early'] ?> left early</div></td><td data-label="Hours" class="att-num"><?= $e(att_hours((int)$t['minutes'])) ?></td><td data-label="Status"><span class="badge <?= $tone[$t['state']] ?? 'badge-secondary' ?>"><?= $e($t['state']) ?></span><?= isset($exits[$id]) ? '<div class="cell-muted">Last day ' . $e($day($exits[$id]['last_day'])) . '</div>' : '' ?></td>
+            <?php if ($canManage): $link = $e('staff-attendance?user=' . (int)$id . '&period=' . $kind . '&date=' . $period['start']); ?><td data-label="Actions"><a class="btn btn-soft btn-sm" href="<?= $link ?>"><i class="fas fa-calendar-days" aria-hidden="true"></i> View days</a><?php if ($id !== $uid): ?>
+            <a class="btn btn-soft btn-sm" href="<?= $link ?>#cDay"><i class="fas fa-pen" aria-hidden="true"></i> Correct a day</a>
+            <?php if (isset($active[$id])): ?><button type="button" class="btn btn-soft btn-sm" data-att-open="attSchedule" data-user="<?= (int)$id ?>" data-name="<?= $e($t['name']) ?>"><i class="fas fa-business-time" aria-hidden="true"></i> Change schedule</button><?php endif; ?>
+            <a class="btn btn-soft btn-sm" href="staff-attendance?view=people"><i class="fas fa-id-badge" aria-hidden="true"></i> Clock number</a>
+            <button type="button" class="btn btn-soft btn-sm" data-att-open="attExit" data-user="<?= (int)$id ?>" data-name="<?= $e($t['name']) ?>" data-last="<?= $e($exits[$id]['last_day'] ?? '') ?>"><i class="fas fa-user-slash" aria-hidden="true"></i> <?= isset($exits[$id]) ? 'Change last day' : 'Remove, has left' ?></button><?php endif; ?></td><?php endif; ?></tr><?php endforeach; ?></tbody></table></div>
         <?php if ($tickable): ?><form method="POST" action="staff-attendance" id="absentForm" class="hr-bulkbar" data-bulk-bar><?= $hidden('absent', ['period' => $kind, 'date' => $period['start']]) ?><span data-bulk-count>None selected</span><input class="form-control" style="flex:1 1 260px" name="reason" required maxlength="400" aria-label="How did you check these absences?" placeholder="How did you check? For example: Asked each person"><button class="btn btn-secondary btn-sm" data-bulk-required data-confirm="Confirm every day without punches as an absence for the ticked staff?" data-confirm-title="Confirm absences" data-confirm-ok="Confirm"><i class="fas fa-user-xmark" aria-hidden="true"></i> Confirm absences</button></form>
         <p class="form-hint">Tick staff to confirm that their days with no punches at all were absences. Open a person to correct a single day. Days with one punch have to be corrected there.</p><?php endif; ?>
         <?php endif; ?>
     </div></div>
+    <?php if ($canManage): ?>
+    <?php if ($exits): ?><div class="card"><div class="card-header"><h3>Staff who left (<?= count($exits) ?>)</h3></div><div class="card-body"><div class="table-responsive"><table class="table table-stack"><thead><tr><th>Staff</th><th>Last day</th><th>Reason</th><th>Removed by</th><th>Actions</th></tr></thead><tbody><?php foreach ($exits as $x): ?><tr><td data-label="Staff"><a href="staff-attendance?user=<?= (int)$x['user_id'] ?>&amp;period=month&amp;date=<?= $e($x['last_day']) ?>"><?= $e($x['full_name']) ?></a></td><td data-label="Last day"><?= $e($day($x['last_day'])) ?></td><td data-label="Reason"><?= $e($x['reason']) ?></td><td data-label="Removed by"><?= $e($x['setter']) ?>, <?= $e($day($x['set_at'])) ?></td><td data-label="Actions"><?php if ((int)$x['user_id'] !== $uid): ?><form method="POST" action="staff-attendance"><?= $hidden('exit', ['user_id' => (int)$x['user_id'], 'last_day' => '']) ?><button class="btn btn-soft btn-sm" data-confirm="Put <?= $e($x['full_name']) ?> back on the attendance list?" data-confirm-ok="Put back"><i class="fas fa-rotate-left" aria-hidden="true"></i> Put back</button></form><?php endif; ?></td></tr><?php endforeach; ?></tbody></table></div></div></div><?php endif; ?>
+
+    <div id="attExit" class="modal" role="dialog" aria-modal="true" aria-labelledby="attExitTitle" aria-hidden="true"><div class="modal-content"><div class="modal-header"><h3 id="attExitTitle">Remove staff who left</h3><button type="button" class="close" aria-label="Close" onclick="closeModal('attExit')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
+        <form method="POST" action="staff-attendance"><div class="modal-body"><?= $hidden('exit') ?><input type="hidden" name="user_id">
+            <p><strong data-att-name></strong></p>
+            <ul class="att-list"><li>After the last day they are no longer on the list, in reports or in messages.</li><li>Their attendance up to that day stays, and you can put them back.</li><li>Their sign-in account and HR record do not change. An Administrator closes the account under Users.</li></ul>
+            <div class="att-grid" style="margin-top:16px"><div class="form-group"><label for="xDay">Last working day</label><input class="form-control" type="date" id="xDay" name="last_day" required></div><div class="form-group is-wide"><label for="xWhy">Reason</label><input class="form-control" id="xWhy" name="reason" required maxlength="500" placeholder="For example: Contract ended"></div></div>
+        </div><div class="modal-footer"><button type="button" class="btn btn-soft" onclick="closeModal('attExit')">Cancel</button> <button class="btn btn-danger"><i class="fas fa-user-slash" aria-hidden="true"></i> Remove from the list</button></div></form>
+    </div></div>
+    <div id="attSchedule" class="modal" role="dialog" aria-modal="true" aria-labelledby="attScheduleTitle" aria-hidden="true"><div class="modal-content"><div class="modal-header"><h3 id="attScheduleTitle">Change schedule</h3><button type="button" class="close" aria-label="Close" onclick="closeModal('attSchedule')"><i class="fas fa-times" aria-hidden="true"></i></button></div>
+        <form method="POST" action="staff-attendance"><div class="modal-body"><?= $hidden('assign') ?><input type="hidden" name="users[]">
+            <p><strong data-att-name></strong></p>
+            <div class="att-grid"><div class="form-group"><label for="gPlan">Schedule</label><select class="form-control" id="gPlan" name="schedule_id" required><?php foreach (att_schedules($conn) as $s): ?><option value="<?= (int)$s['schedule_id'] ?>"><?= $e($s['name']) ?></option><?php endforeach; ?></select></div><div class="form-group"><label for="gFrom">From</label><input class="form-control" type="date" id="gFrom" name="from_date" required value="<?= date('Y-m-d') ?>"></div></div>
+        </div><div class="modal-footer"><button type="button" class="btn btn-soft" onclick="closeModal('attSchedule')">Cancel</button> <button class="btn btn-primary"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save</button></div></form>
+    </div></div>
+    <script>
+    document.addEventListener('click', function (e) {
+        const b = e.target.closest('[data-att-open]');
+        if (!b) return;
+        const box = document.getElementById(b.dataset.attOpen);
+        box.querySelector('input[name="user_id"], input[name="users[]"]').value = b.dataset.user;
+        box.querySelector('[data-att-name]').textContent = b.dataset.name;
+        if (b.dataset.attOpen === 'attExit') document.getElementById('xDay').value = b.dataset.last;
+        openModal(b.dataset.attOpen);
+    });
+    </script>
+    <?php endif; ?>
 
 <?php elseif ($view === 'import'): $file = $staged(); ?>
     <?php $stage = $_SESSION['att_stage'] ?? []; $ready = $file && isset($stage['mapping']); ?>
@@ -539,9 +578,9 @@ include 'includes/header.php';
     });
     </script>
 
-<?php elseif ($view === 'people'): $people = hr_rows($conn, 'SELECT p.*, (SELECT MAX(e.event_at) FROM att_events e WHERE e.device_user = p.device_user) AS last_at FROM att_people p ORDER BY (p.user_id IS NULL AND p.is_ignored = 0) DESC, p.device_user'); $users = hr_staff_users($conn); ?>
+<?php elseif ($view === 'people'): $people = hr_rows($conn, 'SELECT p.*, (SELECT u.full_name FROM users u WHERE u.user_id = p.user_id) AS owner, (SELECT MAX(e.event_at) FROM att_events e WHERE e.device_user = p.device_user) AS last_at FROM att_people p ORDER BY (p.user_id IS NULL AND p.is_ignored = 0) DESC, p.device_user'); $users = hr_staff_users($conn); $known = array_map('intval', array_column($users, 'user_id')); ?>
     <div class="card"><div class="card-body"><p>Choose who each number on the device belongs to. The name from the device is only a hint, because names can be the same or spelled differently. Changing a number changes the attendance of both people.</p>
-    <?php if (!$people): ?><div class="empty-state"><i class="fas fa-id-badge" aria-hidden="true"></i><p>Numbers appear here after the first import.</p></div><?php else: ?><form method="POST" action="staff-attendance"><?= $hidden('people') ?><div class="table-responsive"><table class="table table-stack" data-page-size="100"><thead><tr><th>Number</th><th>Name on the device</th><th>Last punch</th><th>Staff member</th></tr></thead><tbody><?php foreach ($people as $p): ?><tr><td data-label="Number"><?= $e($p['device_user']) ?></td><td data-label="Name on the device"><?= $e($p['seen_name']) ?: '-' ?></td><td data-label="Last punch"><?= $e($day($p['last_at'])) ?></td><td data-label="Staff member"><select class="form-control" name="person[<?= $e($p['device_user']) ?>]" aria-label="Staff member for number <?= $e($p['device_user']) ?>"><option value="0">Not matched yet</option><option value="-1"<?= $p['is_ignored'] ? ' selected' : '' ?>>Not a staff member</option><?php foreach ($users as $u): ?><option value="<?= (int)$u['user_id'] ?>"<?= (int)$p['user_id'] === (int)$u['user_id'] ? ' selected' : '' ?>><?= $e($u['full_name']) ?></option><?php endforeach; ?></select></td></tr><?php endforeach; ?></tbody></table></div><button class="btn btn-primary"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save</button></form><?php endif; ?></div></div>
+    <?php if (!$people): ?><div class="empty-state"><i class="fas fa-id-badge" aria-hidden="true"></i><p>Numbers appear here after the first import.</p></div><?php else: ?><form method="POST" action="staff-attendance"><?= $hidden('people') ?><div class="table-responsive"><table class="table table-stack" data-page-size="100"><thead><tr><th>Number</th><th>Name on the device</th><th>Last punch</th><th>Staff member</th></tr></thead><tbody><?php foreach ($people as $p): ?><tr><td data-label="Number"><?= $e($p['device_user']) ?></td><td data-label="Name on the device"><?= $e($p['seen_name']) ?: '-' ?></td><td data-label="Last punch"><?= $e($day($p['last_at'])) ?></td><td data-label="Staff member"><select class="form-control" name="person[<?= $e($p['device_user']) ?>]" aria-label="Staff member for number <?= $e($p['device_user']) ?>"><option value="0">Not matched yet</option><option value="-1"<?= $p['is_ignored'] ? ' selected' : '' ?>>Not a staff member</option><?php foreach ($users as $u): ?><option value="<?= (int)$u['user_id'] ?>"<?= (int)$p['user_id'] === (int)$u['user_id'] ? ' selected' : '' ?>><?= $e($u['full_name']) ?></option><?php endforeach; ?><?php if ($p['user_id'] && !in_array((int)$p['user_id'], $known, true)): ?><option value="<?= (int)$p['user_id'] ?>" selected><?= $e($p['owner']) ?> (left)</option><?php endif; ?></select></td></tr><?php endforeach; ?></tbody></table></div><button class="btn btn-primary"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save</button></form><?php endif; ?></div></div>
 
 <?php elseif ($view === 'corrections'): $open = hr_rows($conn, "SELECT c.*, u.full_name, d.full_name AS decider FROM att_corrections c LEFT JOIN users u ON u.user_id = c.user_id LEFT JOIN users d ON d.user_id = c.decided_by ORDER BY (c.status = 'Pending') DESC, c.correction_id DESC LIMIT 300"); ?>
     <div class="page-stack" data-tab-group="attendance-corrections">

@@ -115,6 +115,8 @@ function att_ensure_schema(mysqli $conn): bool
                 UNIQUE KEY uq_att_event (event_key), KEY idx_att_event_device (device_user, event_at), KEY idx_att_event_user (user_id, event_at), CONSTRAINT fk_att_event_import FOREIGN KEY (import_id) REFERENCES att_imports (import_id) $end",
             "CREATE TABLE IF NOT EXISTS att_days (
                 day_id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, work_date DATE NOT NULL, kind VARCHAR(40) NOT NULL, reason VARCHAR(500) NOT NULL, created_by INT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY uq_att_day (user_id, work_date) $end",
+            "CREATE TABLE IF NOT EXISTS att_exits (
+                user_id INT NOT NULL PRIMARY KEY, last_day DATE NOT NULL, reason VARCHAR(500) NOT NULL DEFAULT '', set_by INT NOT NULL, set_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP $end",
             "CREATE TABLE IF NOT EXISTS att_corrections (
                 correction_id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, work_date DATE NOT NULL, kind VARCHAR(20) NOT NULL COMMENT 'in, out, day, remove, other', value VARCHAR(60) NOT NULL DEFAULT '', event_id INT UNSIGNED NULL, reason VARCHAR(1000) NOT NULL,
                 status VARCHAR(12) NOT NULL DEFAULT 'Pending', requested_by INT NOT NULL, requested_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, decided_by INT NULL, decided_at DATETIME NULL, decision_note VARCHAR(1000) NOT NULL DEFAULT '', KEY idx_att_correction (status), KEY idx_att_correction_user (user_id, work_date) $end",
@@ -743,11 +745,11 @@ function att_restore_known(mysqli $conn, array $import): int
 function att_map_person(mysqli $conn, int $uid, string $number, int $userId): array
 {
     $old = hr_row($conn, 'SELECT user_id, is_ignored FROM att_people WHERE device_user = ?', 's', [$number]);
+    if ($old && (int)$old['user_id'] === max(0, $userId) && (int)$old['is_ignored'] === ($userId === -1 ? 1 : 0)) {
+        return hr_result(true, '');
+    }
     if (!$old || ($userId > 0 && !in_array($userId, array_map('intval', array_column(hr_staff_users($conn), 'user_id')), true))) {
         return hr_result(false, 'Choose a device number and an active staff member.');
-    }
-    if ((int)$old['user_id'] === max(0, $userId) && (int)$old['is_ignored'] === ($userId === -1 ? 1 : 0)) {
-        return hr_result(true, '');
     }
     hr_exec($conn, 'UPDATE att_people SET user_id = NULLIF(?, 0), is_ignored = ?, mapped_by = ?, mapped_at = NOW() WHERE device_user = ?', 'iiis', [max(0, $userId), $userId === -1 ? 1 : 0, $uid, $number]);
     att_log($conn, $uid, 'Device number matched', $userId > 0 ? $userId : null, ['number' => $number] + $old, ['number' => $number, 'user_id' => $userId]);
@@ -765,14 +767,76 @@ function att_clocked(mysqli $conn): array
     return array_combine($ids, $ids);
 }
 
+/** Without the staff HR took off the list before this day, also when their number still shows punches. */
+function att_still_listed(array $staff, string $from): array
+{
+    return array_filter($staff, static fn(array $s): bool => $s['exit'] === null || $s['exit'] >= $from);
+}
+
+/** Staff HR took off the attendance list, with their last day. */
+function att_exits(mysqli $conn): array
+{
+    return hr_rows($conn, 'SELECT x.*, u.full_name, s.full_name AS setter FROM att_exits x JOIN users u ON u.user_id = x.user_id LEFT JOIN users s ON s.user_id = x.set_by ORDER BY x.last_day DESC, u.full_name');
+}
+
+/**
+ * Take someone who left off the list after their last day, or ('' as last day) put them back.
+ * Only attendance: the account and the HR record do not change, and nothing recorded is deleted.
+ */
+function att_set_exit(mysqli $conn, int $uid, int $user, string $lastDay, string $reason): array
+{
+    $reason = mb_substr(trim($reason), 0, 500);
+    $old = hr_row($conn, 'SELECT last_day, reason FROM att_exits WHERE user_id = ?', 'i', [$user]);
+    $who = att_staff($conn, [$user])[$user] ?? null;
+    if ($user === $uid) {
+        return hr_result(false, 'Someone else in HR has to do this for you.');
+    }
+    if (!$who || ($lastDay === '' && !$old)) {
+        return hr_result(false, 'Choose a staff member from the list.');
+    }
+    $day = att_date($lastDay);
+    if ($lastDay !== '' && (!$day || $reason === '' || $day > date('Y-m-d', (int)strtotime('+1 year')) || ($who['joined'] && $day < $who['joined']))) {
+        return hr_result(false, 'Give the last working day, not before they started, and the reason.');
+    }
+    $conn->begin_transaction();
+    try {
+        $ok = $lastDay === ''
+            ? hr_exec($conn, 'DELETE FROM att_exits WHERE user_id = ?', 'i', [$user])
+            : hr_exec($conn, 'REPLACE INTO att_exits (user_id, last_day, reason, set_by) VALUES (?, ?, ?, ?)', 'issi', [$user, $day, $reason, $uid]);
+        if ($ok === false) {
+            throw new RuntimeException($conn->error);
+        }
+        att_log($conn, $uid, $lastDay === '' ? 'Put back on the list' : 'Taken off the list', $user, $old, $lastDay === '' ? null : ['last day' => $day], $reason);
+        $conn->commit();
+    } catch (Throwable $e) {
+        $conn->rollback();
+        error_log('[staff-attendance] exit: ' . $e->getMessage());
+        return hr_result(false, 'This could not be saved. Please try again.');
+    }
+    if ($lastDay === '') {
+        return hr_result(true, $who['name'] . ' is back on the attendance list.');
+    }
+    $reports = att_reports_over($conn, $day, date('Y-m-d'));
+    $later = (int)(hr_row($conn, 'SELECT COUNT(*) AS n FROM att_events e JOIN att_people p ON p.device_user = e.device_user WHERE p.user_id = ? AND e.voided_at IS NULL AND e.event_at >= ?', 'is', [$user, date('Y-m-d', (int)strtotime("$day +1 day"))])['n'] ?? 0);
+    return hr_result(true, $who['name'] . ' is off the attendance list after ' . date('j M Y', (int)strtotime($day)) . '. Earlier attendance stays.'
+        . ($later ? " The clock has $later later punches with their number: check the last day." : '')
+        . ($reports ? ' Check these verified periods again: ' . implode(', ', array_slice($reports, 0, 4)) . (count($reports) > 4 ? ' and more.' : '.') : ''));
+}
+
 /** Staff with what the calculation needs. @return array<int,array> */
 function att_staff(mysqli $conn, ?array $only = null): array
 {
     $out = [];
-    foreach (hr_employees($conn) as $s) {
+    $exits = array_column(att_exits($conn), 'last_day', 'user_id');
+    // People whose account was closed keep their past attendance. Without a known last day it is the day of their last punch.
+    $closed = hr_rows($conn, "SELECT u.user_id, COALESCE(NULLIF(ed.full_name, ''), u.full_name) AS name, u.email, COALESCE(d.department_name, '') AS department_name, ed.start_date,
+            COALESCE(ed.contract_end_date, (SELECT DATE(MAX(e.event_at)) FROM att_events e JOIN att_people p ON p.device_user = e.device_user WHERE p.user_id = u.user_id AND e.voided_at IS NULL), '2000-01-01') AS contract_end_date
+        FROM users u LEFT JOIN employee_directory ed ON ed.employee_id = (SELECT MAX(x.employee_id) FROM employee_directory x WHERE x.user_id = u.user_id) LEFT JOIN departments d ON d.department_id = ed.department_id
+        WHERE u.is_active = 0 AND (EXISTS (SELECT 1 FROM att_people p WHERE p.user_id = u.user_id) OR EXISTS (SELECT 1 FROM att_exits t WHERE t.user_id = u.user_id))");
+    foreach ([...hr_employees($conn), ...$closed] as $s) {
         $id = (int)$s['user_id'];
         if ($only === null || in_array($id, $only, true)) {
-            $out[$id] = ['user_id' => $id, 'name' => (string)$s['name'], 'email' => (string)$s['email'], 'department' => (string)$s['department_name'], 'joined' => $s['start_date'] ?: null, 'left' => $s['contract_end_date'] ?: null];
+            $out[$id] = ['user_id' => $id, 'name' => (string)$s['name'], 'email' => (string)$s['email'], 'department' => (string)$s['department_name'], 'joined' => $s['start_date'] ?: null, 'left' => $exits[$id] ?? ($s['contract_end_date'] ?: null), 'exit' => $exits[$id] ?? null];
         }
     }
     return $out;
@@ -1116,7 +1180,7 @@ function att_verify(mysqli $conn, int $uid, string $type, string $start, string 
 /** The figures as they are now, for everybody who was scheduled or came in. @return array<int,array> */
 function att_live(mysqli $conn, array $period, ?array $staff = null): array
 {
-    return array_filter(att_compute($conn, $staff ?? att_staff($conn), $period['start'], $period['end']), static fn(array $l): bool => $l['total']['scheduled'] + $l['total']['extra'] > 0);
+    return array_filter(att_compute($conn, att_still_listed($staff ?? att_staff($conn), $period['start']), $period['start'], $period['end']), static fn(array $l): bool => $l['total']['scheduled'] + $l['total']['extra'] > 0);
 }
 
 /** Every version of a period, newest first. */
