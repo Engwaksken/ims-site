@@ -703,10 +703,17 @@ function rfd_ai_again(mysqli $conn, int $uid, int $receiptId): array
  | Payment
  * ==================================================================== */
 
-/** May this person pay (or reverse) this claim? Never their own, and never the person who authorised it. */
+/** Did this person recommend the claim as Accountant, while the settings keep that apart from paying? */
+function rfd_pay_conflict(mysqli $conn, ?array $gate, int $uid): bool
+{
+    return $gate && fap_settings($conn)['payer_separate'] === '1'
+        && hr_row($conn, "SELECT 1 AS x FROM fin_gate_actions WHERE gate_id = ? AND version = ? AND user_id = ? AND action = 'Recommended' LIMIT 1", 'iii', [(int)$gate['gate_id'], (int)$gate['version'], $uid]) !== null;
+}
+
+/** May this person pay (or reverse) this claim? Never their own, and never the person who authorised or recommended it. */
 function rfd_can_pay(mysqli $conn, array $r, ?array $gate, int $uid): bool
 {
-    return $gate && fap_is($conn, $uid, 'payer') && (int)$r['requester_id'] !== $uid && (int)$gate['authorized_by'] !== $uid && $gate['status'] === 'Authorized' && in_array($r['status'], ['Authorized', 'Part Paid', 'Paid'], true);
+    return $gate && fap_is($conn, $uid, 'payer') && (int)$r['requester_id'] !== $uid && (int)$gate['authorized_by'] !== $uid && $gate['status'] === 'Authorized' && in_array($r['status'], ['Authorized', 'Part Paid', 'Paid'], true) && !rfd_pay_conflict($conn, $gate, $uid);
 }
 
 /** Record a payment. Locks the claim, so two people cannot pay the same balance. */
@@ -726,7 +733,7 @@ function rfd_pay(mysqli $conn, int $uid, int $id, array $post): array
         $gate = fap_gate($conn, 'refund', $id, true);
         $r = rfd_find($conn, $id, true);
         if (!$r || !rfd_can_pay($conn, $r, $gate, $uid)) {
-            throw new InvalidArgumentException('You cannot pay this refund. It must be authorised by the Executive Director, and the payment recorded by a payment officer other than the requester.');
+            throw new InvalidArgumentException('You cannot pay this refund. It must be authorised by the Executive Director, and the payment recorded by a payment officer who did not request, recommend or authorise it.');
         }
         $left = fap_cents($gate['authorized_amount']) - fap_cents($r['amount_paid']);
         if ($cents > $left) {

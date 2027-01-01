@@ -314,7 +314,7 @@ include 'includes/header.php';
 
     <?php if ($stage): ?><div class="card" data-tab-name="Decision"><div class="card-body"><?= fap_decide_html($gate, $stage, 'staff-refunds') ?></div></div><?php endif; ?>
 
-    <?php if ($payments || $canPay): ?>
+    <?php $waitsForOther = !$canPay && in_array($r['status'], ['Authorized', 'Part Paid'], true) && fap_is($conn, $uid, 'payer') && rfd_pay_conflict($conn, $gate, $uid); ?><?php if ($payments || $canPay || $waitsForOther): ?>
     <div class="card" data-tab-name="Payment"><div class="card-body">
         <p>Paid <strong><?= $e(fap_money($r['amount_paid'], $cur)) ?></strong><?= $left !== null ? ', still to pay <strong>' . $e(fap_money($left, $cur)) . '</strong>' : '' ?></p>
         <?php if ($payments): ?><div class="table-responsive"><table class="table table-stack"><thead><tr><th>Date</th><th>Method</th><th>Reference</th><th class="rfd-num">Amount</th><th>Recorded by</th><th>Proof</th><th></th></tr></thead><tbody>
@@ -322,6 +322,7 @@ include 'includes/header.php';
                 <td data-label="Proof"><?= $p['proof_file_id'] ? '<a href="finance-file?id=' . (int)$p['proof_file_id'] . '" target="_blank" rel="noopener">' . $e($p['proof_name']) . '</a>' : '-' ?></td>
                 <td><?php if ($canPay && $p['kind'] === 'payment' && !$p['reversed_by']): ?><form method="POST" action="staff-refunds" class="rfd-actions" data-confirm="Reverse this payment?"><?= csrf_field() ?><input type="hidden" name="action" value="reverse"><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="payment_id" value="<?= (int)$p['payment_id'] ?>"><input class="form-control" name="reason" required maxlength="1000" placeholder="Why is it wrong?" aria-label="Reason for the reversal" style="max-width:200px"><button class="btn btn-soft btn-sm">Reverse</button></form><?php endif; ?></td></tr><?php endforeach; ?>
         </tbody></table></div><?php endif; ?>
+        <?php if ($waitsForOther): ?><div class="alert alert-info">You recommended this refund, so another payment officer records the payment.</div><?php endif; ?>
         <?php if ($canPay && fap_cents($left) > 0): ?>
         <h3>Record a payment</h3>
         <form method="POST" action="staff-refunds" enctype="multipart/form-data"><?= csrf_field() ?><input type="hidden" name="action" value="pay"><input type="hidden" name="id" value="<?= $id ?>">

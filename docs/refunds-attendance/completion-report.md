@@ -6,7 +6,7 @@ Status on 1 January 2027: **built and tested on a throwaway database; not deploy
 
 | Check | Result |
 |---|---|
-| `tests/refunds-attendance-test.php` | 185 checks pass |
+| `tests/refunds-attendance-test.php` | 195 checks pass |
 | Existing suites: planning and performance, greetings, enquiries, file watch, application communications | All pass |
 | Forms used over HTTP in a running copy, signed in as each role: refund with uploads to payment, purchase to request for quotation, attendance import to advisory | All pass |
 | Migrations run twice, compared with the tables the pages make, then rolled back | Identical; rows kept |
@@ -41,13 +41,13 @@ Met in testing: everything except the points below.
 ## Assumptions made, to confirm
 
 1. No departmental review for refunds. Purchases keep the Procurement review and concept notes their reviewer.
-2. Head of Finance is the role "Finance". Both Finance and the Accountant may record payments, so the Accountant who recommended a refund may also pay it.
+2. Head of Finance is the role "Finance". Both Finance and the Accountant may record payments, but not for a refund they recommended themselves (a setting, on by default).
 3. Receipts must match exactly. Other currencies are not converted.
 4. Partial payments are allowed.
 5. Administrators choose who does what, but cannot decide on or read refunds.
 6. Internal messages cannot be edited.
 7. Attendance: target 80%, Monday to Friday 08:00 to 17:00, 60 minutes break, 15 minutes grace, 4 hours for a full day, leave and fieldwork left out of the percentage, week from Monday, Kampala time.
-8. Everybody on the staff list is scheduled, including people who do not use the clock. They stay "Provisional" and get no message.
+8. Everybody on the staff list is scheduled, including people who do not use the clock. They stay "Provisional" and get no message, until HR gives them a schedule marked "These people do not clock in".
 
 ## Decisions needed
 
@@ -55,9 +55,8 @@ Met in testing: everything except the points below.
 2. Who each of the 14 device numbers belongs to (Staff Attendance > Device numbers).
 3. The formal attendance policy, and who is exempt from clocking in.
 4. Who authorises the Executive Director's own requests.
-5. Whether the person who recommends may also pay.
-6. How long receipts, clock records and discussions are kept. Nothing is deleted automatically now.
-7. Whether refunds must be posted to Budget vs Actual and QuickBooks.
+5. How long receipts, clock records and discussions are kept. Nothing is deleted automatically now.
+6. Whether refunds must also go to QuickBooks.
 
 ## What the June 2026 clock file shows
 
@@ -67,8 +66,8 @@ Met in testing: everything except the points below.
 
 ## Known limits
 
-- A voucher that names no order, purchase request or concept note is not tied to an authorisation.
-- Refunds are not posted to Budget vs Actual or QuickBooks.
+- A voucher that names no order, purchase request or concept note is not tied to an authorisation. The approver sees a warning, and may still approve, because rent or salaries have no order.
+- Paid refunds with a budget line count in Budget vs Actual on the payment date. Refunds with only a cost centre do not. Refunds are not sent to QuickBooks.
 - If the Google Drive backup is on, it also copies receipts.
 - Terms of reference written for the first time after authorisation do not ask for a new one; changed ones do.
 - Attendance uses the contract dates on the employee profile. Punches after a contract end date are flagged for HR.

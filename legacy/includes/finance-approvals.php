@@ -111,7 +111,7 @@ function fap_settings(mysqli $conn, bool $fresh = false): array
     static $cache = null;
     if ($cache === null || $fresh) {
         $cache = array_column(hr_rows($conn, 'SELECT setting_key, setting_value FROM fin_settings'), 'setting_value', 'setting_key')
-            + ['people_accountant' => '', 'people_head' => '', 'people_payer' => '', 'ed_alternate' => '', 'ai_receipts' => '0', 'currencies' => 'UGX,USD', 'max_file_mb' => '10', 'gate_from' => ''];
+            + ['people_accountant' => '', 'people_head' => '', 'people_payer' => '', 'ed_alternate' => '', 'payer_separate' => '1', 'ai_receipts' => '0', 'currencies' => 'UGX,USD', 'max_file_mb' => '10', 'gate_from' => ''];
     }
     return $cache;
 }
@@ -381,7 +381,7 @@ function fap_decide(mysqli $conn, int $uid, string $type, int $id, int $version,
     $word = ['Authorized' => 'authorised by the Executive Director', 'Returned' => 'returned for changes', 'Rejected' => 'rejected'][$to];
     fap_notify($conn, [(int)$gate['requester_id']], "$ref " . $word, "Your request \"{$gate['title']}\" ($ref) was $word." . ($decision !== 'accept' ? "\n\nReason: $comments" : ''), $to === 'Authorized' ? 'success' : 'warning', $type, $id);
     if ($to === 'Authorized') {
-        $next = $type === 'refund' ? array_keys(fap_people($conn, 'payer')) : prn_managers($conn, 'procurement.manage');
+        $next = $type === 'refund' ? array_filter(array_keys(fap_people($conn, 'payer')), static fn(int $u): bool => !rfd_pay_conflict($conn, $after, $u)) : prn_managers($conn, 'procurement.manage');
         fap_notify($conn, array_diff($next, [$uid, (int)$gate['requester_id']]), $type === 'refund' ? "Refund ready to pay: $ref" : "Purchase authorised: $ref",
             $type === 'refund' ? "$ref is authorised and can be paid." : "$ref (\"{$gate['title']}\") is authorised. Procurement can go ahead.", 'info', $type, $id);
     }
@@ -559,6 +559,9 @@ function fap_voucher_problem(mysqli $conn, int $voucherId): string
 {
     $items = json_decode((string)(hr_row($conn, 'SELECT items_json FROM payment_vouchers WHERE id = ?', 'i', [$voucherId])['items_json'] ?? ''), true);
     foreach (array_unique(array_filter(array_map(static fn($i): string => trim((string)(is_array($i) ? $i['commitment'] ?? '' : '')), is_array($items) ? $items : []))) as $ref) {
+        if (preg_match('/^RFD-\d{4}-\d+$/i', $ref)) {
+            return "$ref is a staff refund. Record its payment on the Staff Refunds page, so that it is not paid twice.";
+        }
         $orders = hr_rows($conn, 'SELECT procurement_id, total_amount FROM purchase_orders WHERE po_number = ?', 's', [$ref]);
         if (preg_match('/^PROC-0*(\d{1,9})$/i', $ref, $m)) {
             $orders[] = ['procurement_id' => $m[1], 'total_amount' => null];

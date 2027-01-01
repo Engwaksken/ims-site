@@ -34,7 +34,7 @@ The moment of installation is saved as `gate_from` in `fin_settings`. Purchases 
 
 ## Setting it up
 
-1. Finance Approvals > Settings (Administrator): check who is Accountant, Head of Finance and payment officer. When nobody is chosen, the roles Accountant and Finance are used. The Executive Director comes from the role.
+1. Finance Approvals > Settings (Administrator): check who is Accountant, Head of Finance and payment officer. Keep at least two payment officers, because whoever recommends a refund cannot pay it. When nobody is chosen, the roles Accountant and Finance are used. The Executive Director comes from the role.
 2. Choose who authorises the Executive Director's own requests. Until then they cannot send any.
 3. Leave AI reading off until a provider is approved.
 4. Staff Attendance > Settings (HR): check the target, hours, break, leave rule and schedules, then confirm them. Reports cannot be verified before that.

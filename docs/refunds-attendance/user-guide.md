@@ -19,7 +19,7 @@ Open the request, read the Accountant's comment and approve, return or reject.
 Finance Approvals shows refunds, purchases and concept notes waiting for you, with what Finance said. Nothing can be ordered or paid before you authorise it. If an order is higher than you authorised, it comes back to you.
 
 ## Payment officer
-Open an authorised refund > Payment. Enter the amount, date, method and reference and attach the proof. Part payments are possible. A wrong payment is reversed, never deleted.
+Open an authorised refund > Payment. Enter the amount, date, method and reference and attach the proof. Part payments are possible. A wrong payment is reversed, never deleted. The Accountant who recommended the refund cannot pay it; another payment officer does. Do not write a voucher for a staff refund, or it counts twice.
 
 ## Internal Discussion
 Only Finance and the Executive Director can read it. Messages cannot be changed or deleted. It is never in PDFs or exports.
@@ -29,7 +29,8 @@ Open HR > Staff Attendance. "To be checked" means the record is not clear; it is
 
 ## HR and IT: each week
 1. In NGTecoTime, export the Timecard Report as CSV and do not open or save it in Excel first. Under Import, upload it, press Check the file, look at the preview, then save. A plain list of punches works too. Uploading a file twice does no harm.
-2. Device numbers: choose who each new number belongs to. The name is only a hint.
+2. Staff who do not use the clock: under Settings, HR adds a schedule with "These people do not clock in" and gives it to them.
+3. Device numbers: choose who each new number belongs to. The name is only a hint.
 
 ## HR: each week or month
 1. Corrections: accept or refuse what staff asked. Someone else in HR decides your own.

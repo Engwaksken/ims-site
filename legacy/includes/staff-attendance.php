@@ -200,11 +200,15 @@ function att_schedules(mysqli $conn): array
 function att_save_schedule(mysqli $conn, int $uid, array $post): array
 {
     $id = (int)($post['schedule_id'] ?? 0);
-    $days = array_values(array_intersect(['1', '2', '3', '4', '5', '6', '7'], array_map('strval', (array)($post['workdays'] ?? []))));
+    $none = !empty($post['no_clock']);
+    $days = $none ? [] : array_values(array_intersect(['1', '2', '3', '4', '5', '6', '7'], array_map('strval', (array)($post['workdays'] ?? []))));
     $name = mb_substr(trim((string)($post['name'] ?? '')), 0, 100);
     $time = static fn(string $k): ?string => preg_match('/^([01]\d|2[0-3]):[0-5]\d/', (string)($post[$k] ?? ''), $m) ? $m[0] . ':00' : null;
     $n = static fn(string $k, int $max): int => max(0, min($max, (int)($post[$k] ?? 0)));
-    if ($name === '' || !$days || !$time('start_time') || !$time('end_time') || $time('start_time') === $time('end_time')) {
+    if ($none && !empty($post['is_default'])) {
+        return hr_result(false, 'The schedule for everyone else must have working days.');
+    }
+    if ($name === '' || (!$days && !$none) || !$time('start_time') || !$time('end_time') || $time('start_time') === $time('end_time')) {
         return hr_result(false, 'Give the schedule a name, working days, and a start and end time that differ.');
     }
     $values = [$name, implode(',', $days), $time('start_time'), $time('end_time'), $n('break_minutes', 600), $n('grace_minutes', 240), $n('min_minutes', 1440), empty($post['is_flexible']) ? 0 : 1];

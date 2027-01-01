@@ -308,6 +308,24 @@ function bva_compute(mysqli $conn, ?string $asOf = null): array
         }
     };
 
+    // Staff refunds count when they are paid. A voucher or expense for the same refund would count it twice.
+    $refunds = [];
+    if ($exists('fin_refund_payments') && $exists('fin_refunds')) {
+        foreach ($rows("SELECT p.payment_id, p.kind, p.amount, p.paid_on, r.ref_no, r.currency, r.budget_line_id FROM fin_refund_payments p JOIN fin_refunds r ON r.refund_id = p.refund_id
+                WHERE r.budget_line_id IS NOT NULL AND p.paid_on <= '$day' ORDER BY p.paid_on, p.payment_id") as $p) {
+            if (isset($out['lines'][(int)$p['budget_line_id']])) {
+                $refunds[strtoupper($p['ref_no'])] = true;
+                $post(['source' => 'Refund', 'id' => (int)$p['payment_id'], 'date' => $p['paid_on'], 'reference' => (string)$p['ref_no'], 'description' => $p['kind'] === 'reversal' ? 'Staff refund, payment reversed' : 'Staff refund'],
+                    (int)$p['budget_line_id'], '', static fn(string $to): ?float => ims_convert_amount((float)$p['amount'], (string)$p['currency'], $to, $rate));
+            }
+        }
+    }
+    $twice = static function (string $text, string $where) use ($refunds, &$out): void {
+        if (preg_match('/RFD-\d{4}-\d+/i', $text, $m) && isset($refunds[strtoupper($m[0])])) {
+            $out['warnings'][] = "$where names " . strtoupper($m[0]) . ', a staff refund that is already counted. Check that it is not counted twice.';
+        }
+    };
+
     if ($exists('payment_vouchers')) {
         require_once __DIR__ . '/voucher-approval.php';
         if (pva_ensure_schema($conn)) {
@@ -321,6 +339,7 @@ function bva_compute(mysqli $conn, ?string $asOf = null): array
                     if ($code !== '' && !isset($byCode[$code]) && preg_match(BVA_CODE_PATTERN, $code)) {
                         $out['warnings'][] = 'Voucher ' . $v['voucher_no'] . ' quotes budget code ' . $code . ', which does not exist.';
                     }
+                    $twice(($item['item'] ?? '') . ' ' . ($item['commitment'] ?? ''), 'Voucher ' . $v['voucher_no']);
                     $amount = (float)($item['total_price'] ?? 0);
                     $post(['source' => 'Voucher', 'id' => (int)$v['id'], 'date' => $v['voucher_date'], 'reference' => 'Voucher ' . $v['voucher_no'],
                         'description' => trim($v['supplier'] . ': ' . ($item['item'] ?? ''), ': ')],
@@ -334,6 +353,7 @@ function bva_compute(mysqli $conn, ?string $asOf = null): array
         $lineId = (int)$x['budget_line_id'];
         if (isset($out['lines'][$lineId])) {
             $from = $out['lines'][$lineId]['currency'];
+            $twice($x['reference'] . ' ' . $x['description'] . ' ' . $x['commitment'], 'A recorded expense');
             $post(['source' => 'Recorded', 'id' => (int)$x['expense_id'], 'date' => $x['posted_on'], 'reference' => (string)($x['reference'] ?: 'Expense ' . $x['expense_id']),
                 'description' => (string)$x['description']], $lineId, (string)$x['commitment'],
                 static fn(string $to): ?float => ims_convert_amount((float)$x['amount'], $from, $to, $rate));

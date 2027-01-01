@@ -207,6 +207,33 @@ $r = rfd_pay($conn, 4, $id, ['amount' => '100', 'paid_on' => date('Y-m-d'), 'met
 check(!$ok($r) && str_contains($r['message'], 'proof'), 'a payment needs proof', $r);
 check(!rfd_can_pay($conn, rfd_find($conn, $id), fap_gate($conn, 'refund', $id), 5), 'the requester cannot pay themselves');
 
+$g = fap_gate($conn, 'refund', $id);
+check(!rfd_can_pay($conn, rfd_find($conn, $id), $g, 3) && rfd_pay_conflict($conn, $g, 3) && rfd_can_pay($conn, rfd_find($conn, $id), $g, 4), 'the Accountant who recommended it cannot pay it, the Head of Finance can');
+check((int)one("SELECT COUNT(*) FROM notifications WHERE user_id = 3 AND title LIKE 'Refund ready to pay%'") === 0 && (int)one("SELECT COUNT(*) FROM notifications WHERE user_id = 4 AND title LIKE 'Refund ready to pay%'") > 0, 'only those who may pay it are told it is ready');
+fap_set($conn, 'payer_separate', '0', 1);
+fap_settings($conn, true);
+check(rfd_can_pay($conn, rfd_find($conn, $id), $g, 3), 'unless the settings allow it');
+fap_set($conn, 'payer_separate', '1', 1);
+fap_settings($conn, true);
+
+echo "Refunds in Budget vs Actual\n";
+$line = (int)one('SELECT MIN(budget_line_id) FROM project_program_budget_lines');
+$old = one("SELECT budget_line_id FROM fin_refunds WHERE refund_id = $id");
+$conn->query("UPDATE fin_refunds SET budget_line_id = $line WHERE refund_id = $id");
+$ytd = static fn(): float => (float)bva_compute($conn)['lines'][$line]['ytd'];
+$unit = (float)ims_convert_amount(1000.0, (string)rfd_find($conn, $id)['currency'], (string)bva_compute($conn)['lines'][$line]['currency'], ims_usd_ugx_rate($conn));
+$before = $ytd();
+$conn->query("INSERT INTO fin_refund_payments (refund_id, amount, paid_on, method, reference, reference_key, note, created_by) VALUES ($id, 1000, CURDATE(), 'Cash', 'BVA1', 'bva1', '', 4)");
+check($unit > 0 && abs($ytd() - $before - $unit) < 0.01, 'a paid refund counts on its budget line', [$before, $ytd(), $unit]);
+$ref = rfd_find($conn, $id)['ref_no'];
+$conn->query("INSERT INTO budget_line_expenses (budget_line_id, amount, posted_on, description, reference, created_by) VALUES ($line, 1, CURDATE(), 'Typed again', '$ref', 4)");
+check((bool)preg_grep('/A recorded expense names ' . $ref . '/', bva_compute($conn)['warnings']), 'the same refund typed in by hand gives a warning');
+$conn->query("DELETE FROM budget_line_expenses WHERE reference = '$ref'");
+$conn->query("INSERT INTO fin_refund_payments (refund_id, kind, amount, paid_on, method, reference, reference_key, note, created_by) VALUES ($id, 'reversal', -1000, CURDATE(), 'Cash', 'Reversal of BVA1', 'reversal:bva1', 'x', 4)");
+check(abs($ytd() - $before) < 0.01, 'a reversal takes it off again');
+$conn->query("DELETE FROM fin_refund_payments WHERE reference_key IN ('bva1', 'reversal:bva1')");
+$conn->query('UPDATE fin_refunds SET budget_line_id = ' . ($old === null ? 'NULL' : (int)$old) . " WHERE refund_id = $id");
+
 echo "Duplicates and AI reading\n";
 [$id1, $p1] = $claim(5, ['7000']);
 rfd_save($conn, 5, $id1, $p1, true);
@@ -321,6 +348,10 @@ check(!$ok(aer_decide($conn, 4, $cid, 'Approved', '')), 'nobody signs for the Ex
 $reference = aer_find($conn, $cid)['reference_code'];
 $voucher = (int)hr_exec($conn, 'INSERT INTO payment_vouchers (voucher_no, items_json) VALUES (?, ?)', 'ss', ['V2', json_encode([['commitment' => $reference]])]);
 check(fap_voucher_problem($conn, $voucher) !== '', 'a voucher for it is blocked');
+$keep = one("SELECT items_json FROM payment_vouchers WHERE id = $voucher");
+hr_exec($conn, 'UPDATE payment_vouchers SET items_json = ? WHERE id = ?', 'si', ['[{"item":"Refund","commitment":"rfd-2027-00001"}]', $voucher]);
+check(str_contains(fap_voucher_problem($conn, $voucher), 'Staff Refunds page'), 'a voucher cannot pay a staff refund again');
+hr_exec($conn, 'UPDATE payment_vouchers SET items_json = ? WHERE id = ?', 'si', [$keep, $voucher]);
 as_user(2);
 check($ok($r = aer_decide($conn, 2, $cid, 'Approved', '')) && fap_voucher_problem($conn, $voucher) === '', 'until the Executive Director authorises', $r);
 
@@ -487,6 +518,12 @@ check(att_scope($conn, as_user(2)) === null && !att_can_manage() && !att_can_imp
 echo "Reports and advisories\n";
 as_user(6);
 check(!$ok(att_verify($conn, 6, 'week', '2026-06-01', '')), 'not before HR confirms the policy');
+$off = ['name' => 'Does not clock in', 'no_clock' => '1', 'start_time' => '08:00', 'end_time' => '17:00'];
+check(!$ok(att_save_schedule($conn, 6, $off + ['is_default' => '1'])), 'nobody can excuse everyone from clocking by accident');
+check($ok($r = att_save_schedule($conn, 6, $off)), 'a schedule for people who do not clock in', $r);
+att_assign($conn, 6, ['schedule_id' => (int)one("SELECT schedule_id FROM att_schedules WHERE name = 'Does not clock in'"), 'from_date' => '2026-01-01', 'users' => ['2']]);
+$t = att_compute($conn, att_staff($conn, [2]), '2026-06-15', '2026-06-21')[2];
+check(att_state($t['total'] ?? $t, 80) === 'N/A', 'they are N/A, with nothing to check', array_diff_key($t, ['days' => 1]));
 check($ok(att_save_settings($conn, 6, ['target' => '80', 'timezone' => 'Africa/Kampala', 'send_email' => '', 'confirm' => '1'])) && att_settings($conn)['policy_confirmed'] !== '', 'policy confirmed');
 check(!$ok(att_verify($conn, 6, 'month', date('Y-m-d'), '')), 'not for a period that is not over');
 // Staff 7 was absent on two days in week 15 June: 3 of 5 = 60%.

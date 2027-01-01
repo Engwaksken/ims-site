@@ -66,6 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $alternate = (int)($_POST['ed_alternate'] ?? 0);
             fap_set($conn, 'ed_alternate', in_array($alternate, $staff, true) ? (string)$alternate : '', $uid);
+            fap_set($conn, 'payer_separate', empty($_POST['payer_separate']) ? '0' : '1', $uid);
             preg_match_all('/\b[A-Z]{3}\b/', strtoupper((string)($_POST['currencies'] ?? '')), $codes);
             fap_set($conn, 'currencies', implode(',', array_unique($codes[0])) ?: 'UGX', $uid);
             fap_set($conn, 'max_file_mb', (string)max(1, min(25, (int)($_POST['max_file_mb'] ?? 10))), $uid);
@@ -271,6 +272,7 @@ include 'includes/header.php';
             <div class="form-group"><label for="sAlt">Authorises the Executive Director's own requests</label><select class="form-control" id="sAlt" name="ed_alternate"><option value="0">Nobody yet</option><?php foreach ($staff as $s): ?><option value="<?= (int)$s['user_id'] ?>"<?= $set['ed_alternate'] === (string)$s['user_id'] ? ' selected' : '' ?>><?= $e($s['full_name'] . ' (' . $s['role'] . ')') ?></option><?php endforeach; ?></select><small class="form-hint">Until someone is chosen, the Executive Director cannot send requests of their own.</small></div>
             <div class="form-group"><label for="sCur">Currencies for refunds</label><input class="form-control" id="sCur" name="currencies" value="<?= $e($set['currencies']) ?>" placeholder="UGX,USD"></div>
             <div class="form-group"><label for="sMb">Largest receipt file (MB)</label><input class="form-control" type="number" min="1" max="25" id="sMb" name="max_file_mb" value="<?= $e($set['max_file_mb']) ?>"></div>
+            <div class="form-group is-wide"><label style="font-weight:400"><input type="checkbox" name="payer_separate" value="1"<?= $set['payer_separate'] === '1' ? ' checked' : '' ?>> The Accountant who recommended a refund cannot also pay it</label><small class="form-hint">Keep at least two payment officers, or nobody can pay.</small></div>
             <div class="form-group is-wide"><label for="sAi">AI that reads receipts</label><select class="form-control" id="sAi" name="ai_receipts"><option value="0">Off, the Accountant reads every receipt</option><?php foreach ($apis as $a): if (!AiReviewService::readsFiles($a)) { continue; } ?><option value="<?= (int)$a['ai_api_id'] ?>"<?= $set['ai_receipts'] === (string)$a['ai_api_id'] ? ' selected' : '' ?>><?= $e($a['provider_name'] . ', ' . $a['model_name']) ?></option><?php endforeach; ?></select>
                 <label style="font-weight:400;margin-top:8px"><input type="checkbox" name="ai_approved" value="1"<?= $set['ai_receipts'] !== '0' ? ' checked' : '' ?>> The organisation has approved sending receipts to this service</label><small class="form-hint">Receipts are sent to the service named here. It only suggests amounts; the Accountant still confirms each one.</small></div>
         </div><button class="btn btn-primary"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save settings</button></form>
