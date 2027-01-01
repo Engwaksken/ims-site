@@ -37,7 +37,7 @@ const ATT_DATE_FORMATS = ['Y-m-d' => '2027-01-31', 'd/m/Y' => '31/01/2027', 'm/d
 const ATT_TIME_FORMATS = ['H:i:s', 'H:i', 'G:i:s', 'G:i', 'h:i:s A', 'h:i A', 'g:i:s A', 'g:i A', 'h:iA', 'g:iA'];
 /** Day records HR can make. 'out' days leave the calculation; 'absent' counts as not attended. */
 const ATT_DAY_KINDS = ['Fieldwork' => 'out', 'Official travel' => 'out', 'Training' => 'out', 'Approved absence' => 'out', 'Device problem, worked' => 'credit', 'Absent' => 'absent'];
-const ATT_DEFAULTS = ['target' => '80', 'pairing' => 'first_last', 'repeat_minutes' => '2', 'leave_treatment' => 'out', 'week_start' => '1', 'date_format' => 'd/m/Y', 'encoding' => 'auto', 'timezone' => 'Africa/Kampala', 'send_email' => '1', 'long_hours' => '12', 'policy_confirmed' => ''];
+const ATT_DEFAULTS = ['target' => '80', 'pairing' => 'first_last', 'repeat_minutes' => '2', 'leave_treatment' => 'out', 'week_start' => '1', 'date_format' => 'd/m/Y', 'encoding' => 'auto', 'timezone' => 'Africa/Kampala', 'send_email' => '1', 'long_hours' => '12', 'short_minutes' => '15', 'count_break' => '1', 'policy_confirmed' => ''];
 const ATT_ADVICE = "Dear {name},\n\nYour verified attendance for {period} was {percent}%, below the minimum target of {target}%. Please improve your punctuality, consistent clocking in/out and time management.{facts}\n\nIf any records relate to approved leave, fieldwork or device issues, contact HR for verification. You can also ask for a correction under My Attendance.\n\nThank you for your commitment to improvement.";
 
 /* ======================================================================
@@ -96,7 +96,7 @@ function att_ensure_schema(mysqli $conn): bool
                 created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY idx_att_log_about (about_user_id), KEY idx_att_log_action (action) $end",
             "CREATE TABLE IF NOT EXISTS att_schedules (
                 schedule_id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100) NOT NULL, workdays VARCHAR(20) NOT NULL DEFAULT '1,2,3,4,5', start_time TIME NOT NULL DEFAULT '08:00:00', end_time TIME NOT NULL DEFAULT '17:00:00' COMMENT 'before the start = ends the next day',
-                break_minutes SMALLINT NOT NULL DEFAULT 60, grace_minutes SMALLINT NOT NULL DEFAULT 15, min_minutes SMALLINT NOT NULL DEFAULT 480 COMMENT 'worked time needed for the day to count', is_flexible TINYINT(1) NOT NULL DEFAULT 0, is_default TINYINT(1) NOT NULL DEFAULT 0,
+                break_minutes SMALLINT NOT NULL DEFAULT 60, grace_minutes SMALLINT NOT NULL DEFAULT 15, min_minutes SMALLINT NOT NULL DEFAULT 540 COMMENT 'worked time needed for the day to count', is_flexible TINYINT(1) NOT NULL DEFAULT 0, is_default TINYINT(1) NOT NULL DEFAULT 0,
                 UNIQUE KEY uq_att_schedule_name (name) $end",
             "CREATE TABLE IF NOT EXISTS att_assignments (
                 user_id INT NOT NULL, from_date DATE NOT NULL, schedule_id INT UNSIGNED NOT NULL, PRIMARY KEY (user_id, from_date), CONSTRAINT fk_att_assign_schedule FOREIGN KEY (schedule_id) REFERENCES att_schedules (schedule_id) $end",
@@ -141,7 +141,7 @@ function att_ensure_schema(mysqli $conn): bool
             && !$conn->query("ALTER TABLE att_imports ADD COLUMN removed_by INT NULL AFTER uploaded_at, ADD COLUMN removed_at DATETIME NULL AFTER removed_by, ADD COLUMN removed_reason VARCHAR(500) NOT NULL DEFAULT '' AFTER removed_at")) {
             throw new RuntimeException($conn->error);
         }
-        att_eight_hours($conn);
+        att_full_day($conn);
         return $ready = true;
     } catch (Throwable $e) {
         error_log('[staff-attendance] schema: ' . $e->getMessage());
@@ -150,19 +150,27 @@ function att_ensure_schema(mysqli $conn): bool
 }
 
 /**
- * A full day is 8 worked hours. Once, schedules still on the first proposal of 4 hours move to 8, where the day is
- * long enough for it, and HR confirms the policy again. Same as 2027_01_02_attendance_eight_hours.sql.
+ * A full day is 9 hours with the lunch break, 08:00 to 17:00. Once, schedules still on an earlier proposal move up
+ * where the day is long enough, and HR confirms the policy again: 4 hours to 8 without the break
+ * (2027_01_02_attendance_eight_hours.sql), then 8 to 9 with it (2027_01_03_attendance_nine_hours.sql).
  */
-function att_eight_hours(mysqli $conn): void
+function att_full_day(mysqli $conn): void
 {
-    if ($conn->query("SELECT 1 FROM att_settings WHERE setting_key = 'full_day_minutes'")?->fetch_row()) {
+    $length = 'MOD(TIME_TO_SEC(end_time) - TIME_TO_SEC(start_time) + 86400, 86400) / 60';
+    $done = (int)($conn->query("SELECT setting_value FROM att_settings WHERE setting_key = 'full_day_minutes'")?->fetch_row()[0] ?? 0);
+    if ($done >= 540) {
         return;
     }
-    $conn->query("UPDATE att_schedules SET min_minutes = 480 WHERE min_minutes = 240 AND MOD(TIME_TO_SEC(end_time) - TIME_TO_SEC(start_time) + 86400, 86400) / 60 - break_minutes >= 480");
-    if ($conn->affected_rows > 0) {
+    $changed = 0;
+    if ($done === 0) {
+        $conn->query("UPDATE att_schedules SET min_minutes = 480 WHERE min_minutes = 240 AND $length - break_minutes >= 480");
+        $changed = $conn->affected_rows;
+    }
+    $conn->query("UPDATE att_schedules SET min_minutes = 540 WHERE min_minutes = 480 AND $length >= 540");
+    if ($changed + $conn->affected_rows > 0) {
         $conn->query("UPDATE att_settings SET setting_value = '' WHERE setting_key = 'policy_confirmed'");
     }
-    $conn->query("INSERT IGNORE INTO att_settings (setting_key, setting_value) VALUES ('full_day_minutes', '480')");
+    $conn->query("INSERT INTO att_settings (setting_key, setting_value) VALUES ('full_day_minutes', '540') ON DUPLICATE KEY UPDATE setting_value = '540'");
 }
 
 /** @return array<string,string> */
@@ -193,10 +201,12 @@ function att_save_settings(mysqli $conn, int $uid, array $post): array
         'pairing' => ($post['pairing'] ?? '') === 'pairs' ? 'pairs' : 'first_last',
         'repeat_minutes' => (string)max(0, min(60, (int)($post['repeat_minutes'] ?? 2))),
         'leave_treatment' => ($post['leave_treatment'] ?? '') === 'credit' ? 'credit' : 'out',
+        'count_break' => ($post['count_break'] ?? $old['count_break']) === '0' ? '0' : '1',
         'week_start' => ($post['week_start'] ?? '') === '7' ? '7' : '1',
         'timezone' => in_array($tz, DateTimeZone::listIdentifiers(), true) ? $tz : $old['timezone'],
         'send_email' => empty($post['send_email']) ? '0' : '1',
         'long_hours' => (string)max(0, min(24, (int)($post['long_hours'] ?? $old['long_hours']))),
+        'short_minutes' => (string)max(0, min(60, (int)($post['short_minutes'] ?? $old['short_minutes']))),
     ];
     $changed = array_diff_assoc($new, array_intersect_key($old, $new));
     $new['policy_confirmed'] = !empty($post['confirm']) ? date('Y-m-d H:i') . ' by ' . att_name($conn, $uid) : ($changed ? '' : $old['policy_confirmed']);
@@ -1001,8 +1011,13 @@ function att_compute(mysqli $conn, array $staff, string $from, string $to, ?stri
             $s = $schedule($date);
             $pair = att_pair($byDay[$date] ?? [], $set['pairing'], (int)$set['repeat_minutes']);
             $minutes = intdiv($pair['seconds'], 60);
-            // The break is taken off a single long stretch; separate pairs already leave it out.
-            $minutes -= $pair['pairs'] === 1 && $minutes > 2 * (int)$s['break_minutes'] && $minutes > 300 ? (int)$s['break_minutes'] : 0;
+            $lunch = $set['count_break'] === '1';
+            if ($lunch && $pair['pairs'] > 1 && $pair['in'] && $pair['out']) {
+                // Clocked out for the break: it is part of the day, up to its length.
+                $minutes = min(intdiv((int)strtotime($pair['out']) - (int)strtotime($pair['in']), 60), $minutes + (int)$s['break_minutes']);
+            }
+            // Otherwise it is taken off a single long stretch; separate pairs already leave it out.
+            $minutes -= !$lunch && $pair['pairs'] === 1 && $minutes > 2 * (int)$s['break_minutes'] && $minutes > 300 ? (int)$s['break_minutes'] : 0;
             $day = ['in' => $pair['in'], 'out' => $pair['out'], 'minutes' => $minutes, 'problem' => $pair['problem'], 'repeated' => $pair['repeated'], 'late' => false, 'early' => false, 'state' => '', 'note' => '', 'punches' => $byDay[$date] ?? []];
             $day['likely_out'] = $pair['likely_out'] ?? null;
             $day['long'] = (int)$set['long_hours'] > 0 && $minutes >= 60 * (int)$set['long_hours'];
@@ -1016,7 +1031,9 @@ function att_compute(mysqli $conn, array $staff, string $from, string $to, ?stri
                 $off = $l['start_date'] <= $date && $l['end_date'] >= $date ? $l : $off;
             }
             $half = $off && (int)$off['half_day'] === 1;
-            $need = intdiv((int)$s['min_minutes'], $half ? 2 : 1);
+            $need = (int)$s['min_minutes'];
+            // Half a day has no lunch break in it: 4 hours, not 4 and a half.
+            $need = $half ? intdiv($need - ($lunch && $need > 300 ? (int)$s['break_minutes'] : 0), 2) : $need;
             $treat = $record ? ATT_DAY_KINDS[$record['kind']] ?? '' : '';
             $ended = $person['left'] && $date > $person['left'];
             if ($ended && $works && !isset($holidays[$date]) && ($pair['in'] || $pair['out'])) {
@@ -1054,8 +1071,9 @@ function att_compute(mysqli $conn, array $staff, string $from, string $to, ?stri
                     $day['state'] = 'unresolved';
                     $total['missing']++;
                 } else {
-                    $day['state'] = $minutes >= $need ? 'credited' : 'short';
-                    $day['note'] = $minutes < $need ? att_hours($need - $minutes) . ' less than the ' . att_hours($need) . ' needed' : '';
+                    // A few minutes less still counts. Extra hours start at the full day all the same.
+                    $day['state'] = $minutes >= $need - (int)$set['short_minutes'] ? 'credited' : 'short';
+                    $day['note'] = $minutes < $need ? att_hours($need - $minutes) . ' less than the ' . att_hours($need) . ' needed' . ($day['state'] === 'credited' ? ', within the ' . (int)$set['short_minutes'] . ' minutes allowed' : '') : '';
                 }
                 if (isset($asked[$id][$date]) && in_array($day['state'], ['credited', 'short', 'absent'], true)) {
                     $day['state'] = 'unresolved';

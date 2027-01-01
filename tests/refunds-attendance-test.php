@@ -454,7 +454,7 @@ as_user(6);
 $june = static fn(int $u, string $a = '2026-06-01', string $b = '2026-06-30'): array => att_compute($conn, att_staff($conn, [$u]), $a, $b, '2026-07-05')[$u];
 $w = $june(5, '2026-06-01', '2026-06-07');
 check($w['total']['scheduled'] === 5 && $w['total']['credited'] === 4 && $w['total']['unresolved'] === 1 && $w['total']['state'] === 'Provisional', 'a day without punches is to be checked, not an absence', $w['total']);
-check($w['days']['2026-06-01']['repeated'] === 1 && $w['days']['2026-06-01']['minutes'] === 480, 'a repeated punch is ignored and the break taken off', $w['days']['2026-06-01']);
+check($w['days']['2026-06-01']['repeated'] === 1 && $w['days']['2026-06-01']['minutes'] === 540, 'a repeated punch is ignored and the lunch break is part of the day', $w['days']['2026-06-01']);
 $w = $june(7, '2026-06-01', '2026-06-07');
 check($w['days']['2026-06-03']['state'] === 'unresolved' && $w['days']['2026-06-03']['out'] === null && $w['total']['missing'] === 1, 'a missing clock out is flagged and not invented');
 check($w['total']['late'] === 3 && $w['days']['2026-06-01']['early'] === true, 'late and early', $w['total']);
@@ -472,26 +472,55 @@ check($w['excused'] === 2 && $w['eligible'] === 3, 'approved leave is left out',
 $d = $june(7, '2026-06-01', '2026-06-07')['days'];
 check($w['leave'] === 2 && $d['2026-06-04']['leave'] !== '' && $d['2026-06-03']['leave'] === '', 'and shown as leave, by its name', $d['2026-06-04']);
 $full = (int)one('SELECT min_minutes FROM att_schedules WHERE is_default = 1');
-check($full === 480 && $june(5)['days']['2026-06-01']['state'] === 'credited' && $june(5)['days']['2026-06-01']['over'] === 0, '8 hours is a full day, without extra hours', $full);
-$conn->query('UPDATE att_schedules SET min_minutes = 481 WHERE is_default = 1');
+check($full === 540 && $june(5)['days']['2026-06-01']['state'] === 'credited' && $june(5)['days']['2026-06-01']['over'] === 0, '08:00 to 17:00 is a full day of 9 hours, without extra hours', $full);
+$conn->query('UPDATE att_schedules SET min_minutes = 555 WHERE is_default = 1');
 $d = $june(5)['days']['2026-06-01'];
-check($d['state'] === 'short' && $d['note'] === '0h 01m less than the 8h 01m needed', 'one minute less is too short, and says so', $d);
-$conn->query('UPDATE att_schedules SET min_minutes = 400 WHERE is_default = 1');
+check($d['state'] === 'credited' && $d['over'] === 0 && $d['note'] === '0h 15m less than the 9h 15m needed, within the 15 minutes allowed', '15 minutes less still counts, and says so', $d);
+$conn->query('UPDATE att_schedules SET min_minutes = 556 WHERE is_default = 1');
+$d = $june(5)['days']['2026-06-01'];
+check($d['state'] === 'short' && $d['note'] === '0h 16m less than the 9h 16m needed', '16 minutes less is too short', $d);
+$conn->query('UPDATE att_schedules SET min_minutes = 460 WHERE is_default = 1');
 $w = $june(5, '2026-06-01', '2026-06-01');
 check($w['days']['2026-06-01']['over'] === 80 && $w['total']['over'] === 80 && $w['total']['credited'] === 1, 'time above the full day is extra hours', $w['total']);
 $conn->query('UPDATE att_schedules SET min_minutes = 240 WHERE is_default = 1');
-att_eight_hours($conn);
+att_full_day($conn);
 check((int)one('SELECT min_minutes FROM att_schedules WHERE is_default = 1') === 240, 'a later choice of HR is not overwritten');
 $conn->query("DELETE FROM att_settings WHERE setting_key = 'full_day_minutes'");
 $conn->query("INSERT INTO att_schedules (name, start_time, end_time, break_minutes, min_minutes) VALUES ('Mornings', '08:00', '12:00', 0, 240)");
-$sql = (string)file_get_contents(__DIR__ . '/../database/migrations/2027_01_02_attendance_eight_hours.sql');
+$sql = (string)file_get_contents(__DIR__ . '/../database/migrations/2027_01_02_attendance_eight_hours.sql') . (string)file_get_contents(__DIR__ . '/../database/migrations/2027_01_03_attendance_nine_hours.sql');
 foreach ([1, 2] as $run) {
     $conn->multi_query($sql);
     while ($conn->more_results() && $conn->next_result()) {
     }
 }
-check($conn->error === '' && (int)one('SELECT min_minutes FROM att_schedules WHERE is_default = 1') === 480 && (int)one("SELECT min_minutes FROM att_schedules WHERE name = 'Mornings'") === 240, 'the migration moves 4 hours to 8, but not for a short working day', $conn->error);
+check($conn->error === '' && (int)one('SELECT min_minutes FROM att_schedules WHERE is_default = 1') === 540 && (int)one("SELECT min_minutes FROM att_schedules WHERE name = 'Mornings'") === 240, 'the migrations move 4 hours to 9, but not for a short working day', $conn->error);
 $conn->query("DELETE FROM att_schedules WHERE name = 'Mornings'");
+foreach ([[0, 240], [480, 480]] as [$mark, $from]) {
+    $conn->query("UPDATE att_schedules SET min_minutes = $from WHERE is_default = 1");
+    $conn->query($mark ? "UPDATE att_settings SET setting_value = '480' WHERE setting_key = 'full_day_minutes'" : "DELETE FROM att_settings WHERE setting_key = 'full_day_minutes'");
+    att_full_day($conn);
+    check((int)one('SELECT min_minutes FROM att_schedules WHERE is_default = 1') === 540, "the page moves $from minutes to 9 hours by itself");
+}
+hr_exec($conn, "INSERT INTO hr_leave_requests (user_id, type_id, start_date, end_date, days, half_day, status) VALUES (5, 1, '2026-06-02', '2026-06-02', 0.5, 1, 'Approved')");
+$conn->query("UPDATE att_events SET event_at = '2026-06-02 12:00:00' WHERE device_user = '1001' AND event_at = '2026-06-02 17:00:00'");
+$d = $june(5)['days']['2026-06-02'];
+check($d['state'] === 'credited' && $d['minutes'] === 240 && $d['over'] === 0, 'half a day on leave needs 4 hours', $d);
+$conn->query("UPDATE att_events SET event_at = '2026-06-02 17:00:00' WHERE device_user = '1001' AND event_at = '2026-06-02 12:00:00'");
+$conn->query("DELETE FROM hr_leave_requests WHERE user_id = 5 AND half_day = 1 AND start_date = '2026-06-02'");
+$keep = att_settings($conn);
+att_save_settings($conn, 6, ['count_break' => '0'] + $keep);
+$d = $june(5)['days']['2026-06-01'];
+check($d['minutes'] === 480 && $d['state'] === 'short', 'the lunch break can be taken off instead', $d);
+foreach (['0' => 480, '1' => 540] as $count => $minutes) {
+    att_save_settings($conn, 6, ['count_break' => (string)$count, 'pairing' => 'pairs'] + $keep);
+    foreach (['12:30' => 'out', '13:30' => 'in'] as $at => $type) {
+        $conn->query("INSERT IGNORE INTO att_events (device_user, event_at, event_type, event_key) VALUES ('1001', '2026-06-01 $at:00', '$type', SHA2('lunch$at', 256))");
+    }
+    $d = $june(5)['days']['2026-06-01'];
+    check($d['minutes'] === $minutes, "clocking out for lunch, break " . ($count ? 'counted' : 'not counted'), $d);
+}
+$conn->query("DELETE FROM att_events WHERE event_key IN (SHA2('lunch12:30', 256), SHA2('lunch13:30', 256))");
+att_save_settings($conn, 6, $keep);
 // Staff 7 works 6.5 hours a day. The checks below are about corrections and messages, so that is enough here.
 $conn->query('UPDATE att_schedules SET min_minutes = 240 WHERE is_default = 1');
 hr_exec($conn, "INSERT INTO hr_leave_holidays (holiday_date, name) VALUES ('2026-06-09', 'Heroes Day')");
