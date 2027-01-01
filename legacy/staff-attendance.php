@@ -227,7 +227,9 @@ if ($person !== $uid && !att_can_view($conn, $uid, $person)) {
     exit;
 }
 $kind = ($_GET['period'] ?? ($view === 'team' ? 'week' : 'month')) === 'month' ? 'month' : 'week';
-$date = att_date($_GET['date'] ?? '') ?? date('Y-m-d');
+// Without a chosen date the list opens on the latest clock records, which are often older than this week.
+$asked = att_date($_GET['date'] ?? '');
+$date = $asked ?? att_last_day($conn, $view === 'team' ? $scope : [$person]) ?? date('Y-m-d');
 $period = att_period($conn, $kind, $date);
 $previous = date('Y-m-d', (int)strtotime($period['start'] . ' -1 day'));
 $next = date('Y-m-d', (int)strtotime($period['end'] . ' +1 day'));
@@ -241,6 +243,8 @@ $periodNav = static function (string $base) use ($kind, $period, $previous, $nex
     return '<div class="att-nav"><div class="att-step-nav"><a href="' . $link($kind, $previous) . '" aria-label="Earlier ' . $kind . '" title="Earlier"><i class="fas fa-chevron-left" aria-hidden="true"></i></a><strong>' . $e($period['label']) . '</strong><a href="' . $link($kind, $next) . '" aria-label="Later ' . $kind . '" title="Later"><i class="fas fa-chevron-right" aria-hidden="true"></i></a></div>'
         . '<div class="att-seg" role="group" aria-label="Period">' . $pick('week', 'Week') . $pick('month', 'Month') . '</div></div>';
 };
+
+$latest = !$asked && $period['end'] < date('Y-m-d') ? '<p class="cell-muted" style="margin:0 0 18px">These are the latest clock records. <a style="text-decoration:underline;font-weight:600" href="staff-attendance?view=' . $view . ($person !== $uid ? '&amp;user=' . $person : '') . '&amp;period=' . $kind . '&amp;date=' . date('Y-m-d') . '">Go to this ' . $kind . '</a></p>' : '';
 
 /** Numbered steps. Each is [title, text, done | now | warn | wait]. */
 $steps = static function (array $items) use ($e): string {
@@ -381,9 +385,9 @@ include 'includes/header.php';
     </div>
     <div class="page-stack" data-tab-group="attendance">
     <div class="card" data-tab-name="Days"><div class="card-body">
-        <div class="att-card-nav"><?= $periodNav('staff-attendance?view=my' . ($own ? '' : '&user=' . $person)) ?></div>
+        <div class="att-card-nav"><?= $periodNav('staff-attendance?view=my' . ($own ? '' : '&user=' . $person)) ?></div><?= $latest ?>
         <div class="table-responsive"><table class="table table-stack" data-page-size="50"><thead><tr><th>Day</th><th>In</th><th>Out</th><th class="att-num">Hours</th><th>Result</th><th>Notes</th></tr></thead><tbody>
-        <?php foreach ($mine['days'] as $d => $x): if ((in_array($x['state'], ['off', 'outside'], true) && !$x['in']) || $d > date('Y-m-d')) { continue; } ?>
+        <?php foreach (array_reverse($mine['days'], true) as $d => $x): if ((in_array($x['state'], ['off', 'outside'], true) && !$x['in']) || $d > date('Y-m-d')) { continue; } ?>
             <tr><td data-label="Day"><?= $e(date('D j M', (int)strtotime($d))) ?></td><td data-label="In"><?= $e($clock($x['in'], $d)) ?><?= $x['late'] ? ' <span class="badge badge-warning">Late</span>' : '' ?></td><td data-label="Out"><?= $e($clock($x['out'], $d)) ?><?= $x['early'] ? ' <span class="badge badge-warning">Early</span>' : '' ?></td><td data-label="Hours" class="att-num"><?= $x['minutes'] ? $e(att_hours($x['minutes'])) : '-' ?></td>
             <td data-label="Result"><span class="badge <?= $tone[$x['state']] ?? 'badge-secondary' ?>"><?= $e($words[$x['state']]) ?></span></td><td data-label="Notes"><?= $e(implode('. ', array_filter([$x['problem'], $x['note'], $x['repeated'] ? $x['repeated'] . ' repeated punches ignored' : '']))) ?: '-' ?>
             <?php if ($canManage && !$own && $x['punches']): ?><details><summary>Punches</summary><?php foreach ($x['punches'] as $p): ?><form method="POST" action="staff-attendance" style="margin:6px 0"><?= $hidden('correct', ['user_id' => $person, 'work_date' => $d, 'kind' => 'remove', 'event_id' => $p['id']]) ?><?= $e(date('j M H:i:s', (int)strtotime($p['at'])) . ' ' . ($p['type'] ?: 'no type') . ($p['device'] !== '' ? ', ' . $p['device'] : '')) ?> <input class="form-control" name="reason" required maxlength="500" aria-label="Why is this punch wrong?" placeholder="Why is this punch wrong?"> <button class="btn btn-soft btn-sm" data-confirm="Leave this punch out? The record stays in the audit log."><i class="fas fa-ban" aria-hidden="true"></i> Leave out</button></form><?php endforeach; ?></details><?php endif; ?></td></tr>
@@ -431,7 +435,7 @@ include 'includes/header.php';
     $tickable = $canManage && $over ? array_intersect_key($open, $clocked) : [];
     ?>
     <div class="card"><div class="card-header att-head"><h3><?= $canManage ? 'Verify and release' : 'Status of this period' ?></h3><span class="badge <?= $status[1] ?>"><?= $e($status[0]) ?></span></div><div class="card-body">
-        <div class="att-card-nav"><?= $periodNav($base) ?></div>
+        <div class="att-card-nav"><?= $periodNav($base) ?></div><?= $latest ?>
         <?= $steps([
             ['Check the records', !$over ? 'Open until ' . $day($period['end']) . ($openDays ? '. ' . $openText . ' so far' : '') : ($openDays ? $openText : 'Nothing left to check'), !$over ? 'now' : ($openDays ? ($now ? 'warn' : 'now') : 'done')],
             ['Verify the figures', $now ? ($stale ? 'Records changed since version ' . $now['version'] : 'Version ' . $now['version'] . ' by ' . $now['verifier'] . ', ' . $day($now['verified_at'])) : 'HR saves the figures as a report', $now && !$stale ? 'done' : ($stale ? 'warn' : ($over && !$openDays ? 'now' : 'wait'))],

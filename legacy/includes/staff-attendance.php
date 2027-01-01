@@ -1021,6 +1021,19 @@ function att_hours(int $minutes): string
  | Periods and verified reports
  * ==================================================================== */
 
+/** The day of the latest punch of these staff (null: everybody), or null when there is none. Numbers of others do not count. */
+function att_last_day(mysqli $conn, ?array $users): ?string
+{
+    if ($users === []) {
+        return null;
+    }
+    $who = $users === null ? '> 0' : 'IN (' . implode(',', array_map('intval', $users)) . ')';
+    $last = hr_row($conn, "SELECT GREATEST(COALESCE((SELECT MAX(e.event_at) FROM att_events e JOIN att_people p ON p.device_user = e.device_user WHERE e.voided_at IS NULL AND p.user_id $who), '1970-01-01'),
+        COALESCE((SELECT MAX(c.event_at) FROM att_events c WHERE c.voided_at IS NULL AND c.user_id $who), '1970-01-01')) AS at");
+    $day = substr((string)($last['at'] ?? ''), 0, 10);
+    return $day > '1970-01-01' ? min($day, date('Y-m-d')) : null;
+}
+
 /** The week or month a date falls in. @return array{type:string,start:string,end:string,label:string} */
 function att_period(mysqli $conn, string $type, string $date): array
 {

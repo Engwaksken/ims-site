@@ -50,7 +50,7 @@ To take a file back:
 
 ## HR: each week or month
 1. Corrections: accept or refuse what staff asked. Someone else in HR decides your own.
-2. All staff: settle the days to check.
+2. All staff opens on the latest week with clock records. Settle the days to check.
 3. Verify the period. This saves a version that does not change.
 4. Release it. Staff strictly below the target get one message. People with days still to check get none.
 5. If a record changes later, verify a new version and say why, then release it. Earlier messages are corrected or withdrawn.
