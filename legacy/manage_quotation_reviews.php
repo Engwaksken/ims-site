@@ -3,6 +3,7 @@ ob_start();
 
 $page_title = 'Quotation Reviews';
 require_once 'includes/header.php';
+require_once __DIR__ . '/includes/finance-approvals.php';
 require_once 'includes/mail-function.php';
 
 check_role(['Administrator', 'Operations/Admin', 'Accountant', 'Procurement Officer', 'Programs Lead', 'Program Manager', 'Program Officer', 'Staff']);
@@ -188,6 +189,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($quotation_id <= 0) {
             $_SESSION['error'] = 'Invalid quotation selected.';
+            redirect_reviews($rfq_id);
+        }
+
+        // An award commits money: it must fit what the Executive Director authorised.
+        $order = hr_row($conn, 'SELECT amount FROM quotations WHERE quotation_id = ? AND rfq_id = ?', 'ii', [$quotation_id, $rfq_id]);
+        $fapProblem = fap_purchase_guard($conn, (int)$rfq['procurement_id'], (string)($order['amount'] ?? '0'), (int)($_SESSION['user_id'] ?? 0));
+        if ($fapProblem !== '') {
+            $_SESSION['error'] = $fapProblem;
             redirect_reviews($rfq_id);
         }
 

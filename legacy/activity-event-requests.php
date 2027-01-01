@@ -150,7 +150,7 @@ $openDecide = $myStage !== null && isset($_GET['decide']);
 $stats = aer_stats($conn, $uid, $seeAll);
 $fxRate = ims_usd_ugx_rate($conn);
 
-$statusBadge = static fn(string $s): string => '<span class="badge ' . (AER_STATUS_BADGES[$s] ?? 'badge-secondary') . '">' . htmlspecialchars(match ($s) {
+$statusBadge = static fn(string $s, int $flow = 2): string => $s === 'Approved' && $flow >= 3 ? '<span class="badge badge-success">Authorised by ED</span>' : '<span class="badge ' . (AER_STATUS_BADGES[$s] ?? 'badge-secondary') . '">' . htmlspecialchars(match ($s) {
     'Supervisor Review' => 'In review', 'Verification' => 'Awaiting verification', 'Finance Review' => 'Awaiting authorisation', 'Director Approval' => 'Awaiting approval', default => $s,
 }) . '</span>';
 $fmtDate = static fn($v): string => $v ? date('j M Y', (int)strtotime((string)$v)) : '';
@@ -313,12 +313,16 @@ include 'includes/header.php';
     }
     $tabs = ['details' => ['Details', 'fa-circle-info', 0], 'concept' => ['Concept', 'fa-lightbulb', 0],
         'budget' => ['Budget', 'fa-coins', count($parts['items'])], 'signatures' => ['Signatures & history', 'fa-signature', count($reviews)]];
+    $canDiscuss = fap_can_discuss($conn, 'concept', $id, $uid);
+    if ($canDiscuss) {
+        $tabs['discussion'] = ['Internal Discussion', 'fa-lock', 0];
+    }
 ?>
     <section class="card">
         <div class="card-body">
             <div class="aer-head">
                 <div>
-                    <div class="cell-muted"><?= $e($r['reference_code']) ?> | <?= $e($r['event_type']) ?> | <?= $statusBadge($status) ?></div>
+                    <div class="cell-muted"><?= $e($r['reference_code']) ?> | <?= $e($r['event_type']) ?> | <?= $statusBadge($status, (int)$r['flow']) ?></div>
                     <h2><?= $e($r['title']) ?></h2>
                     <div class="cell-muted"><strong><?= $e($money($r['requested_amount'], $cur)) ?></strong><?= $usdHint($r['requested_amount'], $cur) !== '' ? ' (' . $e($usdHint($r['requested_amount'], $cur)) . ')' : '' ?> | <?= $e($dates) ?> | <?= $e($r['requester'] ?? 'Staff') ?></div>
                 </div>
@@ -429,6 +433,10 @@ include 'includes/header.php';
                 <li><i class="fas fa-paper-plane" aria-hidden="true"></i><div><strong><?= $e($r['requester'] ?? 'Staff') ?></strong> | submitted and signed <span class="cell-muted"> | <?= $e($fmtTime($r['created_at'])) ?></span></div></li>
             </ol>
         </div>
+
+        <?php if ($canDiscuss): require_once __DIR__ . '/includes/finance-discussion.php'; ?>
+        <div class="aer-panel" role="tabpanel" id="aerPanel-discussion" aria-labelledby="aerTab-discussion" hidden><?= fap_discussion_html($conn, 'concept', $id, $uid, "activity-event-requests?id=$id") ?></div>
+        <?php endif; ?>
     </div>
 
     <?php if ($myStage): ?>
@@ -558,7 +566,7 @@ include 'includes/header.php';
                                 </td>
                                 <td data-label="Amount" style="text-align:right;white-space:nowrap"><strong><?= $e($money($row['requested_amount'], (string)$row['currency'])) ?></strong>
                                     <?php if ($usdHint($row['requested_amount'], (string)$row['currency']) !== ''): ?><div class="cell-muted"><?= $e($usdHint($row['requested_amount'], (string)$row['currency'])) ?></div><?php endif; ?></td>
-                                <td data-label="Status"><?= $statusBadge((string)$row['status']) ?></td>
+                                <td data-label="Status"><?= $statusBadge((string)$row['status'], (int)$row['flow']) ?></td>
                                 <td data-label="Progress"><?= $tracker($row) ?></td>
                                 <td data-label="Actions">
                                     <div class="aer-row-actions">
@@ -608,9 +616,10 @@ if (!$r || $canResubmit):
         $items = [['name' => '', 'quantity' => '1', 'unit_cost' => '']];
     }
     $people = pva_approvers($conn, $uid);
-    $personOptions = static function (int $selected) use ($people, $e): string {
+    $personOptions = static function (int $selected, ?array $list = null) use ($people, $e): string {
         $html = '<option value="">Choose a person...</option>';
-        foreach ($people as $p) {
+        foreach ($list ?? $people as $p) {
+            $p += ['role' => '', 'department' => ''];
             $meta = trim($p['role'] . ($p['department'] !== '' ? ', ' . $p['department'] : ''));
             $html .= '<option value="' . (int)$p['user_id'] . '"' . ($selected === (int)$p['user_id'] ? ' selected' : '') . '>'
                 . $e($p['full_name']) . ($meta !== '' ? ' (' . $e($meta) . ')' : '') . '</option>';
@@ -783,18 +792,18 @@ if (!$r || $canResubmit):
                         </div>
                         <div class="form-group">
                             <label for="aerVerifier" class="required">2. Verifier</label>
-                            <select id="aerVerifier" name="verifier_id" class="form-control" required><?= $personOptions((int)($src['verifier_id'] ?? 0)) ?></select>
-                            <p class="form-hint">Verifies the details and figures after the review.</p>
+                            <select id="aerVerifier" name="verifier_id" class="form-control" required><?= $personOptions((int)($src['verifier_id'] ?? 0), fap_stage_people($conn, 'Accountant', $uid)) ?></select>
+                            <p class="form-hint">An Accountant checks the details and figures after the review.</p>
                         </div>
                         <div class="form-group">
                             <label for="aerApprover" class="required">3. Approver</label>
-                            <select id="aerApprover" name="approver_id" class="form-control" required><?= $personOptions((int)($src['approver_id'] ?? 0)) ?></select>
-                            <p class="form-hint">Approves the concept note; the activity budget line is checked here.</p>
+                            <select id="aerApprover" name="approver_id" class="form-control" required><?= $personOptions((int)($src['approver_id'] ?? 0), fap_stage_people($conn, 'Head', $uid)) ?></select>
+                            <p class="form-hint">The Head of Finance approves; the activity budget line is checked here.</p>
                         </div>
                         <div class="form-group">
                             <label for="aerAuthoriser" class="required">4. Authoriser</label>
-                            <select id="aerAuthoriser" name="authoriser_id" class="form-control" required><?= $personOptions((int)($src['authoriser_id'] ?? 0)) ?></select>
-                            <p class="form-hint">Gives the final authorisation; Procurement then gets the PDF.</p>
+                            <select id="aerAuthoriser" name="authoriser_id" class="form-control" required><?= $personOptions((int)($src['authoriser_id'] ?? 0), fap_stage_people($conn, 'Executive', $uid)) ?></select>
+                            <p class="form-hint">The Executive Director gives the final authorisation; Procurement then gets the PDF.</p>
                         </div>
                         <div class="form-group is-wide">
                             <?= $signBox('Prepared by: ' . (string)($_SESSION['full_name'] ?? '')) ?>

@@ -23,6 +23,10 @@ function ims_notification_link(?string $type, int $id): ?array
         'hr_policy'       => ['my-hr', 'Open My HR Docs'],
         'hr_reminder'     => ['my-hr', 'Open My HR Docs'],
         'job_application' => ['recruitment', 'Open recruitment'],
+        'attendance'      => ['staff-attendance', 'Open my attendance'],
+        'attendance_advice' => ['staff-attendance', 'Open my attendance'],
+        'attendance_correction' => ['staff-attendance?view=corrections', 'Open corrections'],
+        'attendance_import' => ['staff-attendance?view=import', 'Open imports'],
         'file_watch'      => ['settings?tab=security', 'Review the files'],
         'account_deletion' => ['settings?tab=privacy', 'Open deletion requests'],
     ];
@@ -55,6 +59,12 @@ function ims_notification_link(?string $type, int $id): ?array
         'performance_appraisal'  => ['view-appraisal?id=', 'Open appraisal'],
     ];
     $type = trim((string)$type);
+
+    // Refunds, purchases and concept notes in finance approval; "_talk" opens the internal discussion.
+    if ($id > 0 && preg_match('/^fin_(refund|purchase|concept)(_talk)?$/', $type, $m)) {
+        $page = ['refund' => 'staff-refunds?id=', 'purchase' => 'finance-approvals?type=purchase&id=', 'concept' => 'activity-event-requests?id='][$m[1]];
+        return [$page . $id . (isset($m[2]) ? '#discussion' : ''), isset($m[2]) ? 'Open discussion' : 'Open request'];
+    }
 
     if (isset($plain[$type])) {
         return $plain[$type];

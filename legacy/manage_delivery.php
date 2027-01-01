@@ -3,6 +3,7 @@ ob_start();
 
 $page_title = 'Manage Delivery';
 require_once 'includes/header.php';
+require_once __DIR__ . '/includes/finance-approvals.php';
 
 check_role(['Administrator', 'Operations/Admin', 'Accountant','Procurement Officer']);
 
@@ -60,6 +61,14 @@ $currentUserId = (int)($user['user_id'] ?? ($_SESSION['user_id'] ?? 0));
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = trim((string)($_POST['action'] ?? ''));
+
+    if (in_array($action, ['record_delivery', 'verify_delivery'], true)) {
+        $fapProblem = fap_purchase_guard($conn, (int)$po['procurement_id'], (string)($po['total_amount'] ?? '0'), (int)($_SESSION['user_id'] ?? 0));
+        if ($fapProblem !== '') {
+            $_SESSION['error'] = $fapProblem;
+            redirect_delivery($po_id);
+        }
+    }
 
     if ($action === 'record_delivery') {
         $delivery_date = trim((string)($_POST['delivery_date'] ?? ''));

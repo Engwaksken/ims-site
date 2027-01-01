@@ -262,7 +262,7 @@ function aer_notify_procurement(mysqli $conn, int $requestId, int $actorId): int
     }
 
     $title = 'Approved concept note: ' . $r['reference_code'];
-    $message = $r['reference_code'] . ' (' . $r['title'] . ') has been signed and approved by the Director. '
+    $message = $r['reference_code'] . ' (' . $r['title'] . ') has been signed and ' . ((int)($r['flow'] ?? 0) >= 3 ? 'authorised by the Executive Director' : 'approved by the Director') . '. '
         . 'Download the approved concept note (PDF) from Concept Notes to start procurement.';
 
     // PHPMailer attaches files by path: write the PDF to a temp file for this send.
@@ -294,7 +294,7 @@ function aer_notify_procurement(mysqli $conn, int $requestId, int $actorId): int
             continue;
         }
         $body = '<h3>' . aer_pdf_h($title) . '</h3><p>Dear ' . aer_pdf_h((string)$p['full_name']) . ',</p>'
-            . '<p>' . aer_pdf_h($r['reference_code'] . ' (' . $r['title'] . ')') . ' has been signed and approved by the Director.</p>'
+            . '<p>' . aer_pdf_h($r['reference_code'] . ' (' . $r['title'] . ')') . ' has been signed and ' . ((int)($r['flow'] ?? 0) >= 3 ? 'authorised by the Executive Director' : 'approved by the Director') . '.</p>'
             . '<p>Amount: <strong>' . aer_pdf_h(strtoupper((string)$r['currency']) . ' ' . number_format((float)$r['requested_amount'], 2)) . '</strong><br>'
             . 'Requested by: ' . aer_pdf_h((string)($r['requester'] ?? '')) . '</p>'
             . '<p>' . ($attachment ? 'The approved concept note is attached.' : 'The approved concept note could not be attached.')

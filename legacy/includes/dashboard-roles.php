@@ -199,8 +199,35 @@ function dsr_item(mixed $title, string $url, array $meta, mixed $badge, string $
  | Areas
  * ==================================================================== */
 
+function dsr_fin_cards(DsrBoard $d): void
+{
+    if (!$d->has('fin_gates', 'fin_refunds')) {
+        return;
+    }
+    $r = $d->row("SELECT SUM(status = 'Accountant') AS a, SUM(status = 'Head') AS h, SUM(status = 'Executive') AS e FROM fin_gates");
+    $d->card('Accountant Review', DsrBoard::int($r, 'a'), 'fa-calculator', 'bg-amber', 'finance-approvals?view=pipeline&state=Accountant', 'refunds and purchases');
+    $d->card('Finance Approval', DsrBoard::int($r, 'h'), 'fa-stamp', 'bg-blue', 'finance-approvals?view=pipeline&state=Head', 'refunds and purchases');
+    $d->card('ED Authorisation', DsrBoard::int($r, 'e'), 'fa-signature', 'bg-purple', 'finance-approvals?view=pipeline&state=Executive', 'refunds and purchases');
+    $d->card('Refunds to Pay', $d->count("SELECT COUNT(*) AS n FROM fin_refunds WHERE status IN ('Authorized', 'Part Paid')"), 'fa-wallet', 'bg-green', 'finance-approvals?view=pipeline&type=refund&state=unpaid');
+}
+
+/** The latest clock import and what HR or IT still has to do with it. */
+function dsr_attendance_cards(DsrBoard $d, bool $hr): void
+{
+    if (!$d->has('att_imports', 'att_people', 'att_corrections')) {
+        return;
+    }
+    $last = $d->row('SELECT uploaded_at, rows_bad FROM att_imports ORDER BY import_id DESC');
+    $d->card('Last Clock Import', $last ? dsr_date($last['uploaded_at']) : 'Never', 'fa-file-arrow-up', 'bg-blue', 'staff-attendance?view=import', $last && $last['rows_bad'] ? (int)$last['rows_bad'] . ' rows with a problem' : '');
+    $d->card('Clock Numbers to Match', $d->count('SELECT COUNT(*) AS n FROM att_people WHERE user_id IS NULL AND is_ignored = 0'), 'fa-id-badge', 'bg-amber', 'staff-attendance?view=people');
+    if ($hr) {
+        $d->card('Attendance Corrections', $d->count("SELECT COUNT(*) AS n FROM att_corrections WHERE status = 'Pending'"), 'fa-user-clock', 'bg-purple', 'staff-attendance?view=corrections', 'waiting for HR');
+    }
+}
+
 function dsr_finance(DsrBoard $d): void
 {
+    dsr_fin_cards($d);
     $rate = ims_usd_ugx_rate($d->conn);
     $ugx = ims_fx_sql('total_amount', 'currency', "'UGX'", $rate);
     $year = (int)date('Y');
@@ -289,6 +316,7 @@ function dsr_hr(DsrBoard $d): void
         $d->panel('hr-leave', 'Leave: Now and Next 14 Days', 'fa-umbrella-beach', 'leave?view=dashboard', 'Nobody is on leave.', $rows);
     }
 
+    dsr_attendance_cards($d, true);
     $d->card('Profiles to Approve', $hr['pending_approval'], 'fa-id-card', 'bg-purple', 'hr-operations?view=employees&compliance=pending_approval');
     $d->card('Contracts Ending Soon', $hr['contracts_ending'], 'fa-file-signature', 'bg-red', 'hr-operations?view=employees&compliance=contract_ending',
         $hr['contracts_expired'] ? $hr['contracts_expired'] . ' already expired' : 'Within ' . HR_CONTRACT_NOTICE_DAYS . ' days');
@@ -360,6 +388,7 @@ function dsr_operations(DsrBoard $d): void
 
 function dsr_it(DsrBoard $d): void
 {
+    dsr_attendance_cards($d, false);
     if ($d->has('it_support_tickets')) {
         $r = $d->row("SELECT SUM(status IN ('Open', 'In Progress', 'On Hold')) AS queue,
                              SUM(status IN ('Open', 'In Progress', 'On Hold') AND assigned_to = ?) AS mine,
@@ -428,6 +457,7 @@ function dsr_meal(DsrBoard $d): void
 
 function dsr_executive(DsrBoard $d): void
 {
+    dsr_fin_cards($d);
     $d->card('Active Programs', $d->stat('active_programs'), 'fa-sitemap', 'bg-primary', 'programs', 'of ' . $d->stat('total_programs'));
     $d->card('Ongoing Projects', $d->stat('ongoing_projects'), 'fa-project-diagram', 'bg-blue', 'portfolio', 'of ' . $d->stat('total_projects'));
     dsr_participants($d);
@@ -518,6 +548,9 @@ function dsr_personal(DsrBoard $d): void
         $d->panel('my-appointments', 'My Appointments, Next 7 Days', 'fa-calendar-check', 'appointments', 'No appointments in the next 7 days.', $rows);
     }
 
+    if ($d->has('fin_refunds')) {
+        $d->card('My Refunds in Progress', $d->count("SELECT COUNT(*) AS n FROM fin_refunds WHERE requester_id = ? AND status IN ('In Review', 'Returned', 'Authorized', 'Part Paid')", 'i', [$uid]), 'fa-hand-holding-dollar', 'bg-blue', 'staff-refunds');
+    }
     if ($d->has('requisitions')) {
         $d->card('My Petty Cash in Progress', $d->count("SELECT COUNT(*) AS n FROM requisitions WHERE requester_id = ? AND status IN ('Pending Review', 'Pending Approval')", 'i', [$uid]),
             'fa-receipt', 'bg-amber', 'requisitions?view=mine');

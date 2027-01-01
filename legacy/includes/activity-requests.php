@@ -7,6 +7,10 @@ declare(strict_types=1);
 |--------------------------------------------------------------------------
 | Page: legacy/activity-event-requests.php. PDF: includes/activity-request-pdf.php.
 |
+| Flow 3 (from 2027-01-01): flow 2, but the Verifier is the Accountant, the
+| Approver the Head of Finance and the Authoriser the Executive Director, as set
+| in finance-approvals. Nobody, an Administrator included, can sign for them.
+|
 | Flow 2 (from 2026-12-11; activity_event_requests.flow = 2): the preparer
 | chooses four staff members, who sign in turn:
 |
@@ -34,6 +38,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/voucher-approval.php';   // pva_*: staff list, profile signatures, emails
 require_once __DIR__ . '/currency.php';
 require_once __DIR__ . '/budget-lines.php';       // bva_*: budget line figures
+require_once __DIR__ . '/finance-approvals.php';  // fap_*: who is Accountant, Head of Finance and Executive Director
 
 /** Flow 1 (legacy) stages. Use aer_stages($r) / aer_stage($r), never this directly. */
 const AER_STAGES = [
@@ -48,6 +53,12 @@ const AER_STAGES_V2 = [
     'Director Approval' => ['key' => 'Director', 'label' => 'Approval', 'role' => 'Approver', 'col' => 'approver_id', 'next' => 'Finance Review', 'verb' => 'Approve', 'done' => 'Approved'],
     'Finance Review' => ['key' => 'Finance', 'label' => 'Authorisation', 'role' => 'Authoriser', 'col' => 'authoriser_id', 'next' => 'Approved', 'verb' => 'Authorise', 'done' => 'Authorised'],
 ];
+/**
+ * Flow 3 (from 2027-01-01) has the same steps, but the last three belong to a job:
+ * Verifier = Accountant, Approver = Head of Finance, Authoriser = Executive Director.
+ * status => the matching stage in finance-approvals.php.
+ */
+const AER_FINANCE_STAGES = ['Verification' => 'Accountant', 'Director Approval' => 'Head', 'Finance Review' => 'Executive'];
 /** Every status that is waiting for someone's signature, in either flow. */
 const AER_OPEN_STATUSES = ['Supervisor Review', 'Verification', 'Finance Review', 'Director Approval'];
 /** Requests without chosen people (created before 2026-12-02) go to these roles. */
@@ -101,6 +112,14 @@ function aer_ensure_schema(mysqli $conn): bool
             reminder_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, request_id BIGINT UNSIGNED NOT NULL, stage VARCHAR(40) NOT NULL,
             sent_by INT NOT NULL, sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (reminder_id),
             KEY idx_aer_reminder_cooldown (request_id, stage, sent_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+        // The Verifier's step (flow 2 and 3) is not in the lists of the first migration. Nothing is removed from them.
+        foreach ([['activity_event_requests', 'status', 'Verification', " DEFAULT 'Supervisor Review'"], ['activity_event_request_reviews', 'stage', 'Verifier', '']] as [$table, $col, $value, $default]) {
+            $type = (string)($conn->query("SHOW COLUMNS FROM $table LIKE '$col'")->fetch_assoc()['Type'] ?? '');
+            if (str_starts_with($type, 'enum(') && !str_contains($type, "'$value'") && !$conn->query("ALTER TABLE $table MODIFY COLUMN $col " . substr($type, 0, -1) . ",'$value') NOT NULL$default")) {
+                error_log("[activity-requests] could not add $value to $table.$col: " . $conn->error);
+                return $ready = false;
+            }
+        }
         // Procurement no longer reviews (2026-11-21): anything still waiting there goes to Authorisation.
         $conn->query("UPDATE activity_event_requests SET status = 'Finance Review' WHERE status = 'Procurement Review'");
         return $ready = true;
@@ -167,6 +186,14 @@ function aer_my_stage(array $r, int $uid): ?array
         return null;
     }
     $assigned = (int)($r[$stage['col']] ?? 0);
+    if ((int)($r['flow'] ?? 1) >= 3 && isset(AER_FINANCE_STAGES[$r['status']])) {
+        // Nobody signs on behalf of Finance or the Executive Director, administrators included. Someone else
+        // with the same job may stand in, unless they have another part in this request.
+        $conn = db_connect();
+        $others = [(int)$r['reviewer_id'], (int)$r['verifier_id'], (int)$r['approver_id'], (int)$r['authoriser_id']];
+        return isset(fap_stage_people($conn, AER_FINANCE_STAGES[$r['status']], (int)$r['created_by'])[$uid])
+            && ($assigned === $uid || (!in_array($uid, $others, true) && !aer_signed_by($conn, (int)$r['request_id'], $uid))) ? $stage : null;
+    }
     if ($assigned > 0 ? $assigned === $uid : aer_has_role(AER_LEGACY_GROUPS[(string)$r['status']] ?? [])) {
         return $stage;
     }
@@ -179,6 +206,7 @@ function aer_can_view(array $r, int $uid): bool
         (int)$r['created_by'] === $uid
         || in_array($uid, [(int)($r['reviewer_id'] ?? 0), (int)($r['verifier_id'] ?? 0), (int)($r['authoriser_id'] ?? 0), (int)($r['approver_id'] ?? 0)], true)
         || aer_can_see_all()
+        || fap_is_member(db_connect(), $uid)
     );
 }
 
@@ -484,6 +512,11 @@ function aer_read_people(mysqli $conn, int $uid, array $post): array
     if (count(array_unique($people)) !== 4) {
         return [$people, 'The reviewer, verifier, approver and authoriser must be four different people.'];
     }
+    foreach (['verifier_id' => ['Accountant', 'The verifier must be an Accountant.'], 'approver_id' => ['Head', 'The approver must be the Head of Finance.'], 'authoriser_id' => ['Executive', 'The authoriser must be the Executive Director.']] as $col => [$stage, $error]) {
+        if (!isset(fap_stage_people($conn, $stage, $uid)[$people[$col]])) {
+            return [$people, $error];
+        }
+    }
     $allowed = array_column(pva_approvers($conn, $uid), 'user_id');
     foreach ($people as $id) {
         if (!in_array($id, $allowed, true)) {
@@ -582,7 +615,7 @@ function aer_submit(mysqli $conn, int $uid, array $post): array
     $stmt = $conn->prepare("INSERT INTO activity_event_requests (reference_code, title, concept, event_type, entity_type, entity_id, milestone_id,
             deliverable_id, activity_name, start_date, end_date, location, participants, requested_amount, currency, created_by,
             requester_signature, requester_signature_mime, reviewer_id, authoriser_id, approver_id, verifier_id, flow, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 2, 'Supervisor Review')");
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 3, 'Supervisor Review')");
     if (!$stmt) {
         error_log('[activity-requests] insert prepare: ' . $conn->error);
         return ['ok' => false, 'message' => 'The request could not be saved. Ask an administrator to check the activity request migrations.', 'id' => 0];
@@ -628,7 +661,7 @@ function aer_resubmit(mysqli $conn, int $uid, int $id, array $post): array
     }
     $stmt = $conn->prepare("UPDATE activity_event_requests SET title = ?, concept = ?, event_type = ?, start_date = ?, end_date = NULLIF(?, ''),
             location = ?, participants = ?, requested_amount = ?, currency = ?, requester_signature = ?, requester_signature_mime = ?,
-            reviewer_id = ?, authoriser_id = ?, approver_id = ?, verifier_id = ?, flow = 2, status = 'Supervisor Review'
+            reviewer_id = ?, authoriser_id = ?, approver_id = ?, verifier_id = ?, flow = 3, status = 'Supervisor Review'
         WHERE request_id = ? AND created_by = ? AND status = 'Returned'");
     if (!$stmt) {
         return ['ok' => false, 'message' => 'The request could not be saved. Please try again.', 'id' => $id];
@@ -718,14 +751,15 @@ function aer_decide(mysqli $conn, int $uid, int $id, string $decision, string $c
     $note = $comments !== '' ? "\n\nComments: " . $comments : '';
 
     if ($newStatus === 'Approved') {
-        aer_notify($conn, (int)$r['created_by'], 'Concept note approved: ' . $ref,
+        $word = (int)$r['flow'] >= 3 ? 'authorised by the Executive Director' : 'approved';
+        aer_notify($conn, (int)$r['created_by'], 'Concept note ' . $word . ': ' . $ref,
             $actor . ' ' . strtolower($stage['done']) . ' ' . $ref . ' (' . $r['title'] . '), the final signature. Download the approved concept note (PDF) from the request.' . $note, 'success', $id);
         foreach (['reviewer_id', 'verifier_id', 'approver_id', 'authoriser_id'] as $col) {
             if ((int)($r[$col] ?? 0) > 0 && (int)$r[$col] !== $uid) {
                 aer_notify($conn, (int)$r[$col], 'Concept note approved: ' . $ref, $ref . ' (' . $r['title'] . ') that you signed has been ' . strtolower($stage['done']) . ' by ' . $actor . ' and is now fully approved.', 'success', $id);
             }
         }
-        $message = $ref . ' approved. ' . ($r['requester'] ?? 'The requester') . ' has been notified.';
+        $message = $ref . ' ' . $word . '. ' . ($r['requester'] ?? 'The requester') . ' has been notified.';
         try {
             require_once __DIR__ . '/activity-request-pdf.php';
             $mailed = aer_notify_procurement($conn, $id, $uid);

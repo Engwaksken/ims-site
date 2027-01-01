@@ -3,6 +3,7 @@ ob_start();
 
 $page_title = 'Manage Quotations';
 require_once 'includes/header.php';
+require_once __DIR__ . '/includes/finance-approvals.php';
 require_once 'includes/mail-function.php';
 
 check_role(['Administrator', 'Operations/Admin', 'Accountant', 'Procurement Officer']);
@@ -140,6 +141,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($quotation_id <= 0) {
             $_SESSION['error'] = 'Invalid quotation selected.';
+            redirect_quotations($rfq_id);
+        }
+
+        // Ordering commits money: it must fit what the Executive Director authorised, with the orders already made.
+        $order = hr_row($conn, 'SELECT q.amount + COALESCE((SELECT SUM(po.total_amount) FROM purchase_orders po WHERE po.procurement_id = ?), 0) AS total FROM quotations q WHERE q.quotation_id = ? AND q.rfq_id = ?', 'iii', [(int)$rfq['procurement_id'], $quotation_id, $rfq_id]);
+        $fapProblem = fap_purchase_guard($conn, (int)$rfq['procurement_id'], (string)($order['total'] ?? '0'), (int)($_SESSION['user_id'] ?? 0));
+        if ($fapProblem !== '') {
+            $_SESSION['error'] = $fapProblem;
             redirect_quotations($rfq_id);
         }
 

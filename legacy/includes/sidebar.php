@@ -135,6 +135,12 @@ if ($sidebar_uid > 0 && isset($conn) && $conn instanceof mysqli && isset($sideba
     $sidebar_badges['activity-event-requests'] = aer_waiting_count($conn, $sidebar_uid);
 }
 
+if ($sidebar_uid > 0 && isset($conn) && $conn instanceof mysqli && isset($sidebar_menu_pages['finance-approvals'])) {
+    // Refunds and purchases waiting for this user's review, approval or authorisation.
+    require_once __DIR__ . '/finance-approvals.php';
+    $sidebar_badges['finance-approvals'] = fap_ensure_schema($conn) ? count(fap_waiting($conn, $sidebar_uid)) : 0;
+}
+
 // Section names that mean the same thing (lower-case => shown as).
 $sidebar_category_alias = [
     'administration'  => 'Admin',

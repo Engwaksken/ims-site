@@ -4,6 +4,7 @@ ob_start();
 $page_title = 'Manage RFQ';
 require_once 'includes/header.php';
 require_once 'includes/mail-function.php';
+require_once __DIR__ . '/includes/finance-approvals.php';
 
 check_role(['Administrator', 'Operations/Admin', 'Accountant', 'Procurement Officer']);
 
@@ -58,6 +59,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = trim((string)($_POST['action'] ?? ''));
 
     if ($action === 'create_rfq') {
+        $fapProblem = fap_purchase_guard($conn, (int)$procurement_id, null, (int)($_SESSION['user_id'] ?? 0));
+        if ($fapProblem !== '') {
+            $_SESSION['error'] = $fapProblem;
+            header('Location: manage_procurement');
+            exit;
+        }
         $rfq_number = 'RFQ-' . date('Ymd') . '-' . str_pad((string)$procurement_id, 5, '0', STR_PAD_LEFT);
 
         $check = $conn->prepare("SELECT rfq_id FROM rfq WHERE procurement_id = ? LIMIT 1");

@@ -291,6 +291,10 @@ function procurement_import_save(mysqli $conn, array $requests, int $userId): ar
         $itemStmt->close();
     }
 
+    require_once __DIR__ . '/finance-approvals.php';
+    foreach ($created as $c) {
+        fap_purchase_submitted($conn, (int)$c['id'], $userId);
+    }
     require_once __DIR__ . '/procurement-notify.php';
     if (count($created) === 1) {
         prn_submitted($conn, 'purchase_request', $created[0]['id'], $created[0]['title'], $userId, $created[0]['urgency']);

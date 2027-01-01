@@ -1376,6 +1376,15 @@ function pvHandleApproval(mysqli $conn): never
         throw new InvalidArgumentException('Sign (or use your profile signature) to approve this voucher.');
     }
 
+    // An LPO or concept note cannot be paid before the Executive Director has authorised it.
+    if ($decision === 'approve') {
+        require_once __DIR__ . '/finance-approvals.php';
+        $problem = fap_voucher_problem($conn, $id);
+        if ($problem !== '') {
+            throw new InvalidArgumentException($problem);
+        }
+    }
+
     $conn->begin_transaction();
 
     try {

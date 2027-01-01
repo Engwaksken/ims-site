@@ -155,6 +155,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
             $stmt->execute();
         }
         $stmt->close();
+        fap_purchase_submitted($conn, (int)$proc_id, $currentUserId);
         prn_submitted($conn, 'purchase_request', (int)$proc_id, $title, $currentUserId, $urgency);
 
         /* -- Build email body -- */
@@ -310,6 +311,9 @@ foreach ($requests as $req) {
     }
     $request_links[$pid] = ['label' => $link_label, 'icon' => $link_icon];
 }
+
+/* Where each request is in the finance approval (none for requests sent before it existed) */
+$request_gates = fap_ensure_schema($conn) ? array_column(hr_rows($conn, "SELECT subject_id, status FROM fin_gates WHERE subject_type = 'purchase'"), 'status', 'subject_id') : [];
 
 /* Status ? badge class */
 $status_badge = [
@@ -537,7 +541,9 @@ $onAssets = $tab === 'assets';
 
                                 <!-- Status -->
                                 <td>
-                                    <span class="badge <?= $bCls ?>"><?= e($req['status']) ?></span>
+                                    <?php $gate = $request_gates[$pid] ?? null; ?>
+                                    <?php if (in_array($gate, ['Department', 'Accountant', 'Head', 'Executive'], true) || ($gate === 'Authorized' && $req['status'] === 'Approved')): ?><?= fap_badge($gate) ?>
+                                    <?php else: ?><span class="badge <?= $bCls ?>"><?= e($req['status']) ?></span><?php endif; ?>
                                     <?php if ($req['status']==='Rejected' && !empty($req['rejection_reason'])): ?>
                                         <div class="note" style="margin-top:3px;max-width:160px;"><?= e($req['rejection_reason']) ?></div>
                                     <?php endif; ?>
@@ -563,6 +569,11 @@ $onAssets = $tab === 'assets';
                                             </button>
                                         <?php endif; ?>
 
+                                        <!-- Approval steps, history and, for Finance, the internal discussion -->
+                                        <a class="btn btn-sm btn-gray" href="finance-approvals?type=purchase&amp;id=<?= $pid ?>" title="Approval and history">
+                                            <i class="fas fa-route"></i>
+                                        </a>
+
                                         <!-- TOR -->
                                         <a class="btn btn-sm btn-gray" href="manage_tor?procurement_id=<?= $pid ?>">
                                             <i class="fas fa-file-alt"></i>
@@ -580,11 +591,11 @@ $onAssets = $tab === 'assets';
                                         <?php endif; ?>
 
                                         <!-- Approve / Reject -->
-                                        <?php if ($isManager && !$isOwn && in_array($req['status'],['Submitted','Under Review'],true)): ?>
+                                        <?php if ($isManager && !$isOwn && in_array($req['status'],['Submitted','Under Review'],true) && in_array($gate, [null, 'Department'], true)): ?>
                                             <form method="POST" style="display:contents;">
                                                 <input type="hidden" name="action" value="approve_request">
                                                 <input type="hidden" name="procurement_id" value="<?= $pid ?>">
-                                                <button class="btn btn-sm btn-green" title="Approve">
+                                                <button class="btn btn-sm btn-green" title="<?= $gate ? 'Finish the review and send it to Finance' : 'Approve' ?>">
                                                     <i class="fas fa-check-circle"></i>
                                                 </button>
                                             </form>
