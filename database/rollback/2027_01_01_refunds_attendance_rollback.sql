@@ -27,6 +27,7 @@ RENAME TABLE
     att_raw TO rb_20270101_att_raw,
     att_events TO rb_20270101_att_events,
     att_days TO rb_20270101_att_days,
+    att_exits TO rb_20270101_att_exits,
     att_corrections TO rb_20270101_att_corrections,
     att_reports TO rb_20270101_att_reports,
     att_report_rows TO rb_20270101_att_report_rows,
