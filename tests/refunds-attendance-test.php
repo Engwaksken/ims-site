@@ -613,6 +613,26 @@ $v = att_verify($conn, 6, 'week', '2026-07-06', 'File removed');
 check($ok($v) && $ok(att_release($conn, 6, (int)$v['id'])), 'the new version can');
 check($ok(att_remove_import($conn, 6, $B, 'Clean')) && (int)one('SELECT COUNT(*) FROM att_events') === $before + 1, 'nothing else was touched');
 
+echo "Summary\n";
+require_once dirname(__DIR__) . '/legacy/includes/attendance-summary.php';
+as_user(6);
+$juneAll = att_period($conn, 'month', '2026-06-01');
+$sum = ats_summary($conn, null, $juneAll);
+$live = att_live($conn, $juneAll);
+$add = static fn(string $k): int => array_sum(array_map(static fn(array $l): int => (int)$l['total'][$k], $live));
+check($sum['totals']['staff'] === count($live) && $sum['totals']['eligible'] === $add('eligible') && $sum['totals']['credited'] === $add('credited') && $sum['totals']['credited'] + $sum['totals']['unresolved'] + $sum['totals']['missed'] === $sum['totals']['eligible'], 'the summary adds up to the staff list', $sum['totals']);
+check(array_sum(array_map('array_sum', $sum['days'])) === $sum['totals']['eligible'] && array_sum(array_column($sum['departments'], 'eligible')) === $sum['totals']['eligible'] && array_sum($sum['states']) === count($live), 'so do the days, the departments and the pie of staff');
+$trend = $sum['trend'];
+check(count($trend) === 6 && end($trend)['eligible'] === $sum['totals']['eligible'] && end($trend)['credited'] === $sum['totals']['credited'] && $trend[0]['percent'] === null, 'the trend ends with this month, and a month without records has no figure', $trend);
+$own = ats_summary($conn, [5, 7], $juneAll);
+check(array_keys($own['people']) === array_values(array_intersect(array_keys($own['people']), [5, 7])) && $own['totals']['staff'] === 2, 'a supervisor gets only the team');
+check(ats_summary($conn, null, $juneAll, 'Programs')['totals']['staff'] < $sum['totals']['staff'], 'one department');
+$bad = 0;
+foreach ([ats_trend_svg($trend, 80), ats_days_svg($sum['days']), ats_trend_svg(ats_summary($conn, [], $juneAll)['trend'], 80), ats_days_svg([]), evs_pie_svg(ats_pies($sum)['Staff']['slices'])] as $svg) {
+    $bad += @simplexml_load_string($svg) === false || str_contains($svg, 'NAN') || str_contains($svg, 'INF') ? 1 : 0;
+}
+check($bad === 0, 'the graphs are valid, also without data');
+
 echo "Staff who left\n";
 as_user(6);
 $june7 = static fn(): array => att_live($conn, att_period($conn, 'month', '2026-06-01'))[7]['total'] ?? [];

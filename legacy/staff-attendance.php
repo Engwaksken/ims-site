@@ -214,6 +214,7 @@ if (isset($_GET['errors']) && $canImport) {
 
 $views = ['my' => ['My Attendance', 'fa-user-clock']];
 if ($scope === null || $scope) {
+    $views['summary'] = ['Summary', 'fa-chart-pie'];
     $views['team'] = [$scope === null ? 'All staff' : 'My team', 'fa-users'];
 }
 if ($canImport) {
@@ -232,7 +233,7 @@ if ($person !== $uid && !att_can_view($conn, $uid, $person)) {
 $kind = ($_GET['period'] ?? ($view === 'team' ? 'week' : 'month')) === 'month' ? 'month' : 'week';
 // Without a chosen date the list opens on the latest clock records, which are often older than this week.
 $asked = att_date($_GET['date'] ?? '');
-$date = $asked ?? att_last_day($conn, $view === 'team' ? $scope : [$person]) ?? date('Y-m-d');
+$date = $asked ?? att_last_day($conn, in_array($view, ['team', 'summary'], true) ? $scope : [$person]) ?? date('Y-m-d');
 $period = att_period($conn, $kind, $date);
 $previous = date('Y-m-d', (int)strtotime($period['start'] . ' -1 day'));
 $next = date('Y-m-d', (int)strtotime($period['end'] . ' +1 day'));
@@ -286,6 +287,23 @@ if ($view === 'team') {
             array_values(array_map(static fn(array $t): array => [$t['name'], $t['department'], (int)$t['scheduled'], (int)$t['eligible'], (int)$t['credited'], (int)$t['excused'], (int)$t['unresolved'], (int)$t['absent'], (int)$t['short_days'], (int)$t['late'], (int)$t['early'], (int)$t['missing'], round((int)$t['minutes'] / 60, 2), att_percent((int)$t['credited'], (int)$t['eligible']), $t['state']], $team)), 'attendance-' . $kind . '-' . $period['start']);
     }
 }
+$summary = null;
+if ($view === 'summary') {
+    require_once __DIR__ . '/includes/attendance-summary.php';
+    $dept = (string)($_GET['department'] ?? '');
+    $summary = ats_summary($conn, $scope, $period, $dept);
+    $report = att_report_latest($conn, $period);
+    if (isset($_GET['export'])) {
+        [$head, $rows] = ats_table($summary);
+        $title = 'Staff attendance summary, ' . $period['label'];
+        $sub = ($dept !== '' ? $dept . '. ' : ($scope === null ? 'All staff. ' : 'My team. ')) . 'Figures as they are now. Target ' . $set['target'] . '%';
+        if ($_GET['export'] === 'pdf') {
+            require_once __DIR__ . '/includes/performance-export.php';
+            pmx_pdf($title, $sub, $head, array_map(static fn(array $r): array => array_map('strval', $r), $rows), 'attendance-summary-' . $kind . '-' . $period['start'], ats_pdf_intro($summary, (int)$set['target']));
+        }
+        fap_export((string)$_GET['export'], $title, $sub, $head, $rows, 'attendance-summary-' . $kind . '-' . $period['start']);
+    }
+}
 $mine = $view === 'my' ? (att_compute($conn, att_staff($conn, [$person]), $period['start'], $period['end'])[$person] ?? null) : null;
 if ($view === 'my' && $person === $uid) {
     hr_exec($conn, "UPDATE att_advisories SET read_at = NOW() WHERE user_id = ? AND read_at IS NULL", 'i', [$uid]);
@@ -295,6 +313,8 @@ include 'includes/header.php';
 ?>
 <link rel="stylesheet" href="css/hr.css">
 <style>
+<?= $summary ? evs_page_css() : '' ?>
+
 .att-nav{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
 .att-card-nav{margin-bottom:22px}
 .att-step-nav{display:flex;align-items:center;gap:6px}
@@ -350,6 +370,20 @@ body .main-content .att-page table td{vertical-align:middle}
 .att-page input[type=file].form-control{padding:22px 18px;border:2px dashed var(--ink-100,#d1d5db);background:var(--surface-hover,#f9fafb);cursor:pointer}
 .att-page input[type=file].form-control:hover{border-color:var(--brand-500,#f97316)}
 .att-gone td{color:var(--ink-300,#6b7280)}
+.ats-graph svg{display:block;width:100%;height:auto}
+.att-page .evs-chart-body{flex-wrap:wrap}
+body .main-content .att-page table.evs-legend{width:auto;min-width:0}
+body .main-content .att-page table.evs-legend td{padding:4px 6px}
+.ats-graph g:hover rect,.ats-graph g:hover circle{opacity:.85}
+.ats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:20px}
+.ats-grid>.card{margin:0;min-width:0}
+.ats-legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:10px;font-size:13px;color:var(--ink-500,#374151)}
+.ats-row{display:grid;grid-template-columns:minmax(90px,34%) minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0;font-size:13.5px}
+.ats-row strong{min-width:64px;text-align:right;font-variant-numeric:tabular-nums}
+.ats-track{position:relative;height:14px;border-radius:0 4px 4px 0;background:var(--ink-50,#f3f4f6)}
+.ats-track i{position:absolute;inset:0 auto 0 0;border-radius:0 4px 4px 0;background:#2a78d6}
+.ats-track b{position:absolute;top:-3px;width:2px;height:20px;background:var(--ink-500,#374151)}
+.att-page .evs-charts{grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}
 .att-list{margin:0;padding-left:20px;line-height:1.7}
 @media (max-width:760px){
 .att-steps{grid-auto-flow:row;gap:18px}
@@ -418,6 +452,43 @@ body .main-content .att-page table td{vertical-align:middle}
         <tr><td data-label="Period"><?= $e(att_period($conn, $h['period_type'], $h['period_start'])['label']) ?></td><td data-label="Attendance" class="att-num"><?= $e(att_percent((int)$h['credited'], (int)$h['eligible'])) ?><?= $h['eligible'] ? '%' : '' ?></td><td data-label="Days"><?= (int)$h['credited'] ?> of <?= (int)$h['eligible'] ?></td><td data-label="Late"><?= (int)$h['late'] ?></td><td data-label="Change"><?= $gap === null ? '-' : $e($gap > 0 ? 'Up ' . $gap . ' points' : ($gap < 0 ? 'Down ' . abs($gap) . ' points' : 'Same')) ?></td><td data-label="Status"><span class="badge <?= $tone[$h['state']] ?? 'badge-secondary' ?>"><?= $e($h['state']) ?></span></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></div></div>
     <?php if ($letters): ?><div class="card" data-tab-name="Messages from HR"><div class="card-body"><?php foreach ($letters as $a): ?><details<?= $a === $letters[0] ? ' open' : '' ?> style="margin-bottom:14px"><summary><strong><?= $e(att_period($conn, $a['period_type'], $a['period_start'])['label']) ?></strong> | <?= $e($a['kind']) ?> | <?= $e($day($a['created_at'])) ?></summary><p class="att-body"><?= $e($a['body']) ?></p></details><?php endforeach; ?></div></div><?php endif; ?>
     </div>
+    <?php endif; ?>
+
+<?php elseif ($view === 'summary'): $t = $summary['totals']; [$head, $rows] = ats_table($summary);
+    $closed = array_values(array_filter($summary['trend'], static fn(array $x): bool => $x['percent'] !== null));
+    $was = count($closed) > 1 && $summary['trend'][count($summary['trend']) - 1]['percent'] !== null ? $closed[count($closed) - 2] : null;
+    $gap = $was ? round((float)att_percent($t['credited'], $t['eligible']) - $was['percent'], 1) : null;
+    $bars = array_map(static fn(string $name, array $d): array => [$name, (float)att_percent($d['credited'], $d['eligible']), att_percent($d['credited'], $d['eligible']) . ($d['eligible'] ? '%' : '')], array_map('strval', array_keys($summary['departments'])), $summary['departments']);
+    $lateMax = max(1, ...array_column($summary['weekdays'], 'late'));
+    $late = [];
+    foreach ($summary['weekdays'] as $n => $x) {
+        if ($x['in'] > 0) {
+            $late[] = [date('l', (int)strtotime('2027-01-03 +' . $n . ' days')), $x['late'] * 100 / $lateMax, $x['late'] . ' of ' . $x['in']];
+        }
+    } ?>
+    <div class="card"><div class="card-body">
+        <div class="att-card-nav"><?= $periodNav('staff-attendance?view=summary' . ($dept !== '' ? '&department=' . rawurlencode($dept) : '')) ?></div><?= $latest ?>
+        <form class="filters-bar" method="GET" action="staff-attendance"><input type="hidden" name="view" value="summary"><input type="hidden" name="period" value="<?= $kind ?>"><label>Date<input class="form-control" type="date" name="date" value="<?= $e($period['start']) ?>"></label><label>Department<select class="form-control" name="department"><option value="">All</option><?php foreach ($summary['all_departments'] as $d): ?><option<?= $dept === $d ? ' selected' : '' ?>><?= $e($d) ?></option><?php endforeach; ?></select></label><button class="btn btn-secondary">Show</button></form>
+        <p class="cell-muted" style="margin:10px 0 0">Figures as they are now. <?= $report ? 'Version ' . (int)$report['version'] . ' of this period was verified on ' . $e($day($report['verified_at'])) . '.' : 'HR has not verified this period yet.' ?> Days to be checked count until HR settles them, so the percentage can still go up.<?= $summary['no_number'] ? ' ' . $summary['no_number'] . ' staff have no clock number, so their days are still to be checked.' : '' ?></p>
+    </div></div>
+    <?php if (!$summary['people']): ?><div class="card"><div class="card-body"><div class="empty-state"><i class="fas fa-chart-pie" aria-hidden="true"></i><p>There is no attendance to show for this period.</p></div></div></div>
+    <?php else: ?>
+    <div class="stats-grid reports-stats">
+        <?= evs_stat_card('fa-percent', 'blue', 'Attendance', att_percent($t['credited'], $t['eligible']) . ($t['eligible'] ? '%' : ''), $gap === null ? 'Target ' . $set['target'] . '%' : ($gap > 0 ? "Up $gap points" : ($gap < 0 ? 'Down ' . abs($gap) . ' points' : 'Same as before'))) ?>
+        <?= evs_stat_card('fa-users', 'purple', 'Staff', $t['staff']) ?>
+        <?= evs_stat_card('fa-circle-question', 'amber', 'Days to check', $t['unresolved']) ?>
+        <?= evs_stat_card('fa-user-xmark', 'red', 'Absent or too short', $t['missed'], $t['missed'] === 1 ? 'day' : 'days') ?>
+        <?= evs_stat_card('fa-hourglass-half', 'slate', 'Late arrivals', $t['late']) ?>
+        <?= evs_stat_card('fa-clock', 'green', 'Hours', att_hours($t['minutes'])) ?>
+    </div>
+    <div class="card"><div class="card-header att-head"><h3>Overview, <?= $e($period['label']) ?></h3><div><?= fap_export_links('staff-attendance', ['view' => 'summary', 'period' => $kind, 'date' => $period['start'], 'department' => $dept]) ?></div></div><div class="card-body"><?= evs_charts_html(ats_pies($summary)) ?></div></div>
+    <div class="ats-grid">
+        <div class="card"><div class="card-header"><h3>Attendance, last <?= count($summary['trend']) ?> <?= $kind ?>s</h3></div><div class="card-body"><div class="ats-graph"><?= ats_trend_svg($summary['trend'], (int)$set['target']) ?></div><p class="form-hint">An open circle means days are still to be checked. A gap means there are no clock records.</p></div></div>
+        <div class="card"><div class="card-header"><h3>Staff per day</h3></div><div class="card-body"><?php if ($summary['days']): ?><div class="ats-graph"><?= ats_days_svg($summary['days']) ?></div><?= ats_legend() ?><?php else: ?><p class="cell-muted">No working days yet.</p><?php endif; ?></div></div>
+        <div class="card"><div class="card-header"><h3>Attendance by department</h3></div><div class="card-body"><?= ats_bars($bars, (int)$set['target']) ?><p class="form-hint">The dark line is the target of <?= $e($set['target']) ?>%.</p></div></div>
+        <div class="card"><div class="card-header"><h3>Late arrivals by weekday</h3></div><div class="card-body"><?php if ($late): ?><?= ats_bars($late) ?><p class="form-hint">Late arrivals of all arrivals on that weekday.</p><?php else: ?><p class="cell-muted">No arrivals were recorded.</p><?php endif; ?></div></div>
+    </div>
+    <div class="card"><div class="card-header"><h3>Figures by department</h3></div><div class="card-body"><div class="table-responsive"><table class="table table-stack" data-no-paginate><thead><tr><?php foreach ($head as $i => $h): ?><th<?= $i ? ' class="att-num"' : '' ?>><?= $e($h) ?></th><?php endforeach; ?></tr></thead><tbody><?php foreach ($rows as $n => $r): ?><tr><?php foreach ($r as $i => $v): ?><td data-label="<?= $e($head[$i]) ?>"<?= $i ? ' class="att-num"' : '' ?>><?= $n === count($rows) - 1 || !$i ? '<strong>' . $e((string)$v) . '</strong>' : $e((string)$v) ?></td><?php endforeach; ?></tr><?php endforeach; ?></tbody></table></div></div></div>
     <?php endif; ?>
 
 <?php elseif ($view === 'team'): $base = 'staff-attendance?view=team'; $clocked = att_clocked($conn); $over = $period['end'] < date('Y-m-d'); $count = array_count_values(array_column($team, 'state')); ?>
