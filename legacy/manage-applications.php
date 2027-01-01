@@ -964,6 +964,7 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
                 <option value="Accepted">Accepted</option>
                 <option value="Rejected">Not recommended (Rejected)</option>
             </select>
+            <input type="text" name="comments" id="bulkComment" class="form-control" required minlength="<?= APP_COMMENT_MIN ?>" maxlength="2000" aria-label="Comment for this decision" placeholder="Comment, the reason for the change" style="flex:1 1 240px;width:auto">
             <button type="submit" class="btn btn-primary btn-sm" onclick="return confirmBulkAction()">
                 <i class="fas fa-check"></i> Apply
             </button>
@@ -1487,6 +1488,8 @@ if (!isset($ma_tabs[$ma_tab])) $ma_tab = 'applications';
 
 <?php endif; ?>
 
+<?php include __DIR__ . '/includes/application-decision-modal.php'; ?>
+
 <!-- Reminder modal lives outside the panels so it opens from any tab. -->
 <div id="remindDraftsModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="remindDraftsTitle" aria-hidden="true">
     <div class="modal-content">
@@ -1686,6 +1689,7 @@ function confirmBulkAction() {
     const status  = document.querySelector('select[name="new_status"]').value;
     if (checked === 0) { alert('Please select at least one application.'); return false; }
     if (!status)       { alert('Please choose a target status.');           return false; }
+    if (document.getElementById('bulkComment').value.trim().length < <?= APP_COMMENT_MIN ?>) { alert('Write a comment of at least <?= APP_COMMENT_MIN ?> characters. It is saved with every application you ticked.'); return false; }
     const emails  = ['Shortlisted', 'Waitlisted', 'Accepted', 'Rejected'].includes(status);
     const note    = emails ? '\n\nInternal recommendation only: applicants are not notified and keep seeing "Under Review" until an approved communication is released from Application Communications.' : '';
     return confirm(`Change status of ${checked} application(s) to "${status}"?${note}`);
@@ -1770,12 +1774,7 @@ function sortBy(column) {
     window.location.href = url.toString();
 }
 
-function quickStatus(id, status) {
-    const verb = { Shortlisted: 'Shortlist', Waitlisted: 'Waitlist', Accepted: 'Accept' }[status] || 'Change';
-    if (!confirm(`${verb} this application?\n\nThe applicant will be emailed about their new status.`)) return;
-    window.location.href = 'review-application-process?action=change_status&csrf_token=<?= h(csrf_token()) ?>'
-        + '&application_id=' + encodeURIComponent(id) + '&status=' + encodeURIComponent(status);
-}
+function quickStatus(id, status) { askDecision(id, status); }
 // Older links/bookmarklets may still call these.
 function quickShortlist(id) { quickStatus(id, 'Shortlisted'); }
 function quickAccept(id)    { quickStatus(id, 'Accepted'); }

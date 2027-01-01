@@ -15,6 +15,14 @@ if ($application_id <= 0) {
     exit();
 }
 
+require_once __DIR__ . '/application-statuses.php';
+$comment = app_decision_comment($_POST['comments'] ?? '');
+if ($comment === null) {
+    $_SESSION['error'] = APP_COMMENT_NEEDED;
+    header("Location: ../progress-board");
+    exit();
+}
+
 $shortlisted_by = (int)$_SESSION['user_id'];
 
 
@@ -48,6 +56,17 @@ if (!$stmt->execute()) {
 }
 
 $stmt->close();
+try {
+$log = $conn->prepare("INSERT INTO application_status_history (application_id, old_status, new_status, changed_by, comments) SELECT application_id, status, status, ?, ? FROM applications WHERE application_id = ?");
+$text = 'Shortlisted for Phase 2. ' . $comment;
+if ($log) {
+    $log->bind_param('isi', $shortlisted_by, $text, $application_id);
+    $log->execute();
+    $log->close();
+}
+} catch (Throwable $e) {
+    error_log('Shortlist history failed: ' . $e->getMessage());
+}
 $_SESSION['success'] = "Application shortlisted for Phase 2.";
 
 header("Location: ../progress-board");

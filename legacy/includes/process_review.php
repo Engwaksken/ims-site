@@ -135,6 +135,11 @@ if ($is_final_submit && $recommendation === '') {
     respond(false, 'Please select a valid recommendation.');
 }
 
+require_once __DIR__ . '/application-statuses.php';
+if ($is_final_submit && app_decision_comment($comments) === null) {
+    respond(false, 'The review was not submitted. Write a comment of at least ' . APP_COMMENT_MIN . ' characters that explains your recommendation.');
+}
+
 $category_column_map = [
     'EQUITY, INCLUSION & ACCESSIBILITY' => 'equity_score',
     'EQUITY, INCLUSION AND ACCESSIBILITY' => 'equity_score',

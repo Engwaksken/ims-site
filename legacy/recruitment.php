@@ -96,8 +96,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $returnApp = (int)($_POST['return_app'] ?? 0);
 
     $result = match ($action) {
-        'stage' => hr_set_stage($conn, $jobId, $ids, (string)($_POST['stage'] ?? ''), $uid, $notify, $note),
-        'shortlist_top' => hr_shortlist_top($conn, $jobId, (int)($_POST['top_n'] ?? 5), (float)($_POST['min_score'] ?? 0), $uid, $notify, $note),
+        'stage' => hr_set_stage($conn, $jobId, $ids, (string)($_POST['stage'] ?? ''), $uid, $notify, $note, (string)($_POST['comment'] ?? '')),
+        'shortlist_top' => hr_shortlist_top($conn, $jobId, (int)($_POST['top_n'] ?? 5), (float)($_POST['min_score'] ?? 0), $uid, $notify, $note, (string)($_POST['comment'] ?? '')),
         'notes' => $belongs((int)($_POST['application_id'] ?? 0)) ? hr_save_notes($conn, (int)$_POST['application_id'], (string)($_POST['hr_notes'] ?? ''), $uid) : hr_result(false, 'Application not found.'),
         'criteria' => hr_save_criteria($conn, $jobId, $_POST),
         'questions' => hr_save_questions($conn, $jobId, $_POST),
@@ -342,6 +342,7 @@ include 'includes/header.php';
                                 <?php foreach (array_keys(HR_STAGES) as $s): ?><option<?= $s === $c['stage'] ? ' selected' : '' ?>><?= $e($s) ?></option><?php endforeach; ?>
                             </select>
                         </div>
+                        <div class="form-group"><label for="hrStageWhy">Comment (required, internal)</label><textarea id="hrStageWhy" name="comment" class="form-control" rows="2" required minlength="10" maxlength="2000" placeholder="Why did you decide this?"></textarea></div>
                         <label class="hr-check"><input type="checkbox" name="notify" value="1"> Email the applicant (shortlisted, offer or regret message)</label>
                         <div class="form-group" style="margin-top:8px">
                             <label for="hrStageNote">Personal note for the email (optional)</label>
@@ -481,6 +482,7 @@ include 'includes/header.php';
                         </div>
                         <span class="hr-muted">Shortlisted, Offer and Rejected have ready-made emails; add a note below if you like.</span>
                     </div>
+                    <div class="form-group"><label for="hrBulkWhy">Comment (required, internal)</label><textarea id="hrBulkWhy" name="comment" class="form-control" rows="2" required minlength="10" maxlength="2000" placeholder="Why did you decide this?"></textarea></div>
                     <label for="hrBulkNote" class="sr-only">Note</label>
                     <textarea id="hrBulkNote" name="note" class="form-control" rows="2" placeholder="Optional note added to the email"></textarea>
                 <?php endif; ?>
@@ -641,6 +643,7 @@ include 'includes/header.php';
                 <div class="hr-form-grid">
                     <div class="form-group"><label for="hrTopN">How many</label><input id="hrTopN" type="number" name="top_n" min="1" max="200" value="5" class="form-control"></div>
                     <div class="form-group"><label for="hrTopMin">Minimum AI score (%)</label><input id="hrTopMin" type="number" name="min_score" min="0" max="100" step="1" value="50" class="form-control"></div>
+                    <div class="form-group is-wide"><label for="hrTopWhy">Comment (required, internal)</label><textarea id="hrTopWhy" name="comment" class="form-control" rows="2" required minlength="10" maxlength="2000" placeholder="Why did you decide this?"></textarea></div>
                     <div class="form-group is-wide"><label class="hr-check"><input type="checkbox" name="notify" value="1"> Email the shortlisted applicants</label></div>
                     <div class="form-group is-wide"><label for="hrTopNote">Note for the email (optional)</label><textarea id="hrTopNote" name="note" class="form-control" rows="2"></textarea></div>
                 </div>
@@ -753,6 +756,7 @@ include 'includes/header.php';
     window.hrBulkCheck = function () {
         if (window.hrBulkOk) { window.hrBulkOk = false; return true; }
         if (!document.querySelector('.hr-pick:checked')) { hrAlert('Select at least one applicant first.', { title: 'Nothing selected' }); return false; }
+        if (!document.getElementById('hrBulkWhy').reportValidity()) return false;
         const stage = document.getElementById('hrBulkStage').value;
         const n = document.querySelectorAll('.hr-pick:checked').length;
         hrConfirm('Move ' + n + ' applicant' + (n === 1 ? '' : 's') + ' to ' + stage + '?', { title: 'Change stage', okText: 'Move to ' + stage, danger: stage === 'Rejected' }).then((yes) => {

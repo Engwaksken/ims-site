@@ -11,7 +11,7 @@
  * is only for screen readers; or a last column with no heading that holds
  * buttons. In any other column only small buttons (btn-sm) move, for example
  * View and Download under "Files". Cards and lists take part when the element around their buttons is
- * marked data-row-menu. Left as they are: cells with a field to fill in, tables
+ * marked data-row-menu; a value, as in data-row-menu="Export", names the button. Left as they are: cells with a field to fill in, tables
  * marked data-no-row-menu, and browsers without the popover feature.
  */
 (function () {
@@ -97,8 +97,9 @@
         var button = document.createElement('button');
         button.type = 'button';
         button.className = 'ra-btn';
-        button.title = 'Actions';
-        button.setAttribute('aria-label', 'Actions for this row');
+        var name = cell.getAttribute('data-row-menu');
+        button.title = name || 'Actions';
+        button.setAttribute('aria-label', name || 'Actions for this row');
         button.setAttribute('popovertarget', id);
         button.innerHTML = '<i class="fas fa-ellipsis-vertical" aria-hidden="true"></i>';
 

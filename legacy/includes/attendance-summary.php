@@ -21,7 +21,7 @@ const ATS_NONE = '#a3a7ad';
 
 /**
  * @param int[]|null $scope user ids this person may see; null means everybody
- * @return array{people:array,totals:array,states:array,days:array,departments:array,weekdays:array,trend:array,all_departments:array,no_number:int}
+ * @return array{people:array,totals:array,states:array,days:array,departments:array,weekdays:array,trend:array,long:array<string,int>,all_departments:array,no_number:int}
  */
 function ats_summary(mysqli $conn, ?array $scope, array $period, string $department = ''): array
 {
@@ -34,7 +34,7 @@ function ats_summary(mysqli $conn, ?array $scope, array $period, string $departm
     $people = att_live($conn, $period, $staff);
     $zero = ['staff' => 0, 'eligible' => 0, 'credited' => 0, 'unresolved' => 0, 'missed' => 0, 'late' => 0, 'minutes' => 0];
     $out = ['people' => $people, 'totals' => $zero, 'states' => ['Meets target' => 0, 'Below target' => 0, 'Provisional' => 0, 'N/A' => 0], 'days' => [], 'departments' => [],
-        'weekdays' => array_fill(1, 7, ['in' => 0, 'late' => 0]), 'trend' => [], 'all_departments' => $names, 'no_number' => count(array_diff_key($people, att_clocked($conn)))];
+        'weekdays' => array_fill(1, 7, ['in' => 0, 'late' => 0]), 'trend' => [], 'long' => [], 'all_departments' => $names, 'no_number' => count(array_diff_key($people, att_clocked($conn)))];
     foreach ($people as $id => $p) {
         $t = $p['total'];
         $name = $staff[$id]['department'] ?: 'No department';
@@ -44,6 +44,9 @@ function ats_summary(mysqli $conn, ?array $scope, array $period, string $departm
             $out['departments'][$name][$k] += $n;
         }
         $out['states'][$t['state']]++;
+        if ($t['long'] > 0) {
+            $out['long'][isset($out['long'][$staff[$id]['name']]) ? $staff[$id]['name'] . " ($id)" : $staff[$id]['name']] = $t['long'];
+        }
         foreach ($p['days'] as $date => $d) {
             $part = ['credited' => 'attended', 'unresolved' => 'check', 'absent' => 'missed', 'short' => 'missed'][$d['state']] ?? null;
             if ($part) {
@@ -55,6 +58,7 @@ function ats_summary(mysqli $conn, ?array $scope, array $period, string $departm
             $out['weekdays'][$n]['late'] += $d['late'] ? 1 : 0;
         }
     }
+    arsort($out['long']);
     ksort($out['days']);
     ksort($out['departments']);
     $out['trend'] = ats_trend($conn, $staff, $period);

@@ -1081,8 +1081,9 @@ $slRecBadge = [
                                         </div>
 
                                         <div class="form-group sl-field-notes">
-                                            <label class="form-label" for="decision-note-<?= $cardKey ?>">Decision Note</label>
-                                            <textarea name="reviewer_notes" id="decision-note-<?= $cardKey ?>" class="form-control" placeholder="Add a decision note or reason (optional)..." rows="2"><?= h($app['reviewer_notes'] ?? '') ?></textarea>
+                                            <label class="form-label required" for="decision-note-<?= $cardKey ?>">Comment</label>
+                                            <textarea name="reviewer_notes" id="decision-note-<?= $cardKey ?>" class="form-control" required minlength="10" maxlength="2000" placeholder="Why did you decide this?" rows="2"></textarea>
+                                            <?php if (trim((string)($app['reviewer_notes'] ?? '')) !== ''): ?><details class="form-hint"><summary>Earlier comments</summary><?= nl2br(h($app['reviewer_notes'])) ?></details><?php endif; ?>
                                         </div>
                                     </div>
 
@@ -1294,6 +1295,7 @@ $slRecBadge = [
             <div class="batch-sep" aria-hidden="true"></div>
             <span class="batch-label" title="Internal recommendations: applicants are not notified until an approved communication is released">Move to (internal, applicants not notified):</span>
 
+            <input type="text" form="batch-form" name="batch_comment" class="form-control" required minlength="10" maxlength="2000" aria-label="Comment for this decision" placeholder="Comment, the reason for the change" style="flex:1 1 240px;min-width:0">
             <div class="batch-actions">
                 <button type="submit" form="batch-form" name="batch_status" value="Shortlisted" class="btn btn-primary btn-sm">
                     <i class="fas fa-star" aria-hidden="true"></i> Shortlist

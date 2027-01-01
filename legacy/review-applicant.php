@@ -1496,7 +1496,7 @@ require_once 'includes/header.php';
                                     name="comments"
                                     class="form-control"
                                     rows="4"
-                                    required
+                                    required minlength="10"
                                     placeholder="Provide detailed feedback on the application..."
                                 ><?= h($existing['comments'] ?? '') ?></textarea>
                             </div>

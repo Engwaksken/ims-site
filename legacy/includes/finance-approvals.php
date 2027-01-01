@@ -1087,12 +1087,12 @@ function fap_export(string $format, string $title, string $sub, array $head, arr
     exit;
 }
 
-/** Links to the three file types, keeping the filters of the page. */
+/** The three file types behind three dots (row-actions.js), keeping the filters of the page. Without JavaScript they stay plain links. */
 function fap_export_links(string $page, array $query): string
 {
     $html = '';
     foreach (['csv' => ['CSV', 'fa-file-csv'], 'xlsx' => ['Excel', 'fa-file-excel'], 'pdf' => ['PDF', 'fa-file-pdf']] as $f => [$label, $icon]) {
-        $html .= '<a class="btn btn-secondary btn-sm" href="' . hr_h($page . '?' . http_build_query(['export' => $f] + array_filter($query, static fn($v): bool => $v !== ''))) . '"><i class="fas ' . $icon . '" aria-hidden="true"></i> ' . $label . '</a> ';
+        $html .= '<a class="btn btn-secondary btn-sm" href="' . hr_h($page . '?' . http_build_query(['export' => $f] + array_filter($query, static fn($v): bool => $v !== ''))) . '"><i class="fas ' . $icon . '" aria-hidden="true"></i> Export ' . $label . '</a> ';
     }
-    return $html;
+    return '<span data-row-menu="Export">' . $html . '</span>';
 }

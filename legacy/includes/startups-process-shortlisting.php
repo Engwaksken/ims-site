@@ -8,6 +8,7 @@ require_once 'config.php';
 require_once 'mail-function.php';
 require_once __DIR__ . '/nsp-integration.php';
 require_once __DIR__ . '/application-status-emails.php';
+require_once __DIR__ . '/application-statuses.php';
 
 if (!ims_allowed('shortlisting.manage', ['Administrator', 'MEAL Lead', 'Programs Lead', 'Reviewer', 'Project Officer'], 'Assign reviewers and change status on the shortlisting page')) {
     $_SESSION['error'] = 'Access denied.';
@@ -356,6 +357,27 @@ function emailStaffBatchUpdate(int $count, string $status, array $staffEmails): 
     sendEmail($primary, $subject, emailWrap($inner), null, [], $staffEmails);
 }
 
+/** Keep who decided what and why, in the same history as Manage Applications. $old: application_id => status before. */
+function logDecision(mysqli $conn, array $old, string $new_status, int $user_id, string $comment): void
+{
+    // The status is already saved here, so a problem with the history is logged and does not stop the page.
+    try {
+        $stmt = $conn->prepare('INSERT INTO application_status_history (application_id, old_status, new_status, changed_by, comments) VALUES (?, ?, ?, ?, ?)');
+        if (!$stmt) {
+            throw new RuntimeException($conn->error);
+        }
+        foreach ($old as $id => $was) {
+            $stmt->bind_param('issis', $id, $was, $new_status, $user_id, $comment);
+            if (!$stmt->execute()) {
+                throw new RuntimeException('#' . $id . ': ' . $stmt->error);
+            }
+        }
+        $stmt->close();
+    } catch (Throwable $e) {
+        error_log('[shortlisting] decision history: ' . $e->getMessage());
+    }
+}
+
 function parseSelectedEntries(array $entries): array
 {
     $parsed = [];
@@ -441,13 +463,18 @@ if ($action === 'update_status') {
         redirectNow($redirect);
     }
 
+    if (app_decision_comment($reviewer_notes) === null) {
+        $_SESSION['error'] = APP_COMMENT_NEEDED;
+        redirectNow($redirect);
+    }
+
     if (!applicationExists($conn, $application_id)) {
         $_SESSION['error'] = 'Application not found.';
         redirectNow($redirect);
     }
 
     $existingApp = fetchOneAssoc($conn, "
-        SELECT reviewer_notes, review_type_id
+        SELECT reviewer_notes, review_type_id, status
         FROM applications
         WHERE application_id = ?
         LIMIT 1
@@ -462,6 +489,11 @@ if ($action === 'update_status') {
 
     if ($reminder_input !== '' && $reminder_sql_val === null) {
         $_SESSION['error'] = 'Invalid reminder date.';
+        redirectNow($redirect);
+    }
+
+    if (!app_status_ensure($conn, $new_status)) {
+        $_SESSION['error'] = 'The database does not accept the status "' . $new_status . '" yet. Ask an administrator to check the applications table.';
         redirectNow($redirect);
     }
 
@@ -533,6 +565,8 @@ if ($action === 'update_status') {
         nsp_on_application_status_change($conn, $nspAppId, $new_status);
     }
 
+    logDecision($conn, [$application_id => (string)($existingApp['status'] ?? '')], $new_status, $current_user_id, $reviewer_notes);
+
     $app = fetchApplicationDetail($conn, $application_id);
     $startup_name = (string)($app['startup_name'] ?? ('Application #' . $application_id));
 
@@ -553,7 +587,7 @@ if ($action === 'update_status') {
         ? ' (reminder set for ' . date('d M Y', strtotime($reminder_sql_val)) . ')'
         : '';
 
-    $_SESSION['success'] = '"' . $startup_name . '" moved to ' . $new_status . '.' . $reminderNote . (in_array($new_status, APPSTATUS_EMAIL_STATUSES, true) ? ' Applicants are emailed from Manage Applications (Send status emails) once the review is complete.' : '');
+    $_SESSION['success'] = '"' . $startup_name . '" moved to ' . $new_status . '.' . $reminderNote . (in_array($new_status, APPSTATUS_EMAIL_STATUSES, true) ? ' Applicants are not told until an approved communication is released.' : '');
     redirectNow($redirect);
 }
 
@@ -564,10 +598,17 @@ if ($action === 'batch_update') {
     $selected_entries = $_POST['selected_entries'] ?? [];
     $new_status       = trim((string)($_POST['batch_status'] ?? ''));
 
+    $comment          = app_decision_comment($_POST['batch_comment'] ?? '');
+
     $valid_statuses = ['Pending', 'Shortlisted', 'Accepted', 'Rejected'];
 
     if (!is_array($selected_entries) || empty($selected_entries) || !in_array($new_status, $valid_statuses, true)) {
         $_SESSION['error'] = 'Please select applications and a valid status.';
+        redirectNow($redirect);
+    }
+
+    if ($comment === null) {
+        $_SESSION['error'] = APP_COMMENT_NEEDED;
         redirectNow($redirect);
     }
 
@@ -590,8 +631,14 @@ if ($action === 'batch_update') {
     $placeholders = implode(',', array_fill(0, count($application_ids), '?'));
     $id_types     = str_repeat('i', count($application_ids));
 
+    if (!app_status_ensure($conn, $new_status)) {
+        $_SESSION['error'] = 'The database does not accept the status "' . $new_status . '" yet. Ask an administrator to check the applications table.';
+        redirectNow($redirect);
+    }
+
     // Hive NSP (no-op unless enabled): linked applications whose status changes.
     $nspChanging = nsp_linked_ids_changing_status($conn, $application_ids, $new_status);
+    $oldStatuses = array_column(fetchApplicationsByIds($conn, $application_ids), 'status', 'application_id');
 
     $stmt = $conn->prepare("
         UPDATE applications
@@ -628,45 +675,22 @@ if ($action === 'batch_update') {
         nsp_on_application_status_change($conn, $nspAppId, $new_status);
     }
 
-    $apps = fetchApplicationsByIds($conn, $application_ids);
+    logDecision($conn, array_map('strval', $oldStatuses), $new_status, $current_user_id, $comment);
+
+    // Applicants are told nothing here: outcomes go out only through Application Communications.
     $staffEmails = fetchStaffEmails($conn);
-
-    foreach ($apps as $app) {
-        $appId = (int)($app['application_id'] ?? 0);
-        $startup = (string)($app['startup_name'] ?? ('Application #' . $appId));
-        $applicantId = (int)($app['submitted_by'] ?? 0);
-
-        if ($applicantId > 0) {
-            $notif_type = match ($new_status) {
-                'Accepted'    => 'success',
-                'Rejected'    => 'danger',
-                'Shortlisted' => 'info',
-                default       => 'warning',
-            };
-
-            createNotification(
-                $conn,
-                $applicantId,
-                'Application Status: ' . $new_status,
-                'Your application for "' . $startup . '" status changed to ' . $new_status . '.',
-                $notif_type,
-                $appId
-            );
-        }
-
-    }
 
     notifyStaff(
         $conn,
         'Batch Update: ' . count($application_ids) . ' Applications - ' . $new_status,
-        count($application_ids) . ' application(s) bulk-updated to ' . $new_status . ' by user #' . $current_user_id . '.',
+        count($application_ids) . ' application(s) bulk-updated to ' . $new_status . ' by ' . ($_SESSION['full_name'] ?? 'user #' . $current_user_id) . '. Comment: ' . $comment,
         'info',
         0
     );
 
     emailStaffBatchUpdate(count($application_ids), $new_status, $staffEmails);
 
-    $_SESSION['success'] = count($application_ids) . ' application(s) moved to ' . $new_status . '.' . (in_array($new_status, APPSTATUS_EMAIL_STATUSES, true) ? ' Applicants are emailed from Manage Applications (Send status emails) once the review is complete.' : '');
+    $_SESSION['success'] = count($application_ids) . ' application(s) moved to ' . $new_status . '.' . (in_array($new_status, APPSTATUS_EMAIL_STATUSES, true) ? ' Applicants are not told until an approved communication is released.' : '');
     redirectNow($redirect);
 }
 

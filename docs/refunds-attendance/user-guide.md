@@ -49,7 +49,10 @@ To take a file back:
 - Verified reports are kept. The period then says "Changed since it was verified", and the figures have to be verified and released again.
 
 ## Summary and graphs
-HR, the Executive Director and supervisors (their own team) open HR > Staff Attendance > Summary. Choose a week or month, and a department if you like. It shows the key figures, pie charts of working days and staff, attendance over the last 6 months or 8 weeks, staff per day, departments and late arrivals by weekday. CSV, Excel and PDF are at the top right of the overview; the PDF has the graphs. The figures are the ones as they are now.
+HR, the Executive Director and supervisors (their own team) open HR > Staff Attendance > Summary. Choose a week or month, and a department if you like. It shows the key figures, pie charts of working days and staff, attendance over the last 6 months or 8 weeks, staff per day, departments and late arrivals by weekday. CSV, Excel and PDF are behind the three dots at the top right of the overview; the PDF has the graphs. The figures are the ones as they are now.
+
+## Long days
+Some staff arrive at 6:00 and leave as late as 23:00. Such a day counts once, and the Notes say how long it was and how far outside working hours. From 12 hours (Settings) it is a long day: the person sees advice on My Attendance, and the Summary lists who had them. It does not change the percentage and sends no message. When In was pressed twice, HR sees "Use 23:00 as clock out" beside the day.
 
 ## HR: each week or month
 1. Corrections: accept or refuse what staff asked. Someone else in HR decides your own.

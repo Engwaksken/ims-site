@@ -707,13 +707,19 @@ function hr_stage_counts(mysqli $conn, int $jobId): array
 
 /**
  * Move candidates to a stage. Optionally email them (shortlisted /
- * rejected messages) with HR's own note.
+ * rejected messages) with HR's own note. $comment is required, internal, and is
+ * added to the applicant's HR notes; $note goes into the email.
  */
-function hr_set_stage(mysqli $conn, int $jobId, array $applicationIds, string $stage, int $uid, bool $notify = false, string $note = ''): array
+function hr_set_stage(mysqli $conn, int $jobId, array $applicationIds, string $stage, int $uid, bool $notify = false, string $note = '', string $comment = ''): array
 {
     if (!isset(HR_STAGES[$stage])) {
         return hr_result(false, 'Unknown stage.');
     }
+    $comment = trim($comment);
+    if (mb_strlen($comment) < 10) {
+        return hr_result(false, 'Nothing was changed. Write a comment of at least 10 characters that explains the decision.');
+    }
+    $line = '[' . date('j M Y') . ', ' . (string)(hr_row($conn, 'SELECT full_name FROM users WHERE user_id = ?', 'i', [$uid])['full_name'] ?? 'Staff') . '] ' . $stage . ': ' . mb_substr($comment, 0, 2000);
     $ids = array_values(array_unique(array_filter(array_map('intval', $applicationIds), fn($i) => $i > 0)));
     if (!$ids) {
         return hr_result(false, 'Select at least one applicant.');
@@ -731,7 +737,7 @@ function hr_set_stage(mysqli $conn, int $jobId, array $applicationIds, string $s
         if (!$cand || $cand['stage'] === $stage) {
             continue;
         }
-        if (hr_exec($conn, 'UPDATE hr_candidates SET stage = ?, stage_changed_at = NOW(), updated_by = ? WHERE application_id = ?', 'sii', [$stage, $uid, $id])) {
+        if (hr_exec($conn, 'UPDATE hr_candidates SET stage = ?, stage_changed_at = NOW(), updated_by = ?, hr_notes = TRIM(LEADING CHAR(10) FROM CONCAT(COALESCE(hr_notes, \'\'), CHAR(10), ?)) WHERE application_id = ?', 'sisi', [$stage, $uid, $line, $id])) {
             $moved++;
             if (function_exists('log_action')) {
                 log_action($uid, 'Recruitment stage', 'job_applications', $id, "{$cand['applicant_name']}: {$cand['stage']} -> {$stage} ({$job['job_title']})");
@@ -773,7 +779,7 @@ function hr_email_candidate_stage(array $cand, array $job, string $stage, string
 }
 
 /** Shortlist the best N screened candidates at or above $minScore (must-haves met). */
-function hr_shortlist_top(mysqli $conn, int $jobId, int $n, float $minScore, int $uid, bool $notify, string $note = ''): array
+function hr_shortlist_top(mysqli $conn, int $jobId, int $n, float $minScore, int $uid, bool $notify, string $note = '', string $comment = ''): array
 {
     $n = max(1, min(200, $n));
     $rows = hr_rows(
@@ -788,7 +794,7 @@ function hr_shortlist_top(mysqli $conn, int $jobId, int $n, float $minScore, int
     if (!$rows) {
         return hr_result(false, 'No screened applicants meet that score with all must-have criteria. Run AI screening first or lower the minimum score.');
     }
-    return hr_set_stage($conn, $jobId, array_column($rows, 'application_id'), 'Shortlisted', $uid, $notify, $note);
+    return hr_set_stage($conn, $jobId, array_column($rows, 'application_id'), 'Shortlisted', $uid, $notify, $note, $comment);
 }
 
 function hr_save_notes(mysqli $conn, int $applicationId, string $notes, int $uid): array

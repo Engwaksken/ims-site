@@ -37,7 +37,7 @@ const ATT_DATE_FORMATS = ['Y-m-d' => '2027-01-31', 'd/m/Y' => '31/01/2027', 'm/d
 const ATT_TIME_FORMATS = ['H:i:s', 'H:i', 'G:i:s', 'G:i', 'h:i:s A', 'h:i A', 'g:i:s A', 'g:i A', 'h:iA', 'g:iA'];
 /** Day records HR can make. 'out' days leave the calculation; 'absent' counts as not attended. */
 const ATT_DAY_KINDS = ['Fieldwork' => 'out', 'Official travel' => 'out', 'Training' => 'out', 'Approved absence' => 'out', 'Device problem, worked' => 'credit', 'Absent' => 'absent'];
-const ATT_DEFAULTS = ['target' => '80', 'pairing' => 'first_last', 'repeat_minutes' => '2', 'leave_treatment' => 'out', 'week_start' => '1', 'date_format' => 'd/m/Y', 'encoding' => 'auto', 'timezone' => 'Africa/Kampala', 'send_email' => '1', 'policy_confirmed' => ''];
+const ATT_DEFAULTS = ['target' => '80', 'pairing' => 'first_last', 'repeat_minutes' => '2', 'leave_treatment' => 'out', 'week_start' => '1', 'date_format' => 'd/m/Y', 'encoding' => 'auto', 'timezone' => 'Africa/Kampala', 'send_email' => '1', 'long_hours' => '12', 'policy_confirmed' => ''];
 const ATT_ADVICE = "Dear {name},\n\nYour verified attendance for {period} was {percent}%, below the minimum target of {target}%. Please improve your punctuality, consistent clocking in/out and time management.{facts}\n\nIf any records relate to approved leave, fieldwork or device issues, contact HR for verification. You can also ask for a correction under My Attendance.\n\nThank you for your commitment to improvement.";
 
 /* ======================================================================
@@ -179,6 +179,7 @@ function att_save_settings(mysqli $conn, int $uid, array $post): array
         'week_start' => ($post['week_start'] ?? '') === '7' ? '7' : '1',
         'timezone' => in_array($tz, DateTimeZone::listIdentifiers(), true) ? $tz : $old['timezone'],
         'send_email' => empty($post['send_email']) ? '0' : '1',
+        'long_hours' => (string)max(0, min(24, (int)($post['long_hours'] ?? $old['long_hours']))),
     ];
     $changed = array_diff_assoc($new, array_intersect_key($old, $new));
     $new['policy_confirmed'] = !empty($post['confirm']) ? date('Y-m-d H:i') . ' by ' . att_name($conn, $uid) : ($changed ? '' : $old['policy_confirmed']);
@@ -903,7 +904,11 @@ function att_pair(array $punches, string $pairing, int $repeat): array
     if ($r['in'] === null || $r['out'] === null || $r['out'] <= $r['in']) {
         if ($r['in'] !== null && !$outs && count($ins) > 1) {
             // Probably the wrong key, but that is for HR to say.
-            return ['problem' => 'Clocked in twice, the last time at ' . date('H:i', (int)strtotime(end($ins)['at'])) . ', and never out'] + $r;
+            $last = date('H:i', (int)strtotime(end($ins)['at']));
+            if (strtotime(end($ins)['at']) - strtotime($r['in']) < 4 * 3600) {
+                return ['problem' => 'In was pressed again at ' . $last . ' and Out was not'] + $r;
+            }
+            return ['likely_out' => $last, 'problem' => 'In was pressed again at ' . $last . ' and Out was not. That is probably the clock out, HR has to confirm it'] + $r;
         }
         return ['problem' => $r['in'] === null ? 'The clock in is missing' : 'The clock out is missing', 'out' => $r['in'] === null ? $r['out'] : null] + $r;
     }
@@ -974,7 +979,7 @@ function att_compute(mysqli $conn, array $staff, string $from, string $to, ?stri
             $byDay[$day][] = $p;
         }
         $days = [];
-        $total = array_fill_keys(['scheduled', 'eligible', 'credited', 'excused', 'unresolved', 'absent', 'short', 'late', 'early', 'missing', 'minutes', 'coming', 'extra'], 0);
+        $total = array_fill_keys(['scheduled', 'eligible', 'credited', 'excused', 'unresolved', 'absent', 'short', 'late', 'early', 'missing', 'minutes', 'coming', 'extra', 'long'], 0);
         for ($date = $from; $date <= $to; $date = date('Y-m-d', (int)strtotime("$date +1 day"))) {
             $s = $schedule($date);
             $pair = att_pair($byDay[$date] ?? [], $set['pairing'], (int)$set['repeat_minutes']);
@@ -982,6 +987,9 @@ function att_compute(mysqli $conn, array $staff, string $from, string $to, ?stri
             // The break is taken off a single long stretch; separate pairs already leave it out.
             $minutes -= $pair['pairs'] === 1 && $minutes > 2 * (int)$s['break_minutes'] && $minutes > 300 ? (int)$s['break_minutes'] : 0;
             $day = ['in' => $pair['in'], 'out' => $pair['out'], 'minutes' => $minutes, 'problem' => $pair['problem'], 'repeated' => $pair['repeated'], 'late' => false, 'early' => false, 'state' => '', 'note' => '', 'punches' => $byDay[$date] ?? []];
+            $day['likely_out'] = $pair['likely_out'] ?? null;
+            $day['long'] = (int)$set['long_hours'] > 0 && $minutes >= 60 * (int)$set['long_hours'];
+            $day['comment'] = att_hours_comment($date, $pair, $s, $minutes, $day['long']);
             $works = in_array(date('N', (int)strtotime($date)), explode(',', $s['workdays']), true);
             $record = $records[$id][$date] ?? null;
             $off = null;
@@ -1047,6 +1055,7 @@ function att_compute(mysqli $conn, array $staff, string $from, string $to, ?stri
                 $total['early'] += $day['early'] ? 1 : 0;
             }
             $total['minutes'] += $minutes;
+            $total['long'] += $day['long'] ? 1 : 0;
             $days[$date] = $day;
         }
         $total['state'] = att_state($total, (int)$set['target']);
@@ -1064,6 +1073,22 @@ function att_state(array $t, int $target): string
         (int)$t['credited'] * 100 < $target * (int)$t['eligible'] => 'Below target',
         default => 'Meets target',
     };
+}
+
+/** What the times say about a long day: "Long day, 16h 00m. Came 2h 00m before working hours. Left 6h 00m after". Facts only. */
+function att_hours_comment(string $date, array $pair, array $schedule, int $minutes, bool $long): string
+{
+    if (!$pair['in'] || !$pair['out'] || $minutes <= 0) {
+        return '';
+    }
+    $parts = $long ? ['Long day, ' . att_hours($minutes)] : [];
+    if (!$schedule['is_flexible'] && in_array(date('N', (int)strtotime($date)), explode(',', $schedule['workdays']), true)) {
+        $before = intdiv((int)strtotime("$date {$schedule['start_time']}") - (int)strtotime($pair['in']), 60);
+        $after = intdiv((int)strtotime($pair['out']) - (int)strtotime("$date {$schedule['end_time']}" . ($schedule['end_time'] < $schedule['start_time'] ? ' +1 day' : '')), 60);
+        $before >= 60 && $parts[] = 'Came ' . att_hours($before) . ' before working hours';
+        $after >= 60 && $parts[] = 'Left ' . att_hours($after) . ' after working hours';
+    }
+    return implode('. ', $parts);
 }
 
 /** "79.99", cut and not rounded up, so 79.999 never looks like 80. N/A without eligible days. */
