@@ -32,14 +32,14 @@ function ats_summary(mysqli $conn, ?array $scope, array $period, string $departm
         $staff = array_filter($staff, static fn(array $s): bool => $s['department'] === $department);
     }
     $people = att_live($conn, $period, $staff);
-    $zero = ['staff' => 0, 'eligible' => 0, 'credited' => 0, 'unresolved' => 0, 'missed' => 0, 'late' => 0, 'minutes' => 0];
+    $zero = ['staff' => 0, 'eligible' => 0, 'credited' => 0, 'unresolved' => 0, 'missed' => 0, 'late' => 0, 'minutes' => 0, 'over' => 0, 'leave' => 0];
     $out = ['people' => $people, 'totals' => $zero, 'states' => ['Meets target' => 0, 'Below target' => 0, 'Provisional' => 0, 'N/A' => 0], 'days' => [], 'departments' => [],
         'weekdays' => array_fill(1, 7, ['in' => 0, 'late' => 0]), 'trend' => [], 'long' => [], 'all_departments' => $names, 'no_number' => count(array_diff_key($people, att_clocked($conn)))];
     foreach ($people as $id => $p) {
         $t = $p['total'];
         $name = $staff[$id]['department'] ?: 'No department';
         $out['departments'][$name] ??= $zero;
-        foreach (['staff' => 1, 'eligible' => $t['eligible'], 'credited' => $t['credited'], 'unresolved' => $t['unresolved'], 'missed' => $t['absent'] + $t['short'], 'late' => $t['late'], 'minutes' => $t['minutes']] as $k => $n) {
+        foreach (['staff' => 1, 'eligible' => $t['eligible'], 'credited' => $t['credited'], 'unresolved' => $t['unresolved'], 'missed' => $t['absent'] + $t['short'], 'late' => $t['late'], 'minutes' => $t['minutes'], 'over' => $t['over'], 'leave' => $t['leave']] as $k => $n) {
             $out['totals'][$k] += $n;
             $out['departments'][$name][$k] += $n;
         }
@@ -216,9 +216,9 @@ function ats_legend(): string
 /** The department table, also used for the files. @return array{0:list<string>,1:list<list<mixed>>} */
 function ats_table(array $s): array
 {
-    $row = static fn(string $name, array $d): array => [$name, $d['staff'], $d['eligible'], $d['credited'], $d['unresolved'], $d['missed'], $d['late'], round($d['minutes'] / 60, 2), att_percent($d['credited'], $d['eligible'])];
+    $row = static fn(string $name, array $d): array => [$name, $d['staff'], $d['eligible'], $d['credited'], $d['unresolved'], $d['missed'], $d['late'], round($d['minutes'] / 60, 2), round($d['over'] / 60, 2), $d['leave'], att_percent($d['credited'], $d['eligible'])];
     $rows = array_map($row, array_map('strval', array_keys($s['departments'])), $s['departments']);
-    return [['Department', 'Staff', 'Days that count', 'Attended', 'To be checked', 'Absent or too short', 'Late arrivals', 'Hours', 'Attendance %'], [...$rows, $row('All', $s['totals'])]];
+    return [['Department', 'Staff', 'Days that count', 'Attended', 'To be checked', 'Absent or too short', 'Late arrivals', 'Hours', 'Extra hours', 'Days on leave', 'Attendance %'], [...$rows, $row('All', $s['totals'])]];
 }
 
 /** The graphs for the PDF. */
