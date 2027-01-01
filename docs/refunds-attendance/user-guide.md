@@ -36,9 +36,16 @@ Only Finance and the Executive Director can read it. Messages cannot be changed 
 Open HR > Staff Attendance. "To be checked" means the record is not clear; it is not an absence. Use "Ask for a correction" for a missing clock in or out, fieldwork, travel or a device problem.
 
 ## HR and IT: each week
-1. In NGTecoTime, export the Timecard Report as CSV and do not open or save it in Excel first. Under Import, upload it, press Check the file, look at the preview, then save. A plain list of punches works too. Uploading a file twice does no harm.
+1. In NGTecoTime, export the Timecard Report as CSV and do not open or save it in Excel first. Under Import, upload it, look at what will be saved, then save. The columns of NGTeco files are recognised by themselves; "Change the columns" is there if something is wrong. For other files you may be asked what each column is. A plain list of punches works too. Uploading a file twice does no harm.
 2. Staff who do not use the clock: under Settings, HR adds a schedule with "These people do not clock in" and gives it to them.
 3. Device numbers: choose who each new number belongs to. The name is only a hint.
+
+To take a file back:
+
+- Before you saved it: press "Drop this file". Nothing was stored.
+- After you saved it: Import, Uploaded files, open the actions of the file, choose "Remove this file" and say why. Its punches leave the figures, except those another uploaded file also holds. Corrections, confirmed absences and matched numbers stay. The upload stays in the list as removed and you can upload the file again.
+- HR and Administrators can remove any file. IT can remove the files they uploaded themselves, until HR has verified a period with those dates.
+- Verified reports are kept. The period then says "Changed since it was verified", and the figures have to be verified and released again.
 
 ## HR: each week or month
 1. Corrections: accept or refuse what staff asked. Someone else in HR decides your own.

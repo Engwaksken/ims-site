@@ -9,7 +9,7 @@ Branch `staff-refunds-attendance`, 1 January 2027. Not deployed.
 - **Purchases**: a new request goes from Procurement to the Accountant, the Head of Finance and the Executive Director. Requests for quotation, awards, orders, deliveries, budget charges and vouchers are blocked until it is authorised.
 - **Concept notes**: the Verifier must be an Accountant, the Approver the Head of Finance and the Authoriser the Executive Director. An Administrator cannot sign for them.
 - **Internal Discussion** on all three, only for Finance and the Executive Director.
-- **Staff Attendance** (`/staff-attendance`): clock file import, corrections, weekly and monthly reports, advisories below the target.
+- **Staff Attendance** (`/staff-attendance`): clock file import with automatic columns for NGTeco files, removal of an uploaded file (new columns `removed_by`, `removed_at`, `removed_reason` on `att_imports`, added by the page on first use), corrections, weekly and monthly reports, advisories below the target.
 - Repair: the concept note tables made by the October migration did not accept the "Verification" step, so a note could not get past its first review on such a database. The step is now added automatically.
 
 ## What changes for work already in progress

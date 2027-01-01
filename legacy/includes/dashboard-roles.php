@@ -217,7 +217,7 @@ function dsr_attendance_cards(DsrBoard $d, bool $hr): void
     if (!$d->has('att_imports', 'att_people', 'att_corrections')) {
         return;
     }
-    $last = $d->row('SELECT uploaded_at, rows_bad FROM att_imports ORDER BY import_id DESC');
+    $last = array_values(array_filter($d->rows('SELECT * FROM att_imports ORDER BY import_id DESC LIMIT 50'), static fn(array $i): bool => empty($i['removed_at'])))[0] ?? null;
     $d->card('Last Clock Import', $last ? dsr_date($last['uploaded_at']) : 'Never', 'fa-file-arrow-up', 'bg-blue', 'staff-attendance?view=import', $last && $last['rows_bad'] ? (int)$last['rows_bad'] . ' rows with a problem' : '');
     $d->card('Clock Numbers to Match', $d->count('SELECT COUNT(*) AS n FROM att_people WHERE user_id IS NULL AND is_ignored = 0'), 'fa-id-badge', 'bg-amber', 'staff-attendance?view=people');
     if ($hr) {

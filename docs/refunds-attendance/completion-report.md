@@ -6,7 +6,7 @@ Status on 1 January 2027: **built and tested on a throwaway database; not deploy
 
 | Check | Result |
 |---|---|
-| `tests/refunds-attendance-test.php` | 219 checks pass |
+| `tests/refunds-attendance-test.php` | 241 checks pass |
 | Existing suites: planning and performance, greetings, enquiries, file watch, application communications | All pass |
 | Forms used over HTTP in a running copy, signed in as each role: refund with uploads to payment, purchase to request for quotation, attendance import to advisory | All pass |
 | Migrations run twice, compared with the tables the pages make, then rolled back | Identical; rows kept |

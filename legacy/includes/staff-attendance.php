@@ -104,7 +104,8 @@ function att_ensure_schema(mysqli $conn): bool
                 device_user VARCHAR(64) NOT NULL PRIMARY KEY, seen_name VARCHAR(200) NOT NULL DEFAULT '', user_id INT NULL, is_ignored TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'visitor or test number', mapped_by INT NULL, mapped_at DATETIME NULL, KEY idx_att_people_user (user_id) $end",
             "CREATE TABLE IF NOT EXISTS att_imports (
                 import_id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, file_name VARCHAR(255) NOT NULL, sha256 CHAR(64) NOT NULL, mapping TEXT NOT NULL, rows_total INT NOT NULL DEFAULT 0, events_new INT NOT NULL DEFAULT 0, events_known INT NOT NULL DEFAULT 0, rows_bad INT NOT NULL DEFAULT 0,
-                first_at DATETIME NULL, last_at DATETIME NULL, uploaded_by INT NOT NULL, uploaded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY idx_att_import_hash (sha256) $end",
+                first_at DATETIME NULL, last_at DATETIME NULL, uploaded_by INT NOT NULL, uploaded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                removed_by INT NULL, removed_at DATETIME NULL, removed_reason VARCHAR(500) NOT NULL DEFAULT '', KEY idx_att_import_hash (sha256) $end",
             "CREATE TABLE IF NOT EXISTS att_raw (
                 raw_id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, import_id INT UNSIGNED NOT NULL, line_no INT NOT NULL, raw_values TEXT NOT NULL COMMENT 'the mapped columns as they were in the file', state VARCHAR(10) NOT NULL COMMENT 'ok, known, bad', message VARCHAR(255) NOT NULL DEFAULT '',
                 KEY idx_att_raw_import (import_id, state), CONSTRAINT fk_att_raw_import FOREIGN KEY (import_id) REFERENCES att_imports (import_id) $end",
@@ -132,6 +133,11 @@ function att_ensure_schema(mysqli $conn): bool
             if (!$conn->query($sql)) {
                 throw new RuntimeException($conn->error);
             }
+        }
+        // Added after the first version of the table.
+        if (!$conn->query("SHOW COLUMNS FROM att_imports LIKE 'removed_at'")?->fetch_row()
+            && !$conn->query("ALTER TABLE att_imports ADD COLUMN removed_by INT NULL AFTER uploaded_at, ADD COLUMN removed_at DATETIME NULL AFTER removed_by, ADD COLUMN removed_reason VARCHAR(500) NOT NULL DEFAULT '' AFTER removed_at")) {
+            throw new RuntimeException($conn->error);
         }
         return $ready = true;
     } catch (Throwable $e) {
@@ -532,6 +538,21 @@ function att_fitting_formats(array $file, array $map, string $zone): array
     return $best > 0 ? array_keys($score, $best, true) : [];
 }
 
+/**
+ * The columns and date format of a file that needs no questions: the headings are known, every needed column is there
+ * and only one date format fits. Null when a person has to choose.
+ * @return array{map:array<string,int>,format:string,timezone:string}|null
+ */
+function att_auto_mapping(array $file, string $zone): ?array
+{
+    $map = att_guess($file['head']);
+    if (att_mapping(['map' => array_map('strval', $map)], $file['head'])[1] !== '') {
+        return null;
+    }
+    $fits = att_fitting_formats($file, $map, $zone);
+    return count($fits) === 1 ? ['map' => $map, 'format' => $fits[0], 'timezone' => $zone] : null;
+}
+
 /** What saving would do: counts, numbers without a staff member, and the first problem rows. */
 function att_preview(mysqli $conn, array $file, array $rows): array
 {
@@ -555,7 +576,7 @@ function att_preview(mysqli $conn, array $file, array $rows): array
     }
     $at = array_column($events, 'at');
     return ['rows' => count($rows), 'events' => count($events), 'new' => count($events) - $repeat, 'known' => $repeat, 'bad' => count(array_filter($rows, static fn(array $r): bool => $r['state'] === 'bad')), 'unknown' => $unknown,
-        'first' => $at ? min($at) : null, 'last' => $at ? max($at) : null, 'earlier' => hr_row($conn, 'SELECT i.uploaded_at, u.full_name FROM att_imports i LEFT JOIN users u ON u.user_id = i.uploaded_by WHERE i.sha256 = ? ORDER BY i.import_id DESC LIMIT 1', 's', [$file['sha256']])];
+        'first' => $at ? min($at) : null, 'last' => $at ? max($at) : null, 'earlier' => hr_row($conn, 'SELECT i.uploaded_at, u.full_name FROM att_imports i LEFT JOIN users u ON u.user_id = i.uploaded_by WHERE i.sha256 = ? AND i.removed_at IS NULL ORDER BY i.import_id DESC LIMIT 1', 's', [$file['sha256']])];
 }
 
 /** Save a file that was previewed. Punches already known are counted, not stored again. */
@@ -616,6 +637,106 @@ function att_commit(mysqli $conn, int $uid, string $name, array $file, array $ro
         }
     }
     return hr_result(true, "Imported {$n['ok']} new punches. {$n['known']} were already here and {$n['bad']} rows had a problem.", ['id' => $import]);
+}
+
+/** Verified periods that overlap these dates, newest first. Only the latest version of each. @return list<string> labels */
+function att_reports_over(mysqli $conn, ?string $first, ?string $last): array
+{
+    if (!$first || !$last) {
+        return [];
+    }
+    $rows = hr_rows($conn, 'SELECT period_type, period_start FROM att_reports WHERE period_start <= ? AND period_end >= ? GROUP BY period_type, period_start ORDER BY period_start DESC, period_type', 'ss', [substr($last, 0, 10), substr($first, 0, 10)]);
+    return array_map(static fn(array $r): string => att_period($conn, $r['period_type'], $r['period_start'])['label'], $rows);
+}
+
+/** HR can take any import back. Who uploaded it can too, until HR verified a period it has times for. */
+function att_can_remove_import(mysqli $conn, int $uid, array $import): bool
+{
+    return $import['removed_at'] === null && (att_can_manage()
+        || (att_can_import() && (int)$import['uploaded_by'] === $uid && !att_reports_over($conn, $import['first_at'], $import['last_at'])));
+}
+
+/**
+ * Take an uploaded file back. The punches it brought leave the calculation; the import, its rows and the audit log stay.
+ * A punch that another file also holds moves to that file. Punches HR left out, corrections, kinds of day and
+ * verified reports are not touched, so a report of these dates shows that its figures changed.
+ */
+function att_remove_import(mysqli $conn, int $uid, int $id, string $reason): array
+{
+    $reason = mb_substr(trim($reason), 0, 500);
+    if ($reason === '') {
+        return hr_result(false, 'Say why the file is removed.');
+    }
+    $moved = 0;
+    $conn->begin_transaction();
+    try {
+        $import = hr_row($conn, 'SELECT * FROM att_imports WHERE import_id = ? FOR UPDATE', 'i', [$id]);
+        if (!$import || !att_can_remove_import($conn, $uid, $import)) {
+            $conn->rollback();
+            return hr_result(false, match (true) {
+                !$import => 'This file was not found.',
+                $import['removed_at'] !== null => 'This file was already removed.',
+                default => 'Only HR can remove this file.',
+            });
+        }
+        $numbers = array_column(hr_rows($conn, 'SELECT DISTINCT device_user FROM att_events WHERE import_id = ? AND voided_at IS NULL', 'i', [$id]), 'device_user');
+        $gone = hr_exec($conn, 'DELETE FROM att_events WHERE import_id = ? AND voided_at IS NULL', 'i', [$id]);
+        $done = hr_exec($conn, 'UPDATE att_imports SET removed_by = ?, removed_at = NOW(), removed_reason = ? WHERE import_id = ?', 'isi', [$uid, $reason, $id]);
+        if ($gone === false || $done === false) {
+            throw new RuntimeException($conn->error);
+        }
+        foreach ($gone > 0 ? hr_rows($conn, 'SELECT * FROM att_imports WHERE import_id <> ? AND removed_at IS NULL AND events_known > 0 AND first_at <= ? AND last_at >= ? ORDER BY import_id', 'iss', [$id, $import['last_at'], $import['first_at']]) : [] as $other) {
+            $moved += att_restore_known($conn, $other);
+        }
+        // Numbers that came with this file only, and that nobody matched yet, go with it.
+        foreach ($numbers as $number) {
+            hr_exec($conn, 'DELETE FROM att_people WHERE device_user = ? AND user_id IS NULL AND is_ignored = 0 AND mapped_by IS NULL AND NOT EXISTS (SELECT 1 FROM att_events e WHERE e.device_user = ?)', 'ss', [$number, $number]);
+        }
+        att_log($conn, $uid, 'File removed', null, ['import' => $id, 'file' => $import['file_name'], 'punches' => $gone], ['kept because another file has them' => $moved], $reason);
+        $conn->commit();
+    } catch (Throwable $e) {
+        $conn->rollback();
+        error_log('[staff-attendance] remove import: ' . $e->getMessage());
+        return hr_result(false, 'The file could not be removed. Nothing was changed.');
+    }
+    $left = $gone - $moved;
+    foreach (leave_hr_users($conn) as $hr) {
+        if ((int)$hr['user_id'] !== $uid) {
+            notify_user((int)$hr['user_id'], 'Attendance file removed', att_name($conn, $uid) . " removed {$import['file_name']} with $left punches. Reason: $reason", 'warning', $id, 'attendance_import');
+        }
+    }
+    $reports = att_reports_over($conn, $import['first_at'], $import['last_at']);
+    return hr_result(true, ($left === 1 ? 'File removed. 1 punch was taken out.' : "File removed. $left punches were taken out.")
+        . ($moved ? " $moved stay because another file has them." : '')
+        . ($reports ? ' Check these verified periods again: ' . implode(', ', array_slice($reports, 0, 6)) . (count($reports) > 6 ? ' and ' . (count($reports) - 6) . ' more.' : '.') : '')
+        . ' You can upload the file again.', ['removed' => $left, 'moved' => $moved]);
+}
+
+/** Give an import the punches that were counted as already here and have since gone with another file. Returns how many. */
+function att_restore_known(mysqli $conn, array $import): int
+{
+    $rows = [];
+    foreach (hr_rows($conn, "SELECT line_no, raw_values FROM att_raw WHERE import_id = ? AND state <> 'bad'", 'i', [(int)$import['import_id']]) as $r) {
+        $rows[(int)$r['line_no']] = (array)json_decode((string)$r['raw_values'], true);
+    }
+    if (!$rows) {
+        return 0;
+    }
+    $mapping = (array)json_decode((string)$import['mapping'], true);
+    $fields = array_keys((array)$mapping['columns']);
+    $file = ['head' => $fields, 'rows' => array_map(static fn(array $raw): array => array_map(static fn(string $f): string => (string)($raw[$f] ?? ''), $fields), $rows)];
+    $n = 0;
+    foreach (att_parse($file, array_flip($fields), (string)$mapping['format'], (string)$mapping['timezone']) as $r) {
+        foreach ($r['events'] as $ev) {
+            $one = hr_exec($conn, 'INSERT IGNORE INTO att_events (device_user, event_at, event_type, device, event_key, import_id) VALUES (?, ?, ?, ?, ?, ?)', 'sssssi', [$ev['device_user'], $ev['at'], $ev['type'], $ev['device'], $ev['key'], (int)$import['import_id']]);
+            if ($one === false) {
+                throw new RuntimeException($conn->error);
+            }
+            $n += $one > 0 ? 1 : 0;
+        }
+    }
+    hr_exec($conn, 'UPDATE att_imports SET events_new = events_new + ?, events_known = events_known - ? WHERE import_id = ?', 'iii', [$n, $n, (int)$import['import_id']]);
+    return $n;
 }
 
 /** Say who a device number belongs to. $userId 0 clears it; -1 marks it as not a staff member. */
@@ -943,8 +1064,7 @@ function att_verify(mysqli $conn, int $uid, string $type, string $start, string 
         return hr_result(false, 'This period is not over yet.');
     }
     $staff = att_staff($conn);
-    $live = att_compute($conn, $staff, $period['start'], $period['end']);
-    $live = array_filter($live, static fn(array $l): bool => $l['total']['scheduled'] + $l['total']['extra'] > 0);
+    $live = att_live($conn, $period, $staff);
     if (!$live) {
         return hr_result(false, 'Nobody was scheduled in this period.');
     }
@@ -978,6 +1098,18 @@ function att_verify(mysqli $conn, int $uid, string $type, string $start, string 
         return hr_result(false, 'The report could not be saved. Please try again.');
     }
     return hr_result(true, "Report for {$period['label']} verified, version $version. Nobody has been told yet: release it to send advisories.", ['id' => $id]);
+}
+
+/** The figures as they are now, for everybody who was scheduled or came in. @return array<int,array> */
+function att_live(mysqli $conn, array $period, ?array $staff = null): array
+{
+    return array_filter(att_compute($conn, $staff ?? att_staff($conn), $period['start'], $period['end']), static fn(array $l): bool => $l['total']['scheduled'] + $l['total']['extra'] > 0);
+}
+
+/** Every version of a period, newest first. */
+function att_report_versions(mysqli $conn, array $period): array
+{
+    return hr_rows($conn, 'SELECT r.*, v.full_name AS verifier, l.full_name AS releaser, (SELECT COUNT(*) FROM att_advisories a WHERE a.report_id = r.report_id) AS messages FROM att_reports r LEFT JOIN users v ON v.user_id = r.verified_by LEFT JOIN users l ON l.user_id = r.released_by WHERE r.period_type = ? AND r.period_start = ? ORDER BY r.version DESC', 'ss', [$period['type'], $period['start']]);
 }
 
 /** Do the live figures differ from a saved report? */
@@ -1023,6 +1155,9 @@ function att_release(mysqli $conn, int $uid, int $reportId): array
     }
     $period = att_period($conn, (string)$report['period_type'], (string)$report['period_start']);
     $target = (int)(json_decode((string)$report['policy'], true)['settings']['target'] ?? 80);
+    if ($report['released_at'] === null && att_changed(att_report_rows($conn, $reportId), att_live($conn, $period))) {
+        return hr_result(false, 'Records changed after this version was verified. Verify a new version first, so that nobody is told an old figure.');
+    }
     $made = 0;
     $conn->begin_transaction();
     try {

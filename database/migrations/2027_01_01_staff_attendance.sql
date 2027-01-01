@@ -69,6 +69,9 @@ CREATE TABLE IF NOT EXISTS `att_imports` (
   `last_at` datetime DEFAULT NULL,
   `uploaded_by` int(11) NOT NULL,
   `uploaded_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `removed_by` int(11) DEFAULT NULL,
+  `removed_at` datetime DEFAULT NULL,
+  `removed_reason` varchar(500) NOT NULL DEFAULT '',
   PRIMARY KEY (`import_id`),
   KEY `idx_att_import_hash` (`sha256`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
