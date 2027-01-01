@@ -302,8 +302,8 @@ $qs = 'year=' . $year . '&amp;entity_type=' . rawurlencode($type);
                 </select>
             </label>
             <button type="submit">Apply filters</button>
-            <a class="fr-link" href="finance-reports?<?= $qs ?>&amp;export=csv">Download CSV</a>
-            <a class="fr-link" href="finance-reports?<?= $qs ?>&amp;export=pdf">Download PDF</a>
+            <a class="fr-link fr-button" href="finance-reports?<?= $qs ?>&amp;export=csv">Download CSV</a>
+            <a class="fr-link fr-button" href="finance-reports?<?= $qs ?>&amp;export=pdf">Download PDF</a>
         </form>
     </section>
 

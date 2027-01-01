@@ -13,6 +13,11 @@
  * View and Download under "Files". Cards and lists take part when the element around their buttons is
  * marked data-row-menu; a value, as in data-row-menu="Export", names the button. Left as they are: cells with a field to fill in, tables
  * marked data-no-row-menu, and browsers without the popover feature.
+ *
+ * Export and import buttons outside tables go behind three dots in the same way,
+ * on every page and without extra markup: see EXCHANGE below. Buttons next to
+ * each other share one menu. Mark an element data-no-export-menu to keep its
+ * buttons as they are, for example where the download is a step of the page.
  */
 (function () {
     'use strict';
@@ -78,7 +83,9 @@
         var top = b.bottom + 4;
         if (top + h > vh - 8 && b.top - h - 4 > 8) top = b.top - h - 4;
         menu.style.top = Math.max(8, Math.min(top, vh - h - 8)) + 'px';
-        menu.style.left = Math.max(8, Math.min(b.right - w, vw - w - 8)) + 'px';
+        // Ends under the button, or starts there when it would slide over the sidebar.
+        var left = b.right - w < Math.max(8, main.getBoundingClientRect().left) ? b.left : b.right - w;
+        menu.style.left = Math.max(8, Math.min(left, vw - w - 8)) + 'px';
     }
 
     /** One plain link or a fold-out arrow under an empty heading is not an action menu. */
@@ -93,11 +100,16 @@
         var field = Array.prototype.some.call(cell.querySelectorAll(FIELD), function (f) { return !f.closest('details, .modal, dialog'); });
         if (field) return false;
 
+        build(cell, units, cell.getAttribute('data-row-menu'));
+        return true;
+    }
+
+    /** Move the units into a menu in cell, opened by a three-dot button. */
+    function build(cell, units, name) {
         var id = 'rowActions' + (++serial);
         var button = document.createElement('button');
         button.type = 'button';
         button.className = 'ra-btn';
-        var name = cell.getAttribute('data-row-menu');
         button.title = name || 'Actions';
         button.setAttribute('aria-label', name || 'Actions for this row');
         button.setAttribute('popovertarget', id);
@@ -128,7 +140,49 @@
             var at = items.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1);
             if (items.length) { e.preventDefault(); items[(at + items.length) % items.length].focus(); }
         });
-        return true;
+    }
+
+    /* Words on a button that exports or imports. "Print", "Open PDF", "Signed PDF" and "Save and generate" are something else. */
+    var EXCHANGE = /^(?:(?:csv|excel|xlsx|pdf)\b|(?:export|import)\b|summary pdf$|template$|bulk (?:import|upload)\b|(?:download|upload)\b.*\b(?:csv|excel|xlsx|pdf|template)\b)/i;
+    var IMPORTS = /\b(?:import|upload|template)\b/i;
+    var KEEP = 'table, .modal, dialog, [role="dialog"], [role="menu"], [role="tablist"], nav, .ra-menu, .empty-state, [data-no-export-menu], [data-row-menu]';
+
+    function words(el) { return el.textContent.replace(/\s+/g, ' ').trim(); }
+
+    function exchangeMenus() {
+        var groups = [];
+        main.querySelectorAll('button, a[class*="btn"], a[class*="button"]').forEach(function (el) {
+            var text = words(el);
+            if (!EXCHANGE.test(text) || el.closest(KEEP)) return;
+            // The button that sends an import form stays in view.
+            if (el.form && el.type === 'submit' && IMPORTS.test(text)) return;
+            var group = groups.filter(function (g) { return g.parent === el.parentNode; })[0];
+            if (!group) groups.push(group = { parent: el.parentNode, units: [] });
+            group.units.push(el);
+        });
+        groups.forEach(function (g) {
+            var brings = g.units.some(function (u) { return IMPORTS.test(words(u)); });
+            var sends = g.units.some(function (u) { return !IMPORTS.test(words(u)); });
+            var box = document.createElement('span');
+            box.className = 'export-menu';
+            // Last in a row of buttons; anywhere else it stays where the buttons were.
+            var last = g.units[g.units.length - 1], after = last.nextElementSibling, row = true;
+            for (; after; after = after.nextElementSibling) row = row && after.matches('a, button');
+            g.parent.insertBefore(box, row ? null : g.units[0]);
+            g.units.forEach(function (u) {
+                // "CSV" alone says too little in a menu.
+                var short = /^(?:csv|excel|pdf)(?: \(.*\))?$/i.test(words(u)) ? 'Export ' : (/^template$/i.test(words(u)) ? 'Download ' : '');
+                if (short) {
+                    var walk = document.createTreeWalker(u, NodeFilter.SHOW_TEXT), n;
+                    while ((n = walk.nextNode())) {
+                        if (n.nodeValue.trim() !== '') { n.nodeValue = ' ' + short + n.nodeValue.trim(); break; }
+                    }
+                }
+            });
+            build(box, g.units, brings && sends ? 'Import and export' : (brings ? 'Import' : 'Export'));
+            // A red PDF button is not a warning here.
+            g.units.forEach(function (u) { u.classList.remove('ra-danger'); });
+        });
     }
 
     /** A cell outside the Actions column whose actions are all small buttons. */
@@ -179,6 +233,7 @@
         main.querySelectorAll('[data-row-menu]').forEach(function (box) { convert(box, true); });
     }
     runAll();
+    exchangeMenus();
 
     // Rows and cards a page adds or redraws later.
     if ('MutationObserver' in window) {
