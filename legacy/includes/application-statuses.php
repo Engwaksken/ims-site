@@ -21,6 +21,19 @@ const APP_STATUSES_SETTABLE = ['Submitted', 'Under Review', 'Shortlisted', 'Wait
 /** No decision yet: these can still be shortlisted, waitlisted, accepted or rejected. */
 const APP_STATUSES_UNDECIDED = ['Submitted', 'Under Review', 'Shortlisted', 'Waitlisted'];
 
+/** Shortest comment that goes with a decision. */
+const APP_COMMENT_MIN = 10;
+const APP_COMMENT_NEEDED = 'Nothing was changed. Write a comment of at least 10 characters that explains the decision.';
+
+if (!function_exists('app_decision_comment')) {
+    /** The comment for a decision, or null when it is missing or too short. Every route that changes a status by hand uses this. */
+    function app_decision_comment(mixed $text): ?string
+    {
+        $text = is_string($text) ? trim((string)preg_replace('/\s+/u', ' ', $text)) : '';
+        return mb_strlen($text) >= APP_COMMENT_MIN ? mb_substr($text, 0, 2000) : null;
+    }
+}
+
 if (!function_exists('app_status_canonical')) {
     /**
      * The standard spelling of a status, whatever its capitalisation or
@@ -79,7 +92,8 @@ if (!function_exists('app_enum_allow')) {
 
             // enum('a','b','O''Brien') -> ['a', 'b', "O'Brien"]
             $values = str_getcsv(substr($type, 5, -1), ',', "'", '');
-            if (in_array($value, $values, true)) {
+            // MySQL treats 'shortlisted' and 'Shortlisted' as the same value, and refuses to add both.
+            if (in_array(mb_strtolower($value), array_map('mb_strtolower', $values), true)) {
                 return true;
             }
 
@@ -209,7 +223,7 @@ if (!function_exists('app_set_status')) {
                 $row = $chk->get_result()->fetch_assoc();
                 $chk->close();
                 $stored = (string)($row['status'] ?? '');
-                if ($stored !== $status) {
+                if (strcasecmp($stored, $status) !== 0) {
                     return "The status was not saved (the database still has \"{$stored}\").";
                 }
             }

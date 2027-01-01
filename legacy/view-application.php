@@ -1625,12 +1625,13 @@ try {
 
                     <div class="form-group full">
                         <label class="form-label" for="comments">Comments</label>
+                        <small class="form-hint">Needed when you choose a recommendation.</small>
                         <textarea id="comments" name="comments" class="form-control" rows="4"></textarea>
                     </div>
 
                     <div class="form-group full">
                         <label class="form-label" for="recommendation">Recommendation</label>
-                        <select id="recommendation" name="recommendation" class="form-control">
+                        <select id="recommendation" name="recommendation" class="form-control" onchange="document.getElementById('comments').required = this.value !== ''">
                             <option value="">Select recommendation...</option>
                             <option value="Accept">Accept</option>
                             <option value="Reject">Reject</option>
@@ -1651,6 +1652,8 @@ try {
         </form>
     </div>
 </div>
+
+<?php include __DIR__ . '/includes/application-decision-modal.php'; ?>
 
 <!-- Reject Modal -->
 <div id="rejectModal" class="modal">
@@ -1679,7 +1682,7 @@ try {
                         name="rejection_reason"
                         class="form-control"
                         rows="4"
-                        required
+                        required minlength="<?= APP_COMMENT_MIN ?>"
                         placeholder="Why is this application not recommended?"
                     ></textarea>
                 </div>
@@ -1776,18 +1779,7 @@ ob_end_flush();
         });
     });
 
-    window.changeStatus = function (status) {
-        var emails = ['Shortlisted', 'Waitlisted', 'Accepted', 'Rejected'].indexOf(status) !== -1;
-        if (!window.confirm('Change application status to "' + status + '"?'
-                + (emails ? '\n\nInternal recommendation only: the applicant is not notified and keeps seeing "Under Review" until an approved communication is released.' : ''))) {
-            return;
-        }
-
-        window.location.href =
-            'review-application-process?action=change_status&csrf_token=<?= h(csrf_token()) ?>'
-            + '&application_id=<?= $application_id ?>'
-            + '&status=' + encodeURIComponent(status);
-    };
+    window.changeStatus = function (status) { askDecision(<?= $application_id ?>, status); };
 
     // Arriving from the Reject button on Manage Applications: open the reject form.
     <?php if ($canReject): ?>

@@ -403,7 +403,7 @@ check(array_column($te, 'at') === ['2026-06-01 08:00:00', '2026-06-01 17:00:00',
 check(end($tr)['state'] === 'bad' && end($tr)['message'] === 'No staff number.', 'a person without a number is reported, not dropped');
 $tp = static fn(int $a, int $n): array => att_pair(array_slice($te, $a, $n), 'first_last', 2);
 check($tp(2, 2)['seconds'] === 38820 && $tp(2, 2)['problem'] === '', 'a long day the clock split in two is one day', $tp(2, 2));
-check($tp(4, 2)['out'] === null && $tp(4, 2)['problem'] === 'Clocked in twice, the last time at 17:11, and never out', 'two clock ins are for HR to settle', $tp(4, 2));
+check($tp(4, 2)['out'] === null && $tp(4, 2)['problem'] === 'In was pressed again at 17:11 and Out was not. That is probably the clock out, HR has to confirm it', 'two clock ins are for HR to settle', $tp(4, 2));
 check($read(",,,,Timecard Report,,\r\n" . $card('A (1)', "MON,06/02/2026,8:00 am,,,,\r\n"))['error'] !== '', 'dates that do not match their weekday are refused');
 check($read(",,,,Timecard Report,,\r\n" . $card('A (1)', "MON,06/01/2026,,,,,\r\n"))['error'] !== '', 'a timecard without times says so');
 
@@ -632,6 +632,15 @@ foreach ([ats_trend_svg($trend, 80), ats_days_svg($sum['days']), ats_trend_svg(a
     $bad += @simplexml_load_string($svg) === false || str_contains($svg, 'NAN') || str_contains($svg, 'INF') ? 1 : 0;
 }
 check($bad === 0, 'the graphs are valid, also without data');
+
+echo "Long days\n";
+$s0 = ['workdays' => '1,2,3,4,5', 'start_time' => '08:00:00', 'end_time' => '17:00:00', 'is_flexible' => 0];
+$pr = static fn(string $a, string $b, string $tb = 'out'): array => att_pair([['at' => "2026-06-10 $a", 'type' => 'in', 'id' => 1], ['at' => "2026-06-10 $b", 'type' => $tb, 'id' => 2]], 'first_last', 2);
+$d = $pr('06:00:00', '23:00:00');
+check($d['seconds'] === 17 * 3600 && $d['problem'] === '' && att_hours_comment('2026-06-10', $d, $s0, 960, true) === 'Long day, 16h 00m. Came 2h 00m before working hours. Left 6h 00m after working hours', 'six in the morning until eleven at night is one day, with a comment', att_hours_comment('2026-06-10', $d, $s0, 960, true));
+check(att_hours_comment('2026-06-10', $pr('07:50:00', '17:30:00'), $s0, 520, false) === '', 'an ordinary day has no comment');
+check($pr('06:00:00', '23:00:00', 'in')['likely_out'] === '23:00', 'the second In is offered as the clock out');
+check(!isset($pr('08:00:00', '08:10:00', 'in')['likely_out']), 'but not ten minutes after the first');
 
 echo "Staff who left\n";
 as_user(6);

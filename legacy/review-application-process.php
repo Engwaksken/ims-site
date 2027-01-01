@@ -174,6 +174,9 @@ switch ($action) {
         $financial_viability_score= ($_POST['financial_viability_score'] ?? '') !== '' ? (float)$_POST['financial_viability_score'] : null;
 
         $comments = sanitize_input($_POST['comments'] ?? '');
+        if (($_POST['recommendation'] ?? '') !== '' && app_decision_comment($_POST['comments'] ?? '') === null) {
+            failTo("view-application?id={$application_id}", 'The review was not saved. A recommendation needs a comment of at least ' . APP_COMMENT_MIN . ' characters.');
+        }
         $recommendation = ($_POST['recommendation'] ?? '') !== '' ? sanitize_input($_POST['recommendation']) : null;
 
         $overall_score = calculate_overall_score($innovation_score, $market_potential_score, $team_score, $financial_viability_score);
@@ -261,13 +264,15 @@ switch ($action) {
     }
 
     /* ------------------------------------------------------------
-       CHANGE STATUS (GET)
-       ?action=change_status&application_id=ID&status=NewStatus
+       CHANGE STATUS (POST)
+       action=change_status, application_id, status, comments (required)
     ------------------------------------------------------------ */
     case 'change_status': {
         if ($application_id <= 0) failTo('application-opportunities', "Invalid application.");
 
-        $new_status = sanitize_input($_GET['status'] ?? '');
+        $new_status = sanitize_input($_POST['status'] ?? '');
+        $comment = app_decision_comment($_POST['comments'] ?? '');
+        if ($comment === null) failTo("view-application?id={$application_id}", APP_COMMENT_NEEDED);
         $old_status = $application['status'] ?? null;
 
         $valid_statuses = array_merge(['Draft'], APP_STATUSES_SETTABLE);
@@ -289,7 +294,7 @@ switch ($action) {
 
         if ($stmt->execute()) {
             $stmt->close();
-            log_status_change($conn, $application_id, $old_status, $new_status, $user_id, "Status changed from {$old_status} to {$new_status}");
+            log_status_change($conn, $application_id, $old_status, $new_status, $user_id, $comment);
             log_activity($conn, $user_id, 'Change Application Status', "Changed status of application #{$application_id} from {$old_status} to {$new_status}");
             okTo("view-application?id={$application_id}", "Application status changed to {$new_status} successfully!" . appstatus_deferred_note($new_status));
         }
@@ -308,8 +313,8 @@ switch ($action) {
 
         $back = "view-application?id={$application_id}";
         $rejection_reason = sanitize_input($_POST['rejection_reason'] ?? '');
-        if ($rejection_reason === '') {
-            failTo($back, "Rejection reason is required.");
+        if (app_decision_comment($_POST['rejection_reason'] ?? '') === null) {
+            failTo($back, APP_COMMENT_NEEDED);
         }
 
         $old_status = $application['status'] ?? null;
@@ -347,14 +352,15 @@ switch ($action) {
 
     /* ------------------------------------------------------------
        ACCEPT (POST)
-       action=accept, application_id, comments(optional)
+       action=accept, application_id, comments (required)
     ------------------------------------------------------------ */
     case 'accept': {
         if ($application_id <= 0) failTo('application-opportunities', "Invalid application.");
 
         $old_status = $application['status'] ?? null;
         $new_status = 'Accepted';
-        $comments   = sanitize_input($_POST['comments'] ?? '');
+        $comments   = app_decision_comment($_POST['comments'] ?? '');
+        if ($comments === null) failTo("view-application?id={$application_id}", APP_COMMENT_NEEDED);
         if (!app_status_ensure($conn, $new_status)) {
             failTo("view-application?id={$application_id}", "The database does not accept the status \"{$new_status}\" yet. Ask an administrator to check the applications table.");
         }
@@ -454,7 +460,7 @@ switch ($action) {
 
     /* ------------------------------------------------------------
        BULK STATUS CHANGE (POST)
-       action=bulk_status_change, new_status, selected_applications[]
+       action=bulk_status_change, new_status, selected_applications[], comments (required)
     ------------------------------------------------------------ */
     case 'bulk_status_change': {
         $new_status = sanitize_input($_POST['new_status'] ?? '');
@@ -463,6 +469,8 @@ switch ($action) {
         if ($new_status === '') failTo($redirectBack, "Please select a status.");
         if (!is_array($selected_ids) || empty($selected_ids)) failTo($redirectBack, "No applications selected.");
 
+        $comment = app_decision_comment($_POST['comments'] ?? '');
+        if ($comment === null) failTo($redirectBack, APP_COMMENT_NEEDED);
         if (!in_array($new_status, APP_STATUSES_SETTABLE, true)) failTo($redirectBack, "Invalid status.");
         if (!app_status_ensure($conn, $new_status)) failTo($redirectBack, "The database does not accept the status \"{$new_status}\" yet. Ask an administrator to check the applications table.");
 
@@ -502,7 +510,7 @@ switch ($action) {
             $up->close();
 
             foreach ($apps as $a) {
-                log_status_change($conn, (int)$a['application_id'], $a['status'] ?? null, $new_status, $user_id, "Bulk status change");
+                log_status_change($conn, (int)$a['application_id'], $a['status'] ?? null, $new_status, $user_id, $comment);
             }
 
             log_activity($conn, $user_id, 'Bulk Status Change', "Changed status of {$count} applications to {$new_status}");
@@ -647,14 +655,15 @@ switch ($action) {
     /* ------------------------------------------------------------
        WITHDRAW
        (NOTE: Usually applicant-only. Keep here if you really need it.)
-       action=withdraw, application_id, reason(optional)
+       action=withdraw, application_id, reason (required)
     ------------------------------------------------------------ */
     case 'withdraw': {
         if ($application_id <= 0) failTo('application-opportunities', "Invalid application.");
 
         $old_status = $application['status'] ?? null;
         $new_status = 'Withdrawn';
-        $reason = sanitize_input($_POST['reason'] ?? 'Withdrawn');
+        $reason = app_decision_comment($_POST['reason'] ?? '');
+        if ($reason === null) failTo("view-application?id={$application_id}", APP_COMMENT_NEEDED);
 
         $up = $conn->prepare("UPDATE applications SET status = ? WHERE application_id = ?");
         if (!$up) failTo("view-application?id={$application_id}", "SQL error: " . ims_db_error($conn->error));
