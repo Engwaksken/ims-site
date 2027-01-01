@@ -1032,7 +1032,7 @@ if (empty($_SESSION['csrf_token'])) {
             The importer auto-detects the key row and handles files re-saved from Excel or LibreOffice.
         </p>
         <a href="application-csv-import?opportunity_id=<?php echo $opportunity_id; ?>&action=download_template"
-           class="btn btn-primary">
+           class="btn btn-primary" data-no-export-menu>
             <i class="fas fa-file-csv" aria-hidden="true"></i> Download CSV Template
         </a>
 

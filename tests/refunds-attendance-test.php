@@ -469,6 +469,31 @@ check($m['scheduled'] === 22 && $m['credited'] === 21 && att_percent($m['credite
 hr_exec($conn, "INSERT INTO hr_leave_requests (user_id, type_id, start_date, end_date, days, status) VALUES (7, 1, '2026-06-04', '2026-06-05', 2, 'Approved')");
 $w = $june(7, '2026-06-01', '2026-06-07')['total'];
 check($w['excused'] === 2 && $w['eligible'] === 3, 'approved leave is left out', $w);
+$d = $june(7, '2026-06-01', '2026-06-07')['days'];
+check($w['leave'] === 2 && $d['2026-06-04']['leave'] !== '' && $d['2026-06-03']['leave'] === '', 'and shown as leave, by its name', $d['2026-06-04']);
+$full = (int)one('SELECT min_minutes FROM att_schedules WHERE is_default = 1');
+check($full === 480 && $june(5)['days']['2026-06-01']['state'] === 'credited' && $june(5)['days']['2026-06-01']['over'] === 0, '8 hours is a full day, without extra hours', $full);
+$conn->query('UPDATE att_schedules SET min_minutes = 481 WHERE is_default = 1');
+$d = $june(5)['days']['2026-06-01'];
+check($d['state'] === 'short' && $d['note'] === '0h 01m less than the 8h 01m needed', 'one minute less is too short, and says so', $d);
+$conn->query('UPDATE att_schedules SET min_minutes = 400 WHERE is_default = 1');
+$w = $june(5, '2026-06-01', '2026-06-01');
+check($w['days']['2026-06-01']['over'] === 80 && $w['total']['over'] === 80 && $w['total']['credited'] === 1, 'time above the full day is extra hours', $w['total']);
+$conn->query('UPDATE att_schedules SET min_minutes = 240 WHERE is_default = 1');
+att_eight_hours($conn);
+check((int)one('SELECT min_minutes FROM att_schedules WHERE is_default = 1') === 240, 'a later choice of HR is not overwritten');
+$conn->query("DELETE FROM att_settings WHERE setting_key = 'full_day_minutes'");
+$conn->query("INSERT INTO att_schedules (name, start_time, end_time, break_minutes, min_minutes) VALUES ('Mornings', '08:00', '12:00', 0, 240)");
+$sql = (string)file_get_contents(__DIR__ . '/../database/migrations/2027_01_02_attendance_eight_hours.sql');
+foreach ([1, 2] as $run) {
+    $conn->multi_query($sql);
+    while ($conn->more_results() && $conn->next_result()) {
+    }
+}
+check($conn->error === '' && (int)one('SELECT min_minutes FROM att_schedules WHERE is_default = 1') === 480 && (int)one("SELECT min_minutes FROM att_schedules WHERE name = 'Mornings'") === 240, 'the migration moves 4 hours to 8, but not for a short working day', $conn->error);
+$conn->query("DELETE FROM att_schedules WHERE name = 'Mornings'");
+// Staff 7 works 6.5 hours a day. The checks below are about corrections and messages, so that is enough here.
+$conn->query('UPDATE att_schedules SET min_minutes = 240 WHERE is_default = 1');
 hr_exec($conn, "INSERT INTO hr_leave_holidays (holiday_date, name) VALUES ('2026-06-09', 'Heroes Day')");
 check($june(7, '2026-06-08', '2026-06-14')['total']['scheduled'] === 4, 'a public holiday is not a working day');
 $conn->query("UPDATE employee_directory SET start_date = '2026-06-10' WHERE user_id = 7");

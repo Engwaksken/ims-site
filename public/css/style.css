@@ -2924,4 +2924,8 @@ th.ra-col { width: 64px !important; min-width: 0 !important; }
 .ra-menu :is(a, button) > i:first-child { flex: 0 0 18px; margin: 0 !important; text-align: center; }
 .ra-menu .ra-danger.ra-danger.ra-danger { color: var(--red-fg) !important; }
 .ra-menu :disabled { opacity: .5; cursor: not-allowed; }
+/* Export and import options behind three dots */
+.export-menu { display: inline-flex; flex: 0 0 auto; align-items: center; }
+.export-menu > .ra-btn { border-color: var(--border); background: var(--surface-card); color: var(--ink-700); }
+.export-menu:not(:has(.ra-menu > :not([hidden]):not([style*="display: none"]):not([style*="display:none"]))) { display: none; }
 @media print { .ra-btn, .ra-menu, th.ra-col { display: none !important; } }
