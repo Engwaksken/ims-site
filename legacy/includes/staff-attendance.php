@@ -37,7 +37,7 @@ const ATT_DATE_FORMATS = ['Y-m-d' => '2027-01-31', 'd/m/Y' => '31/01/2027', 'm/d
 const ATT_TIME_FORMATS = ['H:i:s', 'H:i', 'G:i:s', 'G:i', 'h:i:s A', 'h:i A', 'g:i:s A', 'g:i A', 'h:iA', 'g:iA'];
 /** Day records HR can make. 'out' days leave the calculation; 'absent' counts as not attended. */
 const ATT_DAY_KINDS = ['Fieldwork' => 'out', 'Official travel' => 'out', 'Training' => 'out', 'Approved absence' => 'out', 'Device problem, worked' => 'credit', 'Absent' => 'absent'];
-const ATT_DEFAULTS = ['target' => '80', 'pairing' => 'first_last', 'repeat_minutes' => '2', 'leave_treatment' => 'out', 'week_start' => '1', 'date_format' => 'd/m/Y', 'encoding' => 'auto', 'timezone' => 'Africa/Kampala', 'send_email' => '1', 'long_hours' => '12', 'short_minutes' => '15', 'count_break' => '1', 'policy_confirmed' => ''];
+const ATT_DEFAULTS = ['target' => '80', 'pairing' => 'first_last', 'repeat_minutes' => '2', 'leave_treatment' => 'out', 'week_start' => '1', 'date_format' => 'd/m/Y', 'encoding' => 'auto', 'timezone' => 'Africa/Kampala', 'send_email' => '1', 'long_hours' => '12', 'short_minutes' => '15', 'count_break' => '0', 'policy_confirmed' => ''];
 const ATT_ADVICE = "Dear {name},\n\nYour verified attendance for {period} was {percent}%, below the minimum target of {target}%. Please improve your punctuality, consistent clocking in/out and time management.{facts}\n\nIf any records relate to approved leave, fieldwork or device issues, contact HR for verification. You can also ask for a correction under My Attendance.\n\nThank you for your commitment to improvement.";
 
 /* ======================================================================
@@ -96,7 +96,7 @@ function att_ensure_schema(mysqli $conn): bool
                 created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY idx_att_log_about (about_user_id), KEY idx_att_log_action (action) $end",
             "CREATE TABLE IF NOT EXISTS att_schedules (
                 schedule_id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100) NOT NULL, workdays VARCHAR(20) NOT NULL DEFAULT '1,2,3,4,5', start_time TIME NOT NULL DEFAULT '08:00:00', end_time TIME NOT NULL DEFAULT '17:00:00' COMMENT 'before the start = ends the next day',
-                break_minutes SMALLINT NOT NULL DEFAULT 60, grace_minutes SMALLINT NOT NULL DEFAULT 15, min_minutes SMALLINT NOT NULL DEFAULT 540 COMMENT 'worked time needed for the day to count', is_flexible TINYINT(1) NOT NULL DEFAULT 0, is_default TINYINT(1) NOT NULL DEFAULT 0,
+                break_minutes SMALLINT NOT NULL DEFAULT 60, grace_minutes SMALLINT NOT NULL DEFAULT 15, min_minutes SMALLINT NOT NULL DEFAULT 480 COMMENT 'worked time needed for the day to count', is_flexible TINYINT(1) NOT NULL DEFAULT 0, is_default TINYINT(1) NOT NULL DEFAULT 0,
                 UNIQUE KEY uq_att_schedule_name (name) $end",
             "CREATE TABLE IF NOT EXISTS att_assignments (
                 user_id INT NOT NULL, from_date DATE NOT NULL, schedule_id INT UNSIGNED NOT NULL, PRIMARY KEY (user_id, from_date), CONSTRAINT fk_att_assign_schedule FOREIGN KEY (schedule_id) REFERENCES att_schedules (schedule_id) $end",
@@ -150,27 +150,23 @@ function att_ensure_schema(mysqli $conn): bool
 }
 
 /**
- * A full day is 9 hours with the lunch break, 08:00 to 17:00. Once, schedules still on an earlier proposal move up
- * where the day is long enough, and HR confirms the policy again: 4 hours to 8 without the break
- * (2027_01_02_attendance_eight_hours.sql), then 8 to 9 with it (2027_01_03_attendance_nine_hours.sql).
+ * A full day is 8 worked hours: 08:00 to 17:00 without the lunch break (confirmed by the ED). Once, schedules still on
+ * the first proposal of 4 hours, or on the 9 hours with lunch of an earlier version, move to 8 where the day is long
+ * enough, and HR confirms the policy again. Same as 2027_01_02 and 2027_01_04 under database/migrations.
  */
 function att_full_day(mysqli $conn): void
 {
     $length = 'MOD(TIME_TO_SEC(end_time) - TIME_TO_SEC(start_time) + 86400, 86400) / 60';
     $done = (int)($conn->query("SELECT setting_value FROM att_settings WHERE setting_key = 'full_day_minutes'")?->fetch_row()[0] ?? 0);
-    if ($done >= 540) {
+    if ($done === 480) {
         return;
     }
-    $changed = 0;
-    if ($done === 0) {
-        $conn->query("UPDATE att_schedules SET min_minutes = 480 WHERE min_minutes = 240 AND $length - break_minutes >= 480");
-        $changed = $conn->affected_rows;
-    }
-    $conn->query("UPDATE att_schedules SET min_minutes = 540 WHERE min_minutes = 480 AND $length >= 540");
-    if ($changed + $conn->affected_rows > 0) {
+    $conn->query('UPDATE att_schedules SET min_minutes = 480 WHERE min_minutes = ' . ($done === 540 ? 540 : 240) . " AND $length - break_minutes >= 480");
+    if ($conn->affected_rows > 0) {
         $conn->query("UPDATE att_settings SET setting_value = '' WHERE setting_key = 'policy_confirmed'");
     }
-    $conn->query("INSERT INTO att_settings (setting_key, setting_value) VALUES ('full_day_minutes', '540') ON DUPLICATE KEY UPDATE setting_value = '540'");
+    $conn->query("DELETE FROM att_settings WHERE setting_key = 'count_break'");
+    $conn->query("INSERT INTO att_settings (setting_key, setting_value) VALUES ('full_day_minutes', '480') ON DUPLICATE KEY UPDATE setting_value = '480'");
 }
 
 /** @return array<string,string> */

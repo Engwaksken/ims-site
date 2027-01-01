@@ -46,7 +46,7 @@ Met in testing: everything except the points below.
 4. Partial payments are allowed.
 5. Administrators choose who does what, but cannot decide on or read refunds.
 6. Internal messages cannot be edited.
-7. Attendance: target 80%, Monday to Friday 08:00 to 17:00, 60 minutes break, 15 minutes grace, 9 hours for a full day (decided 1 January 2027; the lunch break is included, up to 15 minutes less still counts and more is shown as extra hours), leave and fieldwork left out of the percentage, week from Monday, Kampala time.
+7. Attendance: target 80%, Monday to Friday 08:00 to 17:00, 60 minutes break, 15 minutes grace, 8 worked hours for a full day (confirmed by the ED, 1 January 2027; the lunch break is not included, up to 15 minutes less still counts and more is shown as extra hours), leave and fieldwork left out of the percentage, week from Monday, Kampala time.
 8. Everybody on the staff list is scheduled, including people who do not use the clock. They stay "Provisional" and get no message, until HR gives them a schedule marked "These people do not clock in".
 
 ## Decisions needed
